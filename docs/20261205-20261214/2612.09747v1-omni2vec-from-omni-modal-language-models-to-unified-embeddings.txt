@@ -1,0 +1,5707 @@
+Omni2Vec
+Omni2Vec: From Omni-Modal Language Models to
+Unified Embeddings
+Xuan Lu1,2* Haohang Huang1* Qiang Li4 Weixiong Lin5, Anhao Zhao1
+Junlong Tong1,2, Yuxuan Zhang6, Rui Meng3, Xiaoyu Shen1†
+1Eastern Institute of Technology, Ningbo 2Shanghai Jiao Tong University 3Google AI Research
+4Tongji University 5Independent Researcher 6University of British Columbia
+*Equal contribution.
+†Corresponding author.
+lux1997@sjtu.edu.cn
+xyshen@eitech.edu.cn
+§ Omni2Vec
+Abstract
+Recent advances in omni-modal large language models (Omni LLMs) offer unprecedented opportu-
+nities for learning unified representations across text, images, videos, and audio. However, how to
+effectively transfer their capabilities into general-purpose embedding models remains underexplored.
+We introduce Omni2Vec, the first fully open framework for transforming Omni LLMs into unified
+embedding models for any-to-any multimodal retrieval. Our training recipe combines balanced data
+exposure, source-homogeneous batching, and multi-positive contrastive learning to accommodate
+heterogeneous retrieval tasks. Using approximately three million training exposures exclusively
+from public datasets, Omni2Vec achieves an overall score of 54.7 across 190 tasks on MMEB-V3,
+outperforming all baselines in our public-data and comparable-scale evaluation. Through systematic
+experiments, we characterize the interplay between data and model scaling and identify effective
+strategies for training omni-modal embeddings, including KL distillation, which yields a 3.27-point
+improvement on video tasks under a matched training budget. Comparisons with models trained
+on substantially larger corpora suggest considerable potential for further scaling. Beyond semantic
+alignment, we demonstrate that target-modality preferences can be effectively controlled through
+lightweight query calibration without modifying the encoder or candidate index. We release the
+complete training and evaluation pipeline, including data construction recipes, training data, train-
+ing logs, intermediate checkpoints, model weights, and comprehensive evaluation results, providing
+a fully reproducible foundation for future research on omni-modal embeddings.
+1 Introduction
+Embedding models play a fundamental role in information retrieval, semantic similarity, and
+retrieval-augmented generation (RAG) [5, 24, 34]. By independently encoding queries and
+candidates into a shared vector space, they enable efficient similarity search over large collections
+of precomputed representations [20]. While early multimodal embedding models primarily focus
+on image–text alignment [26, 38], recent advances in multimodal large language models (MLLMs)
+have opened up new opportunities for general-purpose representation learning [18, 19, 58].
+In particular, VLM2Vec [19] demonstrates that pretrained vision-language models (VLMs)
+can be effectively transformed into general-purpose embedding models, leveraging their rich
+multimodal understanding capabilities to support diverse retrieval tasks within a unified frame-
+work. Subsequent efforts further extend this paradigm to videos and visual documents [27,
+33].
+However, real-world retrieval increasingly involves content beyond the visual and tex-
+tual domains.
+Meanwhile, emerging agent applications require retrieving not only multi-
+media content but also relevant tools, interaction trajectories, and memories [30, 35, 59].
+1
+arXiv:2612.09747v1  [cs.IR]  6 Dec 2026
+
+
+Omni2Vec
+(a) Semantic match, wrong modality
+“A dog barking”
+Retrieve
+images
+Existing
+embeddings
+Wrong modality
+Semantic match
+(b) Cross-modal retrieval with Omni2Vec
+Audio
+Image
+Spoken query
+“A dog barking”
+Retrieve
+images
+Image
+Audio
+Retrieve
+audio
+Violin sounds
+Violin sounds
+Image
+Text
+Retrieve
+text
+A red bus driving along
+a city street.
+Text
+Video
+“A person slicing
+vegetables”
+Retrieve
+videos
+Figure 1: Retrieving content in the requested
+modality. (a) Semantic matching alone can return
+the wrong modality. (b) Omni2Vec calibrates the
+query to retrieve relevant content in the requested
+modality from a fixed index.
+These developments call for a more general em-
+bedding model capable of supporting diverse
+modalities and retrieval tasks within a unified
+representation space.
+The emergence of omni-modal large language
+models (Omni LLMs) [52] provides a natural
+opportunity to further extend the VLM2Vec
+paradigm.
+By jointly processing text, im-
+ages, videos, and audio, Omni LLMs offer
+a unified foundation for representation learn-
+ing across modalities. Although recent stud-
+ies have explored omni-modal embeddings
+[4, 17, 36, 43, 50, 54, 61], how to effectively
+transfer the rich understanding capabilities
+of Omni LLMs into general-purpose embed-
+ding models remains insufficiently understood.
+Moreover, the limited availability of complete
+training artifacts makes it difficult to reproduce
+existing results, isolate the factors underlying
+model performance, and systematically explore
+opportunities for further improvement.
+In this work, we introduce Omni2Vec, a fully
+open framework that extends the VLM-to-
+embedding paradigm to Omni LLMs for any-
+to-any multimodal retrieval.
+Starting from
+pretrained omni-modal backbones, we adapt
+their language backbones through parameter-efficient fine-tuning [15], while retaining their
+pretrained modality-specific frontends. A key challenge in unified embedding learning is that
+heterogeneous retrieval datasets differ substantially in their relevance definitions, annotation
+structures, and data distributions. For instance, multiple candidates may constitute equally valid
+matches when they share a semantic class, media identity, or document source, yet conventional
+single-positive contrastive learning may incorrectly treat them as negatives. To address these
+challenges, our training recipe combines controlled data exposure, source-homogeneous batching,
+and multi-positive contrastive learning [21]. The resulting models encode heterogeneous inputs
+into a shared, instruction-aware embedding space, supporting both conventional multimedia
+retrieval and emerging agent-oriented applications.
+We evaluate Omni2Vec on MMEB-V3 [16], which substantially extends the scope of MMEB [19]
+and MMEB-V2 [33] to 190 retrieval tasks across eight task families. Using approximately three
+million training exposures constructed exclusively from publicly available datasets, Omni2Vec
+achieves an overall score of 54.7, outperforming all baselines in our public-data and comparable-
+scale evaluation. These results demonstrate that the understanding capabilities of existing Omni
+LLMs can be effectively transferred to general-purpose embedding models without relying on
+large-scale proprietary training corpora.
+Beyond benchmark performance, we leverage Omni2Vec as an experimental framework to
+systematically investigate effective training strategies and their limitations. Our analyses reveal
+that additional training exposure can substantially compensate for reduced model capacity,
+with distinct scaling behavior across modalities. We further examine backbone transferability,
+visual input configurations, and knowledge distillation, finding that KL distillation improves
+performance on video tasks by 3.27 points over contrastive learning under a matched training
+budget. Comparisons with models trained on substantially larger corpora suggest considerable
+2
+
+
+Omni2Vec
+potential for further scaling.
+We also investigate an additional property of unified omni-modal embeddings: whether semantic
+alignment alone is sufficient for instruction-conditioned retrieval. While recent studies have
+highlighted the importance of instruction-dependent relevance [29, 31, 48, 60], omni-modal
+retrieval introduces an additional requirement: semantically equivalent content may need to be
+distinguished according to its output modality. As illustrated in Figure 1, an audio recording of
+a barking dog may be semantically relevant to a query requesting an image, yet fails to satisfy
+the modality constraint. Interestingly, we find that such modality preferences can be explicitly
+controlled through simple transformations of the learned embedding space. On OmniSET [16],
+our lightweight instruction-conditioned query calibration substantially improves joint semantic-
+and-modality retrieval accuracy without modifying the encoder or candidate index.
+Importantly, Omni2Vec is designed not merely as a collection of embedding checkpoints, but as
+a fully open research framework. Following recent efforts toward transparent and reproducible
+foundation models [6], we release the entire training and evaluation pipeline, including training
+data, data construction recipes, training configurations, training logs, intermediate checkpoints,
+final model weights, and comprehensive evaluation results. By making the entire learning process
+accessible, we enable future research to reproduce our findings, investigate training dynamics,
+explore alternative architectures and objectives, and further advance general-purpose omni-modal
+representation learning.
+Our main contributions are summarized as follows:
+• A unified omni-modal embedding framework. We introduce Omni2Vec, extending
+the paradigm established by VLM2Vec from vision-language models to Omni LLMs for
+any-to-any multimodal retrieval.
+Using exclusively public training data, Omni2Vec
+outperforms all baselines in our public-data and comparable-scale evaluation across 190
+tasks on MMEB-V3.
+• Systematic studies of omni-modal representation learning. We identify effective
+training strategies and their limitations, characterize data–model scaling trade-offs, and
+demonstrate further opportunities for improvement through knowledge distillation and
+lightweight modality control.
+• Complete openness and reproducibility. We release not only the final model weights
+but also the entire training and evaluation process, including data, training recipes, logs,
+intermediate checkpoints, and detailed evaluation results, establishing a transparent and
+extensible foundation for future research on omni-modal embeddings.
+2 Related Work
+Multimodal and omni-modal embeddings.
+CLIP [38] and BLIP [26] establish strong image–
+text representations through multimodal pretraining. More recent approaches, including E5-V [18],
+VLM2Vec [19], and GME [58], adapt pretrained vision–language models for general-purpose
+embedding tasks, using task instructions to support diverse retrieval settings. VLM2Vec-V2 [33]
+extends evaluation and training to videos and visual documents. Omni-Embed-Nemotron [54],
+OmniRet [17], WAVE [43], e5-omni [4], AuroLA [51], and Ovis-Embedding [36] further explore
+omni-modal representation learning, audio–visual alignment, and retrieval training. Omni2Vec
+builds on this progression with a reproducible public-data training framework and explicit
+modality control.
+Retrieval benchmarks and instruction following.
+Beyond image–text retrieval, recent
+benchmarks evaluate visual-document retrieval [32], audio representations [1], and agent-oriented
+3
+
+
+Omni2Vec
+retrieval [16, 30, 59]. FollowIR [48], InfoSearch [60], and MultiConIR [29] examine instruction-
+dependent relevance and retrieval constraints, testing whether rankings respond to requirements
+expressed in natural language. The MMEB series progressively expands evaluation from image-
+centric tasks to videos, visual documents, audio, text, and agent tasks [16, 19, 33]. Its OmniSET
+diagnostic groups semantically equivalent content across four modalities to distinguish semantic
+matching from target-modality compliance.
+Post-hoc alignment and retrieval calibration.
+Post-hoc methods improve retrieval by
+adjusting embedding geometry or similarity scores. GR-CLIP [25] uses modality-specific mean
+centering to reduce modality gaps in mixed-modality search. Paischer et al. [37] investigate
+closed-form linear alignment, including orthogonal Procrustes and ordinary least squares, for
+retrieval-augmented image captioning. QB-Norm [2] uses a query bank to normalize similarities
+and mitigate hubness, introducing Dynamic Inverted Softmax within this framework. These
+approaches motivate our calibration baselines. Omni2Vec focuses on instruction-conditioned
+modality selection, using fixed discriminant directions to steer query embeddings over an un-
+changed candidate index.
+Distillation for Embeddings.
+A line of work improves embedding models by distilling
+stronger ranking or relevance signals into embedding training, capturing candidate preferences
+beyond a single positive match. In text and multimodal retrieval, existing methods align dense
+retrievers with cross-encoders or multimodal judges [12, 39] and distill listwise score distributions
+over candidates with varying relevance [42]. Other approaches use stronger embedding teachers
+to transfer similarity distributions or focus on examples where specialist teachers rank positives
+above student-preferred candidates [36, 46, 61].
+3 The Omni2Vec Framework
+Query
+A person
+playing guitar
+Instruction u
+Retrieve videos
+Omni-modal Retrieval Encoder
+Language Backbone (LoRA)
+Transformer Layers
+Mean Pooling + L2 Norm
+Text
+Image
+Video
+Audio
+Frozen frontends
+Shared Embedding Space
+Text / Image / Video / Audio
+Modality-Conditioned Retrieval
+Residual Query Calibration
+q̃ = norm(q + α wm̂)
+Instruction Reader
+Instruction-only
+encoding + linear
+Fixed LDA Directions
+wT, wI, wV, wA
+Candidate Index
+(Frozen)
+Top-k
+Unified Omni-modal Representation
+Multi-positive Contrastive Learning
+Public Training Mixture
+Text
+Image
+Video
+Audio
+Omni-modal
+LLM
+(LoRA)
+Pooling
++ Norm
+D-dimensional
+qi
+d+i,1
+d+i,m
+d−i,1
+d−i,n
+Known
+positives
+Other
+candidates
+Source-homogeneous global batch
+Text
+Image
+Video
+Audio
+VisDoc
+Tools
+GUI
+Memory
+Figure 2: Overview of Omni2Vec. Multi-positive contrastive training builds a shared omni-modal
+retrieval space. Instruction-conditioned query calibration then controls the requested output modality
+over a fixed candidate index.
+Omni2Vec combines unified semantic representation learning with instruction-conditioned
+modality control. As illustrated in Figure 2, we first adapt a pretrained omni-modal model into
+a retrieval encoder through multi-positive contrastive learning (Sections 3.1 and 3.2). We then
+4
+
+
+Omni2Vec
+calibrate query embeddings to express the requested output modality while keeping the encoder
+and candidate index fixed (Section 3.3). Training uses publicly available datasets spanning eight
+retrieval families (Section 3.4).
+3.1 Unified Omni-modal Representation
+Instruction-conditioned Encoding.
+We adapt pretrained omni-modal language models into
+unified embedding encoders that support retrieval across heterogeneous modalities and tasks.
+Specifically, Omni2Vec adopts the Thinker component of Qwen2.5-Omni at the 3B and 7B
+scales, using a shared encoder for both queries and candidates. Let x and y denote the query
+and candidate content, respectively, each of which may comprise text, images, video, audio, or a
+combination of these modalities. We encode them as q = fθ(x, uq) and d = fθ(y, ud), where uq
+and ud denote the task-specific instructions associated with the corresponding inputs and may
+be empty. This formulation accommodates diverse retrieval settings within a unified encoding
+interface. For example, in visual document retrieval, a textual question and a document page
+image are encoded by the same model and compared directly in a shared embedding space,
+despite their different modalities and retrieval roles.
+Pooling and Similarity-based Retrieval.
+The pretrained vision and audio encoders trans-
+form media inputs into feature sequences that are integrated with instruction tokens and
+accompanying text in the language backbone. The backbone jointly contextualizes these inputs,
+allowing information from different modalities to interact within a common representation space.
+Let Hθ(x, u) ∈RL×D denote the final-layer hidden states, where L is the sequence length and D
+is the hidden dimension. Given an attention mask a ∈{0, 1}L, we obtain a fixed-dimensional
+representation through masked mean pooling followed by ℓ2 normalization:
+¯hθ(x, u) =
+PL
+ℓ=1 aℓHθ,ℓ(x, u)
+PL
+ℓ=1 aℓ
+,
+fθ(x, u) =
+¯hθ(x, u)
+∥¯hθ(x, u)∥2
+.
+(1)
+Pooling incorporates all non-padding positions, including instruction tokens and positions corre-
+sponding to visual or audio features, without introducing modality-specific pooling mechanisms.
+Queries and candidates are encoded independently, allowing candidate representations to be
+precomputed and reused across retrieval requests. Candidates are ranked by the inner product
+q⊤d, which is equivalent to cosine similarity for unit-normalized embeddings.
+Parameter-efficient Adaptation.
+To adapt the pretrained omni-modal representations to
+retrieval while limiting the number of trainable parameters, we freeze the pretrained model
+weights, including the vision and audio encoders, and introduce rank-16 LoRA adapters [15] into
+the language backbone. The adapters are applied to the query, key, value, and output projections
+of self-attention, as well as the gate, up, and down projections of the feed-forward layers. The same
+adapters are shared across query and candidate encoding and optimized using the multi-positive
+contrastive objective introduced in Section 3.2. This provides a unified adaptation mechanism
+across modalities and retrieval tasks without requiring task-specific embedding heads.
+3.2 Data Curation and Multi-positive Contrastive Learning
+Training a unified embedding model requires reconciling heterogeneous supervision across retrieval
+sources. Unlike conventional paired-data settings, these sources define relevance at different
+semantic granularities: an action label may describe multiple videos, a document page may answer
+several questions, and distinct user requests may invoke the same tool. Directly aggregating such
+5
+
+
+Omni2Vec
+annotations can lead to uneven training exposure and introduce false negatives when semantically
+equivalent targets co-occur within a batch. We therefore design our data curation and training
+strategy around the structure of source annotations, jointly considering how retrieval pairs are
+constructed, how training examples are selected, and how valid matches are identified during
+optimization.
+Data Construction and Balanced Selection.
+We transform heterogeneous source annota-
+tions into a unified retrieval format consisting of a query, a positive candidate, and an optional
+explicit negative. Rather than imposing a fixed input–target assignment across modalities, we
+construct retrieval pairs according to the semantic requirements of each task. For caption-to-video
+retrieval (e.g., MSR-VTT), an annotated caption serves as the query and its corresponding video
+as the target. For action classification (e.g., Something-Something V2), the video instead serves
+as the query and its action label as the target. Video question answering combines the video
+and question into a multimodal query paired with the annotated answer. For agent-oriented
+retrieval, we similarly preserve the task-specific relevance structure. Tool retrieval pairs a user
+request with a relevant tool description, while conversational memory retrieval pairs the final
+user request with a single target formed by concatenating its annotated evidence turns in their
+original order, thereby preserving multi-turn evidence dependencies.
+Beyond pair construction, we explicitly control training exposure through source-specific data
+budgets and structure-aware sampling (Appendix A). For five image classification sources, we
+group examples by class label, shuffle within each group, and sample one example from each
+nonempty group per round, subject to a cap of 20,000 examples per source. This prevents
+frequent classes from disproportionately dominating the selected training data. For PixMo-Docs,
+where a document page may be associated with multiple questions, we select one question per
+page using a fixed random seed. This balances exposure at the document-page level rather than
+allowing densely annotated pages to occupy a larger share of the budget. We further regulate the
+contribution of explicit negative supervision: among the 320,000 examples in our text retrieval
+mixture, 80,000 include a source-provided negative passage, while eligible non-matching in-batch
+candidates provide additional negatives. Together, these strategies control training exposure at
+the source, class, and target levels while accounting for differences in annotation structure and
+negative supervision across retrieval tasks.
+Positive Identities and the Global Multi-positive Objective.
+The heterogeneous rel-
+evance structures also determine which candidates should be treated as valid matches during
+contrastive learning. To mitigate false negatives arising from shared targets, we associate each
+query i with a task identifier ti and a source-qualified target identity pi. The identity is deter-
+mined by the semantic target of the retrieval task, such as a class label, a media or page identifier,
+or a normalized tool description.
+Importantly, target identity is task-dependent rather than modality-dependent. Two questions
+about the same video may have different target identities because they require different answers.
+Conversely, two distinct videos annotated with the same action label share a target identity.
+When both appear in a classification batch, either occurrence of the correct label constitutes a
+valid match for either query. This formulation allows us to exploit known relevance relations
+without treating repeated valid targets as negatives.
+Let C index all valid candidate occurrences gathered across devices, including explicit negatives.
+For a candidate j with task identifier tj and target identity pj, we define the task-compatible
+candidate set Ci and its positive subset Pi as
+Ci = {j ∈C | tj = ti},
+Pi = {j ∈Ci | pj = pi}.
+(2)
+6
+
+
+Omni2Vec
+Using the ℓ2-normalized query and candidate embeddings qi and dj from Section 3.1, we compute
+the similarity logits as zij = q⊤
+i dj/τ, where τ = 0.02 is the contrastive temperature. We minimize
+the negative log-probability assigned to the positive set, averaged over all valid queries V:
+LMP = −1
+|V|
+X
+i∈V
+log
+P
+j∈Pi exp(zij)
+P
+j∈Ci exp(zij) .
+(3)
+For queries with a single matching candidate, this objective reduces to standard InfoNCE [45].
+When multiple occurrences of a valid target are present, the objective instead maximizes their
+aggregate probability mass. This connects the contrastive supervision directly to the relevance
+structure preserved during data construction.
+Source-Homogeneous Batch Construction and Distributed Optimization.
+While train-
+ing across diverse retrieval sources promotes broad modality and task coverage, indiscriminately
+mixing heterogeneous candidates within a contrastive batch may introduce comparisons that are
+incompatible with the underlying retrieval objectives. We therefore balance training exposure
+across sources while maintaining task-compatible comparisons within each optimization step.
+Specifically, we employ source-homogeneous global batches, where all devices draw examples
+from the same scheduled training source at each step. Within each source, a bounded-lookahead
+round-robin sampler interleaves data shards and distributes repeated assets across batches,
+encouraging candidate diversity while retaining known positive relations. This complements
+the multi-positive objective: the sampler reduces the concentration of repeated targets, while
+the objective accommodates valid matches that nevertheless co-occur within a batch. Both
+Omni2Vec-3B and Omni2Vec-7B follow the same data selection and batch schedule, with a
+global batch size of 64 and 49,498 optimizer updates.
+For distributed optimization, each device independently encodes its local queries and candidates.
+Query embeddings remain local, whereas candidate embeddings are gathered across devices
+through a differentiable all-gather operation. Task identifiers, target identities, and validity
+masks are gathered alongside the embeddings to construct Ci and Pi. This enables each local
+query to access the global pool of task-compatible candidates and allows gradients to propagate
+through candidate representations encoded on remote devices. Padded entries are excluded from
+the objective, and the loss is normalized by the global number of valid queries.
+3.3 Modality-Conditioned Query Calibration
+Semantic Relevance and Modality Compliance.
+Omni-modal retrieval requires matching
+semantic content across modalities, while a request may additionally specify an output modality,
+such as find a video showing the same event. A successful result must satisfy both requirements.
+A semantically relevant candidate in another modality is therefore a wrong-modality distractor.
+When all candidates in a contrastive comparison share the same modality, adding a common
+modality-dependent offset to their logits leaves the softmax probabilities unchanged. Such
+comparisons consequently provide no direct supervision for these shared offsets. We address this
+ambiguity through explicit query calibration when retrieving from a mixed-modality candidate
+pool.
+Estimating Fixed Modality Directions.
+Let fθ0 denote the trained Omni2Vec encoder,
+which produces unit-normalized embeddings. We precompute candidate representations dj =
+fθ0(yj, udj) and keep both the encoder and candidate vectors fixed during calibration.
+Using training candidate embeddings and their modality labels, we estimate linear discriminant
+analysis (LDA) directions for M = {text, image, video, audio}. Let µm denote the mean embed-
+ding of modality m, ¯µ = |M|−1 P
+m∈M µm, and Σpool the pooled within-modality covariance.
+7
+
+
+Omni2Vec
+For embedding dimension D, we apply shrinkage toward a scaled identity matrix:
+Σreg = (1 −λ)Σpool + λtr(Σpool)
+D
+ID,
+λ = 0.1.
+(4)
+The unscaled modality directions are
+vm = Σ−1
+reg(µm −¯µ).
+(5)
+To make their score contributions comparable, we scale each direction by its target-versus-rest
+mean separation. Let Zm and Z¬m denote training embeddings belonging to modality m and all
+remaining modalities, respectively. We define
+∆m =
+1
+|Zm|
+X
+z∈Zm
+v⊤
+mz −
+1
+|Z¬m|
+X
+z∈Z¬m
+v⊤
+mz,
+wm = vm
+∆m
+.
+(6)
+For ∆m > 0, this scaling preserves the direction’s orientation and gives wm a unit target-versus-
+rest mean score separation on the training data. It normalizes score separation rather than vector
+norm. All statistics are estimated from training data, and the resulting direction dictionary
+remains fixed.
+Reading the Requested Modality.
+For instructions specifying a target modality from M,
+we use a lightweight instruction reader to identify the requested output modality. The frozen
+encoder separately embeds the instruction text ui into an instruction-only representation hi. A
+nonaffine LayerNorm and a linear classifier predict the modality:
+pψ(m | ui) = [softmax (W LN(hi) + b)]m ,
+(7)
+where ψ = {W, b}. The reader is trained with cross-entropy on template-generated instruction–
+modality pairs and frozen after development-set checkpoint selection.
+Training details are
+provided in the Appendix B.
+Query Calibration.
+For the query embedding qi = fθ0(xi, ui), the reader selects the target-
+modality direction, which calibrates the query through a residual update:
+bmi = arg max
+m∈M pψ(m | ui),
+eqi = norm
+
+qi + αwb
+mi
+
+.
+(8)
+The strength α is shared across queries and modalities and selected by source-development
+Joint@1 using predicted instruction routing. The final configuration uses α = 0.7. The encoder,
+modality directions, and candidate index remain fixed throughout calibration.
+Ranking Interpretation and Scope.
+Retrieval scores are computed against the existing
+unit-normalized candidate embeddings:
+s(i, j | ui) = eq⊤
+i dj
+=
+q⊤
+i dj + αw⊤
+b
+midj
+Zi
+,
+(9)
+where Zi = ∥qi + αwb
+mi∥2 is constant across candidates for a given query. The resulting ranking
+is therefore equivalent to adding a scaled linear modality-discriminant score to the original
+8
+
+
+Omni2Vec
+similarity. Expressing this fusion as a query transformation supports inner-product retrieval
+without modifying the candidate index or filtering candidates by their modality labels at inference.
+The term w⊤
+b
+midj can vary even among candidates of the same modality. Calibration can therefore
+change both cross-modality preferences and within-modality semantic ordering. We analyze this
+trade-off using Joint@1 and within-target accuracy (WT@1) in Section 5.7.
+Calibration is enabled for mixed-modality retrieval requests that specify a target modality. The
+reader infers this modality from the instruction text. Ordinary retrieval uses the original query
+embedding qi.
+3.4 Public Training Data Construction
+We train Omni2Vec on publicly available datasets spanning eight retrieval families, with
+approximately three million query–positive training exposures. The mixture combines multimodal
+semantic matching, instruction-following, and agent-oriented retrieval supervision.
+(1) Image. We use the MMEB training collection, covering classification, VQA, image–text
+matching, and composed retrieval [19]. (2) Video. We combine MSR-VTT, MSVD, DiDeMo,
+LLaVA-Hound, and Something-Something V2 [3, 11, 14, 53, 57]. (3) Audio. We use AudioCaps,
+AVE, Clotho, Speech-COCO, FSD50K, NSynth, Speech Commands, and UrbanSound8K [7, 8, 10,
+13, 22, 40, 44, 47]. (4) Visual Documents. We use PixMo-Docs and the public training splits
+of ColPali and VisRAG [6, 9, 55, 56]. (5) Text. We combine BGE-M3 passage retrieval data
+with instruction-following pairs from Promptriever and InF-IR [5, 49, 63]. (6) Tool Documents.
+We combine the ToolRet and Tool-REX training sets [30, 41]. (7) GUI Trajectories. We
+use interaction data from AutoWebGLM, WebArena, and WebLINX [23, 28, 62]. (8) Agent
+Memory. We use EvoTrain-180K, pairing user queries with annotated historical evidence [35].
+Data construction and sampling details are provided in Appendix A.
+4 Experiments
+4.1 Experimental Setup
+Implementation Details.
+We initialize Omni2Vec from Qwen2.5-Omni and perform
+parameter-efficient fine-tuning using Low-Rank Adaptation (LoRA). Training is conducted
+on eight NVIDIA H100 GPUs with a learning rate of 1 × 10−5. Additional implementation
+details, including the training data mixture and hyperparameter configurations, are provided in
+Appendix B.
+Evaluation Benchmarks and Metrics.
+We primarily evaluate Omni2Vec on MMEB-
+V3 [16], which covers text, image, video, audio, visual-document, and agent-centric retrieval
+tasks. Following the benchmark protocol, we report Hit@1 for image, video, audio, and agent
+tasks, where evaluation emphasizes identifying a relevant target at the top rank. For text and
+visual-document retrieval, we report nDCG@5 to account for graded relevance and ranking
+quality among the top retrieved candidates. We additionally evaluate on OmniSET, which
+contains semantically equivalent instances across modalities, to assess instruction-conditioned
+retrieval under different modality requirements.
+Baselines.
+We compare Omni2Vec against twelve embedding model configurations, including
+five vision-language baselines (Qwen3-VL-Embedding, VLM2Vec, VLM2Vec-V2, and GME) and
+seven omni-modal baselines (WAVE, Omni-Embed-Nemotron, LCO-Embeddings-Omni, E5-Omni,
+and AuroLA-Omni), with different model sizes where applicable. Our main comparison prioritizes
+models trained on publicly available data or at broadly comparable data scales to ensure a
+balanced evaluation. Additional comparisons with WeMM-Embedding and Ovis-Embedding,
+9
+
+
+Omni2Vec
+which leverage substantially larger training corpora and proprietary or synthetic data, are
+provided in the Appendix E.
+Model
+Image Video
+VisDoc
+Audio
+Text
+Agent
+Common∗
+All
+# of Datasets →
+37
+18
+24
+11
+53
+47
+179
+190
+Qwen3-VL-Embedding (2B)
+69.5
+55.9
+70.6
+-
+39.2
+39.3
+51.4
+48.4
+Qwen3-VL-Embedding (8B)
+72.1
+58.6
+70.9
+-
+42.4
+38.4
+53.0
+49.9
+VLM2Vec-Qwen2VL (7B)
+63.6
+33.8
+32.6
+-
+22.2
+19.7
+32.7
+30.8
+VLM2Vec-V2.0 (2B)
+63.3
+34.7
+68.6
+-
+24.5
+28.7
+40.6
+38.2
+GME (7B)
+55.2
+38.4
+75.2
+-
+37.1
+35.6
+45.7
+43.0
+WAVE (7B)
+41.5
+43.1
+42.8
+31.8
+13.7
+11.3
+26.0
+26.0
+Omni-Embed-Nemotron (3B)
+43.4
+41.4
+71.1
+36.5
+39.2
+36.5
+43.5
+43.5
+LCO-Embedding-Omni (7B)
+49.6
+48.4
+68.7
+43.2
+32.4
+27.8
+41.3
+41.3
+E5-Omni (3B)
+63.5
+48.9
+73.5
+30.8
+26.7
+36.9
+44.6
+44.6
+E5-Omni (7B)
+70.5
+50.8
+75.4
+43.0
+26.9
+36.7
+47.1
+47.1
+AuroLA-Omni (3B)
+63.8
+48.9
+69.2
+46.8
+35.2
+36.5
+47.3
+47.3
+AuroLA-Omni (7B)
+66.3
+52.0
+69.7
+50.5
+36.5
+34.1
+48.2
+48.2
+Omni2Vec (3B)
+66.6
+46.8
+75.0
+49.8
+41.7
+45.2
+52.6
+52.6
+Omni2Vec (7B)
+67.4
+49.6
+77.8
+53.5
+43.4
+47.9
+54.7
+54.7
+Table 1: Performance comparison across Image, Video, VisDoc, Audio, Text, and Agent tasks. ∗indicates
+that the overall score is averaged over available tasks only; the final All column averages over all modalities,
+treating missing ones as 0.
+4.2 General Performance on MMEB-V3
+Table 1 compares Omni2Vec with representative embedding models across 190 MMEB-V3
+datasets spanning six task families. Among the models included in this comparison, Omni2Vec
+(7B) achieves the highest overall score of 54.7. Our 3B model ranks second with 52.6, covering
+the same six task families with a smaller backbone. Detailed per-dataset results are provided in
+Appendix D. Omni2Vec (7B) leads on audio, text, and agent tasks, achieving 53.5, 43.4, and
+47.9, respectively. Its audio score exceeds AuroLA-Omni (7B) by 3.0 points, and its text score
+exceeds Qwen3-VL-Embedding (8B) by 1.0 point. Omni2Vec (3B) also performs well on audio
+and agent tasks, scoring 49.8 and 45.2, respectively. On agent tasks, it surpasses every baseline
+shown and ranks second only to our 7B model. Across the visual tasks, Omni2Vec is strongest
+on visual-document retrieval. The 7B model achieves 77.8, surpassing E5-Omni (7B) by 2.4
+points, and the 3B model reaches 75.0. On image and video tasks, Omni2Vec (7B) scores 67.4
+and 49.6, respectively. Qwen3-VL-Embedding (8B) leads both families at 72.1 and 58.6, with
+the larger gap on video. Additional comparisons with models trained on substantially larger or
+partly proprietary data collections are reported in Appendix E.
+4.3 Modality-Conditioned Retrieval on OmniSET
+We evaluate modality-conditioned retrieval on OmniSET, where the top-ranked candidate must
+satisfy both the semantic intent and the explicitly requested output modality. We report Mod@1
+for modality compliance and Joint@1 for simultaneous modality and semantic correctness, with
+Joint@1 as the primary metric. Omni-modal models are evaluated across 12 directed relations
+among text, image, video, and audio (T/I/V/A). Models without audio support are evaluated
+separately on the six T/I/V relations; their aggregate scores are not directly comparable to those
+from the full evaluation.
+10
+
+
+Omni2Vec
+Method
+Mod@1
+Joint@1
+Pretrained Models: T/I/V/A (12 directions)
+WAVE (7B) [43]
+7.76
+7.59
+Omni-Embed-Nemotron (3B) [54]
+0.04
+0.04
+LCO-Embedding-Omni (7B) [50]
+15.47
+14.32
+E5-Omni (3B) [4]
+11.55
+10.81
+E5-Omni (7B) [4]
+8.00
+7.34
+AuroLA-Omni (3B) [51]
+13.16
+11.43
+AuroLA-Omni (7B) [51]
+8.00
+7.18
+Pretrained Models: T/I/V (6 directions)
+VLM2Vec (Qwen2-VL-7B) [19]
+3.88
+3.71
+VLM2Vec-V2 (2B) [33]
+1.57
+1.24
+Qwen3-VL-Embedding (2B) [27]
+6.52
+6.02
+Qwen3-VL-Embedding (8B) [27]
+5.28
+4.79
+GME (7B) [58]
+5.12
+4.54
+Post-hoc Baselines on Frozen Omni2Vec: T/I/V/A
+GR-CLIP [25]
+0.54
+0.54
+Procrustes (Global) [37]
+10.52
+9.69
+Procrustes (TC)
+39.81
+29.66
+OLS (Global) [37]
+29.21
+20.21
+OLS (TC)
+65.18
+39.48
+QB-Norm: IS (Global) [2]
+0.37
+0.37
+QB-Norm: DIS (Global)
+0.58
+0.50
+QB-Norm: IS (TC)
+1.61
+1.61
+QB-Norm: DIS (TC)
+0.70
+0.62
+Omni2Vec Variants: T/I/V/A
+Frozen Base
+0.83
+0.70
+Fixed LDA + Dev-selected Strength (Ours)
+99.42
+77.64
+Metadata-assisted Reference: T/I/V/A
+Keyword + Hard Filtering
+100.00
+83.75
+Table 2:
+Modality-conditioned retrieval on
+OmniSET. Mod@1 measures requested-modality
+compliance; Joint@1 requires both correct modality
+and semantic identity. TC denotes target-conditioned
+mappings or query banks. Post-hoc baselines share
+the frozen Omni2Vec backbone. The final fixed-LDA
+configuration uses α = 0.7. Metadata-assisted hard
+filtering provides an upper bound for the frozen base
+under its original similarity scores.
+Pretrained embeddings struggle with
+modality compliance.
+As shown in Table 2,
+all evaluated pretrained omni-modal models
+achieve Joint@1 below 15%. Their low Mod@1
+scores indicate that failures extend beyond
+semantic discrimination: the retrieved candi-
+dates frequently violate the requested output
+modality. Visual-language models exhibit a
+similar pattern on the separate T/I/V eval-
+uation, with Joint@1 below 7%. Our frozen
+Omni2Vec base likewise achieves only 0.83%
+Mod@1 and 0.70% Joint@1.
+These results
+show that semantic embedding models do not
+automatically provide effective control over the
+modality of retrieved outputs.
+Fixed query calibration improves condi-
+tional retrieval.
+Our final method applies
+fixed, training-data-estimated LDA directions
+to query embeddings, using a shared strength
+α = 0.7 selected by source-dev Joint@1. It
+achieves 99.42% Mod@1 and 77.64% Joint@1,
+improving Joint@1 by 76.94 percentage points
+over the frozen base. It also exceeds all evalu-
+ated post-hoc baselines on the same backbone
+by 38.16 percentage points over the strongest
+alternative (target-conditioned OLS at 39.48%
+Joint@1).
+The intervention keeps the can-
+didate index unchanged, preserves standard
+inner-product search, and does not use candi-
+date modality labels for filtering. The effect
+of calibration on semantic ranking within the
+target modality is examined in Section 5.7.
+Approaching the metadata-assisted upper bound.
+To quantify the remaining room
+for improvement in modality control, we establish a metadata-assisted upper bound for the
+frozen base encoder by explicitly filtering candidates according to the requested modality. This
+oracle modality filtering achieves 83.75% Joint@1, representing the performance attainable under
+perfect modality selection while preserving the original semantic ranking. Without access to
+candidate modality metadata at inference, our method achieves 77.64% Joint@1, narrowing
+the gap to this upper bound from 83.05 to 6.11 percentage points. These results demonstrate
+that modality-conditioned query calibration can largely recover the benefits of explicit modality
+filtering directly through embedding-space retrieval.
+5 Analysis
+5.1 Model and Training Data Scaling
+We examine how embedding performance changes with backbone size and cumulative exposure
+to training data. We evaluate Omni2Vec-3B and Omni2Vec-7B on all 190 MMEB-V3 tasks every
+1,000 updates through step 10,000, and additionally at steps 20,000, 30,000, 40,000, and 49,498.
+11
+
+
+Omni2Vec
+Figure 3: Downstream performance and training dynamics. (a) Mean score across 190 MMEB-V3
+tasks for Omni2Vec-3B and Omni2Vec-7B at matched training checkpoints. Each marker denotes an
+evaluation; scores are annotated at 1k, 10k, and the final checkpoint (49,498 updates). The logarithmic
+horizontal axis emphasizes the early training stage. (b) Training loss over the full run. (c) A zoomed view
+of training loss from 5,000 updates onward. In both loss panels, losses are reported on a common scale
+and averaged over non-overlapping windows of 500 updates, with each mean plotted at the window’s final
+update. The last window contains 498 updates. Both loss panels use linear axes.
+Both models follow the same training data order with a global batch size of 64, reaching 640,000
+training examples seen by step 10,000 and 3,167,872 (approximately 3.17 million) by the final
+checkpoint, counting repeated examples. Figure 3(a) shows that Omni2Vec-7B outperforms
+Omni2Vec-3B at all 14 matched checkpoints. The largest gains for both models occur early.
+Between steps 1,000 and 10,000, the 3B model improves from 42.43 to 50.38 (+7.95 points),
+while the 7B model improves from 44.88 to 51.25 (+6.37 points). Over the next 39,498 updates,
+the models gain a further 2.18 and 3.44 points, respectively, reaching 52.56 and 54.69. Thus,
+additional exposure to the training mixture yields further overall improvements in retrieval
+performance, with smaller gains per update later in training. The consistent advantage of the 7B
+model supports scaling the backbone at a fixed exposure budget.
+The training objective follows a similar pattern (Figure 3(b,c)). Mean contrastive loss falls
+sharply early in training and declines more gradually thereafter, with fluctuations across windows.
+From the window ending at step 10,000 to the final window, mean loss falls from 0.336 to 0.210
+for 3B and from 0.325 to 0.197 for 7B. The larger model has lower loss in 78 of the 99 windows.
+Together with the downstream gains, these results show that both models benefited from training
+beyond 10,000 updates. The observed trends suggest that larger training datasets and longer
+training may yield further reductions in loss and improvements in downstream performance. We
+provide training loss curves for each task family in Appendix B.3.
+5.2 Backbone Transferability
+Task family
+Omni2Vec-7B
+Hybrid
+Image
+67.36
+68.16
+Video
+49.60
+51.73
+VisDoc
+77.83
+76.66
+Audio
+53.54
+41.37
+Text
+43.35
+44.11
+Agent
+47.91
+47.19
+Non-audio (179)
+54.76
+55.02
+All (190)
+54.69
+54.23
+Table 3:
+Backbone transfer on MMEB-V3.
+Hybrid pairs Qwen3.5-9B with the Qwen2.5-Omni-
+7B audio encoder. Each column reports task-level
+macro-averages from a single checkpoint.
+To examine whether the Omni2Vec train-
+ing framework transfers across backbones, we
+pair the Qwen3.5-9B vision–language back-
+bone with the pretrained audio encoder from
+Qwen2.5-Omni-7B. A trainable linear projec-
+tor maps the 3,584-dimensional audio fea-
+tures into the 4,096-dimensional representation
+space of Qwen3.5. We freeze the vision and
+audio encoders and jointly train the projec-
+tor and language-side LoRA adapters with the
+Omni2Vec contrastive objective. As shown in
+Table 3, the hybrid scores 0.80 points higher on
+image, 2.13 higher on video, and 0.76 higher
+on text than Omni2Vec-7B. Across the 179
+non-audio tasks, it averages 55.02 compared
+12
+
+
+Omni2Vec
+with 54.76 for Omni2Vec-7B. These results support the portability of the training framework,
+although differences in training data exposure also contribute uncertainty to the comparison.
+Audio shows the largest gap between the two models. The hybrid scores 41.37 on audio, 12.17
+points below Omni2Vec-7B. Although audio accounts for only 11 of the 190 tasks, this gap
+outweighs the hybrid’s modest advantage on the remaining tasks, yielding overall scores of 54.23
+and 54.69, respectively. One possible explanation is that the audio encoder and the Qwen3.5
+language backbone were pretrained separately. Their interface therefore relies on the projector
+and language adapters learned during contrastive training. A controlled comparison with an
+additional audio–language alignment stage would help test this explanation.
+5.3 Visual Input Budget Analysis
+We study how visual input configurations affect performance on the image, visual document, and
+video tasks of MMEB-V3. Omni2Vec-7B is trained with 8 video frames and a 1M-pixel budget.
+To examine alternative visual budgets, we vary the pixel budget for images and document pages,
+and both the frame count and pixel budget for videos. For a consistent comparison across
+configurations, we set max_len=8192 throughout this analysis, whereas the main evaluation uses
+2048. Consequently, the 8-frame, 1M-pixel video reference scores 49.70 here, compared with
+49.60 in the main table (Table 3). The processor preserves visual tokens, so the actual input
+length varies with the visual configuration.
+8 frames
+32 frames
+Task
+1M
+4M
+1M
+4M
+Action classification (5)
+60.09
+60.49
+58.86 65.95
+Video retrieval (5)
+43.61 39.93 47.55
+46.37
+Video QA (5)
+58.31
+57.04
+58.35
+58.20
+Temporal grounding (3)
+28.18 25.40
+28.34
+23.07
+All video tasks (18)
+49.70
+47.97
+50.49
+51.21
+Table 4: Video input budget analysis. Hit@1
+(%) for Omni2Vec-7B under four input configurations.
+Pixel budgets are per clip (1M = 1,003,520 pixels).
+Parentheses indicate the number of datasets; each
+dataset receives equal weight in the overall mean.
+Video frame count and spatial resolution.
+Table 4 shows that the effect of increasing
+spatial resolution depends on the number of
+sampled frames. With 8 frames, increasing
+the pixel budget from 1M to 4M reduces mean
+Hit@1 from 49.70 to 47.97. With 32 frames,
+the same increase improves it from 50.49 to
+51.21. We use the 8-frame, 1M-pixel setting
+as the reference for comparisons within this
+analysis. The preferred allocation varies by
+task. Action classification gains 5.86 points
+when moving from 8 frames at 1M pixels to 32
+frames at 4M pixels, but benefits little from
+increasing resolution alone.
+Video retrieval
+performs best with 32 frames at 1M pixels, gaining 3.94 points over the reference, suggesting
+that distributing the same pixel budget across more frames can be beneficial. Video QA remains
+relatively stable between the two extreme configurations, although individual datasets vary:
+EgoSchema gains 6.20 points, while ActivityNetQA loses 5.10. Temporal grounding drops by 5.11
+points, primarily due to a 16.25-point decline on QVHighlights; Charades-STA and MomentSeeker
+instead gain 0.41 and 0.50 points, respectively.
+Image and visual document retrieval.
+Increasing the pixel budget from 1M to 2M to 4M
+reduces mean Hit@1 across the 37 image tasks from 67.33 to 66.14 to 65.61. This decline is
+largely driven by DocVQA (70.90 to 38.30) and InfographicsVQA (54.40 to 29.30). In contrast,
+mean nDCG@5 across the 24 visual document retrieval tasks remains nearly unchanged at 73.68,
+73.79, and 73.69. This difference is particularly evident when comparing document question
+answering with document retrieval: DocVQA is sensitive to resolution, whereas ViDoRe-DocVQA
+changes only from 57.49 to 57.95 across the same fourfold increase in pixel budget.
+13
+
+
+Omni2Vec
+5.4 Improving Embedding Models with KL Distillation
+We investigate whether a retrieval embedding model can benefit from relative candidate scores
+produced by a stronger teacher. On the 18 video retrieval-style tasks in MMEB-V3 (hereafter
+Video18), WeMM-Embedding-9B serves as a strong teacher. Using eight frames per video,
+a total pixel budget of roughly one million pixels, and a maximum sequence length of 8,192, it
+reaches 64.26 macro-average Hit@1, compared with 49.70 for Omni2Vec-7B. This 14.56-point
+gap motivates two experiments: adding KL distillation during continued training, and comparing
+training objectives from a shared base model.
+Classification
+Retrieval
+Video QA
+Temporal
+grounding
+Overall
+(Video18)
+0
+10
+20
+30
+40
+50
+60
+70
+Hit@1 (%)
+55.71
+39.52
+49.47
+25.07
+44.37
+57.02
+41.36
+52.91
+26.89
+46.50
+57.65
+42.89
+54.56
+27.35
+47.64
+Video18: +3.27 pp
+KL only vs. InfoNCE
+InfoNCE
+InfoNCE + KL
+KL only
+Figure 4: Training objectives under a fixed
+video budget. Macro-average Hit@1 (%) is reported
+for classification, retrieval, question answering, tem-
+poral grounding, and the overall Video18 benchmark.
+All students share the same base model, training data,
+and optimization schedule. KL-only performs best in
+all categories and improves Video18 by 3.27 points
+over InfoNCE.
+Continued training of Omni2Vec-7B.
+Starting from the trained Omni2Vec-7B check-
+point, we replay 755 distinct training queries
+from DiDeMo, MSR-VTT, and MSVD across
+128 updates under identical queries, candi-
+dates, and training budgets. The control uses
+InfoNCE, whereas the distillation run adds a
+KL term on queries where the teacher ranks
+an annotated positive first. InfoNCE continu-
+ation achieves 49.73 on Video18, while adding
+KL reaches 49.83, a modest gain of 0.10 points
+over the matched control.
+Comparing objectives from the base
+model.
+Next, we initialize three students
+from Qwen2.5-Omni-7B with identical fresh
+LoRA weights and train each for one epoch
+on 400k video–text pairs, holding data order,
+in-batch candidates, and the optimizer sched-
+ule fixed. For each query, InfoNCE uses the
+annotated positives, whereas KL distillation aligns the student’s candidate distribution with that
+of the frozen WeMM teacher. We compare InfoNCE, forward KL alone, and an equal-weight
+combination of both losses. As shown in Figure 4, KL alone achieves the highest score in every
+reported category, raising Video18 from 44.37 to 47.64 (+3.27 points) and exceeding the mixed
+objective by 1.14 points. These gains extend beyond retrieval: KL improves 15 of the 18 tasks,
+with the largest average gain in question answering (about 5.1 points), followed by retrieval
+(+3.37 points). Because the teacher ranks an annotated positive first on 99.18% of training
+queries within their batches, its output distribution provides useful supervision on the relative
+plausibility of alternative candidates, even when top-1 agreement already holds.
+Overall, KL distillation yields only a small gain during brief continuation but a substantial
+gain when training from the base model for a full epoch. Because these two settings differ in
+initialization, data coverage, and update budget, future work should isolate the effect of the
+starting checkpoint under a fixed data and compute budget, and test whether teachers specialized
+in other retrieval domains provide comparable benefits.
+5.5 Query Adaptation and Instruction Access
+We examine exploratory query adaptation, compare statistical modality directions, and analyze
+the balance between modality control and semantic preservation. Alongside Mod@1 and Joint@1,
+we report within-target accuracy (WT@1): semantic top-1 accuracy after restricting candidates
+to the requested modality while retaining the method’s scores. This diagnostic separates within-
+14
+
+
+Omni2Vec
+target ranking from cross-modality competition.
+We first explore whether a lightweight residual adapter can learn modality-conditioned retrieval
+directly from query representations. The embedding encoder and candidate index remain frozen.
+For a query embedding q, the query-only configuration applies
+eq = norm(q + αAϕ(q)) ,
+(10)
+where Aϕ is a trainable residual adapter. The instruction-augmented configuration additionally
+receives an instruction-only embedding h(u), replacing Aϕ(q) with Aϕ(q, h(u)). Both configura-
+tions use conditional retrieval supervision and within-target ranking preservation, without an
+explicit modality direction or instruction reader. The query embedding q already encodes the
+retrieval instruction; h(u) provides a separate representation of its text.
+Original
+Reworded
+Configuration
+Joint@1 WT@1 Joint@1 WT@1
+Frozen Base
+0.70
+83.75
+0.66
+83.33
+Query-Only Adapter
+29.50
+83.58
+25.48
+82.85
+Query + Instruction Adapter
+49.46
+83.90
+35.20
+83.53
+Table 5: Exploratory query adaptation. Scores are percentages over twelve modality relations.
+Adapters are trained on ten relations, excluding image-to-video and video-to-image. Configurations are
+selected on source-development data and evaluated under original and reworded instructions without
+further adjustment. Both adapters omit explicit modality directions and instruction-reader predictions.
+Table 5 shows that query-only adaptation improves original-instruction Joint@1 from 0.70% to
+29.50%, while retaining 83.58% WT@1. The instruction-augmented configuration reaches 49.46%
+Joint@1 and 83.90% WT@1. These results demonstrate that lightweight adaptation can improve
+conditional retrieval while largely preserving within-target semantic ranking. Under reworded
+instructions, Joint@1 decreases to 25.48% and 35.20% for the two adapters, respectively, while
+WT@1 remains above 82%. The larger changes in Joint@1 than WT@1 suggest that instruction-
+dependent modality selection remains challenging for these configurations. We therefore examine
+training-derived modality directions as an alternative steering mechanism.
+5.6 Effect of Modality Direction Construction
+We compare centroid-, SVD-, and LDA-based directions using the same frozen query embeddings
+and candidate index. Each construction applies q′ = normalize(q + αd) with a shared coefficient
+α = 0.60. Figure 5 shows that target-centroid directions achieve 59.65% Joint@1, substantially
+above the frozen base’s 0.70%. The source–target centroid yields lower Joint@1 (56.77%) but
+higher WT@1 (79.33% versus 75.87%), illustrating different balances between modality control
+and semantic preservation. Increasing the SVD rank from one to three raises Joint@1 from
+32.18% to 59.65%. Rank three reproduces the target-centroid result because it preserves the span
+of the centered modality means. LDA achieves the highest Mod@1 (96.74%), Joint@1 (77.31%),
+and WT@1 (79.99%) among the evaluated constructions at this coefficient.
+These results
+support covariance-aware directions for modality calibration. The comparison evaluates complete
+constructions, including their scaling, under a common coefficient rather than individually
+optimized strengths.
+5.7 Modality Control and Semantic Preservation
+We fix the encoder, LDA directions, candidate vectors, and instruction reader, and vary only the
+shared calibration strength α. The sensitivity grid is {0, 0.1, . . . , 0.9}. The final configuration
+remains α = 0.7, determined by the earlier source-development selection; the test curves are
+15
+
+
+Omni2Vec
+Target
+Centroid
+Source–Target
+Centroid
+SVD
+(Rank 1)
+SVD
+(Rank 2)
+SVD
+(Rank 3)†
+LDA
+20
+40
+60
+80
+100
+Score (%)
+76.4
+68.4
+41.9
+59.2
+76.4
+96.7
+59.7
+56.8
+32.2
+45.6
+59.7
+77.3
+75.9
+79.3
+65.8
+75.1
+75.9
+80.0
+α = 0.6
+Mod@1
+Joint@1
+WT@1
+0
+0.1
+0.2
+0.3
+0.4
+0.5
+0.6
+0.7
+0.8
+0.9
+Calibration strength α
+0
+25
+50
+75
+100
+Accuracy (%)
+99.92
+75.87
+75.83
+α: 0.7 → 0.9
+Joint@1  −1.81 pp
+WT@1     −2.64 pp
+Joint@1 max
+77.64 at α = 0.7
+Mod@1
+Joint@1
+WT@1
+Figure 5: Modality direction construction at
+fixed calibration strength. All methods use the
+same frozen queries and candidates at α = 0.60.
+Mod@1, Joint@1, and WT@1 are averaged over
+twelve retrieval directions under the original instruc-
+tions. SVD projects the centered modality means
+onto their leading right-singular vectors, while LDA
+uses within-modality covariance. †Rank-three SVD
+recovers the centroid directions because the four
+centered means span at most three dimensions.
+Figure 6: Calibration strength and semantic
+preservation. We vary α in q′ = normalize(q +
+αwb
+m), where the instruction reader predicts the
+target modality bm. The encoder, reader, LDA di-
+rections, and candidate vectors remain fixed. WT@1
+measures semantic accuracy within the requested
+modality using the same calibrated scores. Increas-
+ing α from 0.7 to 0.9 raises Mod@1 but lowers both
+Joint@1 and WT@1.
+used only to characterize sensitivity. The frozen base achieves 83.75% WT@1 but only 0.70%
+Joint@1, revealing the gap between retrieval within the target modality and successful retrieval
+from the mixed pool. As shown in Figure 6, Mod@1 increases throughout the evaluated range,
+while Joint@1 initially improves and then declines. WT@1 rises slightly to 83.99% at α = 0.1
+and decreases thereafter.
+From α = 0.5 to 0.6, Joint@1 increases from 65.10% to 77.31%, while WT@1 decreases from
+81.68% to 79.99%. In this range, improved modality selection outweighs the loss in within-target
+ranking accuracy. Increasing α from 0.6 to 0.7 yields a small numerical Joint@1 gain of 0.33
+percentage points, accompanied by a 1.48-point WT@1 decrease. From α = 0.7 to 0.9, Mod@1
+rises from 99.42% to 99.92%, but Joint@1 falls from 77.64% to 75.83% and WT@1 from 78.51%
+to 75.87%. Thus, near-saturated modality compliance does not guarantee better conditional
+retrieval: stronger calibration can increasingly disrupt semantic ranking. With fixed scores and
+consistent tie handling, Joint@1 cannot exceed WT@1. Their difference measures the accuracy
+recoverable through target-modality filtering under unchanged scores. For the frozen base, this
+gap is 83.05 percentage points (83.75% versus 0.70%). It narrows to 0.87 points at α = 0.7
+(78.51% versus 77.64%) and 0.04 points at α = 0.9 (75.87% versus 75.83%). However, WT@1
+at α = 0.9 is 7.88 points below the frozen base. These results distinguish successful modality
+selection from semantic preservation and show why both Joint@1 and WT@1 are needed to
+assess query calibration.
+6 Conclusion and Future Directions
+We presented Omni2Vec, an open and reproducible framework for learning what to retrieve
+and controlling which modality to return. Trained exclusively on public datasets with a multi-
+positive contrastive objective, the encoder achieves an overall score of 54.7 across 190 MMEB-V3
+tasks. Beyond semantic alignment, instruction-conditioned query calibration with fixed LDA
+directions enables explicit control over the requested output modality without modifying the
+candidate index. On OmniSET, this improves Joint@1 from 0.70% to 77.64%, achieving 99.42%
+16
+
+
+Omni2Vec
+modality compliance. Our analysis further reveals a trade-off between modality compliance and
+within-modality semantic preservation, highlighting the importance of jointly modeling these two
+aspects of omni-modal retrieval.
+Future directions.
+Our training dynamics show continued performance improvements with
+increasing training steps and cumulative data exposure, suggesting considerable potential for
+scaling up training data and extending training schedules. Visual tasks, particularly video tasks,
+remain an important direction for improvement. Our analysis demonstrates the benefits of
+increasing the number of sampled video frames, motivating further exploration of richer temporal
+representations and more effective visual input configurations during both training and inference.
+Moreover, KL distillation provides a promising alternative to conventional contrastive learning
+under limited training budgets. In our controlled video experiment, KL distillation outperforms
+InfoNCE by 3.27 points across 18 tasks under matched data and update budgets, suggesting
+that richer teacher supervision can improve learning effectiveness. Future work could extend
+distillation to larger-scale training and other modalities. Finally, while our current approach relies
+on post-hoc query calibration with fixed LDA directions, a promising direction is to incorporate
+modality-conditioned supervision directly into encoder training. By jointly optimizing semantic
+relevance and target-modality compliance, we aim to enable embedding models to intrinsically
+follow modality instructions while preserving fine-grained semantic ranking, reducing the need
+for post-hoc calibration.
+17
+
+
+Omni2Vec
+References
+[1] Adnan El Assadi, Isaac Chung, Chenghao Xiao, Roman Solomatin, Animesh Jha, Rahul Chand,
+Silky Singh, Kaitlyn Wang, Ali Sartaz Khan, Marc Moussa Nasser, et al. MAEB: Massive audio
+embedding benchmark. arXiv preprint arXiv:2602.16008, 2026.
+[2] Simion-Vlad Bogolin, Ioana Croitoru, Hailin Jin, Yang Liu, and Samuel Albanie.
+Cross
+modal retrieval with Querybank Normalisation.
+In Proceedings of the IEEE/CVF Con-
+ference
+on
+Computer
+Vision
+and
+Pattern
+Recognition,
+pages
+5194–5205,
+2022.
+URL
+https://openaccess.thecvf.com/content/CVPR2022/html/Bogolin_Cross_Modal_Retrieval_
+With_Querybank_Normalisation_CVPR_2022_paper.html.
+[3] David Chen and William Dolan. Collecting highly parallel data for paraphrase evaluation. In
+Proceedings of the 49th Annual Meeting of the Association for Computational Linguistics: Human
+Language Technologies, pages 190–200, 2011. URL https://aclanthology.org/P11-1020/.
+[4] Haonan Chen, Sicheng Gao, Radu Timofte, Tetsuya Sakai, and Zhicheng Dou. e5-omni: Explicit
+cross-modal alignment for omni-modal embeddings. arXiv preprint arXiv:2601.03666, 2026. URL
+https://arxiv.org/abs/2601.03666.
+[5] Jianlyu Chen, Shitao Xiao, Peitian Zhang, Kun Luo, Defu Lian, and Zheng Liu. M3-Embedding: Multi-
+linguality, multi-functionality, multi-granularity text embeddings through self-knowledge distillation.
+In Findings of the Association for Computational Linguistics: ACL 2024, pages 2318–2335, 2024.
+doi: 10.18653/v1/2024.findings-acl.137. URL https://aclanthology.org/2024.findings-acl.137/.
+[6] Matt Deitke, Christopher Clark, Sangho Lee, Rohun Tripathi, Yue Yang, Jae Sung Park, Mo-
+hammadreza Salehi, Niklas Muennighoff, Kyle Lo, Luca Soldaini, Jiasen Lu, Taira Anderson,
+Erin Bransom, Kiana Ehsani, Huong Ngo, Yen-Sung Chen, Ajay Patel, Mark Yatskar, Chris
+Callison-Burch, Andrew Head, Rose Hendrix, Favyen Bastani, Eli VanderBilt, Nathan Lam-
+bert, Yvonne Chou, Arnavi Chheda, Jenna Sparks, Sam Skjonsberg, Michael Schmitz, Aaron
+Sarnat, Byron Bischoff, Pete Walsh, Chris Newell, Piper Wolters, Tanmay Gupta, Kuo-Hao
+Zeng, Jon Borchardt, Dirk Groeneveld, Crystal Nam, Sophie Lebrecht, Caitlin Wittlif, Carissa
+Schoenick, Oscar Michel, Ranjay Krishna, Luca Weihs, Noah A. Smith, Hannaneh Hajishirzi,
+Ross B. Girshick, Ali Farhadi, and Aniruddha Kembhavi.
+Molmo and pixmo: Open weights
+and open data for state-of-the-art vision-language models. In IEEE/CVF Conference on Com-
+puter Vision and Pattern Recognition, CVPR 2025, Nashville, TN, USA, June 11-15, 2025,
+pages 91–104. Computer Vision Foundation / IEEE, 2025. doi: 10.1109/CVPR52734.2025.00018.
+URL https://openaccess.thecvf.com/content/CVPR2025/html/Deitke_Molmo_and_PixMo_Open_
+Weights_and_Open_Data_for_State-of-the-Art_CVPR_2025_paper.html.
+[7] Konstantinos Drossos, Samuel Lipping, and Tuomas Virtanen. Clotho: An audio captioning dataset.
+In IEEE International Conference on Acoustics, Speech and Signal Processing, pages 736–740, 2020.
+doi: 10.1109/ICASSP40776.2020.9052990. URL https://arxiv.org/abs/1910.09387.
+[8] Jesse Engel, Cinjon Resnick, Adam Roberts, Sander Dieleman, Mohammad Norouzi, Douglas Eck,
+and Karen Simonyan. Neural audio synthesis of musical notes with WaveNet autoencoders. In
+Proceedings of the 34th International Conference on Machine Learning, volume 70, pages 1068–1077,
+2017. URL https://proceedings.mlr.press/v70/engel17a.html.
+[9] Manuel Faysse, Hugues Sibille, Tony Wu, Bilel Omrani, Gautier Viaud, Céline Hudelot, and Pierre
+Colombo. Colpali: Efficient document retrieval with vision language models. In The Thirteenth
+International Conference on Learning Representations, ICLR 2025, Singapore, April 24-28, 2025.
+OpenReview.net, 2025. URL https://openreview.net/forum?id=ogjBpZ8uSi.
+[10] Eduardo Fonseca, Xavier Favory, Jordi Pons, Frederic Font, and Xavier Serra. FSD50K: An open
+dataset of human-labeled sound events. IEEE/ACM Transactions on Audio, Speech, and Language
+Processing, 30:829–852, 2022. URL https://arxiv.org/abs/2010.00475.
+[11] Raghav Goyal, Samira Ebrahimi Kahou, Vincent Michalski, Joanna Materzynska, Susanne Westphal,
+Heuna Kim, Valentin Haenel, Ingo Fruend, Peter Yianilos, Moritz Mueller-Freitag, Florian Hoppe,
+Christian Thurau, Ingo Bax, and Roland Memisevic. The “something something” video database for
+18
+
+
+Omni2Vec
+learning and evaluating visual common sense. In Proceedings of the IEEE International Conference
+on Computer Vision, pages 5842–5850, 2017. URL https://openaccess.thecvf.com/content_iccv_
+2017/html/Goyal_The_Something_Something_ICCV_2017_paper.html.
+[12] Tiancheng Gu, Kaicheng Yang, Kaichen Zhang, Xiang An, Ziyong Feng, Yueyi Zhang, Weidong Cai,
+Jiankang Deng, and Lidong Bing. Unime-v2: Mllm-as-a-judge for universal multimodal embedding
+learning. In Proceedings of the Fortieth AAAI Conference on Artificial Intelligence and Thirty-
+Eighth Conference on Innovative Applications of Artificial Intelligence and Sixteenth Symposium on
+Educational Advances in Artificial Intelligence, AAAI’26/IAAI’26/EAAI’26. AAAI Press, 2026. ISBN
+978-1-57735-906-7. doi: 10.1609/aaai.v40i26.39284. URL https://doi.org/10.1609/aaai.v40i26.39284.
+[13] William Havard, Laurent Besacier, and Olivier Rosec. SPEECH-COCO: 600k visually grounded spoken
+captions aligned to MSCOCO data set. In GLU 2017 International Workshop on Grounding Language
+Understanding, pages 42–46, 2017. doi: 10.21437/GLU.2017-9. URL https://www.isca-archive.org/
+glu_2017/havard17_glu.html.
+[14] Lisa Anne Hendricks, Oliver Wang, Eli Shechtman, Josef Sivic, Trevor Darrell, and Bryan Russell.
+Localizing moments in video with natural language. In Proceedings of the IEEE International
+Conference on Computer Vision, pages 5803–5812, 2017.
+URL https://openaccess.thecvf.com/
+content_iccv_2017/html/Hendricks_Localizing_Moments_in_ICCV_2017_paper.html.
+[15] Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang,
+and Weizhu Chen. LoRA: Low-rank adaptation of large language models. In International Conference
+on Learning Representations, 2022. URL https://arxiv.org/abs/2106.09685.
+[16] Haohang Huang, Xuan Lu, Mingyi Su, Xuan Zhang, Ziyan Jiang, Ping Nie, Kai Zou, Tomas Pfister,
+Wenhu Chen, Wei Zhang, Xiaoyu Shen, and Rui Meng. MMEB-V3: Measuring the performance
+gaps of omni-modality embedding models. arXiv preprint arXiv:2604.23321, 2026. URL https:
+//arxiv.org/abs/2604.23321.
+[17] Chuong Huynh, Manh Luong, and Abhinav Shrivastava. Efficient and high-fidelity omni modality
+retrieval. arXiv preprint arXiv:2603.02098, 2026. URL https://arxiv.org/abs/2603.02098.
+[18] Ting Jiang, Minghui Song, Zihan Zhang, Haizhen Huang, Weiwei Deng, Feng Sun, Qi Zhang, Deqing
+Wang, and Fuzhen Zhuang. E5-V: Universal embeddings with multimodal large language models.
+arXiv preprint arXiv:2407.12580, 2024. URL https://arxiv.org/abs/2407.12580.
+[19] Ziyan Jiang, Rui Meng, Xinyi Yang, Semih Yavuz, Yingbo Zhou, and Wenhu Chen. VLM2Vec:
+Training vision-language models for massive multimodal embedding tasks. In International Conference
+on Learning Representations, 2025. URL https://arxiv.org/abs/2410.05160.
+[20] Vladimir Karpukhin, Barlas Oguz, Sewon Min, Patrick Lewis, Ledell Wu, Sergey Edunov, Danqi Chen,
+and Wen-tau Yih. Dense passage retrieval for open-domain question answering. In Proceedings of the
+2020 conference on empirical methods in natural language processing (EMNLP), pages 6769–6781,
+2020.
+[21] Prannay Khosla, Piotr Teterwak, Chen Wang, Aaron Sarna, Yonglong Tian, Phillip Isola, Aaron
+Maschinot, Ce Liu, and Dilip Krishnan. Supervised contrastive learning. In Advances in Neural
+Information Processing Systems, volume 33, pages 18661–18673, 2020.
+[22] Chris Dongjoo Kim, Byeongchang Kim, Hyunmin Lee, and Gunhee Kim. AudioCaps: Generating
+captions for audios in the wild. In Proceedings of the 2019 Conference of the North American Chapter
+of the Association for Computational Linguistics: Human Language Technologies, Volume 1 (Long
+and Short Papers), pages 119–132, 2019. doi: 10.18653/v1/N19-1011. URL https://aclanthology.org/
+N19-1011/.
+[23] Hanyu Lai, Xiao Liu, Iat Long Iong, Shuntian Yao, Yuxuan Chen, Pengbo Shen, Hao Yu, Hanchen
+Zhang, Xiaohan Zhang, Yuxiao Dong, and Jie Tang. AutoWebGLM: A large language model-based
+web navigating agent. arXiv preprint arXiv:2404.03648, 2024. URL https://arxiv.org/abs/2404.03648.
+19
+
+
+Omni2Vec
+[24] Patrick Lewis, Ethan Perez, Aleksandra Piktus, Fabio Petroni, Vladimir Karpukhin, Naman Goyal,
+Heinrich Küttler, Mike Lewis, Wen-tau Yih, Tim Rocktäschel, et al. Retrieval-augmented generation
+for knowledge-intensive nlp tasks. Advances in neural information processing systems, 33:9459–9474,
+2020.
+[25] Binxu Li, Yuhui Zhang, Xiaohan Wang, Weixin Liang, Ludwig Schmidt, and Serena Yeung-Levy.
+Closing the modality gap for mixed modality search. arXiv preprint arXiv:2507.19054, 2025. URL
+https://arxiv.org/abs/2507.19054.
+[26] Junnan Li, Dongxu Li, Caiming Xiong, and Steven Hoi. BLIP: Bootstrapping language-image
+pre-training for unified vision-language understanding and generation. In International Conference
+on Machine Learning (ICML), pages 12888–12900, 2022.
+[27] Mingxin Li, Yanzhao Zhang, Dingkun Long, Keqin Chen, Sibo Song, Shuai Bai, Zhibo Yang, Pengjun
+Xie, An Yang, Dayiheng Liu, et al. Qwen3-vl-embedding and qwen3-vl-reranker: A unified framework
+for state-of-the-art multimodal retrieval and ranking. arXiv preprint arXiv:2601.04720, 2026.
+[28] Xing Han Lu, Zdeněk Kasner, and Siva Reddy. WebLINX: Real-world website navigation with
+multi-turn dialogue. In Proceedings of the 41st International Conference on Machine Learning, volume
+235, pages 33007–33056, 2024. URL https://proceedings.mlr.press/v235/lu24e.html.
+[29] Xuan Lu, Sifan Liu, Bochao Yin, Yongqi Li, Xinghao Chen, Hui Su, Yaohui Jin, Wenjun Zeng,
+and Xiaoyu Shen. MultiConIR: Towards multi-condition information retrieval. In Findings of
+the Association for Computational Linguistics: EMNLP 2025, pages 13471–13494, 2025.
+URL
+https://aclanthology.org/2025.findings-emnlp.726/.
+[30] Xuan Lu, Haohang Huang, Rui Meng, Yaohui Jin, Wenjun Zeng, and Xiaoyu Shen. Tools are
+under-documented: Simple document expansion boosts tool retrieval. In International Conference on
+Learning Representations (ICLR), 2026. URL https://openreview.net/forum?id=g9D9MgG7iW.
+[31] Xuan Lu, Kangle Li, Haohang Huang, Rui Meng, Wenjun Zeng, and Xiaoyu Shen. Beyond global
+similarity: Multi-conditional retrieval for fine-grained cross-modal understanding. In Proceedings of
+the IEEE/CVF Conference on Computer Vision and Pattern Recognition, pages 9699–9709, 2026.
+[32] Quentin Macé, António Loison, and Manuel Faysse. ViDoRe benchmark v2: Raising the bar for
+visual retrieval. arXiv preprint arXiv:2505.17166, 2025. URL https://arxiv.org/abs/2505.17166.
+[33] Rui Meng, Ziyan Jiang, Ye Liu, Mingyi Su, Xinyi Yang, Yuepeng Fu, Can Qin, Zeyuan Chen, Ran Xu,
+Caiming Xiong, Yingbo Zhou, Wenhu Chen, and Semih Yavuz. VLM2Vec-V2: Advancing multimodal
+embedding for videos, images, and visual documents. arXiv preprint arXiv:2507.04590, 2025. URL
+https://arxiv.org/abs/2507.04590.
+[34] Niklas Muennighoff, Nouamane Tazi, Loïc Magne, and Nils Reimers. MTEB: Massive text embedding
+benchmark. In Proceedings of the 17th Conference of the European Chapter of the Association for
+Computational Linguistics (EACL), 2023. URL https://arxiv.org/abs/2210.07316.
+[35] Chang Nie, Chaoyou Fu, Junlan Feng, and Caifeng Shan. EvoEmbedding: Evolvable representations
+for long-context retrieval and agentic memory.
+arXiv preprint arXiv:2606.21649, 2026.
+URL
+https://arxiv.org/abs/2606.21649.
+[36] Ovis-Embedding Team. Ovis-Embedding: Pushing the frontiers of universal omni-modal embeddings.
+arXiv preprint arXiv:2609.25165, 2026. URL https://arxiv.org/abs/2609.25165.
+[37] Fabian Paischer, Markus Hofmarcher, Sepp Hochreiter, and Thomas Adler.
+Linear alignment
+of vision-language models for image captioning.
+arXiv preprint arXiv:2307.05591, 2023.
+URL
+https://arxiv.org/abs/2307.05591.
+[38] Alec Radford, Jong Wook Kim, Chris Hallacy, Aditya Ramesh, Gabriel Goh, Sandhini Agarwal,
+Girish Sastry, Amanda Askell, Pamela Mishkin, Jack Clark, Gretchen Krueger, and Ilya Sutskever.
+Learning transferable visual models from natural language supervision. In International Conference
+on Machine Learning (ICML), 2021. URL https://arxiv.org/abs/2103.00020.
+20
+
+
+Omni2Vec
+[39] Ruiyang Ren, Yingqi Qu, Jing Liu, Wayne Xin Zhao, QiaoQiao She, Hua Wu, Haifeng Wang, and Ji-
+Rong Wen. RocketQAv2: A joint training method for dense passage retrieval and passage re-ranking.
+In Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing, pages
+2825–2835. Association for Computational Linguistics, 2021. doi: 10.18653/v1/2021.emnlp-main.224.
+URL https://aclanthology.org/2021.emnlp-main.224/.
+[40] Justin Salamon, Christopher Jacoby, and Juan Pablo Bello. A dataset and taxonomy for urban sound
+research. In Proceedings of the 22nd ACM International Conference on Multimedia, 2014. URL
+https://zenodo.org/records/1203745.
+[41] Zhengliang Shi, Yuhan Wang, Lingyong Yan, Pengjie Ren, Shuaiqiang Wang, Dawei Yin, and
+Zhaochun Ren. Retrieval models aren’t tool-savvy: Benchmarking tool retrieval for large language
+models. In Findings of the Association for Computational Linguistics: ACL 2025, 2025. URL
+https://aclanthology.org/2025.findings-acl.1258/.
+[42] Tingyu Song, Mingxin Li, Yanzhao Zhang, Dingkun Long, Chu Liu, Pengjun Xie, Yilun Zhao, and
+Shu Wu. CORE: Improving compositional reasoning in MLLM embedding via reranker distillation.
+arXiv preprint arXiv:2609.04083, 2026. URL https://arxiv.org/abs/2609.04083.
+[43] Changli Tang, Qinfan Xiao, Ke Mei, Tianyi Wang, Fengyun Rao, and Chao Zhang. WAVE: Learning
+unified & versatile audio-visual embeddings with multimodal LLM. arXiv preprint arXiv:2509.21990,
+2025. URL https://arxiv.org/abs/2509.21990.
+[44] Yapeng Tian, Jing Shi, Bochen Li, Zhiyao Duan, and Chenliang Xu. Audio-visual event localization
+in unconstrained videos. In Proceedings of the European Conference on Computer Vision, pages
+247–263, 2018. URL https://openaccess.thecvf.com/content_ECCV_2018/html/Yapeng_Tian_
+Audio-Visual_Event_Localization_ECCV_2018_paper.html.
+[45] Aaron van den Oord, Yazhe Li, and Oriol Vinyals. Representation learning with contrastive predictive
+coding. arXiv preprint arXiv:1807.03748, 2018. URL https://arxiv.org/abs/1807.03748.
+[46] Zifei Wang, Wei Wen, Qiang Ji, Qian-Wen Zhang, Ruizhi Qiao, He Liu, Xing Sun, and Qiang
+Lin. OmniEVIE: Evidence-vector-informed embedding for multi-modal retrieval. arXiv preprint
+arXiv:2611.32203, 2026. URL https://arxiv.org/abs/2611.32203.
+[47] Pete Warden. Speech commands: A dataset for limited-vocabulary speech recognition. arXiv preprint
+arXiv:1804.03209, 2018. URL https://arxiv.org/abs/1804.03209.
+[48] Orion Weller, Benjamin Chang, Sean MacAvaney, Kyle Lo, Arman Cohan, Benjamin Van Durme,
+Dawn Lawrie, and Luca Soldaini. FollowIR: Evaluating and teaching information retrieval models to
+follow instructions. In Proceedings of the 2025 Conference of the Nations of the Americas Chapter
+of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long
+Papers), pages 11926–11942, 2025. URL https://arxiv.org/abs/2403.15246.
+[49] Orion Weller, Benjamin Van Durme, Dawn Lawrie, Ashwin Paranjape, Yuhao Zhang, and Jack Hessel.
+Promptriever: Instruction-trained retrievers can be prompted like language models. In International
+Conference on Learning Representations, 2025. URL https://proceedings.iclr.cc/paper_files/paper/
+2025/hash/2cefdb2c4c3274b78cd450bac35228df-Abstract-Conference.html.
+[50] Chenghao Xiao, Hou Pong Ken Chan, Hao Zhang, Weiwen Xu, Mahani Aljunied, and Yu Rong. Scaling
+language-centric omnimodal representation learning. Advances in Neural Information Processing
+Systems, 38:158370–158401, 2026.
+[51] Jilan Xu, Carl Thomé, Danijela Horak, Weidi Xie, and Andrew Zisserman. Scaling audio-text
+retrieval with multimodal large language models. arXiv preprint arXiv:2602.18010, 2026. URL
+https://arxiv.org/abs/2602.18010.
+[52] Jin Xu et al.
+Qwen2.5-Omni technical report.
+arXiv preprint arXiv:2503.20215, 2025.
+URL
+https://arxiv.org/abs/2503.20215.
+21
+
+
+Omni2Vec
+[53] Jun Xu, Tao Mei, Ting Yao, and Yong Rui. MSR-VTT: A large video description dataset for
+bridging video and language. In Proceedings of the IEEE Conference on Computer Vision and Pattern
+Recognition, pages 5288–5296, 2016. URL https://www.cv-foundation.org/openaccess/content_cvpr_
+2016/html/Xu_MSR-VTT_A_Large_CVPR_2016_paper.html.
+[54] Mengyao Xu, Wenfei Zhou, Yauhen Babakhin, Gabriel Moreira, Ronay Ak, Radek Osmulski, Bo Liu,
+Even Oldridge, and Benedikt Schifferer. Omni-embed-nemotron: A unified multimodal retrieval
+model for text, image, audio, and video.
+arXiv preprint arXiv:2510.03458, 2025.
+URL https:
+//arxiv.org/abs/2510.03458.
+[55] Yue Yang, Ajay Patel, Matt Deitke, Tanmay Gupta, Luca Weihs, Andrew Head, Mark Yatskar, Chris
+Callison-Burch, Ranjay Krishna, Aniruddha Kembhavi, and Christopher Clark. Scaling text-rich
+image understanding via code-guided synthetic multimodal data generation. In Proceedings of the
+63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers),
+pages 17486–17505, 2025. doi: 10.18653/v1/2025.acl-long.855. URL https://aclanthology.org/2025.
+acl-long.855/.
+[56] Shi Yu, Chaoyue Tang, Bokai Xu, Junbo Cui, Junhao Ran, Yukun Yan, Zhenghao Liu, Shuo Wang,
+Xu Han, Zhiyuan Liu, and Maosong Sun. Visrag: Vision-based retrieval-augmented generation on
+multi-modality documents. In The Thirteenth International Conference on Learning Representations,
+ICLR 2025, Singapore, April 24-28, 2025. OpenReview.net, 2025. URL https://openreview.net/
+forum?id=zG459X3Xge.
+[57] Ruohong Zhang, Liangke Gui, Zhiqing Sun, Yihao Feng, Keyang Xu, Yuanhan Zhang, Di Fu,
+Chunyuan Li, Alexander Hauptmann, Yonatan Bisk, and Yiming Yang. Direct preference optimization
+of video large multimodal models from language model reward. arXiv preprint arXiv:2404.01258,
+2024. URL https://arxiv.org/abs/2404.01258.
+[58] Xin Zhang, Yanzhao Zhang, Wen Xie, Mingxin Li, Ziqi Dai, Dingkun Long, Pengjun Xie, Meishan
+Zhang, Wenjie Li, and Min Zhang. GME: Improving universal multimodal retrieval by multimodal
+LLMs. arXiv preprint arXiv:2412.16855, 2024. URL https://arxiv.org/abs/2412.16855.
+[59] Xuan Zhang, Ziyan Jiang, Rui Meng, Yifei Leng, Zhenbang Xiao, Zora Zhiruo Wang, Yanyi Shang,
+and Dehan Kong. Universal retrieval for multimodal trajectory modeling. In ICML 2025 Workshop
+on Computer Use Agents, 2025.
+[60] Jianqun Zhou, Yuanlei Zheng, Wei Chen, Qianqian Zheng, Zeyuan Shang, Wei Zhang, Rui Meng,
+and Xiaoyu Shen. Beyond content relevance: Evaluating instruction following in retrieval models. In
+International Conference on Learning Representations (ICLR), 2025. URL https://openreview.net/
+forum?id=OlRjxSuSwl.
+[61] Junjie Zhou, Ke Mei, Lei Li, Tianyi Wang, Fengyun Rao, and Jing Lyu. Wemm-embedding: Wechat
+multi-modal embedding technical report, 2026. URL https://arxiv.org/abs/2608.24053.
+[62] Shuyan Zhou, Frank F. Xu, Hao Zhu, Xuhui Zhou, Robert Lo, Abishek Sridhar, Xianyi Cheng,
+Tianyue Ou, Yonatan Bisk, Daniel Fried, Uri Alon, and Graham Neubig.
+WebArena:
+A
+realistic web environment for building autonomous agents.
+In International Conference on
+Learning Representations, 2024. URL https://proceedings.iclr.cc/paper_files/paper/2024/hash/
+4410c0711e9154a7a2d26f9b3816d1ef-Abstract-Conference.html.
+[63] Yuchen Zhuang, Aaron Trinh, Rushi Qiang, Haotian Sun, Chao Zhang, Hanjun Dai, and Bo Dai.
+Towards better instruction following retrieval models. arXiv preprint arXiv:2505.21439, 2025. URL
+https://arxiv.org/abs/2505.21439.
+22
+
+
+Omni2Vec
+A Training Data Sources and Construction
+A.1 Overview and Data Composition
+Omni2Vec is trained on publicly available datasets spanning eight retrieval families: image, video,
+visual documents, audio, text, tools, GUI trajectories, and agent memory. These sources provide
+complementary supervision for general semantic matching, instruction-dependent retrieval, and
+agent-oriented applications. Table 6 summarizes the reference training mixture. The reported
+proportions measure query–positive training exposures rather than unique media assets. Different
+queries or retrieval relations may share the same underlying content, and repeated sampling
+contributes additional exposures.
+Family
+Exposure share Public data sources
+Image
+27.1% MMEB image training collection [19].
+Video
+16.9% MSR-VTT [53], MSVD [3], DiDeMo [14], LLaVA-Hound [57],
+and Something-Something V2 [11].
+Visual
+docu-
+ments
+15.8% PixMo-Docs [6, 55], ColPali training set [9], and VisRAG in-
+domain training data [56].
+Audio
+8.8% AudioCaps [22], AVE [44], Clotho [7], Speech-COCO [13],
+FSD50K [10], NSynth [8], Speech Commands [47], and Ur-
+banSound8K [40].
+Text
+13.1% BGE-M3 training data [5], Promptriever [49], and the MS
+MARCO component of InF-IR [63].
+Tools
+9.6% ToolRet [41] and Tool-REX [30] training sets.
+GUI
+3.8% AutoWebGLM [23], WebArena [62], and WebLINX [28].
+Memory
+4.9% EvoTrain-180K [35], converted into query–evidence retrieval
+pairs.
+Total
+100.0% Eight retrieval families.
+Table 6: Reference training mixture. Shares are rounded proportions of query–positive training
+exposures, not unique-asset counts. A dataset may contribute multiple retrieval relations.
+A.2 Family-Specific Construction
+Image.
+We preserve the task relations in the MMEB training collection [19]. Classification pairs
+images with category descriptions; visual question answering pairs image-conditioned questions
+with annotated answers; image–text sources provide cross-modal pairs; and composed retrieval
+combines a reference image with a modification instruction to retrieve the target image. Repeated
+references to the same image retain a shared media identity.
+Video.
+MSR-VTT [53], MSVD [3], DiDeMo [14], LLaVA-Hound [57], and Something-Something
+V2 [11] provide caption, question-answer, and action-label supervision. We preserve clip identities
+when constructing text–video, video-question-answering, and action-classification relations. The
+reference configuration uniformly samples at most eight frames per clip. Multiple captions
+or questions associated with one clip are counted as distinct supervision records rather than
+independent videos.
+Visual Documents.
+We use query–page pairs from ColPali [9] and VisRAG [56], together
+with question–answer annotations from PixMo-Docs [6, 55]. For PixMo-Docs, the question serves
+as the query and the corresponding document image as the positive candidate; the answer is
+not appended to the candidate input. Questions referring to the same page share its candidate
+identity, while distinct pages remain separate retrieval items.
+23
+
+
+Omni2Vec
+Audio.
+We use AudioCaps [22], AVE [44], Clotho [7], Speech-COCO [13], FSD50K [10],
+NSynth [8], Speech Commands [47], and UrbanSound8K [40]. The mixture covers caption
+retrieval, speech, environmental sounds, instrument classification, and audio–visual associations.
+Waveforms are decoded and resampled using the backbone’s native audio frontend. Paired
+examples retain recording identities, while classification labels are qualified by their source.
+For sources such as Speech-COCO, linked image assets are retained to preserve the released
+cross-modal relations.
+Text.
+BGE-M3 [5] provides general and multilingual retrieval supervision. Promptriever [49]
+and the MS MARCO component of InF-IR [63] contribute instruction-dependent relevance
+annotations. We normalize field types and whitespace while preserving instructions and their
+semantic constraints. We retain selected source-provided negatives from the instruction-retrieval
+collections.
+Tool Documents.
+We represent tools using their released textual descriptions. For ToolRet [41],
+each query contributes one deterministically selected positive and one source-provided negative.
+Candidates matching a known positive description for that query are excluded from negative
+selection. Tool-REX [30] contributes released query–tool positives; randomly constructed rejected
+responses are not used as semantic hard negatives. Normalized tool descriptions receive consistent
+candidate identities.
+GUI Trajectories.
+We construct instruction-to-trajectory and instruction-conditioned view-
+retrieval examples from AutoWebGLM [23], WebArena [62], and WebLINX [28]. Textual views
+retain the released instruction, action, or state descriptions, and visual views use the associated
+screenshots. For a view containing multiple screenshots, the reference single-image configuration
+uses the final screenshot. Trajectory and relation identities retain the association between each
+request and its target view.
+Agent Memory.
+We construct query–memory pairs from EvoTrain-180K [35]. The final user
+request serves as the query, and annotated evidence indices identify relevant historical turns.
+When several turns are relevant, we concatenate their text in the annotation-provided order into
+one positive memory document. The final query and its target assistant response are excluded
+from this document. Single-evidence examples retain a one-turn positive.
+This construction yields approximately 116K usable session-level records. Identical normalized
+positive documents share a candidate identity. Each record pairs a query with aggregated
+evidence rather than expanding the session into separate query–turn examples. Encoding follows
+the length limits of the training configuration.
+A.3 Sampling and Data Validation
+We control exposure at both the family and source levels, using finite selections and source-specific
+caps for large collections. Sampling and ordering account for repeated labels, queries, and media
+assets to maintain diversity within compatible retrieval comparisons. Repeated use of a source
+or asset is included in the reported exposure counts.
+Before training, we validate query and candidate fields and required media references. Sampler
+padding is masked from the loss. Source-qualified identifiers preserve task compatibility and
+known positive relations throughout preprocessing and distributed training.
+The general-retrieval mixture uses released training data. OmniSET and other evaluation-only
+resources are excluded from this inventory. The data used to estimate calibration statistics and
+24
+
+
+Omni2Vec
+select hyperparameters are documented separately from the general-retrieval mixture.
+A.4 Reproducibility
+All sources are publicly accessible through their dataset releases, subject to the original access and
+licensing conditions. We plan to release the training configurations, data-processing scripts, and
+source manifests, including dataset identifiers, split specifications, selection rules, and sampling
+parameters. These materials will document how the training mixture is constructed from the
+upstream releases and support reproduction without requiring redistribution of the underlying
+media.
+B Implementation Details
+B.1 Backbone and Embedding Training
+We initialize Omni2Vec from the Thinker component of Qwen2.5-Omni-3B/7B and share the
+encoder between queries and candidates. Attention-masked mean pooling over the final language-
+layer hidden states, including valid multimodal positions, produces 2,048-dimensional embeddings
+for the 3B model and 3,584-dimensional embeddings for the 7B model. We apply ℓ2 normalization
+and compute retrieval scores by inner product.
+We train approximately 40.4 million LoRA parameters in the language-model attention and
+feed-forward projections. The LoRA rank, scaling parameter, and dropout are 16, 64, and 0.1,
+respectively. The pretrained backbone and visual/audio frontends remain frozen.
+The reference configuration uses AdamW with a peak learning rate of 10−5, 1,000 warmup
+updates, and linear decay. Training uses bfloat16 on eight GPUs, with a per-device batch
+size of eight and no gradient accumulation, yielding a global batch size of 64. The contrastive
+temperature is τ = 0.02.
+B.2 Input Processing
+We use the backbone’s native multimodal processor with consistent preprocessing during training
+and evaluation. The maximum sequence length is 4,096 tokens. Images use dynamic resizing
+with a maximum pixel budget of 1,003,520; videos use up to eight temporally sampled frames
+sharing the same aggregate pixel budget. Audio is resampled to 16 kHz. Task instructions are
+included in the encoder input, while storage paths and bookkeeping identifiers are excluded.
+B.3 Training Dynamics by Task Family
+To complement the aggregate training loss reported in Figure 3, we examine training dynamics
+separately for the eight task families. Figures 7 and 8 show the loss trajectories of Omni2Vec-3B
+and Omni2Vec-7B over the full training run, together with zoomed views from 5,000 global
+updates onward.
+Most task families exhibit a sharp initial reduction in loss, followed by slower improvement or
+fluctuations around lower values. The family-level trajectories also reveal differences that are
+less apparent in the aggregate curve: text loss reaches a low level early, whereas several other
+families exhibit more gradual declines and persistent window-to-window fluctuations. The relative
+ordering of the two models varies across task families and training stages. These curves provide
+a more granular view of optimization, but absolute loss magnitudes should not be interpreted as
+directly comparable measures of difficulty or downstream performance across task families.
+25
+
+
+Omni2Vec
+0.0
+0.5
+1.0
+1.5
+Text   ·   6,500 updates
+0.005
+0.010
+0.015
+0.020
+0.025
+0.0
+0.5
+1.0
+Video   ·   8,343 updates
+0.05
+0.10
+0.15
+0.20
+0
+1
+2
+Image   ·   13,419 updates
+0.3
+0.4
+0.5
+0.6
+0.7
+0
+10k
+20k
+30k
+40k
+49.5k
+0
+1
+2
+Audio   ·   4,348 updates
+5k
+10k
+20k
+30k
+40k
+49.5k
+0.4
+0.6
+0.8
+Training loss by task family
+All updates
+From 5,000 updates
+Cumulative training updates
+Mean loss (common scale)
+Omni2Vec-3B
+Omni2Vec-7B
+Figure 7: Training loss by task family: text, video, image, and audio. Mean training loss on
+the common scale for Omni2Vec-3B and Omni2Vec-7B. The left column shows the full training run, and
+the right column shows a zoomed view from 5,000 global updates onward. The horizontal axis denotes
+cumulative global training updates, rather than updates within an individual task family. The count
+accompanying each family name indicates the number of training updates assigned to that family over the
+full run. Axis ranges vary across panels to highlight within-family training dynamics.
+26
+
+
+Omni2Vec
+0
+1
+2
+VisDoc   ·   7,815 updates
+0.3
+0.4
+0.5
+0
+1
+2
+3
+4
+Tool   ·   4,747 updates
+0.15
+0.20
+0.25
+0
+1
+2
+GUI   ·   1,907 updates
+0.2
+0.4
+0.6
+0.8
+1.0
+0
+10k
+20k
+30k
+40k
+49.5k
+0.0
+0.5
+1.0
+1.5
+Memory   ·   2,419 updates
+5k
+10k
+20k
+30k
+40k
+49.5k
+0.10
+0.15
+0.20
+Training loss by task family
+All updates
+From 5,000 updates
+Cumulative training updates
+Mean loss (common scale)
+Omni2Vec-3B
+Omni2Vec-7B
+Figure 8: Training loss by task family: visual documents, tools, GUI, and memory. The
+plotting conventions follow Figure 7: the left column shows the full training run, and the right column
+shows the trajectory from 5,000 global updates onward. Counts indicate the total training updates
+assigned to each family, and axis ranges vary across panels.
+27
+
+
+Omni2Vec
+B.4 Training-Derived LDA Directions
+We estimate four fixed modality directions from 20,886 deduplicated training candidates labeled
+as text, image, video, or audio. OmniSET evaluation candidates are excluded.
+Let zj be a normalized candidate embedding, mj its modality, µm the modality mean, and ¯µ the
+unweighted mean of the four modality means. We compute
+Σ = 1
+N
+N
+X
+j=1
+(zj −µmj)(zj −µmj)⊤,
+Σreg = (1 −λ)Σ + λtr(Σ)
+d
+I,
+(11)
+where d = 3,584 and λ = 0.1. We solve vm = Σ−1
+reg(µm −¯µ) and scale each direction by its
+empirical target-versus-rest mean score separation:
+∆m = E[v⊤
+mz | modality = m] −E[v⊤
+mz | modality̸ = m],
+wm = vm/∆m.
+(12)
+This yields unit mean score separation for each direction, rather than unit vector norm. Statistics
+and linear solves use float64; the fixed directions are stored in float32.
+B.5 Instruction Reader and Calibration
+The instruction reader applies a nonaffine LayerNorm and a four-class linear classifier to an
+instruction-only embedding from the frozen encoder. We train it with inverse-frequency-weighted
+cross-entropy using AdamW, a learning rate of 10−3, and weight decay of 0.01. Training uses full
+batches of 70 instructions for up to 300 updates. Checkpoints are evaluated every 25 updates
+and selected by development cross-entropy on 20 instructions. Reader experiments use seeds 42,
+43, and 44.
+The template set covers ten directed modality relations, with seven training wordings and two
+development wordings per relation. Image-to-video and video-to-image templates are held out,
+while all four target-modality classes are represented.
+Given a query embedding q and predicted target modality bm, we apply
+eq =
+q + αwb
+m
+∥q + αwb
+m∥2
+.
+(13)
+We select a shared α by Joint@1 on 3,604 source-development requests using predicted instruction
+routing. The search grid is {0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9}, with ties favoring the smaller
+value. The selected strength is α = 0.7.
+Training and source-development partitions are separated by source groups and content keys. The
+configuration is fixed before test evaluation. Calibration uses instruction text without candidate-
+modality filtering and leaves the candidate embeddings and index unchanged. Ordinary retrieval
+uses the original query embedding; requests with an explicit target modality enable calibration.
+C Evaluation Protocols and Baseline Configurations
+C.1 MMEB-V3 Aggregation
+We evaluate 190 tasks: 37 Image, 18 Video, 24 VisDoc, 11 Audio, 53 Text, 35 Tool, 8 GUI, and 4
+Memory tasks. Text and VisDoc use nDCG@5 with linear relevance gains; the remaining families
+use Hit@1. The overall score is the unweighted mean across tasks, equivalently weighting family
+means by task counts.
+28
+
+
+Omni2Vec
+C.2 OmniSET Candidates and Metrics
+OmniSET contains 202 semantic contents evaluated across 12 directed T/I/V/A relations,
+excluding same-modality retrieval, yielding 2,424 queries. We retain the released per-query
+mixed-modality candidate pools and preserve candidate eligibility when using shared embedding
+caches. Original and reworded instructions share the same content and candidate pools and are
+evaluated separately. Mod@1 measures top-ranked target-modality compliance; Joint@1 requires
+both correct semantic identity and modality. WT@1 measures semantic accuracy after restricting
+each method’s ranking to the target modality, providing an oracle-filtered diagnostic.
+C.3 Post-hoc Baselines and Parameter Selection
+All post-hoc baselines use the frozen Omni2Vec encoder. Procrustes fits an orthogonal query-to-
+positive mapping, while OLS fits an unconstrained least-squares mapping with singular-value
+truncation. QB-Norm uses training-query banks to normalize gallery similarities: IS applies
+normalization throughout, whereas DIS activates it when the top-ranked gallery item belongs to
+a bank-derived activation set. GR-CLIP subtracts training-derived modality means from queries
+and candidates and renormalizes both, requiring updated candidate embeddings.
+Global configurations use a shared mapping or query bank. TC denotes our target-conditioned
+extension, which selects a target-specific mapping or bank partition trained across source
+modalities without changing candidate eligibility. TC inference uses the instruction reader; its
+predictions agree with the annotated target modalities on all evaluated original and reworded
+instructions.
+Mappings and query banks use 14,316 training relations. Hyperparameters are selected by
+Joint@1 on 3,604 source-development requests and fixed before testing:
+• OLS relative singular-value cutoffs: {10−5, 10−4, 10−3, 10−2}.
+• Linear-map mixing weights: {0, 0.25, 0.5, 0.75, 1}; the reported configurations select full
+mapping.
+• QB-Norm inverse temperatures: {1, 5, 10, 20, 50}, with DIS activation top-k ∈{1, 5}. The
+official default (20, 1) is reported separately where indicated.
+Keyword-based hard filtering is a metadata-assisted reference that restricts candidates to the
+requested modality before ranking.
+D Detailed Results on MMEB-V3
+Tables 7, 8, 9, 10, 11, and 12 present results for image, video, visual-document, audio, text,
+and agent retrieval, respectively. Each table reports modality-level and task-category averages,
+followed by scores on individual datasets, enabling a closer comparison of model strengths across
+different retrieval settings. We report NDCG@5 for text and visual-document tasks and Hit@1
+for the remaining task families, with all scores expressed as percentages. Aggregate scores are
+computed as unweighted averages over the corresponding tasks. For each Omni2Vec model, all
+reported results use the same checkpoint across task families.
+29
+
+
+Omni2Vec
+Dataset
+Qwen3-VL
+Qwen3-VL
+VLM2Vec
+VLM2Vec GME WAVE
+Omni-Embed
+-Embedding(2B) -Embedding(8B) -Qwen2VL (7B) -V2.0 (2B)
+(7B)
+(7B)
+-Nemotron (3B)
+Avg - Image (37 tasks, Hit@1)
+69.5
+72.1
+63.6
+63.3
+55.2
+41.5
+43.4
+I-CLS (10)
+63.6
+65.2
+62.8
+62.9
+57.6
+50.1
+48.3
+I-QA (10)
+71.5
+76.8
+56.5
+56.4
+34.6
+26.3
+19.9
+I-RET (13)
+68.4
+69.0
+69.4
+69.6
+71.2
+42.1
+56.1
+I-VG (4)
+82.9
+87.7
+81.9
+77.1
+59.5
+56.1
+48.9
+ImageNet-1K
+71.2
+75.3
+80.2
+80.8
+64.7
+43.8
+61.6
+N24News
+65.2
+64.4
+79.5
+73.0
+50.3
+43.7
+36.7
+HatefulMemes
+59.7
+68.4
+70.3
+55.8
+53.9
+51.1
+48.8
+VOC2007
+84.1
+84.8
+80.6
+84.9
+80.1
+79.9
+53.2
+SUN397
+67.9
+64.7
+77.3
+70.9
+69.4
+64.1
+55.1
+Place365
+37.8
+37.6
+37.2
+36.1
+39.1
+34.0
+31.9
+ImageNet-A
+59.9
+61.6
+57.6
+47.6
+40.6
+25.2
+42.0
+ImageNet-R
+91.1
+92.0
+74.2
+89.3
+83.9
+69.1
+82.8
+ObjectNet
+78.7
+78.2
+40.5
+65.1
+69.0
+69.1
+46.6
+Country211
+20.7
+24.5
+30.2
+25.8
+24.6
+21.0
+24.4
+OK-VQA
+65.9
+74.7
+56.8
+51.7
+33.1
+32.7
+17.7
+A-OKVQA
+58.8
+66.6
+47.5
+44.0
+20.8
+24.8
+12.5
+DocVQA
+93.9
+95.2
+88.8
+90.1
+41.1
+19.7
+17.1
+InfographicsVQA
+69.5
+81.5
+59.0
+59.1
+20.5
+16.9
+8.5
+ChartQA
+61.4
+70.4
+56.6
+48.1
+17.7
+13.3
+13.6
+Visual7W
+62.8
+65.9
+52.7
+52.8
+22.2
+19.2
+7.3
+ScienceQA
+71.4
+75.6
+38.2
+38.1
+28.2
+21.6
+24.8
+VizWiz
+57.2
+59.5
+39.6
+43.3
+38.9
+33.1
+34.2
+GQA
+85.9
+88.6
+54.4
+65.4
+76.8
+50.6
+28.0
+TextVQA
+88.1
+90.2
+71.6
+71.6
+46.4
+30.6
+35.3
+VisDial
+74.8
+66.8
+81.6
+82.7
+60.9
+21.8
+51.3
+CIRR
+55.5
+56.7
+51.4
+57.3
+54.9
+31.9
+13.2
+VisualNews_t2i
+68.4
+75.7
+80.3
+74.7
+79.5
+45.7
+60.2
+VisualNews_i2t
+74.0
+81.9
+81.2
+78.3
+83.6
+40.2
+58.5
+MSCOCO_t2i
+75.4
+74.0
+77.5
+75.9
+71.5
+64.0
+59.6
+MSCOCO_i2t
+71.2
+73.7
+73.6
+71.1
+57.4
+55.8
+55.8
+NIGHTS
+67.5
+68.2
+67.5
+68.4
+67.6
+58.8
+64.9
+WebQA
+88.7
+89.3
+88.3
+90.6
+91.3
+49.7
+90.2
+FashionIQ
+35.3
+31.8
+16.8
+19.6
+37.6
+7.2
+8.4
+Wiki-SS-NQ
+78.9
+80.3
+62.1
+67.6
+78.4
+50.5
+87.2
+OVEN
+70.2
+70.7
+66.6
+64.8
+75.6
+57.3
+72.3
+EDIS
+87.3
+88.9
+85.9
+84.2
+96.1
+54.9
+81.1
+MCMR
+42.0
+38.0
+0.9
+4.1
+27.3
+8.9
+26.1
+MSCOCO
+66.0
+75.3
+75.4
+66.2
+31.4
+30.3
+31.7
+RefCOCO
+89.0
+93.8
+87.1
+87.0
+61.2
+57.4
+55.8
+RefCOCO-Matching
+93.1
+93.7
+84.4
+86.3
+78.7
+83.4
+65.8
+Visual7W-Pointing
+83.5
+87.8
+80.7
+69.0
+66.5
+53.4
+42.3
+Table 7: Detailed Scores on Image Tasks (part 1 of 2).
+30
+
+
+Omni2Vec
+Dataset
+LCO-Embedding E5-Omni E5-Omni AuroLA-Omni AuroLA-Omni Omni2Vec Omni2Vec
+-Omni (7B)
+(3B)
+(7B)
+(3B)
+(7B)
+(3B)
+(7B)
+Avg - Image (37 tasks, Hit@1)
+49.6
+63.5
+70.5
+63.8
+66.3
+66.6
+67.4
+I-CLS (10)
+57.3
+60.7
+68.2
+63.9
+66.3
+67.5
+70.3
+I-QA (10)
+39.5
+62.2
+70.3
+58.3
+62.3
+61.8
+59.6
+I-RET (13)
+48.8
+65.0
+69.7
+63.4
+64.9
+66.2
+68.0
+I-VG (4)
+58.1
+68.6
+79.6
+78.5
+80.8
+77.5
+77.2
+ImageNet-1K
+69.9
+72.0
+79.9
+72.7
+75.1
+79.5
+80.4
+N24News
+37.4
+73.2
+77.9
+73.9
+69.7
+74.6
+76.6
+HatefulMemes
+46.8
+56.6
+69.9
+68.7
+70.6
+68.5
+72.5
+VOC2007
+74.5
+75.2
+84.5
+88.5
+87.1
+89.4
+89.6
+SUN397
+70.2
+71.0
+76.0
+75.0
+76.6
+79.1
+79.5
+Place365
+39.0
+41.0
+44.5
+40.5
+42.5
+44.1
+46.7
+ImageNet-A
+50.7
+42.3
+60.5
+55.6
+60.9
+55.5
+62.5
+ImageNet-R
+91.0
+85.2
+86.6
+85.5
+84.3
+85.6
+89.6
+ObjectNet
+66.2
+64.7
+69.8
+49.7
+62.3
+68.5
+73.2
+Country211
+27.2
+25.9
+32.3
+29.1
+33.8
+30.4
+32.8
+OK-VQA
+46.7
+62.7
+70.6
+60.7
+65.0
+65.3
+66.6
+A-OKVQA
+39.5
+52.3
+59.7
+48.5
+52.5
+53.6
+57.1
+DocVQA
+80.7
+86.6
+93.6
+89.2
+89.3
+91.6
+70.9
+InfographicsVQA
+7.4
+55.3
+72.7
+67.5
+73.1
+65.2
+54.6
+ChartQA
+12.5
+48.2
+65.1
+53.2
+60.7
+58.8
+62.3
+Visual7W
+9.3
+55.7
+63.6
+45.6
+47.3
+50.8
+54.6
+ScienceQA
+22.6
+47.9
+56.4
+41.7
+47.4
+42.1
+47.0
+VizWiz
+31.1
+51.8
+56.1
+47.7
+49.6
+49.9
+47.0
+GQA
+69.8
+78.5
+78.9
+49.5
+56.9
+57.6
+61.5
+TextVQA
+74.9
+82.8
+86.3
+79.2
+81.7
+83.1
+74.6
+VisDial
+51.0
+77.8
+80.2
+72.4
+75.1
+79.5
+82.4
+CIRR
+8.1
+36.8
+49.7
+52.8
+51.5
+50.9
+50.4
+VisualNews_t2i
+63.7
+69.1
+74.1
+72.9
+73.4
+75.7
+79.0
+VisualNews_i2t
+59.2
+76.9
+82.1
+73.0
+76.0
+77.7
+79.1
+MSCOCO_t2i
+64.8
+74.8
+76.3
+71.3
+72.8
+74.7
+78.3
+MSCOCO_i2t
+55.6
+71.1
+74.9
+61.0
+60.1
+73.0
+73.7
+NIGHTS
+65.2
+66.0
+64.6
+66.6
+66.4
+66.7
+68.2
+WebQA
+52.7
+90.1
+88.6
+89.2
+90.1
+90.5
+91.4
+FashionIQ
+4.0
+16.6
+21.4
+17.6
+16.0
+17.6
+22.3
+Wiki-SS-NQ
+60.8
+74.6
+83.2
+63.1
+66.2
+65.3
+69.2
+OVEN
+64.4
+75.2
+78.9
+78.4
+78.5
+75.9
+71.3
+EDIS
+73.8
+84.7
+90.4
+88.0
+92.0
+91.9
+90.5
+MCMR
+11.0
+31.9
+41.1
+17.9
+26.2
+21.7
+28.2
+MSCOCO
+33.3
+46.5
+62.0
+62.6
+65.8
+58.1
+56.3
+RefCOCO
+55.1
+76.4
+84.7
+86.8
+90.0
+85.4
+83.5
+RefCOCO-Matching
+97.2
+80.3
+92.0
+88.3
+91.1
+89.2
+85.5
+Visual7W-Pointing
+46.6
+71.1
+79.5
+76.5
+76.1
+77.1
+83.6
+Table 7: Detailed Scores on Image Tasks (part 2 of 2).
+Dataset
+Qwen3-VL
+Qwen3-VL
+VLM2Vec
+VLM2Vec GME WAVE
+Omni-Embed
+-Embedding(2B) -Embedding(8B) -Qwen2VL (7B) -V2.0 (2B)
+(7B)
+(7B)
+-Nemotron (3B)
+Avg - Video (18 tasks, Hit@1)
+55.9
+58.6
+33.8
+34.7
+38.4
+43.1
+41.4
+V-CLS (5)
+62.1
+65.0
+39.0
+39.2
+37.3
+50.7
+48.3
+V-QA (5)
+61.7
+67.6
+30.1
+34.7
+50.3
+45.9
+47.8
+V-RET (5)
+46.9
+48.9
+29.1
+28.4
+28.3
+34.7
+38.7
+V-MR (3)
+51.2
+49.2
+39.2
+37.5
+37.5
+39.5
+23.5
+K700
+55.2
+51.7
+35.4
+38.2
+39.6
+54.2
+43.4
+SmthSmthV2
+66.0
+73.3
+32.0
+43.0
+30.5
+49.8
+46.2
+HMDB51
+68.8
+75.5
+41.9
+40.2
+48.0
+54.2
+52.1
+UCF101
+83.7
+85.5
+62.1
+60.0
+54.4
+74.1
+66.6
+Breakfast
+36.7
+38.8
+23.6
+14.8
+13.9
+21.2
+33.3
+MVBench
+56.2
+64.8
+28.6
+33.6
+46.3
+41.4
+43.0
+Video-MME
+51.3
+55.6
+28.0
+30.8
+39.2
+32.3
+38.0
+NExTQA
+65.4
+72.4
+20.3
+20.9
+53.5
+36.8
+45.2
+EgoSchema
+62.6
+64.8
+22.2
+35.0
+46.4
+47.8
+54.8
+ActivityNetQA
+72.9
+80.3
+51.4
+53.0
+66.0
+71.3
+58.2
+DiDeMo
+47.9
+44.9
+29.6
+30.0
+26.3
+29.8
+41.7
+MSR-VTT
+48.3
+50.1
+34.7
+27.8
+31.8
+37.3
+40.1
+MSVD
+70.4
+72.8
+46.7
+47.3
+49.6
+60.9
+60.3
+VATEX
+42.5
+45.4
+25.4
+26.2
+24.7
+34.2
+32.8
+YouCook2
+25.1
+31.1
+9.0
+10.6
+8.9
+11.4
+18.5
+QVHighlight
+74.0
+71.3
+57.9
+49.7
+59.4
+54.5
+20.9
+Charades-STA
+31.5
+26.4
+18.6
+20.1
+13.9
+27.8
+12.8
+MomentSeeker
+48.2
+49.9
+41.0
+42.9
+39.3
+36.4
+36.8
+Table 8: Detailed Scores on Video Tasks (part 1 of 2).
+31
+
+
+Omni2Vec
+Dataset
+LCO-Embedding E5-Omni E5-Omni AuroLA-Omni AuroLA-Omni Omni2Vec Omni2Vec
+-Omni (7B)
+(3B)
+(7B)
+(3B)
+(7B)
+(3B)
+(7B)
+Avg - Video (18 tasks, Hit@1)
+48.4
+48.9
+50.8
+48.9
+52.0
+46.8
+49.6
+V-CLS (5)
+58.1
+46.9
+53.9
+51.2
+54.5
+55.6
+60.0
+V-QA (5)
+62.4
+60.4
+65.9
+56.9
+61.2
+52.0
+58.2
+V-RET (5)
+42.2
+42.7
+40.5
+42.0
+44.4
+42.2
+43.4
+V-MR (3)
+19.3
+43.4
+37.9
+43.1
+45.1
+31.1
+28.2
+K700
+53.6
+48.5
+57.4
+49.7
+53.6
+51.7
+55.8
+SmthSmthV2
+60.6
+45.7
+51.7
+52.6
+57.6
+75.2
+80.5
+HMDB51
+52.4
+42.6
+56.4
+58.9
+62.7
+56.9
+59.7
+UCF101
+75.7
+60.5
+71.0
+72.9
+72.9
+72.6
+75.1
+Breakfast
+48.3
+37.2
+32.8
+21.9
+25.9
+21.7
+28.9
+MVBench
+62.7
+56.9
+64.0
+53.9
+57.9
+51.4
+54.4
+Video-MME
+51.9
+47.4
+52.7
+48.1
+48.4
+42.1
+44.0
+NExTQA
+69.4
+67.5
+74.9
+65.0
+69.7
+56.8
+62.9
+EgoSchema
+49.8
+59.0
+57.2
+37.8
+49.4
+44.0
+58.8
+ActivityNetQA
+78.0
+71.5
+80.6
+79.7
+80.5
+65.7
+70.9
+DiDeMo
+43.3
+47.7
+42.4
+44.3
+43.9
+47.5
+50.2
+MSR-VTT
+44.7
+45.6
+44.8
+46.5
+47.7
+47.6
+47.9
+MSVD
+64.8
+63.1
+64.3
+63.7
+68.8
+63.3
+66.0
+VATEX
+36.5
+36.5
+32.3
+39.0
+42.5
+36.4
+35.6
+YouCook2
+21.9
+20.5
+18.7
+16.3
+19.1
+16.1
+17.6
+QVHighlight
+15.1
+49.3
+52.9
+65.3
+65.4
+42.0
+34.2
+Charades-STA
+11.0
+19.8
+19.4
+24.8
+27.1
+15.1
+14.0
+MomentSeeker
+31.7
+61.0
+41.3
+39.2
+42.9
+36.3
+36.4
+Table 8: Detailed Scores on Video Tasks (part 2 of 2).
+Dataset
+Qwen3-VL
+Qwen3-VL
+VLM2Vec
+VLM2Vec GME WAVE
+Omni-Embed
+-Embedding(2B) -Embedding(8B) -Qwen2VL (7B) -V2.0 (2B)
+(7B)
+(7B)
+-Nemotron (3B)
+Avg - VisDoc (24 tasks, NDCG@5)
+70.6
+70.9
+32.6
+68.6
+75.2
+42.8
+71.1
+ViDoRe-V1 (10)
+81.2
+82.1
+20.0
+74.4
+89.6
+52.3
+84.8
+ViDoRe-V2 (4)
+58.5
+54.6
+9.2
+44.6
+55.5
+30.7
+51.6
+VisRAG (6)
+80.2
+82.4
+58.9
+79.3
+85.0
+48.0
+85.4
+VisDoc-OOD (4)
+41.9
+41.8
+48.1
+62.0
+44.4
+23.3
+35.2
+ViDoRe_arxivqa
+77.5
+80.0
+28.2
+78.9
+87.5
+42.0
+83.3
+ViDoRe_docvqa
+43.7
+45.8
+19.0
+37.1
+56.6
+27.9
+56.3
+ViDoRe_infovqa
+85.2
+85.5
+44.8
+82.7
+92.2
+64.2
+88.4
+ViDoRe_tabfquad
+94.9
+94.8
+17.0
+87.8
+92.7
+68.0
+92.3
+ViDoRe_tatdqa
+59.5
+59.4
+5.7
+44.3
+76.6
+19.9
+68.9
+ViDoRe_shiftproject
+79.4
+81.0
+1.6
+61.0
+95.6
+43.1
+79.7
+ViDoRe_syntheticDocQA_artificial_intelligence
+95.8
+96.4
+18.2
+89.1
+99.6
+55.6
+95.9
+ViDoRe_syntheticDocQA_energy
+88.2
+89.2
+23.9
+86.3
+95.7
+67.2
+92.7
+ViDoRe_syntheticDocQA_government_reports
+93.8
+93.5
+13.9
+85.6
+99.5
+62.9
+93.8
+ViDoRe_syntheticDocQA_healthcare_industry
+94.1
+95.8
+27.6
+91.1
+99.5
+71.8
+96.3
+ViDoRe_esg_reports_human_labeled_v2
+57.1
+56.6
+7.0
+45.8
+62.8
+37.2
+60.2
+ViDoRe_biomedical_lectures_v2_multilingual
+63.5
+61.2
+5.2
+44.6
+49.8
+27.2
+51.2
+ViDoRe_economics_reports_v2_multilingual
+57.7
+50.4
+13.8
+42.3
+53.9
+32.0
+44.2
+ViDoRe_esg_reports_v2_multilingual
+55.6
+50.2
+11.1
+45.7
+55.4
+26.3
+50.7
+VisRAG_ArxivQA
+79.6
+78.7
+52.9
+76.7
+87.7
+31.6
+83.2
+VisRAG_ChartQA
+79.2
+86.4
+69.0
+84.2
+81.3
+56.7
+89.2
+VisRAG_MP-DocVQA
+77.5
+80.2
+52.7
+71.8
+89.1
+41.9
+86.1
+VisRAG_SlideVQA
+91.8
+92.3
+72.8
+91.4
+94.7
+68.0
+95.2
+VisRAG_InfoVQA
+90.3
+90.3
+71.3
+85.9
+93.5
+71.4
+92.8
+VisRAG_PlotQA
+62.7
+66.2
+34.5
+65.9
+63.4
+18.4
+65.9
+ViDoSeek-page
+22.1
+21.9
+77.4
+80.3
+23.2
+13.6
+1.8
+ViDoSeek-doc
+84.5
+84.6
+54.2
+80.3
+83.9
+48.0
+83.1
+MMLongBench-page
+16.5
+15.9
+36.8
+44.7
+16.2
+8.3
+5.8
+MMLongBench-doc
+44.5
+45.0
+24.0
+42.9
+54.3
+23.4
+50.1
+Table 9: Detailed Scores on VisDoc Tasks (part 1 of 2).
+32
+
+
+Omni2Vec
+Dataset
+LCO-Embedding E5-Omni E5-Omni AuroLA-Omni AuroLA-Omni Omni2Vec Omni2Vec
+-Omni (7B)
+(3B)
+(7B)
+(3B)
+(7B)
+(3B)
+(7B)
+Avg - VisDoc (24 tasks, NDCG@5)
+68.7
+73.5
+75.4
+69.2
+69.7
+75.0
+77.8
+ViDoRe-V1 (10)
+80.1
+84.5
+87.3
+79.7
+80.1
+82.9
+85.3
+ViDoRe-V2 (4)
+54.1
+57.3
+58.3
+54.9
+53.1
+49.7
+55.4
+VisRAG (6)
+79.6
+86.0
+87.6
+79.3
+81.6
+84.5
+85.9
+VisDoc-OOD (4)
+38.6
+43.1
+44.2
+41.9
+42.5
+66.5
+69.4
+ViDoRe_arxivqa
+78.1
+83.2
+87.9
+78.9
+79.3
+84.3
+87.7
+ViDoRe_docvqa
+51.3
+53.0
+58.1
+49.2
+49.6
+58.4
+57.5
+ViDoRe_infovqa
+85.8
+90.2
+92.2
+84.6
+85.2
+89.5
+90.4
+ViDoRe_tabfquad
+92.1
+93.4
+93.0
+93.0
+90.5
+86.0
+88.0
+ViDoRe_tatdqa
+58.5
+61.9
+70.5
+54.5
+58.5
+66.8
+67.6
+ViDoRe_shiftproject
+71.4
+83.2
+84.7
+72.9
+74.1
+71.2
+79.7
+ViDoRe_syntheticDocQA_artificial_intelligence
+91.9
+98.2
+98.9
+92.4
+91.9
+92.8
+97.6
+ViDoRe_syntheticDocQA_energy
+89.4
+92.5
+94.1
+88.8
+88.0
+93.2
+94.5
+ViDoRe_syntheticDocQA_government_reports
+89.7
+95.0
+95.8
+89.9
+90.2
+92.6
+94.6
+ViDoRe_syntheticDocQA_healthcare_industry
+92.6
+95.0
+98.2
+93.0
+93.8
+94.6
+95.5
+ViDoRe_esg_reports_human_labeled_v2
+59.3
+63.8
+61.3
+55.1
+56.7
+53.0
+61.7
+ViDoRe_biomedical_lectures_v2_multilingual
+57.3
+57.0
+60.1
+54.7
+54.6
+49.6
+58.5
+ViDoRe_economics_reports_v2_multilingual
+55.2
+56.5
+53.5
+56.5
+53.7
+52.2
+53.1
+ViDoRe_esg_reports_v2_multilingual
+44.8
+52.0
+58.4
+53.3
+47.6
+43.9
+48.3
+VisRAG_ArxivQA
+77.0
+84.8
+88.1
+76.3
+77.9
+83.2
+84.6
+VisRAG_ChartQA
+85.2
+87.6
+87.8
+81.0
+88.0
+84.5
+87.8
+VisRAG_MP-DocVQA
+78.4
+86.8
+88.9
+77.1
+79.6
+85.3
+85.8
+VisRAG_SlideVQA
+90.7
+95.8
+96.0
+90.6
+92.5
+93.6
+94.2
+VisRAG_InfoVQA
+87.4
+93.8
+94.7
+88.7
+88.5
+91.4
+91.9
+VisRAG_PlotQA
+58.7
+67.0
+70.1
+61.8
+63.1
+69.0
+71.2
+ViDoSeek-page
+16.1
+22.0
+23.4
+21.8
+21.5
+79.9
+84.0
+ViDoSeek-doc
+80.8
+83.1
+83.9
+82.6
+83.3
+82.9
+84.2
+MMLongBench-page
+9.2
+15.5
+15.6
+15.0
+14.9
+50.3
+55.0
+MMLongBench-doc
+48.2
+51.6
+53.9
+48.1
+50.3
+52.6
+54.3
+Table 9: Detailed Scores on VisDoc Tasks (part 2 of 2).
+Dataset
+WAVE
+Omni-Embed
+LCO-Embedding E5-Omni E5-Omni
+(7B)
+-Nemotron (3B)
+-Omni (7B)
+(3B)
+(7B)
+Avg - Audio (11 tasks, Hit@1)
+31.8
+36.5
+43.2
+30.8
+43.0
+A-CLS (5)
+52.3
+53.7
+64.3
+41.4
+63.0
+A-RET (4)
+12.9
+18.8
+19.9
+22.0
+23.5
+A-TG (2)
+21.5
+29.1
+36.8
+21.6
+32.2
+NSynth
+28.2
+23.0
+53.0
+32.9
+44.3
+UrbanSound8K
+50.2
+54.4
+56.0
+48.9
+57.4
+ESC-50
+83.3
+76.5
+66.1
+40.0
+68.8
+SpeechCommands
+43.6
+87.0
+84.8
+50.4
+86.9
+CREMA-D
+56.0
+27.5
+61.8
+34.9
+57.6
+Clotho
+14.8
+12.3
+14.0
+17.5
+19.3
+SoundDescs
+16.9
+17.2
+18.6
+23.1
+28.3
+AVE
+6.9
+13.4
+10.0
+9.7
+8.5
+SpeechCOCO
+7.4
+32.2
+37.0
+37.7
+37.9
+TUTSound
+38.4
+53.7
+66.9
+39.5
+59.3
+TUTSound_hard
+4.6
+4.4
+6.7
+3.8
+5.2
+Table 10: Detailed Scores on Audio Tasks (part 1 of 2).
+33
+
+
+Omni2Vec
+Dataset
+AuroLA-Omni AuroLA-Omni Omni2Vec Omni2Vec
+(3B)
+(7B)
+(3B)
+(7B)
+Avg - Audio (11 tasks, Hit@1)
+46.8
+50.5
+49.8
+53.5
+A-CLS (5)
+67.5
+71.1
+76.6
+82.5
+A-RET (4)
+28.9
+34.6
+28.8
+33.3
+A-TG (2)
+31.1
+30.9
+25.0
+21.7
+NSynth
+43.0
+46.0
+75.0
+74.8
+UrbanSound8K
+74.8
+76.0
+89.5
+90.1
+ESC-50
+89.0
+90.0
+90.1
+89.8
+SpeechCommands
+87.5
+87.0
+89.9
+90.0
+CREMA-D
+43.3
+56.3
+38.5
+67.6
+Clotho
+22.7
+25.3
+23.0
+23.6
+SoundDescs
+38.5
+49.2
+29.3
+36.3
+AVE
+19.7
+20.4
+14.2
+21.4
+SpeechCOCO
+34.6
+43.4
+48.6
+51.9
+TUTSound
+57.1
+56.0
+46.0
+39.6
+TUTSound_hard
+5.2
+5.8
+4.1
+3.8
+Table 10: Detailed Scores on Audio Tasks (part 2 of 2).
+34
+
+
+Omni2Vec
+Dataset
+Qwen3-VL
+Qwen3-VL
+VLM2Vec
+VLM2Vec GME WAVE
+Omni-Embed
+-Embedding(2B) -Embedding(8B) -Qwen2VL (7B) -V2.0 (2B)
+(7B)
+(7B)
+-Nemotron (3B)
+Avg - Text (53 tasks, NDCG@5)
+39.2
+42.5
+22.2
+24.5
+37.1
+13.7
+39.2
+T-RR (20)
+16.6
+18.2
+7.2
+7.8
+12.5
+5.9
+17.2
+T-IF (9)
+40.6
+44.8
+28.1
+29.2
+52.4
+31.3
+42.8
+T-LR (6)
+53.1
+58.0
+5.9
+11.5
+17.8
+2.6
+50.0
+T-MR (5)
+61.2
+61.2
+40.9
+50.3
+59.0
+22.9
+69.7
+T-GR (13)
+58.0
+61.2
+41.7
+41.2
+62.5
+18.6
+56.9
+BRIGHT_aops
+2.4
+1.1
+2.2
+1.2
+5.0
+5.3
+3.3
+BRIGHT_biology
+14.7
+17.1
+9.4
+12.3
+3.0
+2.7
+13.6
+BRIGHT_earth_science
+26.2
+28.9
+0.7
+11.4
+12.8
+3.9
+26.4
+BRIGHT_economics
+15.9
+16.7
+2.8
+3.9
+7.0
+2.1
+15.4
+BRIGHT_leetcode
+13.7
+17.3
+4.7
+8.5
+17.3
+12.0
+18.5
+BRIGHT_pony
+2.5
+9.1
+9.5
+1.5
+2.1
+0.5
+2.6
+BRIGHT_psychology
+18.6
+12.0
+3.0
+4.4
+11.0
+2.8
+18.1
+BRIGHT_robotics
+11.3
+12.5
+1.5
+4.8
+5.7
+0.7
+12.1
+BRIGHT_stackoverflow
+14.5
+12.0
+0.0
+2.1
+6.1
+0.9
+9.6
+BRIGHT_sustainable_living
+9.7
+14.2
+3.6
+2.6
+9.7
+5.1
+6.6
+BRIGHT_theoremqa_questions
+10.6
+12.8
+15.1
+9.4
+12.8
+7.7
+13.9
+BRIGHT_theoremqa_theorems
+12.8
+21.2
+3.2
+4.7
+17.0
+1.9
+23.0
+FollowIR_core17-instructions
+34.5
+34.3
+21.0
+21.3
+34.8
+20.7
+30.1
+FollowIR_news21-instructions
+21.8
+20.4
+9.7
+4.6
+13.3
+11.1
+31.6
+FollowIR_robust04-instructions
+39.5
+44.0
+21.1
+24.7
+30.6
+11.0
+33.5
+InfoSearch_Audience-v1
+31.3
+34.5
+25.0
+17.2
+61.8
+31.9
+27.4
+InfoSearch_Clarity-v1
+62.8
+55.4
+34.5
+43.6
+57.9
+59.2
+34.5
+InfoSearch_Format-v1
+38.2
+46.2
+10.2
+20.4
+47.5
+7.2
+52.5
+InfoSearch_Language-v1
+56.5
+67.6
+45.3
+49.2
+77.5
+60.8
+71.3
+InfoSearch_Length-v1
+44.2
+55.9
+40.0
+43.9
+75.4
+38.0
+56.9
+InfoSearch_Source-v1
+36.8
+44.5
+46.1
+37.6
+72.5
+42.1
+47.7
+LongEmbed_2wikimqa
+83.8
+89.0
+6.0
+13.7
+14.7
+1.9
+71.1
+LongEmbed_narrativeqa
+52.9
+60.9
+1.3
+3.6
+6.8
+1.2
+32.7
+LongEmbed_needle
+15.5
+21.2
+3.2
+7.6
+21.2
+5.0
+24.3
+LongEmbed_passkey
+32.8
+38.2
+12.7
+11.3
+26.7
+1.1
+35.9
+LongEmbed_qmsum
+37.5
+42.3
+4.7
+11.9
+9.8
+2.4
+40.2
+LongEmbed_summ_screen_fd
+95.9
+96.3
+7.5
+20.9
+27.4
+3.8
+96.0
+MultiConIR_Books
+62.1
+60.9
+35.0
+47.1
+56.8
+27.7
+64.0
+MultiConIR_Legal Document
+57.2
+57.7
+38.0
+52.4
+56.7
+8.8
+68.8
+MultiConIR_Medical Case
+60.0
+61.4
+35.8
+43.9
+52.8
+17.5
+65.7
+MultiConIR_Movies
+64.9
+62.9
+42.0
+48.7
+64.6
+13.0
+74.7
+MultiConIR_People
+61.8
+62.9
+53.4
+59.2
+64.1
+47.3
+75.1
+NanoBEIR_NanoArguAna
+49.4
+45.0
+32.4
+36.1
+54.3
+21.6
+42.8
+NanoBEIR_NanoClimateFEVER
+29.5
+33.5
+14.2
+14.4
+31.9
+3.4
+23.6
+NanoBEIR_NanoDBPedia
+60.6
+61.1
+51.7
+48.4
+60.5
+23.6
+53.8
+NanoBEIR_NanoFEVER
+89.2
+89.8
+55.9
+52.3
+87.1
+10.5
+75.4
+NanoBEIR_NanoFiQA2018
+43.7
+53.2
+20.1
+21.0
+58.8
+4.8
+54.4
+NanoBEIR_NanoHotpotQA
+73.8
+77.4
+53.6
+50.0
+84.5
+15.3
+92.0
+NanoBEIR_NanoMSMARCO
+53.6
+64.9
+28.1
+38.6
+65.5
+19.0
+53.4
+NanoBEIR_NanoNFCorpus
+39.5
+39.9
+31.8
+29.5
+39.9
+11.7
+31.8
+NanoBEIR_NanoNQ
+56.0
+66.6
+34.5
+28.2
+65.9
+12.5
+64.5
+NanoBEIR_NanoQuoraRetrieval
+94.9
+96.0
+93.4
+92.8
+95.2
+87.1
+91.5
+NanoBEIR_NanoSCIDOCS
+35.7
+37.5
+30.1
+24.3
+44.1
+12.2
+32.7
+NanoBEIR_NanoSciFact
+77.5
+78.5
+61.7
+58.4
+73.4
+14.4
+73.8
+NanoBEIR_NanoTouche2020
+50.1
+52.0
+34.2
+41.6
+52.0
+5.6
+50.3
+R2MED_Bioinformatics
+35.8
+42.2
+15.1
+19.4
+33.2
+2.5
+36.9
+R2MED_Biology
+14.7
+17.2
+9.3
+12.3
+3.2
+2.7
+13.9
+R2MED_IIYi-Clinical
+21.3
+26.3
+2.3
+8.5
+18.5
+0.1
+15.7
+R2MED_MedQA-Diag
+33.6
+34.4
+16.4
+21.8
+28.9
+17.8
+6.9
+R2MED_MedXpertQA-Exam
+11.5
+17.4
+6.0
+5.6
+5.3
+0.5
+5.3
+R2MED_Medical-Sciences
+10.1
+13.1
+3.5
+4.7
+9.3
+0.8
+27.3
+R2MED_PMC-Clinical
+21.4
+37.1
+13.5
+14.0
+32.2
+1.0
+21.7
+R2MED_PMC-Treatment
+30.4
+37.4
+21.4
+28.3
+42.0
+1.1
+14.2
+Table 11: Detailed Scores on Text Tasks (part 1 of 2).
+35
+
+
+Omni2Vec
+Dataset
+LCO-Embedding E5-Omni E5-Omni AuroLA-Omni AuroLA-Omni Omni2Vec Omni2Vec
+-Omni (7B)
+(3B)
+(7B)
+(3B)
+(7B)
+(3B)
+(7B)
+Avg - Text (53 tasks, NDCG@5)
+32.4
+26.7
+26.9
+35.2
+36.5
+41.7
+43.4
+T-RR (20)
+13.6
+11.5
+11.1
+17.2
+19.1
+15.5
+17.3
+T-IF (9)
+52.0
+44.4
+42.1
+44.9
+44.6
+64.2
+64.6
+T-LR (6)
+12.6
+8.3
+9.7
+15.3
+17.6
+41.2
+41.8
+T-MR (5)
+61.4
+60.7
+56.9
+58.7
+60.0
+66.2
+68.2
+T-GR (13)
+52.1
+34.4
+35.9
+56.1
+57.6
+57.0
+59.9
+BRIGHT_aops
+8.2
+3.7
+3.9
+3.0
+4.2
+1.6
+1.7
+BRIGHT_biology
+11.1
+2.0
+1.6
+17.3
+19.9
+16.2
+16.1
+BRIGHT_earth_science
+13.6
+7.7
+6.1
+21.1
+21.1
+25.3
+27.6
+BRIGHT_economics
+10.3
+4.5
+3.8
+19.6
+14.9
+16.4
+19.2
+BRIGHT_leetcode
+5.6
+17.9
+20.3
+16.7
+20.4
+15.7
+17.8
+BRIGHT_pony
+0.5
+2.4
+1.3
+1.2
+1.5
+5.1
+2.0
+BRIGHT_psychology
+8.5
+5.6
+4.2
+23.5
+21.3
+20.5
+24.7
+BRIGHT_robotics
+2.8
+7.9
+7.0
+11.6
+10.1
+9.7
+15.7
+BRIGHT_stackoverflow
+1.6
+6.8
+6.0
+15.4
+14.7
+15.9
+16.1
+BRIGHT_sustainable_living
+10.9
+4.7
+4.9
+13.5
+11.9
+12.0
+14.9
+BRIGHT_theoremqa_questions
+9.9
+12.3
+16.9
+13.2
+18.2
+14.5
+13.8
+BRIGHT_theoremqa_theorems
+8.6
+11.2
+11.6
+13.7
+21.7
+13.0
+12.9
+FollowIR_core17-instructions
+45.3
+28.6
+26.9
+42.2
+36.9
+49.9
+55.7
+FollowIR_news21-instructions
+26.7
+25.3
+24.9
+31.4
+32.0
+51.2
+50.2
+FollowIR_robust04-instructions
+40.2
+32.1
+27.4
+46.2
+48.6
+50.4
+56.3
+InfoSearch_Audience-v1
+48.6
+29.1
+34.2
+26.7
+23.9
+62.5
+43.2
+InfoSearch_Clarity-v1
+50.5
+62.3
+43.8
+39.4
+31.1
+98.7
+95.8
+InfoSearch_Format-v1
+47.3
+49.9
+49.2
+45.2
+50.4
+53.4
+60.9
+InfoSearch_Language-v1
+68.9
+67.9
+66.5
+70.8
+62.6
+79.0
+82.0
+InfoSearch_Length-v1
+73.3
+56.4
+58.6
+49.0
+52.6
+61.0
+69.9
+InfoSearch_Source-v1
+67.0
+47.8
+46.9
+53.7
+63.1
+72.0
+67.5
+LongEmbed_2wikimqa
+2.5
+1.4
+1.2
+8.3
+10.9
+60.2
+61.8
+LongEmbed_narrativeqa
+1.8
+1.2
+1.1
+4.4
+5.1
+24.4
+30.0
+LongEmbed_needle
+17.1
+14.9
+21.7
+17.1
+19.2
+22.7
+23.2
+LongEmbed_passkey
+31.8
+27.7
+31.4
+27.3
+29.1
+26.3
+20.8
+LongEmbed_qmsum
+8.4
+1.5
+1.5
+12.3
+11.5
+29.8
+30.4
+LongEmbed_summ_screen_fd
+13.8
+3.1
+1.3
+22.4
+29.7
+83.7
+84.4
+MultiConIR_Books
+56.1
+52.1
+52.5
+57.7
+57.1
+63.7
+65.9
+MultiConIR_Legal Document
+59.8
+57.7
+54.7
+52.7
+59.3
+61.5
+66.0
+MultiConIR_Medical Case
+59.4
+57.7
+51.6
+57.8
+60.0
+64.0
+68.9
+MultiConIR_Movies
+65.2
+66.3
+61.9
+62.6
+59.1
+70.8
+71.2
+MultiConIR_People
+66.2
+69.8
+64.0
+63.0
+64.5
+71.1
+68.9
+NanoBEIR_NanoArguAna
+25.7
+53.3
+49.9
+48.2
+50.8
+43.8
+47.0
+NanoBEIR_NanoClimateFEVER
+25.0
+2.2
+1.3
+32.1
+29.8
+27.8
+27.9
+NanoBEIR_NanoDBPedia
+65.8
+38.2
+36.2
+58.4
+60.9
+58.5
+64.7
+NanoBEIR_NanoFEVER
+80.0
+18.6
+19.0
+83.2
+79.0
+79.3
+82.5
+NanoBEIR_NanoFiQA2018
+43.2
+15.4
+24.0
+46.6
+49.0
+49.8
+50.7
+NanoBEIR_NanoHotpotQA
+62.2
+73.0
+56.9
+59.3
+75.3
+79.5
+83.1
+NanoBEIR_NanoMSMARCO
+45.7
+47.0
+44.4
+48.3
+50.8
+52.1
+55.0
+NanoBEIR_NanoNFCorpus
+34.8
+10.8
+13.2
+38.4
+38.7
+39.1
+45.8
+NanoBEIR_NanoNQ
+58.5
+28.8
+23.9
+59.2
+61.7
+58.4
+56.2
+NanoBEIR_NanoQuoraRetrieval
+90.5
+92.9
+87.5
+93.3
+93.3
+93.4
+94.2
+NanoBEIR_NanoSCIDOCS
+33.0
+7.2
+33.1
+34.6
+37.1
+35.5
+36.7
+NanoBEIR_NanoSciFact
+66.9
+33.5
+43.4
+74.9
+77.1
+74.9
+77.1
+NanoBEIR_NanoTouche2020
+46.3
+25.7
+33.6
+53.2
+44.9
+48.4
+57.7
+R2MED_Bioinformatics
+14.0
+17.5
+33.7
+39.3
+36.0
+29.0
+39.0
+R2MED_Biology
+11.0
+2.0
+1.6
+17.5
+20.1
+16.4
+16.3
+R2MED_IIYi-Clinical
+4.2
+15.5
+21.9
+15.5
+20.4
+18.8
+21.4
+R2MED_MedQA-Diag
+6.7
+8.4
+6.8
+8.9
+11.1
+8.9
+6.1
+R2MED_MedXpertQA-Exam
+6.5
+5.3
+6.9
+6.7
+8.7
+5.2
+4.6
+R2MED_Medical-Sciences
+33.1
+25.8
+20.0
+35.0
+38.2
+33.6
+37.6
+R2MED_PMC-Clinical
+8.7
+28.8
+25.7
+20.4
+28.2
+17.9
+22.8
+R2MED_PMC-Treatment
+13.9
+27.6
+34.9
+31.6
+38.5
+15.3
+15.5
+Table 11: Detailed Scores on Text Tasks (part 2 of 2).
+36
+
+
+Omni2Vec
+Dataset
+Qwen3-VL
+Qwen3-VL
+VLM2Vec
+VLM2Vec GME WAVE
+Omni-Embed
+-Embedding(2B) -Embedding(8B) -Qwen2VL (7B) -V2.0 (2B)
+(7B)
+(7B)
+-Nemotron (3B)
+Avg - Agent (47 tasks, Hit@1)
+39.3
+38.4
+19.7
+28.7
+35.6
+11.3
+36.5
+Tool (35)
+42.6
+41.3
+19.8
+27.6
+39.0
+11.9
+38.1
+GUI (8)
+30.4
+33.5
+21.4
+36.2
+30.0
+11.8
+32.0
+Memory (4)
+28.4
+22.8
+15.9
+23.3
+17.1
+5.7
+32.2
+Tool-craft-math-algebra
+84.6
+83.9
+57.1
+65.0
+84.6
+17.5
+85.0
+Tool-craft-tabmwp
+36.8
+34.5
+10.9
+14.4
+27.6
+4.0
+29.3
+Tool-craft-vqa
+52.0
+54.5
+23.0
+43.5
+60.5
+12.5
+65.5
+Tool-gorilla-huggingface
+26.4
+28.4
+18.6
+20.2
+24.6
+6.4
+26.6
+Tool-gorilla-pytorch
+11.6
+9.3
+0.0
+4.7
+14.0
+2.3
+11.6
+Tool-gorilla-tensor
+16.4
+16.4
+1.8
+7.3
+21.8
+1.8
+20.0
+Tool-toolink
+67.8
+67.6
+36.4
+40.4
+66.4
+25.0
+67.0
+Tool-apibank
+62.4
+58.4
+1.0
+38.6
+52.5
+0.0
+45.5
+Tool-apigen
+55.4
+55.5
+49.3
+46.5
+54.0
+23.8
+64.0
+Tool-mnms
+36.4
+30.3
+27.3
+30.3
+30.3
+21.2
+42.4
+Tool-reversechain
+61.0
+57.5
+22.5
+51.5
+54.5
+0.5
+50.0
+Tool-rotbench
+3.3
+4.2
+1.1
+1.8
+7.3
+1.1
+6.9
+Tool-t-eval-dialog
+24.0
+20.0
+26.0
+22.0
+34.0
+0.0
+14.0
+Tool-t-eval-step
+16.0
+12.0
+38.0
+10.0
+30.0
+8.0
+12.0
+Tool-taskbench-daily
+65.0
+62.5
+45.0
+52.5
+72.5
+2.5
+67.5
+Tool-toolace
+65.7
+62.3
+33.3
+56.4
+69.0
+24.3
+67.0
+Tool-toolbench
+40.6
+36.0
+6.0
+24.8
+17.4
+4.6
+13.3
+Tool-toolemu
+31.6
+26.3
+0.0
+10.5
+13.2
+0.0
+34.2
+Tool-tooleyes
+19.0
+20.0
+4.2
+15.8
+20.0
+0.0
+10.5
+Tool-toollens
+8.0
+7.0
+1.3
+8.9
+1.3
+1.6
+1.0
+Tool-ultratool
+50.6
+41.2
+0.4
+4.6
+40.4
+5.2
+43.6
+Tool-autotools-food
+50.0
+50.0
+9.1
+4.6
+18.2
+0.0
+13.6
+Tool-autotools-music
+12.5
+37.5
+0.0
+0.0
+0.0
+0.0
+3.1
+Tool-autotools-weather
+18.2
+9.1
+0.0
+0.0
+0.0
+0.0
+0.0
+Tool-restgpt-spotify
+60.0
+67.5
+27.5
+12.5
+20.0
+0.0
+25.0
+Tool-restgpt-tmdb
+37.0
+38.9
+0.0
+0.0
+11.1
+0.0
+16.7
+Tool-appbench
+71.9
+84.4
+65.6
+65.6
+81.2
+71.9
+87.5
+Tool-gpt4tools
+84.4
+68.8
+28.1
+46.9
+81.2
+50.0
+75.0
+Tool-gta
+14.3
+21.4
+14.3
+0.0
+35.7
+0.0
+42.9
+Tool-taskbench-huggingface
+60.9
+39.1
+4.3
+56.5
+56.5
+8.7
+52.2
+Tool-taskbench-multimedia
+70.0
+62.5
+32.5
+65.0
+87.5
+42.5
+77.5
+Tool-metatool
+52.5
+51.5
+32.0
+44.0
+54.0
+26.5
+49.0
+Tool-tool-be-honest
+51.1
+49.1
+47.1
+46.0
+55.4
+23.1
+54.3
+Tool-toolalpaca
+62.8
+67.0
+26.6
+51.1
+59.6
+27.7
+50.0
+Tool-toolbench-sam
+11.7
+11.7
+1.0
+4.1
+7.6
+3.0
+8.1
+GAE-guiact-q2s
+19.8
+29.5
+7.7
+25.9
+31.3
+5.5
+26.1
+GAE-guiact-q2t
+48.4
+46.3
+42.6
+52.6
+31.3
+7.4
+39.8
+GAE-guiact-s2s
+25.5
+30.2
+33.2
+35.8
+32.7
+17.2
+35.9
+GAE-guiact-t2s
+25.0
+24.9
+8.6
+24.1
+17.1
+5.9
+20.7
+GAE-mind2web-q2s
+27.1
+37.7
+12.2
+43.0
+42.1
+10.9
+41.7
+GAE-mind2web-q2t
+44.3
+37.2
+32.4
+47.8
+32.4
+11.9
+33.6
+GAE-mind2web-s2s
+30.2
+35.2
+32.4
+37.1
+37.1
+28.0
+37.1
+GAE-mind2web-t2s
+23.1
+27.4
+1.9
+23.4
+15.9
+7.8
+21.5
+KnowMeBench
+41.5
+35.3
+22.3
+32.6
+19.0
+11.6
+44.4
+REALTALK
+35.4
+30.5
+11.8
+18.4
+19.6
+6.6
+32.0
+PeerQA
+17.7
+16.2
+11.0
+21.3
+14.7
+3.7
+18.4
+DeepPlanning
+19.2
+9.2
+18.3
+20.8
+15.0
+0.8
+34.2
+Table 12: Detailed Scores on Agent Tasks (part 1 of 2).
+37
+
+
+Omni2Vec
+Dataset
+LCO-Embedding E5-Omni E5-Omni AuroLA-Omni AuroLA-Omni Omni2Vec Omni2Vec
+-Omni (7B)
+(3B)
+(7B)
+(3B)
+(7B)
+(3B)
+(7B)
+Avg - Agent (47 tasks, Hit@1)
+27.8
+36.9
+36.7
+36.5
+34.1
+45.2
+47.9
+Tool (35)
+29.0
+37.7
+37.4
+37.4
+33.6
+48.8
+51.8
+GUI (8)
+25.0
+35.6
+38.0
+36.5
+39.2
+37.7
+39.2
+Memory (4)
+23.0
+32.3
+27.3
+28.2
+28.2
+28.7
+31.3
+Tool-craft-math-algebra
+63.9
+75.7
+81.4
+79.6
+80.4
+85.7
+88.9
+Tool-craft-tabmwp
+25.3
+19.0
+29.9
+33.3
+29.9
+37.4
+40.8
+Tool-craft-vqa
+34.5
+47.0
+50.5
+45.0
+43.5
+62.0
+69.0
+Tool-gorilla-huggingface
+20.2
+25.8
+19.2
+23.2
+25.0
+30.2
+32.8
+Tool-gorilla-pytorch
+16.3
+20.9
+14.0
+16.3
+7.0
+18.6
+23.3
+Tool-gorilla-tensor
+5.5
+16.4
+12.7
+7.3
+21.8
+25.5
+23.6
+Tool-toolink
+65.6
+68.4
+70.6
+70.4
+62.2
+74.8
+76.1
+Tool-apibank
+7.9
+53.5
+47.5
+53.5
+46.5
+69.3
+65.3
+Tool-apigen
+50.2
+59.7
+61.2
+52.7
+51.2
+69.7
+66.8
+Tool-mnms
+27.3
+54.5
+51.5
+42.4
+18.2
+69.7
+66.7
+Tool-reversechain
+18.5
+64.0
+56.5
+54.0
+55.0
+71.0
+73.5
+Tool-rotbench
+2.5
+5.1
+4.2
+4.5
+2.4
+4.2
+6.9
+Tool-t-eval-dialog
+20.0
+16.0
+24.0
+34.0
+20.0
+26.0
+16.0
+Tool-t-eval-step
+22.0
+26.0
+12.0
+26.0
+10.0
+18.0
+24.0
+Tool-taskbench-daily
+62.5
+90.0
+75.0
+62.5
+77.5
+90.0
+92.5
+Tool-toolace
+51.7
+67.1
+71.4
+61.7
+64.1
+80.0
+81.1
+Tool-toolbench
+16.9
+29.2
+28.9
+33.9
+30.9
+73.8
+72.4
+Tool-toolemu
+7.9
+10.5
+5.3
+26.3
+23.7
+28.9
+36.8
+Tool-tooleyes
+11.6
+24.2
+12.6
+23.2
+16.8
+34.7
+38.9
+Tool-toollens
+2.9
+5.1
+10.2
+6.4
+6.4
+9.9
+12.4
+Tool-ultratool
+41.2
+44.0
+43.8
+30.0
+43.4
+51.0
+56.8
+Tool-autotools-food
+4.5
+9.1
+18.2
+4.5
+22.7
+27.3
+45.5
+Tool-autotools-music
+0.0
+0.0
+0.0
+0.0
+0.0
+9.4
+15.6
+Tool-autotools-weather
+0.0
+0.0
+9.1
+0.0
+0.0
+9.1
+9.1
+Tool-restgpt-spotify
+0.0
+20.0
+30.0
+22.5
+32.5
+57.5
+60.0
+Tool-restgpt-tmdb
+9.3
+9.3
+13.0
+11.1
+9.3
+46.3
+42.6
+Tool-appbench
+59.4
+87.5
+84.4
+87.5
+71.9
+96.9
+93.8
+Tool-gpt4tools
+81.2
+37.5
+50.0
+59.4
+56.2
+81.2
+90.6
+Tool-gta
+28.6
+28.6
+14.3
+42.9
+14.3
+21.4
+21.4
+Tool-taskbench-huggingface
+52.2
+47.8
+56.5
+47.8
+17.4
+56.5
+87.0
+Tool-taskbench-multimedia
+60.0
+92.5
+82.5
+77.5
+52.5
+77.5
+90.0
+Tool-metatool
+48.5
+46.0
+51.0
+49.5
+49.0
+63.0
+64.5
+Tool-tool-be-honest
+35.4
+54.0
+52.0
+48.0
+50.0
+58.0
+50.6
+Tool-toolalpaca
+60.6
+58.5
+60.6
+63.8
+56.4
+61.7
+67.0
+Tool-toolbench-sam
+2.5
+5.6
+6.6
+7.6
+6.6
+10.2
+11.2
+GAE-guiact-q2s
+24.1
+29.9
+32.3
+29.9
+32.2
+31.2
+31.1
+GAE-guiact-q2t
+42.8
+50.9
+55.5
+52.1
+54.2
+47.4
+44.4
+GAE-guiact-s2s
+17.9
+36.5
+36.4
+28.7
+29.8
+35.7
+39.3
+GAE-guiact-t2s
+13.8
+21.9
+23.0
+23.2
+25.8
+24.1
+26.3
+GAE-mind2web-q2s
+33.0
+43.0
+44.9
+44.5
+48.3
+51.1
+52.0
+GAE-mind2web-q2t
+25.3
+40.3
+50.2
+55.3
+56.1
+52.2
+51.0
+GAE-mind2web-s2s
+25.9
+38.3
+37.7
+32.7
+38.6
+35.2
+38.6
+GAE-mind2web-t2s
+17.1
+23.7
+23.7
+25.5
+28.3
+24.9
+30.5
+KnowMeBench
+35.8
+45.1
+38.4
+36.2
+42.0
+43.7
+49.2
+REALTALK
+28.1
+27.8
+27.5
+29.9
+27.0
+27.4
+32.8
+PeerQA
+15.4
+22.8
+19.9
+17.6
+19.9
+16.9
+19.9
+DeepPlanning
+12.5
+33.3
+23.3
+29.2
+24.2
+26.7
+23.3
+Table 12: Detailed Scores on Agent Tasks (part 2 of 2).
+38
+
+
+Omni2Vec
+E Comparison with Models Trained on Larger or Partly Proprietary Corpora
+Table 13 compares our evaluations of Omni2Vec with results reported by the WeMM and Ovis
+authors on the MMEB-V3 leaderboard.1 Omni2Vec uses approximately 3M public training
+examples. WeMM reports several hundred million training pairs in its first stage, drawn from
+public datasets, web sources, synthetic data, and in-house collections [61]. Ovis gives a provisional
+estimate of approximately 50M training pairs from public and proprietary sources [36].
+Model
+Data scale
+Image
+Video VisDoc Audio Text
+Agent
+All
+Omni2Vec (3B)
+≈3M
+66.6
+46.8
+75.0
+49.8
+41.7
+45.2
+52.6
+Omni2Vec (7B)
+≈3M
+67.4
+49.6
+77.8
+53.5
+43.4
+47.9
+54.7
+WeMM-Embedding (2B) [61]
+several hundred million
+78.6
+70.8
+80.8
+–
+45.3
+44.1
+55.8
+WeMM-Embedding (9B) [61]
+several hundred million
+81.0
+74.3
+83.3
+–
+48.8
+50.1
+59.3
+Ovis-Omni-Embedding (3B) [36]
+≈50M
+77.6
+65.0
+78.3
+50.1
+47.2
+45.5
+58.5
+Table 13: MMEB-V3 results across training-data regimes. Omni2Vec scores are measured in our
+evaluation pipeline. WeMM and Ovis scores are taken from their leaderboard submissions under their
+respective inference settings. All is the macro-average over 190 tasks, with the 11 unsupported audio tasks
+contributing zero for WeMM. Data scales are approximate counts of training examples or pairs.
+The largest gaps in Table 13 occur on image and video tasks. On video, Omni2Vec (7B) scores
+49.6, compared with 74.3 reported by WeMM (9B) and 65.0 by Ovis (3B). On visual documents,
+Omni2Vec is close to Ovis (77.8 vs. 78.3). It also scores higher than Ovis on audio (53.5 vs. 50.1)
+and agent tasks (47.9 vs. 45.5). WeMM (9B) has the highest text and agent scores among the
+models in this comparison.
+The video comparison is particularly sensitive to the inference protocol. WeMM reports using
+64 frames per video for its leaderboard submission.2 To compare the models under the same
+video input budget, we evaluated WeMM (9B) on all 18 MMEB-V3 video tasks with up to 8
+frames and a total budget of 1,003,520 pixels per video, matching our Omni2Vec evaluation.
+Under this budget, WeMM (9B) achieves a macro-average Hit@1 of 64.26, compared with 49.60
+for Omni2Vec (7B). The resulting 14.67-point gap makes video a priority for improvement even
+when both models receive the same frame and pixel budgets. Broader public video coverage and
+stronger supervision for temporal relevance are two directions for future work.
+1https://huggingface.co/spaces/TIGER-Lab/MMEB-Leaderboard
+2https://github.com/Tencent/WeMM-Embedding/blob/main/mmeb_v3_eval/README.md
+39

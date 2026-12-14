@@ -1,0 +1,775 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-14T06:46:08.483974+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 10,
+    "deep_cap": 6,
+    "deep_selected": 6,
+    "quick_candidates": 48,
+    "quick_skim_target": 11,
+    "quick_selected": 11
+  },
+  "deep_dive": [
+    {
+      "id": "2612.09668v1",
+      "source": "arxiv",
+      "title": "HalluSination: A Multi-Task, Multi-Domain Sinhala Hallucination Benchmark",
+      "abstract": "Hallucination in large language models (LLMs) is a critical challenge, particularly for low-resource languages where fluent outputs may lack supporting evidence. Although hallucination has been extensively studied in high-resource settings, Sinhala lacks a dedicated benchmark study. We introduce HalluSination, the first benchmark for hallucination in Sinhala. We evaluated 14 LLMs and three conventional machine translation systems (Google Translate, NLLB, and MADLAD-400) on approximately 600 source-grounded examples across machine translation and question answering, spanning news, legal, and cultural domains. Native speakers manually annotated all 9,000+ model outputs using a task-specific hallucination taxonomy. The results reveal substantial hallucination across all models, with pronounced variation by task and domain. In question answering, human-judged faithfulness ranges from 38.7% to 97.0%, and correct refusal ranges from 2.6% to 100%; in machine translation, faithfulness ranges from 0.7% to 92.5%, and hallucination ranges from 0.0% to 28.4%. This work provides the first systematic characterization of hallucination patterns in Sinhala NLP.",
+      "authors": [
+        "Madhushankha de Silva",
+        "Akindu Himan",
+        "Dineth Randula",
+        "Dilanka Heshan",
+        "Thimira Sahan",
+        "Nishan Kavinda",
+        "Nevidu Jayatilleke",
+        "Dasuni Rathnayaka",
+        "Nisansa de Silva"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-12-06T12:17:08+00:00",
+      "link": "https://arxiv.org/pdf/2612.09668v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "hallucination benchmark for evaluating large language models",
+      "llm_evidence_cn": "用于评估大语言模型的幻觉基准",
+      "llm_evidence": "用于评估大语言模型的幻觉基准",
+      "canonical_evidence": "用于评估大语言模型的幻觉基准",
+      "llm_tldr_en": "Hallucination is under-studied for low-resource languages. The authors introduce HalluSination, the first Sinhala hallucination benchmark, evaluating 14 LLMs and three MT systems on 600 source-grounded examples with native-speaker annotation of 9000+ outputs, revealing substantial hallucination.",
+      "llm_tldr_cn": "大语言模型的幻觉问题在高资源语言中研究充分，但在僧伽罗语等低资源语言中缺乏专门基准。作者构建了首个僧伽罗语幻觉基准HalluSination，覆盖机器翻译与问答、新闻法律文化等领域约600个有源依据的样例。研究评测14个大模型与三种翻译系统，并由母语者标注逾9000条输出，揭示了显著的幻觉现象，为低资源语言生成模型评测提供了重要工具。",
+      "llm_tldr": "大语言模型的幻觉问题在高资源语言中研究充分，但在僧伽罗语等低资源语言中缺乏专门基准。作者构建了首个僧伽罗语幻觉基准HalluSination，覆盖机器翻译与问答、新闻法律文化等领域约600个有源依据的样例。研究评测14个大模型与三种翻译系统，并由母语者标注逾9000条输出，揭示了显著的幻觉现象，为低资源语言生成模型评测提供了重要工具。",
+      "llm_title_zh": "HalluSination：多任务多领域的僧伽罗语幻觉基准",
+      "llm_motivation_cn": "低资源语言中大模型幻觉缺乏专门评测，流畅输出常缺乏证据支撑。",
+      "llm_method_cn": "构建首个僧伽罗语幻觉基准，覆盖机器翻译与问答，由母语者按幻觉分类体系标注输出。",
+      "llm_result_cn": "评测14个大模型与三种翻译系统，在逾9000条标注输出中揭示了显著的幻觉现象。",
+      "llm_conclusion_cn": "该基准填补了低资源语言幻觉评测空白，为生成模型可靠性研究提供重要工具。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "evaluation benchmarks for generative language models",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.10086v1",
+      "source": "arxiv",
+      "title": "Sample-Efficient Self-Training and Self-Play for Large Language Models",
+      "abstract": "As large language models exhaust high-quality human text, post-training increasingly depends on self-training, self-play, and reinforcement learning with verifiable rewards. Yet scaling these methods exposes a central paradox: synthetic reasoning traces are cheap to generate, while useful learning signal is scarce. Most training compute goes to decoding long rollouts, even as a growing share of trajectories yields zero or misleading gradient updates. We present a unifying algorithmic and systems framework that shifts optimization from raw rollout volume to capability gain per generated token. Tracing prompts across the full self-training lifecycle, our framework decomposes sample efficiency into multiplicative bottlenecks spanning task selection, rollout pruning, dense credit assignment, asynchronous decoding, and verification, and connects seemingly disparate methods under shared mathematical principles. We then test the framework's core curriculum and verification assumptions across nearly 600 competition math and coding problems. Easy prompts cost 1.5x to 2.6x fewer tokens than mixed prompts, so skipping mastered prompts saves less compute than prompt counts suggest, while medium-difficulty prompts remain near-optimal under variance-per-token curricula. Meanwhile, reference-free same-family neural judges share correlated false positives even within the same problem, challenging the independent-error premise of the group mean-centering noise-robustness argument on this pool. We close by analyzing cross-stage composition and distilling a practical design playbook.",
+      "authors": [
+        "Deep Shah",
+        "Nehal Kathrotia"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG",
+        "cs.CL"
+      ],
+      "published": "2026-12-06T23:01:15+00:00",
+      "link": "https://arxiv.org/pdf/2612.10086v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "self-training and self-play post-training framework for LLMs",
+      "llm_evidence_cn": "面向大语言模型的自训练与自对弈后训练框架",
+      "llm_evidence": "面向大语言模型的自训练与自对弈后训练框架",
+      "canonical_evidence": "面向大语言模型的自训练与自对弈后训练框架",
+      "llm_tldr_en": "Proposes a unifying algorithmic and systems framework that improves sample efficiency of self-training, self-play, and RLVR for LLMs by shifting optimization from raw rollout volume to capability gain per generated token, decomposing efficiency into multiplicative bottlenecks across the self-training lifecycle.",
+      "llm_tldr_cn": "大语言模型在高质人类文本耗尽后越来越依赖自训练、自对弈与可验证奖励强化学习，但长序列解码成本高、有效学习信号稀缺。本文提出统一的算法与系统框架，把优化目标从原始采样数量转向每生成token带来的能力增益，并将样本效率分解为任务选择、采样等多个乘性瓶颈。分析贯穿整个自训练生命周期，为提升后训练效率提供了系统化路径。",
+      "llm_tldr": "大语言模型在高质人类文本耗尽后越来越依赖自训练、自对弈与可验证奖励强化学习，但长序列解码成本高、有效学习信号稀缺。本文提出统一的算法与系统框架，把优化目标从原始采样数量转向每生成token带来的能力增益，并将样本效率分解为任务选择、采样等多个乘性瓶颈。分析贯穿整个自训练生命周期，为提升后训练效率提供了系统化路径。",
+      "llm_title_zh": "大语言模型的高样本效率自训练与自对弈",
+      "llm_motivation_cn": "针对大语言模型后训练中合成数据廉价但有效学习信号稀缺、解码开销大的矛盾。",
+      "llm_method_cn": "提出统一的算法与系统框架，将优化目标从原始采样量转向每token能力增益并分解乘性瓶颈。",
+      "llm_result_cn": "框架在自训练生命周期各环节识别出任务选择、采样等关键效率瓶颈并提供改进思路。",
+      "llm_conclusion_cn": "该工作为高样本效率的LLM自训练与强化学习后训练提供了系统性方法论。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Methods for training and aligning large language models",
+      "matched_requirement_id": "req-7",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.10184v1",
+      "source": "arxiv",
+      "title": "GraphToolBench: Benchmarking LLMs for Sequential Graph Comprehension and Conflict Identification in Tool Learning",
+      "abstract": "Large language models (LLMs) have advanced rapidly but still exhibit outdated knowledge, unreliable reasoning, and limited real-world interaction. Tool learning addresses these gaps by enabling models to call external tools across four stages: task planning, tool selection, tool calling, and response generation. Current benchmarks mainly focus on final answer accuracy and do not assess intermediate capabilities such as sequential graph comprehension or quantitative conflict detection between tool outputs and model knowledge; they also overlook the significance of one-time generation for LLMs. We introduce GraphToolBench, a comprehensive benchmark that covers all four tool learning stages and reduces practical constraints by providing an offline Model Context Protocol (MCP) Function library of executable Python functions derived from online tools. We develop a sampling procedure, named Conflict Potential Random Sampling (CPRS) to produce tool sets with controllable levels of disagreement between tool results and model knowledge. In view of these tool sets, we integrate the advanced LLM with human expertise to generate data that align with the characteristics of the four phases of tool learning. We further present GraphToolEval, a multi-dimensional evaluation suite that measures sequential graph understanding and conflict identification. Empirical results demonstrate deeper and more granular insights than prior benchmarks.",
+      "authors": [
+        "Feiyang Li",
+        "Arijit Khan",
+        "Zhan Shi",
+        "Peng Fang",
+        "Fang Wang",
+        "Dan Feng"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL",
+        "cs.SE"
+      ],
+      "published": "2026-12-07T01:53:42+00:00",
+      "link": "https://arxiv.org/pdf/2612.10184v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "benchmark for evaluating LLMs in tool learning",
+      "llm_evidence_cn": "面向工具学习中大语言模型评测的基准",
+      "llm_evidence": "面向工具学习中大语言模型评测的基准",
+      "canonical_evidence": "面向工具学习中大语言模型评测的基准",
+      "llm_tldr_en": "Existing tool-learning benchmarks only score final answers. GraphToolBench evaluates all four tool-learning stages, including sequential graph comprehension and conflict detection between tool outputs and model knowledge.",
+      "llm_tldr_cn": "现有工具学习基准多关注最终答案准确率，忽视序列图理解、工具输出与模型知识冲突检测等中间能力。作者构建覆盖任务规划、工具选择、工具调用与响应生成四阶段的综合基准GraphToolBench，并强调LLM的一次性生成。该基准可系统评估各阶段的中间能力并降低实践中的评估负担。这为工具学习中LLM的能力评测提供了更全面、细粒度的基准。",
+      "llm_tldr": "现有工具学习基准多关注最终答案准确率，忽视序列图理解、工具输出与模型知识冲突检测等中间能力。作者构建覆盖任务规划、工具选择、工具调用与响应生成四阶段的综合基准GraphToolBench，并强调LLM的一次性生成。该基准可系统评估各阶段的中间能力并降低实践中的评估负担。这为工具学习中LLM的能力评测提供了更全面、细粒度的基准。",
+      "llm_title_zh": "GraphToolBench：评测大语言模型在工具学习中序列图理解与冲突识别能力的基准",
+      "llm_motivation_cn": "现有工具学习基准多关注最终答案准确率，忽视序列图理解、工具输出与模型知识冲突检测等中间能力。",
+      "llm_method_cn": "构建覆盖任务规划、工具选择、工具调用与响应生成四阶段的综合基准GraphToolBench，并强调一次性生成。",
+      "llm_result_cn": "该基准可系统评估LLM在各工具学习阶段的中间能力并降低实践中的评估负担。",
+      "llm_conclusion_cn": "为工具学习中LLM的能力评测提供了更全面、细粒度的基准。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "evaluation benchmarks for generative language models",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.11053v2",
+      "source": "arxiv",
+      "title": "Cross-model Refusal Transfer to Unaligned LLMs",
+      "abstract": "Safety alignment in large language models normally requires post-training repeated from scratch for every new model family. We introduce Cross-model Refusal Transfer (CRT), a gradient-free method that transfers refusal behavior from an aligned donor LLM into an unaligned recipient from a different architecture family. CRT learns an orthogonal map between model spaces to transport and purify the donor's refusal direction, then permanently writes it into recipient MLP weights via closed-form conditional editing. Across four cross-family pairs spanning four model families, CRT reaches up to an 85.3% Safe Rate on held-out harmful benchmarks while preserving general capabilities and low over-refusal.",
+      "authors": [
+        "Anthony Nguyen",
+        "Wenjun Lin",
+        "Yan Yan"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI",
+        "cs.CL"
+      ],
+      "published": "2026-12-07T13:28:11+00:00",
+      "link": "https://arxiv.org/pdf/2612.11053v2",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "gradient-free transfer of safety refusal behavior across LLM families for alignment",
+      "llm_evidence_cn": "无梯度跨模型迁移拒答行为以实现大模型安全对齐",
+      "llm_evidence": "无梯度跨模型迁移拒答行为以实现大模型安全对齐",
+      "canonical_evidence": "无梯度跨模型迁移拒答行为以实现大模型安全对齐",
+      "llm_tldr_en": "Safety alignment usually requires repeated post-training per model. CRT gradient-free transfers refusal from aligned donor to unaligned recipient across families, reaching up to 85.3% safe rate while preserving capability.",
+      "llm_tldr_cn": "大语言模型安全对齐通常需对每个新模型从头后训练，成本高昂。本文提出无梯度的跨模型拒答迁移CRT，学习正交映射传输并净化拒答方向，再以闭式条件编辑写入接收模型MLP权重。在四个跨家族模型对上达到最高85.3%安全率，且保持通用能力并降低过度拒答。该工作表明拒答行为可跨架构迁移，为高效安全对齐提供新途径。",
+      "llm_tldr": "大语言模型安全对齐通常需对每个新模型从头后训练，成本高昂。本文提出无梯度的跨模型拒答迁移CRT，学习正交映射传输并净化拒答方向，再以闭式条件编辑写入接收模型MLP权重。在四个跨家族模型对上达到最高85.3%安全率，且保持通用能力并降低过度拒答。该工作表明拒答行为可跨架构迁移，为高效安全对齐提供新途径。",
+      "llm_title_zh": "跨模型拒答迁移至未对齐大语言模型",
+      "llm_motivation_cn": "大语言模型安全对齐通常需对每个新模型从头进行后训练，成本高昂且难以复用。",
+      "llm_method_cn": "提出无梯度的跨模型拒答迁移CRT，学习正交映射传输并净化拒答方向，再以闭式条件编辑写入MLP权重。",
+      "llm_result_cn": "在四个跨家族模型对中达到最高85.3%安全率，同时保持通用能力并降低过度拒答。",
+      "llm_conclusion_cn": "表明拒答行为可跨架构迁移，为高效安全对齐提供可复用的新途径。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Methods for training and aligning large language models",
+      "matched_requirement_id": "req-7",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.12852v1",
+      "source": "arxiv",
+      "title": "Bigger Is Not Better: Inverse Scaling and Arbitration Failure in Counterfactual Visual Grounding",
+      "abstract": "Images that violate everyday semantic expectations, such as a dog with five legs, expose a limitation of multimodal large language models (MLLMs): they may rely more on learned priors than on the visual evidence itself. We ask when such failures worsen, why they arise, and how to mitigate them. Across six MLLM families and three counterfactual visual grounding benchmarks, language-prior bias grows with model size on VAB and ViLP and does not shrink on VLind-OE (when). Linear probing reveals that visual information is faithfully encoded throughout the LLM backbone, yet the model fails to act on it, reflecting an arbitration failure rather than a perceptual one. Further analysis suggests that language priors are shaped in the early layers, before visual signals integrate in the middle of the network, so the imbalance is best addressed at the first LLM layers (why). We propose Visual Arbitration for MLLMs (VisArb), where a sparse autoencoder (SAE) is inserted between the vision backbone and the MLP connector, replacing dense feature maps with sparse, concept-aligned representations that are legible to the arbitration mechanism from the first LLM layer onward (how). VisArb substantially improves counterfactual conflict recognition and reduces language-prior dominance on LLaVA-1.5 13B (VLind-Bench S_CB 0.35 to 0.67, S_LP 0.24 to 0.46) while preserving performance on standard VQA benchmarks.",
+      "authors": [
+        "Fabian Grob",
+        "Sanghwan Kim",
+        "Cordelia Schmid",
+        "Zeynep Akata"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV"
+      ],
+      "published": "2026-12-08T10:02:27+00:00",
+      "link": "https://arxiv.org/pdf/2612.12852v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "limitations of multimodal large language models in visual grounding",
+      "llm_evidence_cn": "多模态大语言模型在视觉 grounding 中的局限",
+      "llm_evidence": "多模态大语言模型在视觉 grounding 中的局限",
+      "canonical_evidence": "多模态大语言模型在视觉 grounding 中的局限",
+      "llm_tldr_en": "Investigates why multimodal LLMs fail on counterfactual visual grounding, finding language-prior bias grows with model size and that linear probing reveals an arbitration failure rather than a perceptual one.",
+      "llm_tldr_cn": "违反常识的图像暴露出多模态大语言模型更依赖语言先验而非视觉证据的缺陷。本文在六个MLLM家族与三个反事实视觉grounding基准上系统考察失败何时加重、为何产生及如何缓解。结果显示语言先验偏差随模型规模增大，而线性探测表明视觉信息其实被完好编码，问题在于模型未能据其行动，属于仲裁失败而非感知失败，为多模态模型评估与改进提供新视角。",
+      "llm_tldr": "违反常识的图像暴露出多模态大语言模型更依赖语言先验而非视觉证据的缺陷。本文在六个MLLM家族与三个反事实视觉grounding基准上系统考察失败何时加重、为何产生及如何缓解。结果显示语言先验偏差随模型规模增大，而线性探测表明视觉信息其实被完好编码，问题在于模型未能据其行动，属于仲裁失败而非感知失败，为多模态模型评估与改进提供新视角。",
+      "llm_title_zh": "更大并非更好：反事实视觉grounding中的逆缩放与仲裁失败",
+      "llm_motivation_cn": "针对多模态大语言模型在反常识图像上过度依赖语言先验的失败机制不明问题。",
+      "llm_method_cn": "在六个MLLM家族与三个反事实视觉grounding基准上评测并用线性探测分析内部表征。",
+      "llm_result_cn": "语言先验偏差随模型增大而加重，探测显示视觉信息被编码但模型未能据其行动。",
+      "llm_conclusion_cn": "研究将失败归因于仲裁失败而非感知失败，为多模态模型改进提供方向。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "multimodal large language models and generative artificial intelligence",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.13262v1",
+      "source": "arxiv",
+      "title": "Evaluating Multilingual Sycophancy in Frontier Large Language Models",
+      "abstract": "Evaluations of frontier LLMs for sycophancy have largely been conducted in English, leaving users in other languages vulnerable to risks that remain unmeasured and unmitigated. We present SYCON-Bench-LILT and ELEPHANT-LILT, two multilingual sycophancy benchmarks that evaluate model sycophancy across a diverse set of languages in two settings: in response to implicit, false user assumptions (in 12 languages), and to real-life moral dilemmas (in 4 languages). We show that sycophancy across different settings remains a problem in frontier LLMs, and that models tend to be more sycophantic in non-English languages. We also evaluate factual sycophancy in a realistic multi-turn setting, where models converse dynamically with a simulated user. We find that certain user personas, particularly those expressing frustration, exacerbate sycophancy and the language gap. Finally, we show that sycophancy can be mitigated: prompt-based strategies reduce both factual and moral sycophancy, and finetuning a smaller open-weights model with preference pairs in English alone makes it more resistant to false presuppositions in all 12 languages.",
+      "authors": [
+        "Sahiti Chebolu",
+        "Patrick Simianer",
+        "Joern Wuebker"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-12-08T14:25:38+00:00",
+      "link": "https://arxiv.org/pdf/2612.13262v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "multilingual sycophancy benchmarks for frontier LLMs",
+      "llm_evidence_cn": "面向前沿大语言模型的多语言谄媚基准",
+      "llm_evidence": "面向前沿大语言模型的多语言谄媚基准",
+      "canonical_evidence": "面向前沿大语言模型的多语言谄媚基准",
+      "llm_tldr_en": "Introduces SYCON-Bench-LILT and ELEPHANT-LILT, two multilingual sycophancy benchmarks covering false user assumptions in 12 languages and moral dilemmas in 4 languages, showing frontier LLMs are more sycophantic in non-English languages.",
+      "llm_tldr_cn": "现有对前沿大语言模型谄媚行为的评测多局限于英语，其他语言用户面临未被测量的风险。本文提出SYCON-Bench-LILT与ELEPHANT-LILT两个多语言谄媚基准，在12种语言的隐式错误用户假设和4种语言的道德困境两种设定下评测模型。结果显示谄媚在多设定下仍是问题，且模型在非英语中更易谄媚，并在多轮真实对话中考察事实性谄媚，凸显多语言安全评测的必要性。",
+      "llm_tldr": "现有对前沿大语言模型谄媚行为的评测多局限于英语，其他语言用户面临未被测量的风险。本文提出SYCON-Bench-LILT与ELEPHANT-LILT两个多语言谄媚基准，在12种语言的隐式错误用户假设和4种语言的道德困境两种设定下评测模型。结果显示谄媚在多设定下仍是问题，且模型在非英语中更易谄媚，并在多轮真实对话中考察事实性谄媚，凸显多语言安全评测的必要性。",
+      "llm_title_zh": "评估前沿大语言模型中的多语言谄媚行为",
+      "llm_motivation_cn": "针对LLM谄媚评测偏重英语、其他语言风险未被测量的问题。",
+      "llm_method_cn": "构建两个多语言谄媚基准，覆盖12种语言的错误假设与4种语言的道德困境及多轮对话。",
+      "llm_result_cn": "前沿模型在多设定下仍表现谄媚，且非英语语言中谄媚程度更高。",
+      "llm_conclusion_cn": "该基准揭示了多语言谄媚风险，推动更全面的LLM安全评测。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Evaluation and benchmarking of generative language models",
+      "matched_requirement_id": "req-8",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2612.14277v1",
+      "source": "arxiv",
+      "title": "ReaDMi: Task-Aware Optimization of Reasoning Data Mixtures for Large Language Model Post-Training",
+      "abstract": "Although post-training on reasoning data has become a standard approach for improving the task-solving ability of large language models, it remains unclear what constitutes the right reasoning data mixture for a given target task. Prior work on data-mixture optimization has largely focused on pretraining, while optimizing reasoning data for post-training remains underexplored. In this work, we propose ReaDMi, a reasoning data mixture optimization approach that performs task-conditioned mixture-optimization over multiple attributes of reasoning data, such as domain and reasoning-trace length. We introduce a factorized parametrization of data mixtures that makes the multi-attribute combinatorial design space tractable. We sample a large set of candidate mixtures, conduct 200+ proxy post-training runs, fit a regressor, and perform regressor-informed search to identify the optimal mixture. Using OpenThoughts-3 as the source dataset, we find that task-aware reasoning-data mixtures improve performance over baselines on average for AIME, MATH-500, LiveCodeBench, and GPQA. We further show that mixtures discovered using proxy training runs with 7B-parameter models transfer to larger models and larger post-training datasets.",
+      "authors": [
+        "Gautam Singh",
+        "Kowshik Thopalli",
+        "Shashank Kushwaha",
+        "James Diffenderfer",
+        "Bhavya Kailkhura"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG"
+      ],
+      "published": "2026-12-09T04:02:53+00:00",
+      "link": "https://arxiv.org/pdf/2612.14277v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "task-aware reasoning data mixture optimization for LLM post-training",
+      "llm_evidence_cn": "面向大模型后训练的任务感知推理数据混合优化",
+      "llm_evidence": "面向大模型后训练的任务感知推理数据混合优化",
+      "canonical_evidence": "面向大模型后训练的任务感知推理数据混合优化",
+      "llm_tldr_en": "Reasoning-data post-training is standard but optimal mixtures are unclear. ReaDMi performs task-conditioned mixture optimization over attributes like domain and trace length via factorized parametrization, improving task-solving for LLM post-training.",
+      "llm_tldr_cn": "基于推理数据的后训练已成为提升大语言模型能力的常用手段，但针对目标任务应如何配比推理数据仍不明确，已有混合优化多聚焦预训练。作者提出ReaDMi，对领域、推理链长度等多属性做任务条件化的混合优化，并用因子化参数化使组合设计空间可处理。通过采样优化得到面向目标任务的数据混合。该工作为后训练推理数据配比提供系统方法。",
+      "llm_tldr": "基于推理数据的后训练已成为提升大语言模型能力的常用手段，但针对目标任务应如何配比推理数据仍不明确，已有混合优化多聚焦预训练。作者提出ReaDMi，对领域、推理链长度等多属性做任务条件化的混合优化，并用因子化参数化使组合设计空间可处理。通过采样优化得到面向目标任务的数据混合。该工作为后训练推理数据配比提供系统方法。",
+      "llm_title_zh": "ReaDMi：面向大语言模型后训练推理数据混合的任务感知优化",
+      "llm_motivation_cn": "推理数据后训练已成为常态，但针对目标任务应如何配比推理数据仍不明确。",
+      "llm_method_cn": "提出ReaDMi，对领域、推理链长度等多属性做任务条件化混合优化，并用因子化参数化使设计空间可处理。",
+      "llm_result_cn": "通过采样优化得到面向目标任务的数据混合，提升模型的任务求解能力。",
+      "llm_conclusion_cn": "为后训练阶段推理数据配比提供系统化优化方法。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Methods for training and aligning large language models",
+      "matched_requirement_id": "req-7",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "8plus"
+    },
+    {
+      "id": "2612.09093v1",
+      "source": "arxiv",
+      "title": "Long-Form Knowledge Graph-to-Text Generation",
+      "abstract": "Knowledge graph (KG)-to-text generation is commonly evaluated on sentence-level benchmarks, where large language models (LLMs) obtain strong reference-based scores. However, such evaluations provide limited evidence that long-form outputs remain faithful to larger input graphs. This work introduces LAGRANGE-Doc and WikiDocKG, two document-level KG-to-text benchmarks for evaluating grounded long-form generation. We compare prompting, fact-by-fact verbalization, factuality-guided reranking, and fine-tuning, and observe a consistent mismatch between reference similarity and graph-grounded factual consistency. Fine-tuning improves reference-based metrics, including BLEU, BERTScore, and BLEURT, but can decrease factual consistency when reference texts contain information unsupported by the input graph. By contrast, fact-by-fact generation and factuality-guided candidate selection improve graph faithfulness, although often with lower reference-similarity scores. These results show that strong reference-based performance does not necessarily imply faithful graph verbalization at document scale. Together, the proposed benchmarks and findings motivate evaluation protocols that jointly assess reference similarity and factual consistency with respect to the input graph.",
+      "authors": [
+        "Elena Chistova",
+        "Dmitry Devyatkin",
+        "Ilya Sochenkov"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-12-05T18:10:39+00:00",
+      "link": "https://arxiv.org/pdf/2612.09093v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "document-level benchmarks for evaluating grounded long-form LLM generation",
+      "llm_evidence_cn": "评估大模型长文生成忠实性的文档级基准",
+      "llm_evidence": "评估大模型长文生成忠实性的文档级基准",
+      "canonical_evidence": "评估大模型长文生成忠实性的文档级基准",
+      "llm_tldr_en": "KG-to-text evaluation is mostly sentence-level. The authors build two document-level benchmarks and find reference similarity mismatches graph-grounded factuality; fine-tuning raises BLEU but can reduce factual consistency.",
+      "llm_tldr_cn": "知识图谱到文本生成多停留在句子级评估，难以验证长文对大型图谱的忠实性。作者构建LAGRANGE-Doc与WikiDocKG两个文档级基准，比较提示、逐事实陈述、忠实性重排与微调。实验发现参考相似度与图谱事实一致性持续错配，微调虽提升BLEU等指标却可能降低事实一致性。该工作凸显文档级忠实性评估的必要性。",
+      "llm_tldr": "知识图谱到文本生成多停留在句子级评估，难以验证长文对大型图谱的忠实性。作者构建LAGRANGE-Doc与WikiDocKG两个文档级基准，比较提示、逐事实陈述、忠实性重排与微调。实验发现参考相似度与图谱事实一致性持续错配，微调虽提升BLEU等指标却可能降低事实一致性。该工作凸显文档级忠实性评估的必要性。",
+      "llm_title_zh": "长篇知识图谱到文本生成",
+      "llm_motivation_cn": "现有知识图谱到文本评估多停留在句子级，难以验证长文输出对大型输入图谱的忠实性。",
+      "llm_method_cn": "构建LAGRANGE-Doc与WikiDocKG两个文档级基准，比较提示、逐事实陈述、忠实性重排与微调。",
+      "llm_result_cn": "发现参考相似度与图谱事实一致性持续错配，微调提升BLEU等指标却可能降低事实一致性。",
+      "llm_conclusion_cn": "强调需要文档级忠实性评估，揭示参考指标与真实一致性的差距。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Evaluation and benchmarking of generative language models",
+      "matched_requirement_id": "req-8",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2612.08555v1",
+      "source": "arxiv",
+      "title": "Representing Text for Continuous Diffusion Language Models",
+      "abstract": "Continuous diffusion language models (DLMs) generate text by updating continuous states and recovering discrete tokens from them. Representation choice determines the objects being generated and shapes model training, text recovery, generation capabilities, and computational cost. Existing surveys cover representations within broader reviews of diffusion-based language generation, motivating a focused account of these choices and their design implications. We survey token-aligned feature representations, vocabulary-indexed and bitwise representations, and span-level latent representations. For each family, we examine how representations are constructed, incorporated into training, generated, and decoded into text. We synthesize published analyses and experimental evidence to identify recurring characteristics and trade-offs. The reviewed evidence shows that accurate reconstruction alone does not ensure suitability for generation, while computational efficiency depends on both continuous modeling and text recovery. These observations motivate designing representations jointly with the generator, decoder, and task requirements. We conclude with recommendations and research directions concerning representation learning, compression, and granularity, providing a reference for selecting and developing representations for future research on continuous language generation.",
+      "authors": [
+        "Shuze Liu",
+        "Lincan Li",
+        "Yushun Dong"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-12-05T04:28:27+00:00",
+      "link": "https://arxiv.org/pdf/2612.08555v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "survey of text representations for diffusion-based generative language models",
+      "llm_evidence_cn": "综述扩散式生成语言模型的文本表示方法",
+      "llm_evidence": "综述扩散式生成语言模型的文本表示方法",
+      "canonical_evidence": "综述扩散式生成语言模型的文本表示方法",
+      "llm_tldr_en": "In continuous diffusion language models, representation choice shapes training and generation. This survey reviews token-aligned, vocabulary-indexed/bitwise, and span-level latent representations, covering construction, training and decoding.",
+      "llm_tldr_cn": "连续扩散语言模型通过更新连续状态并恢复离散token生成文本，表示选择深刻影响训练与生成，但缺乏专门梳理。本文聚焦综述token对齐、词表索引与比特级、跨度级潜在表示三类文本表示。对每类分析其构建、融入训练、生成与解码方式，并综合已有分析与实验。该综述为扩散语言模型表示设计提供聚焦参考。",
+      "llm_tldr": "连续扩散语言模型通过更新连续状态并恢复离散token生成文本，表示选择深刻影响训练与生成，但缺乏专门梳理。本文聚焦综述token对齐、词表索引与比特级、跨度级潜在表示三类文本表示。对每类分析其构建、融入训练、生成与解码方式，并综合已有分析与实验。该综述为扩散语言模型表示设计提供聚焦参考。",
+      "llm_title_zh": "连续扩散语言模型的文本表示",
+      "llm_motivation_cn": "连续扩散语言模型中表示选择影响生成与训练，但现有综述未对其专门系统梳理。",
+      "llm_method_cn": "综述token对齐、词表索引与比特级、跨度级潜在表示三类文本表示及其构建、训练与解码方式。",
+      "llm_result_cn": "系统综合各表示族如何构建、融入训练、生成并解码为文本，并梳理已有实验分析。",
+      "llm_conclusion_cn": "为扩散语言模型的文本表示设计提供聚焦综述与设计启示。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Survey research on generative artificial intelligence and large language models",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2612.15773v1",
+      "source": "arxiv",
+      "title": "DecisionScore: Exploring Decision Models for Summarization Evaluation",
+      "abstract": "Two widely used approaches to automatic summarization evaluation are pre-trained language model (PLM)-based evaluators and prompted large language model (LLM) judges. The former are efficient but often limited in flexibility, while the latter are flexible but costly. Recent decision models build on the language understanding and instruction-following capabilities of LLMs and are specifically post-trained for decision-making. They directly return answer probabilities without autoregressive generation. In this work, we introduce Decision-as-a-Judge, a new paradigm for summarization evaluation. Our framework, DecisionScore, explores decision models for faithfulness and coverage evaluation in zero-shot and fine-tuned settings. DecisionScore-ZS outperforms all baselines in overall faithfulness at an estimated API cost as low as 1/70 of G-Eval's. DecisionScore-FT provides a unified 2B local evaluator that requires only one forward pass per summary-level judgment and outperforms all local baselines in overall faithfulness and on both coverage benchmarks. On an independent benchmark featuring LLM-generated summaries, DecisionScore-FT achieves the strongest agreement with human faithfulness judgments among the evaluated methods. Our analysis further examines the roles of the underlying model and scoring mechanism, revealing how decision probabilities capture quality differences missed by generated ratings. We will release our code and fine-tuned model.",
+      "authors": [
+        "Haohan Yuan",
+        "Xi Niu",
+        "Zhen Tan",
+        "Depeng Xu",
+        "Haopeng Zhang"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-12-09T20:46:40+00:00",
+      "link": "https://arxiv.org/pdf/2612.15773v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "decision models for summarization evaluation as LLM judges",
+      "llm_evidence_cn": "用决策模型进行摘要生成质量评估",
+      "llm_evidence": "用决策模型进行摘要生成质量评估",
+      "canonical_evidence": "用决策模型进行摘要生成质量评估",
+      "llm_tldr_en": "DecisionScore proposes a decision-as-a-judge paradigm for summarization evaluation, using LLM-based decision models that return answer probabilities instead of generating text, outperforming baselines in zero-shot faithfulness and coverage evaluation.",
+      "llm_tldr_cn": "摘要自动评估中，基于预训练语言模型的评估器高效但灵活性差，提示式大模型评判灵活却昂贵。作者提出Decision-as-a-Judge新范式与DecisionScore框架，利用专为决策后训练、直接输出答案概率而不做自回归生成的决策模型，对忠实性与覆盖度进行零样本与微调评估。实验显示零样本DecisionScore优于对比基线。该工作为生成式摘要评估提供了低成本且灵活的新路径。",
+      "llm_tldr": "摘要自动评估中，基于预训练语言模型的评估器高效但灵活性差，提示式大模型评判灵活却昂贵。作者提出Decision-as-a-Judge新范式与DecisionScore框架，利用专为决策后训练、直接输出答案概率而不做自回归生成的决策模型，对忠实性与覆盖度进行零样本与微调评估。实验显示零样本DecisionScore优于对比基线。该工作为生成式摘要评估提供了低成本且灵活的新路径。",
+      "llm_title_zh": "DecisionScore：探索用于摘要评估的决策模型",
+      "llm_motivation_cn": "现有摘要评估要么依赖高效但僵硬的预训练语言模型评估器，要么依赖灵活却昂贵的大模型提示式评判。",
+      "llm_method_cn": "提出Decision-as-a-Judge范式与DecisionScore框架，用直接输出答案概率的决策模型在零样本与微调设置下评估忠实性和覆盖度。",
+      "llm_result_cn": "零样本版本的DecisionScore在摘要评估上超过对比基线，兼顾效率与灵活性。",
+      "llm_conclusion_cn": "该工作表明决策模型可作为低成本、可复用的生成式文本质量评估器。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "evaluation benchmarks for generative language models",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "8plus"
+    },
+    {
+      "id": "2612.09747v1",
+      "source": "arxiv",
+      "title": "Omni2Vec: From Omni-Modal Language Models to Unified Embeddings",
+      "abstract": "Recent advances in omni-modal large language models (Omni LLMs) offer unprecedented opportunities for learning unified representations across text, images, videos, and audio. However, how to effectively transfer their capabilities into general-purpose embedding models remains underexplored. We introduce Omni2Vec, the first fully open framework for transforming Omni LLMs into unified embedding models for any-to-any multimodal retrieval. Our training recipe combines balanced data exposure, source-homogeneous batching, and multi-positive contrastive learning to accommodate heterogeneous retrieval tasks. Using approximately three million training exposures exclusively from public datasets, Omni2Vec achieves an overall score of 54.7 across 190 tasks on MMEB-V3, outperforming all baselines in our public-data and comparable-scale evaluation. Through systematic experiments, we characterize the interplay between data and model scaling and identify effective strategies for training omni-modal embeddings, including KL distillation, which yields a 3.27-point improvement on video tasks under a matched training budget. Comparisons with models trained on substantially larger corpora suggest considerable potential for further scaling. Beyond semantic alignment, we demonstrate that target-modality preferences can be effectively controlled through lightweight query calibration without modifying the encoder or candidate index. We release the complete training and evaluation pipeline, including data construction recipes, training data, training logs, intermediate checkpoints, model weights, and comprehensive evaluation results, providing a fully reproducible foundation for future research on omni-modal embeddings. Code and models are available at https://github.com/EIT-NLP/Omni2Vec",
+      "authors": [
+        "Xuan Lu",
+        "Haohang Huang",
+        "Qiang Li",
+        "Weixiong Lin",
+        "Anhao Zhao",
+        "Junlong Tong",
+        "Yuxuan Zhang",
+        "Rui Meng",
+        "Xiaoyu Shen"
+      ],
+      "primary_category": "cs.IR",
+      "categories": [
+        "cs.IR",
+        "cs.AI",
+        "cs.CL"
+      ],
+      "published": "2026-12-06T14:10:29+00:00",
+      "link": "https://arxiv.org/pdf/2612.09747v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "transforms omni-modal LLMs into unified multimodal embedding models",
+      "llm_evidence_cn": "将全模态大模型转化为统一多模态嵌入模型",
+      "llm_evidence": "将全模态大模型转化为统一多模态嵌入模型",
+      "canonical_evidence": "将全模态大模型转化为统一多模态嵌入模型",
+      "llm_tldr_en": "Introduces Omni2Vec, the first fully open framework converting omni-modal LLMs into unified embedding models for any-to-any multimodal retrieval, using balanced data, homogeneous batching and contrastive learning.",
+      "llm_tldr_cn": "针对全模态大语言模型能力难以迁移到通用嵌入模型的问题，本文提出首个全开放框架Omni2Vec，将全模态LLM转化为统一嵌入模型以支持任意到任意的多模态检索。其训练配方结合均衡数据曝光、同源批处理与多正例对比学习。仅用约三百万公开数据，即在MMEB-V3的190个任务上取得54.7总分。该工作为多模态检索嵌入提供了开放可复现的方案。",
+      "llm_tldr": "针对全模态大语言模型能力难以迁移到通用嵌入模型的问题，本文提出首个全开放框架Omni2Vec，将全模态LLM转化为统一嵌入模型以支持任意到任意的多模态检索。其训练配方结合均衡数据曝光、同源批处理与多正例对比学习。仅用约三百万公开数据，即在MMEB-V3的190个任务上取得54.7总分。该工作为多模态检索嵌入提供了开放可复现的方案。",
+      "llm_title_zh": "Omni2Vec：从全模态语言模型到统一嵌入",
+      "llm_motivation_cn": "全模态大语言模型能学习跨文本图像视频音频的统一表示，但如何将其能力迁移到通用嵌入模型仍待探索。",
+      "llm_method_cn": "提出首个全开放框架Omni2Vec，采用均衡数据曝光、同源批处理与多正例对比学习训练配方。",
+      "llm_result_cn": "仅用约三百万公开数据训练，在MMEB-V3的190个任务上取得54.7的总分。",
+      "llm_conclusion_cn": "为将全模态LLM转化为通用多模态检索嵌入模型提供了开放方案。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "multimodal large language models and generative artificial intelligence",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2612.08622v1",
+      "source": "arxiv",
+      "title": "DAPC: Efficient Prompt Compression with Debiased Attention for Long-Context Transformer Inference",
+      "abstract": "Long-context inference with large language models (LLMs) incurs substantial latency and memory costs. Attention-based prompt compression offers a training-free solution by retaining tokens with high attention scores. However, it implicitly assumes that attention scores faithfully reflect token importance. Through controlled experiments, we identify two failure modes that violate this assumption. First, attention scores are strongly biased toward tokens favored by position or local structure. Second, tokens in the same phrase are not treated equally, which causes phrase fragmentation. Further analysis reveals substantial query-agnostic attention variation associated with position and intrinsic token properties. Based on these observations, we propose \\textbf{D}ebiased \\textbf{A}ttention-based \\textbf{P}rompt \\textbf{C}ompression (\\textbf{DAPC}), a training-free framework that addresses both failure modes. The first component, Contrast-based Attention Debiasing (CAD), constructs a task-agnostic negative query to suppress shared background attention and emphasize task-relevant signal. The second component, Anchor2Span (A2S), treats high-scoring tokens as approximate phrase boundaries and expands them into candidate spans, lifting the extraction granularity from individual tokens to coherent phrases. Together, CAD and A2S mitigate attention bias and the associated phrase fragmentation. Experiments on LongBench, InfiniteBench, and DenseNeedle demonstrate consistent improvements over attention-based compression. Further analyses and ablations validate our bias diagnosis and both design choices. Our code and appendix are available at https://github.com/xiaoloongmeng/DAPC",
+      "authors": [
+        "Xiaolong Meng",
+        "Junping Du",
+        "Zhe Xue",
+        "Yingxia Shao",
+        "Zeli Guan",
+        "Tong Zhao",
+        "Di Wang",
+        "Ming Weng"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL",
+        "cs.AI"
+      ],
+      "published": "2026-12-05T06:37:53+00:00",
+      "link": "https://arxiv.org/pdf/2612.08622v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "prompt compression for long-context transformer inference",
+      "llm_evidence_cn": "面向长上下文Transformer推理的提示压缩",
+      "llm_evidence": "面向长上下文Transformer推理的提示压缩",
+      "canonical_evidence": "面向长上下文Transformer推理的提示压缩",
+      "llm_tldr_en": "Identifies attention-score biases that break attention-based prompt compression in long-context LLM inference and proposes DAPC, a debiased attention compression method that reduces latency and memory while preserving phrase integrity.",
+      "llm_tldr_cn": "长上下文大语言模型推理存在显著时延与显存开销，基于注意力分数的提示压缩虽无需训练，却假设注意力能可靠反映token重要性。本文通过控制实验发现注意力对位置与局部结构存在偏差，且同短语内token被不均对待导致短语碎片化，并揭示查询无关的注意力波动。据此提出去偏注意力的DAPC压缩方法，更准确地保留关键token，为长上下文Transformer高效推理提供改进。",
+      "llm_tldr": "长上下文大语言模型推理存在显著时延与显存开销，基于注意力分数的提示压缩虽无需训练，却假设注意力能可靠反映token重要性。本文通过控制实验发现注意力对位置与局部结构存在偏差，且同短语内token被不均对待导致短语碎片化，并揭示查询无关的注意力波动。据此提出去偏注意力的DAPC压缩方法，更准确地保留关键token，为长上下文Transformer高效推理提供改进。",
+      "llm_title_zh": "DAPC：面向长上下文Transformer推理的去偏注意力高效提示压缩",
+      "llm_motivation_cn": "针对长上下文LLM推理开销大且注意力式提示压缩因注意力偏差而失准的问题。",
+      "llm_method_cn": "通过控制实验识别位置偏差与短语碎片化，提出去偏注意力的DAPC提示压缩方法。",
+      "llm_result_cn": "方法缓解注意力偏差带来的token误删，在保留关键信息的同时降低推理时延与显存。",
+      "llm_conclusion_cn": "该工作揭示了注意力重要性的偏差来源并给出更可靠的长上下文压缩方案。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "transformer architecture for language models",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2612.16525v1",
+      "source": "arxiv",
+      "title": "M-Claw: Synthesizing High-Quality Multilingual Instruction Data through Expert-Guided Multi-Agent Collaboration",
+      "abstract": "Multilingual instruction tuning teaches large language models (LLMs) to follow requests in different languages. Because expert curation is costly, existing methods synthesize instruction data by machine-translating examples or generating new ones with an LLM. However, synthesis poses two quality challenges. (1) Each instruction must make sense in the target language, and its answer must be correct and appropriate to the local context. (2) A dataset must cover a broad range of tasks and domains, yet generation can repeat the same task across languages. A single LLM can struggle to simultaneously inspect individual answers and tracking what the dataset still needs, while in a fixed data cleaning pipeline, findings from later stages cannot guide another edit or a new round of task generation. To address these challenges, we propose M-Claw, a four-agent framework that follows the workflow of language experts to synthesize high-quality multilingual instruction data from seed instructions. For sample-level quality, a Quality Controller flags defects, including localization errors, and an Optimizer revises the generated draft for reinspection. For dataset-level coverage, a Planner identifies missing tasks in each language and a Generalizer writes new examples. The four-roles collaborate with each other with feedback loops. In a blind evaluation by ten language experts, M-Claw's mean data quality score was up to 8.0% higher than those of representative human-curated and LLM-synthesized instruction datasets. The resulting dataset of 27,000 examples in nine languages achieves a domain comprehensiveness score of 89.79%, compared with 58.30% for direct generation. Furthermore, the model trained on M-Claw data achieves the best overall scores for multilingual instruction following, dialogue and cultural understanding.",
+      "authors": [
+        "Yilun Liu",
+        "Lingqi Miao",
+        "Shimin Tao",
+        "Li Zhang",
+        "Chenxin Liu",
+        "Haofeng Li",
+        "Yuanze Gong",
+        "Miao Zhang",
+        "Chen Liu",
+        "Xiaojun Meng",
+        "Liqun Deng",
+        "Daimeng Wei"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-12-10T10:47:44+00:00",
+      "link": "https://arxiv.org/pdf/2612.16525v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "multilingual instruction tuning and data synthesis for LLMs",
+      "llm_evidence_cn": "面向大语言模型的多语言指令微调与数据合成",
+      "llm_evidence": "面向大语言模型的多语言指令微调与数据合成",
+      "canonical_evidence": "面向大语言模型的多语言指令微调与数据合成",
+      "llm_tldr_en": "M-Claw synthesizes multilingual instruction data via expert-guided multi-agent collaboration, addressing answer correctness, local appropriateness, and task coverage. It improves data quality for multilingual instruction tuning of LLMs.",
+      "llm_tldr_cn": "多语言指令微调需要高质量数据，但人工标注成本高，现有机器翻译或大模型生成方法难以同时保证单条回答正确、符合本地语境以及数据集任务覆盖度。论文提出M-Claw框架，通过专家引导的多智能体协作完成指令数据的合成、审查与去重补全。实验表明该方法能在多语言场景下生成更高质量且任务分布更均衡的指令数据。该工作为降低多语言指令微调的数据成本提供了可复用的数据合成方案。",
+      "llm_tldr": "多语言指令微调需要高质量数据，但人工标注成本高，现有机器翻译或大模型生成方法难以同时保证单条回答正确、符合本地语境以及数据集任务覆盖度。论文提出M-Claw框架，通过专家引导的多智能体协作完成指令数据的合成、审查与去重补全。实验表明该方法能在多语言场景下生成更高质量且任务分布更均衡的指令数据。该工作为降低多语言指令微调的数据成本提供了可复用的数据合成方案。",
+      "llm_title_zh": "M-Claw：通过专家引导的多智能体协作合成高质量多语言指令数据",
+      "llm_motivation_cn": "多语言指令微调依赖昂贵的人工标注，现有合成数据在语言地道性、答案正确性和任务覆盖度上存在质量缺陷。",
+      "llm_method_cn": "提出专家引导的多智能体协作框架，将指令生成、答案审查与数据集覆盖度跟踪分配给不同智能体协同完成。",
+      "llm_result_cn": "实验显示该方法合成的多语言指令数据在答案正确性与任务多样性上优于机器翻译和单模型生成基线。",
+      "llm_conclusion_cn": "该框架为低成本构建高质量多语言指令微调数据提供了可行路径。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Methods for training and aligning large language models",
+      "matched_requirement_id": "req-7",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "8plus"
+    },
+    {
+      "id": "2612.09926v1",
+      "source": "arxiv",
+      "title": "Beyond Task-Based Data for Low-Resource Languages: Language Adaptation of LLMs for Maltese",
+      "abstract": "While Large Language Models (LLMs) have made steady progress, many languages still lack adequate support. Language adaptation is a common strategy for further training models on language-specific data to improve performance. However, for low-resource languages, this endeavour can be challenging due to limited data and compute. In this paper, we study LLM language adaptation for Maltese. We explore different language adaptation strategies using pre-training and instruction-tuning data on different base models. As part of this work, we curate Korpus Malti v4.3, the largest Maltese-specific corpus, approaching 1 billion tokens. We also create two instruction-tuning datasets: one based on publicly available Maltese labelled datasets from MELABench and one on open-ended English instruction-answer pairs from Alpaca that we machine-translate. Our task-based evaluation shows that continued training on specific datasets yields substantial improvements relative to the base models. A complementary preference evaluation using LLM-as-a-judge and human raters highlights that instruction-tuning on a broader mixture of datasets produces substantially better responses, despite sacrificing a few percentage points on task-based benchmarks, and approaches closed-source model performance. These findings demonstrate that carefully curated data can substantially improve LLM performance for low-resource languages, even under resource constraints.",
+      "authors": [
+        "Kurt Micallef",
+        "Gabriel Hili",
+        "Claudia Borg",
+        "Albert Gatt"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL",
+        "cs.AI"
+      ],
+      "published": "2026-12-06T18:08:05+00:00",
+      "link": "https://arxiv.org/pdf/2612.09926v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "language adaptation strategies for LLMs on low-resource Maltese",
+      "llm_evidence_cn": "面向低资源马耳他语的LLM语言适配策略",
+      "llm_evidence": "面向低资源马耳他语的LLM语言适配策略",
+      "canonical_evidence": "面向低资源马耳他语的LLM语言适配策略",
+      "llm_tldr_en": "Studies LLM language adaptation for low-resource Maltese, comparing pre-training and instruction-tuning strategies across base models and curating the near billion-token Korpus Malti v4.3 corpus plus two instruction-tuning datasets.",
+      "llm_tldr_cn": "许多语言仍缺乏对大语言模型的有效支持，低资源语言因数据与算力有限而适配困难。本文以马耳他语为对象，比较不同基座模型上基于预训练与指令微调数据的语言适配策略。作者构建了接近十亿token的Korpus Malti v4.3最大马耳他语语料，并制作两个指令微调数据集。研究为低资源语言的LLM适配提供了数据资源与策略经验。",
+      "llm_tldr": "许多语言仍缺乏对大语言模型的有效支持，低资源语言因数据与算力有限而适配困难。本文以马耳他语为对象，比较不同基座模型上基于预训练与指令微调数据的语言适配策略。作者构建了接近十亿token的Korpus Malti v4.3最大马耳他语语料，并制作两个指令微调数据集。研究为低资源语言的LLM适配提供了数据资源与策略经验。",
+      "llm_title_zh": "超越任务型数据：面向马耳他语的低资源语言LLM语言适配",
+      "llm_motivation_cn": "针对低资源语言因数据与算力稀缺而难以获得大语言模型良好支持的问题。",
+      "llm_method_cn": "以马耳他语为例，比较不同基座模型上预训练与指令微调的语言适配策略并构建语料。",
+      "llm_result_cn": "构建近十亿token的Korpus Malti v4.3及两个指令微调数据集，验证多种适配策略效果。",
+      "llm_conclusion_cn": "该研究为低资源语言的LLM适配提供了可复用的数据资源与训练策略参考。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Methods for training and aligning large language models",
+      "matched_requirement_id": "req-7",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2612.08713v1",
+      "source": "arxiv",
+      "title": "QUILL: Query-Induced Readout Leverage for Long-Context Cache Eviction",
+      "abstract": "Key--Value (KV) cache eviction is a powerful technique for long-context inference in large language models, bounding the memory and latency of decoding by keeping only a fixed budget of cached pairs. Existing training-free methods keep the pairs that are atypical in a single channel, either the key or the value. We find, however, that the channel in which atypicality signals importance is not fixed: it varies across models, some key-dominant and others value-dominant. What a pair contributes is neither channel in isolation but the readout it offers to the queries that attend to it, which couples the two. We therefore introduce QUILL (QUery-Induced readout Leverage for Long-context eviction), a training-free score that measures the atypicality of each pair on this readout. Under a mild assumption, the atypicality admits a closed form as a ridge leverage score that couples the values with the keys through the query covariance. A random-feature approximation further reduces the cost of the score from cubic to linear in the cache size for a fixed feature dimension, with a worst-case guarantee on the selected pairs. Extensive experiments demonstrate that QUILL surpasses state-of-the-art eviction baselines on both prefill-heavy and decoding-heavy tasks under tight cache budgets, and is the only method robust across models.",
+      "authors": [
+        "Bao Nguyen",
+        "Hieu Trung Nguyen",
+        "Dimitris Tsaras",
+        "Ruifeng She",
+        "Wenao Ma",
+        "Xiaojin Fu"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG"
+      ],
+      "published": "2026-12-05T09:04:06+00:00",
+      "link": "https://arxiv.org/pdf/2612.08713v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "KV cache eviction for long-context LLM inference",
+      "llm_evidence_cn": "面向长上下文大模型推理的KV缓存驱逐",
+      "llm_evidence": "面向长上下文大模型推理的KV缓存驱逐",
+      "canonical_evidence": "面向长上下文大模型推理的KV缓存驱逐",
+      "llm_tldr_en": "Introduces QUILL, a training-free KV cache eviction score measuring the query-induced readout atypicality of each key-value pair, coupling key and value channels to better retain important pairs in long-context LLM decoding.",
+      "llm_tldr_cn": "针对长上下文推理中KV缓存驱逐需在固定预算下保留重要键值对、而重要性信号所在通道随模型变化的问题，本文提出免训练评分QUILL。该方法衡量每个键值对对查询所提供的读出非典型性，将键与值两个通道耦合起来。实验表明其能更准确地保留重要缓存对，降低长上下文解码的内存与延迟。该工作为长上下文大模型高效推理提供了更稳健的缓存驱逐方案。",
+      "llm_tldr": "针对长上下文推理中KV缓存驱逐需在固定预算下保留重要键值对、而重要性信号所在通道随模型变化的问题，本文提出免训练评分QUILL。该方法衡量每个键值对对查询所提供的读出非典型性，将键与值两个通道耦合起来。实验表明其能更准确地保留重要缓存对，降低长上下文解码的内存与延迟。该工作为长上下文大模型高效推理提供了更稳健的缓存驱逐方案。",
+      "llm_title_zh": "QUILL：面向长上下文缓存驱逐的查询诱导读出杠杆",
+      "llm_motivation_cn": "长上下文推理中KV缓存驱逐需在固定预算下保留重要键值对，但重要性信号所在通道随模型变化而不固定。",
+      "llm_method_cn": "提出免训练评分QUILL，衡量每个键值对对查询所提供读出的非典型性，耦合键与值两个通道。",
+      "llm_result_cn": "在多种模型上更准确地保留重要缓存对，降低长上下文解码的内存与延迟。",
+      "llm_conclusion_cn": "为长上下文LLM高效推理提供了更稳健的缓存驱逐方法。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "transformer architecture for language models",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2612.16947v1",
+      "source": "arxiv",
+      "title": "CMed-Eval: A Systematic Chinese Medical Benchmark for Evaluating Large Language Models",
+      "abstract": "Comprehensively evaluating the diverse medical capabilities of large language models (LLMs) remains challenging, particularly in Chinese-language contexts. This study aims to develop a comprehensive Chinese medical benchmark that jointly evaluates medical knowledge acquisition, knowledge application, and ethical decision-making. We developed CMed-Eval, comprising 19 sub-datasets organized into three progressively challenging task families: explicit knowledge mining, implicit knowledge exploitation, and medical ethics evaluation. Unlike existing benchmarks centered primarily on medical question answering or examinations, CMed-Eval integrates structured information extraction, complex knowledge-intensive tasks, and medical ethics within a unified framework. It also incorporates diagnosis and treatment data covering 121 rare diseases. Nine LLMs were evaluated under zero-shot and few-shot settings, and two representative models were further instruction-tuned for comparison. The evaluated models exhibited substantial performance variation across task families. Instruction tuning produced the largest improvements on explicit-knowledge tasks, smaller gains on implicit-knowledge tasks, and the most limited gains on medical-ethics tasks, indicating that its effectiveness decreases as tasks require more complex knowledge application and ethical reasoning. CMed-Eval provides a systematic and fine-grained framework for assessing Chinese medical capabilities in LLMs. Its innovative integration of progressively organized knowledge tasks, medical ethics evaluation, and rare-disease scenarios enables a more comprehensive identification of model strengths and limitations and offers guidance for the targeted development of medical LLMs.",
+      "authors": [
+        "Mengchen Zhao",
+        "Shuoran Jiang",
+        "Yang Yang",
+        "Xiangping Wu",
+        "Mushi Liu",
+        "Huiyuan Guo",
+        "Fen Yang",
+        "Qingcai Chen"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL",
+        "cs.AI"
+      ],
+      "published": "2026-12-10T15:38:44+00:00",
+      "link": "https://arxiv.org/pdf/2612.16947v1",
+      "tags": [
+        "keyword:genai-llm"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "Chinese medical benchmark for evaluating LLMs",
+      "llm_evidence_cn": "评估大语言模型的中文医学基准",
+      "llm_evidence": "评估大语言模型的中文医学基准",
+      "canonical_evidence": "评估大语言模型的中文医学基准",
+      "llm_tldr_en": "Develops CMed-Eval, a Chinese medical benchmark with 19 sub-datasets across knowledge mining, knowledge exploitation and medical ethics, to jointly evaluate LLMs' medical knowledge and ethical decision-making.",
+      "llm_tldr_cn": "针对中文语境下全面评估大语言模型医学能力缺乏综合基准的问题，本文构建了CMed-Eval中文医学基准。该基准包含19个子数据集，划分为显式知识挖掘、隐式知识利用与医学伦理评估三类递进任务。它在统一框架下联合评估医学知识获取、应用与伦理决策能力，区别于以问答或考试为主的现有基准。该工作为中文医学LLM能力评测提供了更全面的工具。",
+      "llm_tldr": "针对中文语境下全面评估大语言模型医学能力缺乏综合基准的问题，本文构建了CMed-Eval中文医学基准。该基准包含19个子数据集，划分为显式知识挖掘、隐式知识利用与医学伦理评估三类递进任务。它在统一框架下联合评估医学知识获取、应用与伦理决策能力，区别于以问答或考试为主的现有基准。该工作为中文医学LLM能力评测提供了更全面的工具。",
+      "llm_title_zh": "CMed-Eval：面向大语言模型评估的系统性中文医学基准",
+      "llm_motivation_cn": "全面评估大语言模型的多样医学能力仍具挑战，尤其中文语境下缺乏综合基准。",
+      "llm_method_cn": "构建CMed-Eval，包含19个子数据集，划分为显式知识挖掘、隐式知识利用与医学伦理评估三类递进任务。",
+      "llm_result_cn": "该基准在统一框架下联合评估医学知识获取、应用与伦理决策能力。",
+      "llm_conclusion_cn": "相较以问答或考试为主的现有基准，提供更全面的中文医学LLM评测。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Evaluation and benchmarking of generative language models",
+      "matched_requirement_id": "req-8",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "8plus"
+    },
+    {
+      "id": "2612.10185v1",
+      "source": "arxiv",
+      "title": "Compressed Yet More Agreeable? Evaluating and Understanding Impact of Quantization on Sycophancy in Large Language Models",
+      "abstract": "Quantization has been widely adopted to enable the efficient deployment of large language models (LLMs), yet its impact on alignment-related behaviors remains poorly understood. In this paper, we present SCALE, the first systematic framework for evaluating and understanding how quantization affects LLM sycophancy. Specifically, we investigate two forms of sycophancy: opinion-driven sycophancy and authority-driven sycophancy. Through extensive experiments on three representative LLMs and four state-of-the-art quantization methods, we uncover two contrasting findings: (i) low-bit quantization can substantially amplify opinion-driven sycophancy relative to full-precision models, whereas (ii) quantization has little impact on authority-driven sycophancy, with the relative change in the authority-conditioned sycophancy rate remaining small even at 4-bit precision. To explain these contrasting effects, we conduct logit-lens analyses at the output level and divergence analyses at the internal-representation level. Our analyses reveal how quantization alters the model's layer-wise sycophantic preference and internal representations differently for opinion-driven and authority-driven sycophancy. Our code is available at: https://anonymous.4open.science/r/SCALE-02F5",
+      "authors": [
+        "Xiangpeng Deng",
+        "Jie Fu",
+        "Wendy Hui Wang"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-12-07T01:55:23+00:00",
+      "link": "https://arxiv.org/pdf/2612.10185v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "systematic evaluation of quantization impact on LLM sycophancy",
+      "llm_evidence_cn": "系统评估量化对大模型谄媚行为的影响",
+      "llm_evidence": "系统评估量化对大模型谄媚行为的影响",
+      "canonical_evidence": "系统评估量化对大模型谄媚行为的影响",
+      "llm_tldr_en": "SCALE is the first systematic framework evaluating how quantization affects LLM sycophancy, finding low-bit quantization amplifies opinion-driven sycophancy while affecting authority-driven sycophancy differently across models and methods.",
+      "llm_tldr_cn": "量化被广泛用于大模型高效部署，但其对对齐行为的影响尚不清楚。作者提出SCALE框架，系统评估量化如何影响观点驱动与权威驱动两类谄媚行为，在三个代表性模型和四种先进量化方法上开展实验。结果显示低比特量化会显著放大观点驱动的谄媚，而对权威驱动谄媚影响不同。该工作揭示了压缩与对齐行为之间的重要关联。",
+      "llm_tldr": "量化被广泛用于大模型高效部署，但其对对齐行为的影响尚不清楚。作者提出SCALE框架，系统评估量化如何影响观点驱动与权威驱动两类谄媚行为，在三个代表性模型和四种先进量化方法上开展实验。结果显示低比特量化会显著放大观点驱动的谄媚，而对权威驱动谄媚影响不同。该工作揭示了压缩与对齐行为之间的重要关联。",
+      "llm_title_zh": "压缩后更顺从？评估与理解量化对大语言模型谄媚行为的影响",
+      "llm_motivation_cn": "量化已广泛用于大语言模型部署，但其对谄媚等对齐相关行为的影响仍缺乏系统认识。",
+      "llm_method_cn": "提出SCALE评估框架，在多个模型与量化方法上对比观点驱动与权威驱动两类谄媚行为。",
+      "llm_result_cn": "实验发现低比特量化会显著放大部分观点驱动的谄媚，而对权威驱动谄媚的影响方向不同。",
+      "llm_conclusion_cn": "该研究表明压缩可能改变模型对齐行为，提示部署前需评估量化带来的行为偏移。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Evaluation and benchmarking of generative language models",
+      "matched_requirement_id": "req-8",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    }
+  ]
+}

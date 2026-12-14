@@ -1,0 +1,1514 @@
+M-Claw: Synthesizing High-Quality Multilingual
+Instruction Data through Expert-Guided
+Multi-Agent Collaboration
+Yilun Liu, Lingqi Miao, Shimin Tao, Li Zhang, Chenxin Liu, Haofeng Li,
+Yuanze Gong, Miao Zhang, Chen Liu, Xiaojun Meng, Liqun Deng, Daimeng Wei
+Huawei, China
+liuyilun3@huawei.com
+Abstract—Multilingual instruction tuning teaches large lan-
+guage models (LLMs) to follow requests in different languages.
+Because expert curation is costly, existing methods synthesize
+instruction data by machine-translating examples or generating
+new ones with an LLM. However, synthesis poses two quality
+challenges. (1) Each instruction must make sense in the target
+language, and its answer must be correct and appropriate to the
+local context. (2) A dataset must cover a broad range of tasks
+and domains, yet generation can repeat the same task across
+languages. A single LLM can struggle to simultaneously inspect
+individual answers and tracking what the dataset still needs,
+while in a fixed data cleaning pipeline, findings from later stages
+cannot guide another edit or a new round of task generation.
+To address these challenges, we propose M-Claw, a four-agent
+framework that follows the workflow of language experts to
+synthesize high-quality multilingual instruction data from seed
+instructions. For sample-level quality, a Quality Controller flags
+defects, including localization errors, and an Optimizer revises
+the generated draft for reinspection. For dataset-level coverage,
+a Planner identifies missing tasks in each language and a
+Generalizer writes new examples. The four-roles collaborate
+with each other with feedback loops. In a blind evaluation
+by ten language experts, M-Claw’s mean data quality score
+was up to 8.0% higher than those of representative human-
+curated and LLM-synthesized instruction datasets. The resulting
+dataset of 27,000 examples in nine languages achieves a domain
+comprehensiveness score of 89.79%, compared with 58.30% for
+direct generation. Furthermore, the model trained on M-Claw
+data achieves the best overall scores for multilingual instruction
+following, dialogue and cultural understanding.
+I. INTRODUCTION
+Multilingual large language models (LLMs) must follow
+instructions in the language their users choose. During instruc-
+tion tuning, the student LLM learns to generate an appropriate
+response to a request and any accompanying input [1], [4]. A
+useful instruction must make sense in the target language, and
+its answer must respect local terminology and conventions.
+The dataset as a whole must also cover a range of tasks and
+domains.
+Writing and reviewing instructions across languages re-
+quires considerable human effort. For the Aya dataset, hu-
+man contributors spent eight months writing and revising
+instruction–response pairs [1]. To reduce this manual effort,
+Alpaca prompts an LLM to generate English instructions and
+responses [13], and Alpaca-M extends these instructions to
+a
+Can this task be solved in Chinese?
+Existing method
+选出三个以字母E 开头的词。
+(Pick three words beginning with E.)
+Choices
+大象、鹰、蚂蚁、鸸鹋
+(elephant, eagle, ant, emu)
+Answer
+鹰、蚂蚁、鸸鹋
+(eagle, ant, emu)
+Quality
+Controller
+The Chinese names hide
+the English spellings.
+Optimizer
+Use pinyin to test the
+initial letter in Chinese.
+Revised task
+选出三个拼音以e 开头的词。
+(Pick three words whose pinyin begins with e.)
+Choices
+鹅、猫、鳄鱼、鹰、鸸鹋
+(goose, cat, crocodile, eagle, emu)
+Answer
+鹅é、鳄鱼èyú、鸸鹋érmiáo
+(goose, crocodile, emu)
+b
+What should the dataset teach next?
+Existing method
+Three word-definition tasks
+Spanish
+Define la palabra «isla».
+(Define “island”)
+Tagalog
+Ipaliwanag ang “ilog”.
+(Define “river”)
+Chinese
+解释“森林”一词。
+(Define “forest”)
+Planner
+Find missing domains.
+Generalizer
+Write new tasks to fill the gaps.
+Broader tasks
+Spanish
+Plan a bus route
+Tagalog
+Compare dyes
+Chinese
+Explain a gift taboo
+Domain comprehensiveness
+Direct generation
+58.30%
+M-Claw (ours)
+89.79%
+Fig. 1. Two challenges in multilingual instruction synthesis are sample-level
+quality and broad dataset-level coverage. A spelling task loses meaning in
+translation (a), while repeated vocabulary tasks leave domains uncovered (b).
+other languages through machine translation [8]. However,
+arXiv:2612.16525v1  [cs.CL]  10 Dec 2026
+
+
+TABLE I
+EXAMPLES OF QUALITY ISSUES IN MULTILINGUAL TRAINING DATASETS.
+Dataset
+Instruction
+Response
+Issues
+Score
+Alpaca-M [8],
+[13]
+Malay
+. . . kenal pasti semua kata kerja.
+(. . . identify all the verbs.)
+Input: ... pergi ke kedai dan
+membeli ...
+(. . . go to the shop and buy ...)
+Kata kerja dalam ayat yang diberikan
+ialah “am going” dan “buying”.
+(The verbs in the given sentence are
+“am going” and “buying”.)
+The task asks for verbs from
+the Malay sentence. The answer
+gives English expressions in
+place of pergi and membeli.
+1.00
+Dolly-M [8],
+[18]
+Arabic
+أي من هذه لغات البرمجة؟
+…
+   أدصلا   الاكس   نابعثلا
+…   
+(Which are programming languages?
+. . . snake, Scala, rust, ...)
+… افاجو الاكسو نابعثلا
+(Snake, Scala, Java, . . . )
+Both the question and the
+answer use the Arabic word for
+a snake in place of Python. The
+question also translates the
+programming language Rust as
+rust on metal.
+1.67
+MIDB [2]
+Chinese
+创造一个关于香蕉的双关语。
+(Make a pun about bananas.)
+…因为它是被选中的！（被选中
+是“顶部”的谐音）…
+(. . . Because it was chosen! (“Was
+chosen” sounds like “top” in
+Chinese.) . . . )
+The supposed pun fails in
+Mandarin. “Was chosen” (b`ei
+xuˇanzh`ong) and “top” (dˇıngb`u)
+sound different.
+1.33
+Translations are italicized. Scores average content, language/translation, and localization (1–5 each, Section IV-C).
+we still face three challenges in synthesizing high-quality
+multilingual instruction data.
+First, synthesized instruction data can contain sample-
+level defects. For example, the Alpaca-M instruction in
+Fig. 1(a) was translated from English into Chinese, but its
+spelling rule was never adapted. It asks for three words begin-
+ning with E and gives the choices as Chinese animal names.
+To apply the intended spelling rule, the student LLM must
+translate the names back into English. Even then, the supplied
+answer is wrong because it includes a word that translates
+to ant, which begins with A. The spelling task has training
+value. Yet without a rule that works in Chinese, a student LLM
+that matches the supplied answer is rewarded for violating
+the instruction (see more quality issues in existing datasets in
+Table I). Such defects can therefore weaken a student LLM’s
+ability to follow instructions across languages. Quantitatively,
+language experts gave Alpaca-M a mean content quality score
+13.7% lower than that of M-Claw (Table III). Moreover,
+training the same 4B student LLM on Alpaca-M yielded only
+62% of the instruction-following score it achieved with our
+data (Fig. 6).
+Second, synthesized instruction data can have dataset-
+level gaps in task and domain coverage. In Fig. 1(b), three
+instructions ask about an island in Spanish, a river in Tagalog
+and a forest in Chinese. Each question makes sense, yet all
+three teach the same skill, defining a word. Repetition leaves
+the student LLM with fewer opportunities to apply what it
+learns to unfamiliar tasks and settings. In our experiment,
+direct generation from seeds in nine languages achieved only
+58.30% domain comprehensiveness and produced no examples
+on cultural symbols, whose local meanings are important
+for understanding cultural practices across languages (Sec-
+tion IV-C). As a result, the same student LLM scored 38.05%
+on questions about cultural practices when trained on directly
+generated data, compared with 87.47% when trained on our
+data under the same schedule (Table V).
+Third, both a single LLM and a fixed pipeline struggle
+to improve individual examples while filling gaps in the
+dataset. In real-world data curation, language experts coor-
+dinate these responsibilities. They compare existing tasks to
+identify gaps in coverage and decide what to write next, and
+they iteratively review drafts with their colleagues, exchanging
+specific corrections until the examples are ready to accept [4],
+[17]. A single LLM given this entire workflow must track
+coverage across languages while designing a task and checking
+its own answer for correctness and local usage, so attending
+to one objective can distract it from another in the same
+context [16]. A fixed pipeline can divide the work by combin-
+ing existing methods for cleaning and revision [14], [2] with
+selection for diversity [15], [3]. However, for a fixed cleaning-
+then-revision pipeline, finding an error after revision does not
+send the draft back for another edit. In our experiment, 11.3%
+of edited examples still failed inspection and needed further
+revision before acceptance (Section IV-G). For example, the
+Indonesian draft in Algorithm 1 was accepted on its third
+inspection. Likewise, selecting diverse tasks from an existing
+pool does not reveal which skills or domains remain scarce
+among the accepted examples in each language. Those gaps
+can therefore go unaddressed in later batches. The missing link
+is feedback between the stages, so that failed checks trigger
+further editing and inspection, and gaps in the growing dataset
+guide the next round of writing. In Section IV-G, the single
+LLM and the fixed pipeline score 4.76% and 3.13% below
+M-Claw, respectively, on the mean scores of data quality and
+domain comprehensiveness.
+To address these challenges, we propose M-Claw, a four-
+agent framework for synthesizing multilingual instruction data
+(Fig. 2). First, to improve individual examples, the Quality
+
+
+Controller checks the instruction, input and answer together for
+errors in content, translation and local usage. The Optimizer
+revises the affected passages while preserving the skill the
+example is meant to teach. Second, to broaden coverage,
+the Planner examines which skills and domains the existing
+examples cover in each language, and the Generalizer uses
+a seed to write a new task for a gap the Planner identifies.
+Third, to coordinate these decisions, we follow the way
+language experts divide the work and review one another’s
+contributions. We give each agent a separate context with the
+relevant expert knowledge, including a domain taxonomy for
+planning, task examples and cultural references for writing,
+and distinct criteria for editing and inspection (Table II).
+Two feedback loops govern how the agents use one another’s
+findings. In the sample repair loop, a failed check sends the
+example back to the Optimizer, and the Quality Controller
+must inspect the revision before accepting it. In the dataset
+planning loop, each accepted example updates the domain
+counts and tasks the Planner consults when deciding what
+the Generalizer should write next. With the same English
+seeds and agent backbone model, M-Claw produces higher-
+quality examples than direct generation and increases domain
+comprehensiveness from 58.30% to 89.79% (Section IV-C).
+We use M-Claw to synthesize 27,000 examples in nine
+languages. Both the automatic evaluator and language experts
+rate the quality of M-Claw data higher than that of Alpaca-
+M and the human-curated Aya dataset. M-Claw also achieves
+the highest domain comprehensiveness among the datasets
+compared in Fig. 4. To test whether these improvements carry
+over to the student LLM, we fine-tune the same 4B model
+on each dataset and evaluate the resulting models across
+nine languages. Across four benchmarks spanning instruction
+following, dialogue and cultural understanding, the student
+LLM trained on M-Claw data achieves the highest average
+score among existing methods, surpassing the second-best by
+85.4%.
+Our contributions are as follows.
+• We identify sample-level defects and gaps in dataset-level
+coverage in multilingual instruction synthesis and propose
+four roles guided by expert knowledge to improve sample
+quality and domain comprehensiveness. Across the four
+automatic measures of data quality and domain compre-
+hensiveness, M-Claw scores 11.1% higher on average
+than direct generation (Section IV-C).
+• We design a multi-agent framework for multilingual data
+synthesis with two feedback loops. One returns flawed ex-
+amples for revision and reinspection. The other uses gaps
+in the accepted data to guide the next task. Training on
+the resulting data improves the mean score of the student
+LLM across four multilingual and cultural benchmarks
+by 85.4% over the second-best method.
+• We release the nine-language dataset and synthesis code1.
+1https://github.com/lunyiliu/M-Claw
+II. RELATED WORK
+A. Multilingual Instruction Datasets
+One way to build a multilingual instruction dataset is to
+start with tasks in one language and carry them into others.
+Alpaca uses an LLM to expand a small set of English seed
+instructions [13]. Bactrian-X [8] translates English requests
+from Alpaca and Dolly [18] and generates responses in each
+target language to produce two multilingual subsets, which
+we denote as Alpaca-M and Dolly-M, respectively. Translating
+the same requests gives different languages comparable tasks.
+For an instruction that tests spelling or wordplay, however,
+the translation can change which answers satisfy the task,
+as Fig. 1(a) illustrates. Aya takes a different approach. Its
+contributors can write instructions in their own languages and
+choose examples that draw on local knowledge [1]. This gives
+authors control over both the wording and the choice of task,
+but requires sustained human effort across languages.
+Compared with existing methods, M-Claw gives its agents
+criteria developed by language experts to guide how they
+write and review examples. The resulting data score higher
+on quality than direct generation (Fig. 4), while experts need
+not write each example themselves, reducing the cost.
+B. Expert-Guided Data Refinement
+Quality problems in an existing dataset can be addressed
+by selecting examples or revising them. CaR ranks examples
+using a model trained to reflect expert preferences and uses
+clustering to preserve variety during selection [15]. M-DaQ
+applies quality and semantic diversity criteria to multilingual
+example retrieval [3]. Selection can preserve a rare skill when
+the pool contains an example of it. However, a skill absent
+from the pool still requires generalizing to a new instruction.
+Revision can recover the value of an example that selection
+would discard. CoachLM learns how to revise instruction
+data from expert edits [4]. MIDB brings multilingual criteria
+into revision, including translation quality and fit to local
+conventions [2].
+Compared with existing methods, M-Claw can both inspect
+individual examples and improve their quality. Although a
+fixed pipeline can combine inspection and revision, M-Claw
+goes further by enabling the Quality Controller and the Opti-
+mizer to collaborate through feedback on each revision.
+C. Multi-Agent Systems
+LLM-based multi-agent systems divide a task among agents
+that exchange intermediate results. In multilingual evaluation,
+MADE combines the analysis of benchmark scores with
+the inspection of individual responses to diagnose language-
+specific errors [16].
+Compared with existing methods, M-Claw specializes the
+multi-agent pipeline for multilingual instruction data synthesis
+by introducing two feedback loops. In the sample repair loop,
+the Quality Controller identifies errors in meaning or local
+usage, the Optimizer revises the affected passage, and the
+Quality Controller checks the revision. In the dataset planning
+loop, each accepted example updates the tasks and domains
+
+
+M-Claw
+175 human-curated
+English seeds
+Human-verified
+cultural references
+Expert workflow and guidance
+Four collaborating agents
+Two feedback loops
+Define domain categories
+Domain taxonomy and
+human-labeled examples
+Planner
+Identify coverage gaps.
+Set the next task objective.
+Design varied tasks
+Curated instructions and
+verified cultural references
+Generalizer
+Generate tasks from seeds
+or to fill coverage gaps.
+Edit for local readers
+Revision guidance for content,
+translation and local usage
+Optimizer
+Revise the flagged passage.
+Preserve the intended meaning.
+Review the complete record
+Checks for correctness,
+completeness and feasibility
+Quality Controller
+Inspect the question and answer.
+Accept or flag quality issues.
+Dataset planning loop
+Coverage gaps
+Sample repair loop
+Quality issues
+Multilingual student LLM
+Instruction following
+and dialogue
+High-quality multilingual instruction data
+Diverse tasks and locally appropriate answers
+Fig. 2. M-Claw synthesizes a multilingual instruction dataset from human-curated seeds. Four agents plan and generate new tasks, then edit and review the
+resulting examples.
+covered in its language. The Planner uses this feedback to
+identify a gap, and the Generalizer writes a new instruction to
+fill it.
+III. METHODOLOGY
+Fig. 2 shows how M-Claw synthesizes a training dataset
+from seed instructions. Its four roles follow the work of
+language experts, who select domains, design tasks, edit drafts
+for local readers and review complete examples. For each
+new example, the Planner selects a learning objective and
+a target language. The Generalizer uses a seed to write an
+instruction, any input it requires and a target answer. The
+Optimizer edits this draft, and the Quality Controller inspects
+it against expert criteria. Accepted examples enter the training
+dataset and inform the next planning decision.
+A. Expert Guidance
+1) Learning from Language Experts: Language experts
+preparing instruction data consider what a student can already
+learn from the examples in each language. If many questions
+teach word definitions, a writer can select a different skill
+and compose a question and answer that demonstrate it. A
+colleague then reviews the pair, checking whether a local
+reader could follow the instruction and learn that skill from
+the answer. For example, in MIDB, specialists in translation,
+localization and editing used multiple rounds of review to
+refine multilingual training pairs [2].
+A training-data example. Consider how language experts
+would curate the Chinese animal data piece in Fig. 1(a). If
+the dataset already covers word meanings, the expert planning
+the next task can use the same vocabulary to teach spelling in
+pinyin, the romanization of Chinese. A writer drafts a question
+asking which three animal names begin with e and supplies
+a list of choices and an answer. An editor notices that only
+one of the original choices, emu, meets the intended spelling
+rule. The editor specifies pinyin in the question and adds goose
+and crocodile so that three choices qualify. A reviewer then
+checks each choice against the rule. Goose (´e) belongs in the
+answer, whereas eagle (y¯ıng) begins with y. If the answer still
+includes eagle, the reviewer can return that choice to the editor
+for correction.
+Choosing spelling as the next objective depends on what
+the dataset already teaches. Checking the answer depends on
+the spelling of each name in this particular question. These
+two perspectives on quality and coverage (Fig. 1) inspire the
+four roles in M-Claw. The Planner identifies a gap and the
+Generalizer writes a new task to fill it. The Optimizer edits
+the draft and the Quality Controller (QC) reviews the complete
+example.
+
+
+TABLE II
+EXPERT KNOWLEDGE, ITS SOURCES, AND ITS APPLICATION IN EACH ROLE.
+Role and expert knowledge
+Example application
+Source
+Expert contribution
+Planner. Domain hierarchy with labeled examples defining
+each category.
+Inspect textile tasks, then search for a
+task on mine-slope stability.
+Liu et al. [10]
+2,728 in-domain human
+annotations
+Generalizer. 175 tasks written by the Self-Instruct team,
+guidance on register and usage, and references on local
+practices.
+Adapt a childhood-habits seed into a
+Spanish task about greetings and table
+manners.
+[11], [2], [12],
+[17]
+Native-level language
+proficiency, mean experience
+of 5 years, 6 cultures
+Optimizer. Content (10). Context, feasibility, naturalness of
+the request, richness, readability, relevance, timeliness,
+completeness, correctness and safety.
+Include the passage that the instruction
+asks the student LLM to summarize.
+MIDB [2],
+M-DaQ [3]
+23 translation and
+localization specialists, mean
+experience of 8.4 years
+Translation (6). Fluency, style, spelling, grammar, omissions
+and mistranslations.
+Restore a missing not in a translated
+safety instruction.
+16 languages, over 485
+person-days
+Localization (4). Cultural practices, regional terminology,
+historical or religious perspectives, and local expressions.
+Ask which Chinese animal names
+begin with e when written in pinyin.
+Quality Controller. General checks: correctness, feasibility,
+completeness and readability. Multilingual checks: translation
+artifacts, locale fit and English-centric assumptions.
+Flag an unsupported claim about
+Western names in a task on Indonesian
+honorifics.
+CoachLM [4],
+MIDB [2]
+17 language editors, mean
+experience of 11.3 years
+2) From Language-Expert Criteria to Agent Decisions:
+We draw on taxonomies, task examples, and quality criteria
+that instruction-tuning researchers and professional language
+specialists developed or validated in prior studies (Table II).
+Each role receives this guidance in its context. The Planner
+receives the expert-defined domain taxonomy in [10]. Its 235
+fine-grained labels identify subject domains within 38 broader
+domains. The Planner can thus compare civil and criminal law
+within the legal domain, or mining and textiles within industry.
+For the Generalizer, Self-Instruct seeds illustrate how to
+frame a task and answer it [11]. To ground a new task in a local
+practice, it draws on existing pools of human-verified cultural
+sources [12], [17]. A passage on Spanish naming customs,
+for instance, supplies the surname order needed to answer a
+question.
+For the Optimizer, we adopt the criteria MIDB specialists
+used to edit multilingual instructions and answers [2]. Ten
+content, six translation, and four localization criteria guide
+edits such as supplying missing input, restoring a negation,
+or choosing a locally familiar term.
+QC checks the edited pair for correctness, feasibility, com-
+pleteness, and readability following the checklist proposed in
+CoachLM [4], plus the multilingual checklists for translation
+artifacts, locale fit, and English-centric assumptions [2]. It
+flags the passage requiring revision, e.g., a familiar English
+loanword may not fit a Tagalog answer, or a literal translation
+that changes the meaning warrants revision.
+B. Agent Roles
+Using the expert knowledge in Table II, we specify each
+role’s goal, inputs, requirements, and expected output in its
+prompt, as summarized below.
+1) Planner: The Planner queries domain counts and re-
+trieves related examples to inspect their instructions, inputs and
+answers. It then specifies the seed, language and learning ob-
+jective for the Generalizer. It may also retain suitable examples
+or request revision. These decisions require reading the tasks
+behind the counts. For example, the Planner found that existing
+Tagalog tasks already covered textile production planning,
+including how to schedule work at a weaving cooperative.
+It therefore kept those tasks and searched for material in two
+underrepresented domains, mining and electronics manufac-
+turing.
+2) Generalizer: The Generalizer writes a new instruction,
+any supporting input and a target answer for the objective
+selected by the Planner. It can add a reasoning step or
+develop a new question on another subject while preserving
+the assigned skill. For example, the Generalizer used a seed
+about childhood habits to write a Spanish-language instruction
+asking how people in Spain greet one another, behave at the
+table, and show respect to elders.
+A change of setting can also change the correct answer. For
+a cultural task, the objective specifies both the community
+being discussed and the language of the reply. A Spanish
+explanation of a practice in another country, for example, must
+preserve the people, location and conditions in the reference.
+3) Quality Controller: QC reads the instruction, input and
+answer together, marking each check as pass or fail. It checks
+whether the student has enough information to complete the
+task, whether the answer meets its constraints and whether
+the wording fits the intended audience. A fluent summary, for
+example, still makes a poor training pair if the passage to be
+summarized is missing.
+It accepts an example that meets the quality checklists or
+reports the affected passage and the criterion it fails. Locating
+the defect allows the Optimizer to revise that passage while
+retaining useful parts of the example. In the Indonesian pro-
+gramming example in Algorithm 1, QC locates an unsupported
+claim about Western naming practices in an otherwise useful
+explanation.
+4) Optimizer: The Optimizer edits the instruction, input or
+answer while preserving the task’s purpose. When QC flags a
+problem, the Optimizer uses the relevant editing criterion in
+Table II to decide whether to revise the affected passage or
+
+
+Algorithm 1 One synthesis decision in M-Claw
+Input: Dataset D, seeds, cultural references, target counts by
+language and local revision limit r.
+1. PLANNER: inspect domain counts and related tasks in D.
+Select a language, objective, seed and any supporting
+reference.
+2. GENERALIZER: draft an instruction, any required input and an
+answer for the objective.
+3. OPTIMIZER: edit the draft using Table II.
+4. QUALITY CONTROLLER: inspect the complete example.
+Return acceptance or the failed checks and passages.
+5. while local issues remain and r > 0 do
+6.
+OPTIMIZER: revise the flagged passages.
+7.
+QUALITY CONTROLLER: reinspect the example. r ←r −1.
+8. if accepted, add or replace the example in D and update its
+domain count.
+9. Return D and the review outcome to the PLANNER.
+Walkthrough of an Indonesian training example. The Planner
+selected a programming task and asked for clearer explanations
+of two forms of address (line 1). The Generalizer wrote a task
+asking the student LLM to complete a Python function for diplo-
+matic correspondence (line 2). Its answer used Yang Mulia (Your
+Excellency) for a diplomatic title and Bapak or Ibu for ordinary
+respectful address.
+After the Optimizer’s first edit, QC flagged the claim that Westerners
+prefer first names. The Optimizer removed the generalization and
+explained the distinction in terms of the recipient’s title. On rein-
+spection, QC found that the example calls still used names from
+other locales. The Optimizer changed Duta Besar John Doe to
+Duta Besar Budi Santoso while preserving the function’s logic. QC
+accepted the example on its third inspection (lines 4–7).
+The Planner then received the accepted example and the updated
+domain counts (lines 8–9).
+restructure the instruction and answer together. In Fig. 1(a),
+fluent Chinese wording leaves an English spelling test unus-
+able. Changing the alphabetic criterion to pinyin keeps the
+learning objective and makes the answer verifiable in Chinese.
+The Optimizer must then apply that rule to the answer choices
+and return the complete pair for review, keeping its edit notes
+separate.
+C. Feedback Loops
+M-Claw coordinates its four roles through two feedback
+loops. The sample repair loop guides revisions to individual
+examples, while the dataset planning loop guides the choice of
+new tasks to fill gaps in coverage. To show how the four agents
+collaborate through these two loops, we trace one example
+from planning to the next dataset update in Algorithm 1. The
+Indonesian training example alongside the algorithm shows
+what each loop carries forward. The Optimizer receives the
+particular passage that needs revision. The next Planner deci-
+sion receives the reviewed example and its place in the dataset.
+Specifically:
+1) Sample Repair Loop: QC flags the passage in the
+instruction, input or answer that contains a quality issue.
+The Optimizer revises the example against the expert editing
+guidelines, and QC inspects the revision (lines 4–7). In the
+walkthrough, a second inspection finds unsuitable names that
+remain in the code examples. The loop ends at acceptance or
+the local revision limit.
+2) Dataset Planning Loop:
+The Planner reads domain
+counts and neighboring tasks to identify missing or repeated
+skills (line 1). Once an example is accepted, its domain
+and content become available to the next planning decision
+(lines 8–9). Counts reveal scarce subjects, while reading the
+examples reveals skills that recur across subjects.
+D. Synthesis of Multilingual Instruction Data
+1) Seeds and Task Definitions: We start with 175 human-
+written English seed instructions from Self-Instruct [11]. They
+illustrate what distinguishes one task from another. Extraction
+asks a student to identify information in a supplied input,
+for example, while summarization asks it to express that
+information more concisely. Either skill can be practiced on a
+new subject in another language.
+Cultural references serve a different purpose. For example, a
+task about forms of address needs evidence about the relation-
+ship between speaker and listener, since that relationship can
+change the appropriate answer. Cultural topic lists [12] help
+locate relevant passages for the Generalizer. The Generalizer
+can use a human-verified reference to ground the answer in
+that setting.
+Given the selected seeds and any supporting passages,
+M-Claw produces training examples with three fields. The
+instruction states the task, the optional input supplies the text
+or data the task refers to, and the answer gives the target
+response in the requested language.
+2) Dataset Distribution: Fig. 3(a) shows that the dataset
+contains 3,000 examples each in Arabic, Chinese, English,
+Indonesian, Malay, Russian, Spanish, Tagalog and Thai. These
+languages are spoken across regions ranging from East and
+Southeast Asia to the Middle East, Europe and the Americas.
+Fig. 3(b) shows the range of tasks in the dataset, including
+diverse capabilities such as creative writing, mathematical
+reasoning, coding and information extraction.
+E. Training a Multilingual Model
+We fine-tune a multilingual base model on the resulting
+dataset. Given instruction i, optional input x and target re-
+sponse y, the model maximizes ∑︁
+t log pθ(yt | i, x, y<t).
+Across the training dataset D, this gives the loss
+L(θ) = −
+∑︂
+(i,x,y)∈D
+|y|
+∑︂
+t=1
+log pθ(yt | i, x, y<t).
+(1)
+Only response tokens contribute to the loss. At inference time
+the student receives new requests in different languages and
+generates its own answer.
+
+
+Arabic
+11.1%
+English
+11.1%
+Spanish
+11.1%
+Indonesian
+11.1%
+Malay
+11.1%
+Russian
+11.1%
+Thai
+11.1%
+Tagalog
+11.1%
+Chinese
+11.1%
+(a) Languages
+Creative writing
+13.5%
+Knowledge QA
+13.4%
+Reasoning
+11.6%
+Planning
+9.9%
+Dialogue /
+role play
+9.1%
+Coding
+8.8%
+Summarization
+7.9%
+Mathematics
+7.9%
+Extraction
+6.0%
+Safety/refusal
+4.5%
+Translation
+3.8%
+Classification
+3.5%
+(b) Task families
+Unspecified
+4 (<0.1%)
+Fig. 3. Language and task distributions in the M-Claw training dataset.
+IV. EXPERIMENTS
+A. Implementation Details
+Following prior multilingual studies [17], [16], we use
+Qwen3.7-Plus [19] as the main agent backbone model and
+GLM-5.1 [20] as a judge LLM. Since each role has its own
+context, we determine its temperature according to how much
+freedom its decisions require and its output limit according
+to what it must produce. Because planning and generation
+require the most freedom to explore alternatives, the Planner
+uses a temperature of 0.7 and up to 8,192 tokens to plan a
+batch of tasks across domains, while the Generalizer uses 0.8
+and up to 4,096 tokens to develop a seed into a complete
+example in a new setting. When revising a draft, the Optimizer
+needs enough latitude to rewrite a passage while keeping
+the edit focused on the defect QC identified, so we lower
+its temperature to 0.3 but retain the 4,096-token limit for a
+complete revision. QC needs the least freedom because it must
+apply the same criteria consistently across drafts, so we set its
+temperature to 0.0 and allow 2,048 tokens for its verdict and
+a brief explanation of any defects. Our comparison includes
+a direct data distillation baseline (Direct). For each language,
+Direct cycles through the same English seed instructions and
+cultural sources as M-Claw. Given a seed, the same backbone
+model directly produces a new instruction, optional input and
+response in one call.
+We fine-tune Qwen3-4B-Base separately on each training
+dataset using full-parameter training in bfloat16, batch size 64,
+a 4,096-token sequence limit and a learning rate of 10−5 with
+3% warmup and cosine decay. We evaluate the final checkpoint
+after six epochs. Section IV-F also compares student LLMs
+trained with matched numbers of supervised response tokens.
+B. Research Questions
+We study the following research questions (RQs). RQ1.
+How good are the training examples, and how do the datasets
+compare in domain comprehensiveness? RQ2. How closely do
+automatic quality ratings agree with human language experts?
+RQ3. How well do student LLMs trained on these data
+perform on downstream tasks in multilingual settings? RQ4.
+How does M-Claw compare with direct data distillation from
+the same agent backbone model? RQ5. How do the individual
+agent roles and their feedback loops contribute to M-Claw?
+RQ6. How does the choice of agent backbone model affect
+data quality? RQ7. How does the benefit of M-Claw training
+data vary with the size of the student LLM?
+C. RQ1: Data Quality and Domain Comprehensiveness
+Evaluation setup. To examine the two challenges identified
+in Section I, we compare M-Claw with human-curated Aya [1],
+machine-translated Alpaca-M [8], and the direct distillation
+baseline (Direct). All four datasets cover the same nine lan-
+guages and are comparable in size. Following prior work [2],
+[3], we estimate mean quality from 500 randomly sampled
+examples per dataset to balance between errors and resource
+limitations. In contrast, domain comprehensiveness depends on
+which domains the dataset as a whole represents. Therefore,
+we label every example with a lightweight domain tagging
+model provided by Liu et al. [10].
+Example quality. Following the multilingual quality criteria
+of MIDB [2], we ask the judge LLM to read each sampled in-
+struction, optional input and answer together, with the dataset
+name hidden. It rates content for the information needed to
+complete the task and the correctness of the answer, language
+and translation for fluency and preservation of meaning, and
+localization for the fit of wording, references and conventions
+to the setting. On each five-point scale, one indicates an
+unusable example, three a need for substantive improvement,
+and five that the criterion is fully met.
+Domain comprehensiveness. Let N denote the total num-
+ber of examples in the dataset, M the number of domains in
+the taxonomy, and nj the number of examples in domain j.
+Domain coverage is the expected fraction of domains repre-
+sented in a random draw of k examples without replacement,
+Ck = 1
+M
+M
+∑︂
+j=1
+(︄
+1 −
+(︁N−nj
+k
+)︁
+(︁N
+k
+)︁
+)︄
+.
+In Fig. 4, we report Ck at k = N and vary k to study smaller
+samples in Fig. 5.
+
+
+Content quality
+Language /
+translation
+Localization
+Domain
+comprehensiveness
+3.5
+4.0
+4.5
+5.0
+65%
+80%
+95%
+M-Claw
+Direct
+Alpaca-M
+Aya (human)
+Fig. 4.
+Automatic ratings of data quality (five-point scales) and domain
+comprehensiveness (%) on representatitive multilingual datasets.
+100
+450
+1k
+3k
+9k
+27k
+Training examples sampled
+0
+20
+40
+60
+80
+100
+Domain comprehensiveness (%)
+M-Claw
+Direct
+Fig. 5. Domain comprehensiveness by number of examples sampled.
+Results and analysis. M-Claw leads on all three measures
+of example quality, with its largest gain over the second-best
+method in content (Fig. 4). When QC finds that an answer
+is incomplete or no longer satisfies the instruction in the
+target language, the Optimizer revises it and QC checks it
+again. Such a correction can change what an otherwise fluent
+example teaches, as when adapting a spelling rule to pinyin
+changes which answers qualify (Fig. 1(a)). Consistent with
+this explanation, content shows the largest drop of the three
+quality ratings when feedback is removed (Table VI).
+M-Claw also ranks first in domain comprehensiveness, rep-
+resenting 89.79% of the domains (Fig. 4). The Planner tracks
+which domains earlier batches have missed, so the Generalizer
+can use a familiar seed to develop a task on a subject the
+dataset still lacks. For example, M-Claw includes tasks on
+constitutional law, cultural symbols, and textiles, all absent
+from Direct. In Fig. 5, M-Claw’s lead over Direct in domain
+TABLE III
+EXPERT RATINGS OF MULTILINGUAL TRAINING DATA.
+Training dataset
+Content
+Language
+Localization
+Aya (human)
+3.650
+4.296
+4.668
+Alpaca-M
+3.689
+4.306
+4.667
+M-Claw
+4.272
+4.644
+4.711
+Scores are means on a five-point scale, with the same data-quality criteria.
+comprehensiveness grows with sample size and reaches 31.5
+percentage points at full dataset scale, indicating that M-Claw
+exposes the student LLM to knowledge from a wider range of
+domains at every sample size tested.
+D. RQ2: Agreement Between Human and Automatic Quality
+Ratings
+Evaluation setup. Language experts can assess the quality
+of multilingual instruction data, but the cost of expert review
+makes it difficult to evaluate entire datasets this way. We
+therefore conduct a small-scale human evaluation to determine
+how closely the automatic data-quality ratings in RQ1 agree
+with expert judgment. Note that assessing domain comprehen-
+siveness by hand would require a much larger sample: Fig. 5
+shows that differences between datasets grow as rarer domains
+appear. For this dataset-level measure, we therefore draw on
+the validation of the automatic domain tagging model by Liu
+et al. [10], who report agreement with human annotators of
+79.4% on tagged domain labels.
+We recruited ten language experts from a multinational
+company’s language service center, with an average of 5.22
+years of experience in translation, localization, and editing,
+to assess M-Claw, human-authored Aya and Alpaca-M across
+nine languages. For expert review, we selected a random sam-
+ple of 20 automatically scored examples from each dataset in
+each language. Experts read the instruction, optional input and
+answer together and used the same rubric as the judge LLM
+to score content, language and translation, and localization
+from one to five, with dataset identities and automatic ratings
+hidden. None of the authors served as an expert reviewer.
+Results and analysis. The experts gave M-Claw the highest
+mean rating on all three dimensions (Table III). According to
+these ratings, M-Claw combines more accurate and complete
+answers with more natural wording and better use of local
+conventions.
+We assess agreements between automatic judges and human
+ratings at two levels: sample-level and dataset-level prefer-
+ences. We infer expert and judge preferences from the mean
+of the three quality scores when comparing two examples
+from different datasets, and from the mean across examples
+when comparing two datasets. Among pairs for which both
+the experts and the judge expressed a preference, sample-
+level agreement averaged 79.9% across languages and dataset-
+level agreement reached 88.5%. For comparison, human expert
+agreed on 74.0% of pairwise dataset rankings with each other
+(inter-annotator agreement, IAA). The high agreement at both
+levels, exceeding this IAA reference, suggests that automatic
+
+
+0
+25
+50
+75
+Win rate (%)
+S-AlpacaEval: instruction following
+0
+5
+10
+15
+20
+25
+10.21
+14.13
+10.12
+18.29 19.79
+10.07
+22.64
+Average
+Arabic
+Spanish
+Indonesian
+Malay
+Russian
+Thai
+Tagalog
+0
+25
+50
+75
+Win rate (%)
+–
+S-MT-Bench: dialogue
+0
+10
+20
+30
+40
+14.03
+16.92
+11.11
+18.33 20.09
+10.99
+37.65
+Average
+Aya (human)
+Alpaca-M
+MIDB
+M-DaQ
+Dolly-M
+Aya Collection
+M-Claw
+Fig. 6. Downstream tasks comparison on instruction following and dialogue by language (%).
+TABLE IV
+DOWNSTREAM TASKS OF CULTURAL UNDERSTANDING ON SAGE AND NORMAD (%).
+SAGE
+NormAD
+Training dataset
+Chinese
+Spanish
+Overall
+Asia-Pacific
+Europe
+Middle East
+Africa
+Americas
+Overall
+Human-curated
+Aya (human) [1]
+67.06
+48.11
+57.91
+0.00
+0.00
+0.00
+0.00
+0.00
+0.00
+Synthesized
+Aya Collection [1]
+63.76
+42.68
+53.59
+0.11
+0.23
+0.00
+0.35
+0.00
+0.15
+Alpaca-M [8]
+59.29
+63.73
+61.44
+6.67
+5.32
+10.96
+7.96
+3.80
+6.39
+Dolly-M [8]
+51.53
+59.95
+55.60
+3.78
+1.70
+2.63
+4.50
+4.11
+3.10
+Quality-enhanced
+MIDB [2]
+27.53
+16.67
+22.29
+0.00
+0.00
+0.00
+0.00
+0.00
+0.00
+M-DaQ [3]
+47.76
+41.56
+44.77
+0.00
+0.00
+0.00
+0.00
+0.00
+0.00
+M-Claw (ours)
+91.76
+82.87
+87.47
+36.93
+31.48
+41.67
+39.45
+34.81
+35.53
+Asia-Pacific includes East, Southeast and South Asia and Oceania.
+ratings can be considered as a reliable proxy for comparing
+the quality of training datasets at scale.
+E. RQ3: Downstream Capabilities in Multilingual Settings
+Prior work [9] found that multilingual LLMs still differed
+substantially in their ability to follow flexible user instruc-
+tions, carry context across dialogue turns, and apply cultural
+knowledge to a local situation. We therefore select instruction
+following, dialogue and cross-cultural reasoning as the three
+key capabilities for our downstream evaluation.
+1) Baselines: We compare M-Claw with strong external
+multilingual baselines that fall into three groups. The human-
+curated baseline is Aya, whose contributors wrote instructions
+and answers in their own languages [1]. The synthesized
+baselines include the Aya Collection, which expands the Aya
+project’s human-authored data with automatically templated
+and translated examples [1], and Alpaca-M and Dolly-M,
+which pair translated instructions with generated answers [8].
+The quality-enhanced baselines are MIDB, which revises
+multilingual examples, and M-DaQ, which selects examples
+using quality and diversity criteria [2], [3].
+2) Evaluation tasks: Instruction following and dialogue.
+AlpacaEval [21] measures how well a model follows an
+instruction in a single turn, while MT-Bench [5] tests whether
+it can use context from the first dialogue turn to answer
+a follow-up in the second. The prompts include tasks such
+as drafting emails and explaining concepts, and cover topics
+such as travel, technology, and science. GaoYao [9] expanded
+
+
+the language coverage of these benchmarks to create S-
+AlpacaEval and S-MT-Bench, respectively. We evaluate the
+student LLM in each language using the 241 prompts from S-
+AlpacaEval and 24 two-turn conversations from S-MT-Bench.
+As in MIDB [2], we use Qwen3-4B-Instruct-2507 [22] as
+a common answer reference due to its strong multilingual
+abilities from extensive training and distillation pipelines.
+Following the judging criteria of MIDB [2] and GaoYao [9],
+the judge LLM compares the student and reference answers on
+helpfulness, relevance, accuracy, depth, creativity, and level of
+detail, evaluating each pair in both orders to reduce position
+bias. We combine the two judgments into one outcome (a win
+in one order and a loss in the other count as a tie) and award
+the student 1 point for a win, 0.5 for a tie and 0 for a loss.
+We report the mean as a percentage, pooling both turns for
+dialogue.
+Cultural understanding. We use SAGE, whose cultural
+experts developed and verified the reference answers [6], to
+assess cultural understanding in Chinese and Spanish and
+NormAD [7] to test whether a student can choose an ap-
+propriate action in a given cultural setting. SAGE contains
+425 Chinese and 397 Spanish questions [6], [9]. For multiple-
+choice and judgment questions we compare the answer with
+the reference. Following GaoYao [9], we judge open-ended
+answers against reference points. Our judge LLM scores
+each reference point as covered (1), partly covered (0.5) or
+missing (0), and the answer earns credit if its mean is at
+least 0.5. We report the percentage earning credit across all
+three question types. NormAD presents scenarios about social
+practices in 75 countries. Its authors validated the reference
+labels on a human-annotated subset [7]. We report exact-match
+accuracy, which therefore captures both the appropriateness of
+the decision and adherence to the requested answer format.
+3) Downstream results: M-Claw leads on both instruction
+following and dialogue averagely across the evaluated lan-
+guages (Fig. 6). The largest gain is in dialogue, where M-Claw
+leads the second-best method by 17.56 percentage points.
+When users refine a request, the student must adapt its answer
+while retaining the constraints from the preceding turn. The
+gain on this more demanding task shows the training value of
+high-quality instruction data for realistic conversations.
+The M-Claw student leads on SAGE in both Chinese and
+Spanish (Table IV). On NormAD, the same student leads in all
+five regions, with an overall margin of 29.14 percentage points
+over the second-best method. This consistency across regions
+suggests that M-Claw data help the student apply cultural
+knowledge to everyday social situations across societies.
+F. RQ4: Comparison with Direct Data Distillation
+Evaluation setup. A strong multilingual agent backbone
+may already produce useful training examples when prompted
+directly. To isolate the contribution of M-Claw’s synthesis
+workflow, we therefore compare it with a direct distillation
+baseline (Direct), holding the agent backbone and seed in-
+structions fixed. Given a seed instruction and a target language,
+Direct asks Qwen3.7-Plus to generate a new instruction, any
+TABLE V
+M-CLAW AND DIRECT DATA DISTILLATION UNDER MATCHED TRAINING
+BUDGETS (%).
+Training dataset
+SA
+MT
+SAGE
+NormAD
+Direct (matched epochs)
+21.60
+27.81
+38.05
+0.00
+Direct (matched tokens)
+18.49
+22.64
+34.55
+0.00
+M-Claw
+22.64
+37.65
+87.47
+35.53
+SA denotes S-AlpacaEval and MT denotes S-MT-Bench. Scores are percent-
+ages. Matched tokens gives Direct the same cumulative budget of supervised
+response tokens as M-Claw.
+required input, and an answer in one call. M-Claw uses the
+same model to plan and generate tasks, then inspect and revise
+the resulting examples through feedback.
+We use two training setups to compare M-Claw and Direct.
+The first trains the student for the same number of epochs
+on each dataset. The second matches the total number of
+supervised response tokens by training longer on Direct,
+since M-Claw averages 663 such tokens per example and
+Direct averages 390. We use this comparison to rule out the
+possibility that M-Claw’s gains arise solely from training the
+student on more response tokens.
+Results and analysis. M-Claw leads Direct on all four
+benchmarks under both matched epochs and matched tokens
+(Table V). With the supervised token budget matched, M-Claw
+still leads significantly. Additional passes over Direct give the
+student more exposure to the same answers and tasks, but
+do not close the gap. The advantage therefore persists when
+the amount of response text entering the training loss is held
+constant.
+G. RQ5: Contributions of Agent Roles and Feedback Loops
+Evaluation setup. To distinguish the contribution of each
+role from that of collaboration, we remove one role at a time
+and then vary how the roles work together. To balance the
+effectiveness and cost, in this ablation study, we synthesize a
+subset of 450 examples (50 per language) for each variant,
+including the full M-Claw framework. All variants use the
+same fixed seeds and the same experimental settings, with the
+ablated modules as the only difference.
+Agent roles. On the dataset side, removing the Planner
+disables adaptive task selection, while removing the Gener-
+alizer disables the generalization of new instructions. On the
+sample side, removing QC skips inspection, while removing
+the Optimizer skips revision of the draft.
+Architecture. To test whether one call can handle all
+four roles, a single prompt combines their objectives, editing
+guidelines and inspection checks and asks the model to revise
+internally before answering. To test feedback, a fixed pipeline
+runs all four roles once in sequence, disabling the sample
+repair and dataset planning loops.
+Results and analysis. Table VI shows that removing any
+one of the four roles lowers all three data quality scores.
+Removing the Planner or the Generalizer also reduces domain
+comprehensiveness because the Planner identifies gaps in the
+dataset and the Generalizer creates new tasks to fill them.
+
+
+TABLE VI
+ABLATION OF AGENT ROLES AND FEEDBACK ON TRAINING DATA
+QUALITY AND COMPREHENSIVENESS.
+Synthesis method
+Content
+Lang.
+Localiz.
+DC (%)
+M-Claw (full)
+4.970
+4.961
+4.984
+27.66
+Agent role ablation
+w/o Planner
+4.703
+4.954
+4.789
+25.53
+w/o Generalizer
+4.667
+4.919
+4.847
+24.26
+w/o Optimizer
+4.913
+4.943
+4.959
+28.09
+w/o QC
+4.912
+4.934
+4.980
+26.81
+Architecture ablation
+Single model
+4.623
+4.855
+4.788
+25.11
+w/o feedback (fixed pipeline)
+4.762
+4.892
+4.836
+25.96
+Each variant uses 450 examples. Quality ratings are out of five. DC denotes
+domain comprehensiveness.
+Removing QC or the Optimizer mainly affects data quality
+and has little effect on domain comprehensiveness, suggesting
+that these two roles primarily inspect and revise individual
+examples after a task has been selected.
+Both architecture ablations also reduce data quality and
+domain comprehensiveness. As discussed in Section I, a single
+LLM must plan tasks across domains while checking the
+accuracy and local usage of each answer. Attending to one
+of these objectives can distract it from the other. The fixed
+pipeline retains the four roles, but agents cannot collaborate
+with each other through feedback loops. An issue found
+during inspection therefore cannot trigger another revision,
+and gaps observed in the growing dataset cannot guide the
+next round of planning, thereby reducing overall quality and
+comprehensiveness.
+A case study on feedback loops. The single-pass pipeline
+lets us examine what happens when feedback loops are dis-
+abled and a draft that fails inspection cannot be sent back
+for revision. QC flagged 51 of 450 drafts, including incorrect
+answers and tasks that relied on English conventions. Using
+the five-point content rubric from Section IV-C, the same
+judge LLM gave the flagged drafts a mean score of 4.04,
+compared with 4.85 for drafts that passed. The Indonesian
+correspondence task in Algorithm 1 illustrates how feedback
+helps correct such drafts. After the Optimizer corrected a
+claim about forms of address, QC found that the code still
+used a name from another locale. The Optimizer revised the
+name, and QC accepted the example on its third inspection,
+highlighting the importance of feedbacks and collaborations
+between agents.
+H. RQ6: Data Quality Across Agent Backbone Models
+Evaluation setup. To test whether the quality gain over
+Direct depends on the agent backbone, we repeat the Qwen
+comparison from RQ1 with GLM-5.1 [20] (Table VII). Within
+each comparison, the same model generates examples in one
+call for Direct or serves in all four M-Claw roles. The judge
+LLM rates all examples on the three RQ1 criteria with the
+method hidden.
+TABLE VII
+TRAINING DATA QUALITY ACROSS AGENT BACKBONE MODELS.
+Backbone
+Direct
+M-Claw
+Content
+Lang.
+Localiz.
+Qwen 3.7 Plus [19]
+4.830
+4.952
++.147
++.136
++.081
+GLM-5.1 [20]
+4.924
+4.994
++.082
++.090
++.038
+Direct and M-Claw average the three five-point ratings. The last three columns
+give the M-Claw gain over Direct in points.
+4B
+8B
+30B
+Student LLM size
+10
+20
+30
+40
+50
+60
+Mean benchmark score (%)
+45.82
+41.44
+54.76
+21.86
+27.90
+38.30
+M-Claw
+Direct
+Fig. 7. Average downstream performances with varying sizes of student LLM.
+Results and analysis. Both agent backbones produce
+higher-quality data with M-Claw than with Direct (Table VII).
+What improves most depends on the backbone: Qwen gains
+most in content, whereas GLM gains most in language and
+translation. The same inspection and revision criteria can
+therefore benefit different aspects of the generated examples
+across backbones.
+I. RQ7: Benefit of M-Claw Across Student LLM Sizes
+Evaluation setup. We next hold the M-Claw and Direct
+datasets fixed and vary the student LLM that learns from them.
+We fine-tune 4B, 8B and 30B models on each dataset for six
+epochs and report the average performance of each student
+across the four benchmarks (Fig. 7).
+Results and analysis. Both training datasets yield their
+highest four-benchmark mean with the 30B student (Fig. 7).
+M-Claw leads at all three sizes, and its advantage is largest at
+4B, where the gap reaches 23.96 percentage points. A smaller
+student may have less prior knowledge of each language to
+draw on when a translated instruction and its answer disagree,
+making it more sensitive to such errors during fine-tuning. This
+makes data quality especially relevant for mobile applications,
+where memory limits favor smaller student LLMs.
+V. THREATS TO VALIDITY
+(1) Errors in synthesized data. The synthesized data may
+still contain erorrs. However, thourgh iterative checking by
+QC and revising by Optimizer, M-Claw has relieved this
+pain point: language experts gave M-Claw the highest mean
+localization rating among the three datasets (Table III).
+(2) Choice of models. Gains may depend on which model
+synthesizes the data or which student learns from it. However,
+we varied each separately. With the same backbone in both
+
+
+methods, M-Claw produced higher-quality data than Direct
+on both backbones tested (Table VII). Its advantage in mean
+downstream performance also held across different students
+(Fig. 7).
+(3) Taxonomy coverage. The domain coverage can still
+miss some topics. Even so, a student can draw on cultural
+knowledge acquired during pretraining if it learns how to use
+that knowledge in context. The four agents therefore construct
+and refine cases that require the student to reason about
+each selected practice. The resulting student led the external
+baselines on SAGE and NormAD, whose social scenarios span
+75 countries (Table IV).
+VI. CONCLUSION
+In this paper, we presented M-Claw to address the trade-
+off between volume and quality in multilingual instruction
+synthesis. Its four agents use one feedback loop to repair and
+recheck flawed examples and another to steer new batches
+toward skills missing in each language. Future work includes
+low-resource languages, regional variation, and task selection
+guided by student errors.
+ACKNOWLEDGMENT
+We used generated AI to help polish portions of the text
+and generate figure elements.
+REFERENCES
+[1] S. Singh et al., “Aya Dataset: An Open-Access Collection for Multilin-
+gual Instruction Tuning,” ACL, 2024.
+[2] Y. Liu et al., “MIDB: Multilingual Instruction Data Booster for En-
+hancing Cultural Equality in Multilingual Instruction Synthesis,” AAAI,
+2026, doi:10.1609/aaai.v40i45.41241.
+[3] C. Zhao et al., “M-DaQ: Retrieving Samples with Multilingual Diversity
+and Quality for Instruction Fine-Tuning Datasets,” arXiv:2509.15549.
+[4] Y. Liu et al., “CoachLM: Automatic Instruction Revisions Improve the
+Data Quality in LLM Instruction Tuning,” ICDE, 2024.
+[5] L. Zheng et al., “Judging LLM-as-a-Judge with MT-Bench and Chatbot
+Arena,” NeurIPS, 2023.
+[6] S. Guo et al., “Do Large Language Models Truly Understand Cross-
+cultural Differences?” arXiv:2512.07075.
+[7] A. Rao et al., “NormAd: A Framework for Measuring the Cultural
+Adaptability of Large Language Models,” NAACL, 2025.
+[8] H. Li et al., “Bactrian-X: Multilingual Replicable Instruction-Following
+Models with Low-Rank Adaptation,” arXiv:2305.15011.
+[9] Y.
+Liu
+et
+al.,
+“The
+GaoYao
+Benchmark:
+A
+Comprehensive
+Framework
+for
+Evaluating
+Multilingual
+and
+Multicultural
+Abili-
+ties of Large Language Models,” ACL, 2026, pp. 21364–21384,
+doi:10.18653/v1/2026.acl-long.977.
+[10] C. Liu et al., “Beyond Scores and Rankings: Diagnostic Fidelity for
+Efficient Multilingual Evaluation,” arXiv:2611.40346, 2026.
+[11] Y. Wang et al., “Self-Instruct: Aligning Language Models with
+Self-Generated Instructions,” ACL, 2023, doi:10.18653/v1/2023.acl-
+long.754.
+[12] P. Zeng et al., “C-Mining: Unsupervised Discovery of Seeds for Cultural
+Data Synthesis via Geometric Misalignment,” arXiv:2604.15675, 2026.
+[13] R.
+Taori
+et
+al.,
+Stanford
+Alpaca,
+project
+repository,
+2023.
+github.com/tatsu-lab/stanford_alpaca.
+[14] “Cleaned
+Alpaca
+Dataset,”
+2023.
+github.com/gururise/
+AlpacaDataCleaned.
+[15] Y. Ge et al., “Clustering and Ranking: Diversity-preserved Instruction
+Selection through Expert-aligned Quality Estimation,” EMNLP, 2024,
+pp. 464–478, doi:10.18653/v1/2024.emnlp-main.28.
+[16] Y. Liu et al., “MADE: Beyond Scoring via a Multilingual Agentic Diag-
+nosing Engine for Fine-Grained Evaluation Insights,” arXiv:2606.07020,
+2026.
+[17] Y. Liu et al., “M-SQE: Multilingual Skill Quality Estimation for En-
+hancing Language Equality in Agentic Skill Use,” arXiv:2609.18445,
+2026.
+[18] M. Conover et al., “Free Dolly: Introducing the World’s First Truly Open
+Instruction-Tuned LLM,” 2023.
+[19] Alibaba
+Cloud,
+“Qwen3.7-Plus,”
+Alibaba
+Cloud
+Model
+Studio,
+2026.
+[Online].
+Available:
+https://www.alibabacloud.com/help/en/
+model-studio/qwen3-7-plus
+[20] Z.ai, “GLM-5.1,” model card, 2026. [Online]. Available: https://
+huggingface.co/zai-org/GLM-5.1
+[21] X. Li et al., “AlpacaEval: An Automatic Evaluator of Instruction-
+following Models,” 2023. https://github.com/tatsu-lab/alpaca eval
+[22] Qwen Team, “Qwen3-4B-Instruct-2507,” model card, 2025. https://
+huggingface.co/Qwen/Qwen3-4B-Instruct-2507

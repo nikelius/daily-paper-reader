@@ -1,0 +1,1663 @@
+Representing Text for Continuous Diffusion Language Models
+Shuze Liu
+Lincan Li
+Yushun Dong
+Florida State University
+Florida State University
+Florida State University
+sl26u@fsu.edu
+ll24bb@fsu.edu
+yd24f@fsu.edu
+Abstract
+Continuous diffusion language models (DLMs)
+generate text by updating continuous states and
+recovering discrete tokens from them. Repre-
+sentation choice determines the objects being
+generated and shapes model training, text re-
+covery, generation capabilities, and computa-
+tional cost. Existing surveys cover representa-
+tions within broader reviews of diffusion-based
+language generation, motivating a focused ac-
+count of these choices and their design impli-
+cations. We survey token-aligned feature rep-
+resentations, vocabulary-indexed and bitwise
+representations, and span-level latent represen-
+tations. For each family, we examine how rep-
+resentations are constructed, incorporated into
+training, generated, and decoded into text. We
+synthesize published analyses and experimen-
+tal evidence to identify recurring characteristics
+and trade-offs. The reviewed evidence shows
+that accurate reconstruction alone does not en-
+sure suitability for generation, while computa-
+tional efficiency depends on both continuous
+modeling and text recovery. These observa-
+tions motivate designing representations jointly
+with the generator, decoder, and task require-
+ments. We conclude with recommendations
+and research directions concerning represen-
+tation learning, compression, and granularity,
+providing a reference for selecting and devel-
+oping representations for future research on
+continuous language generation.
+1
+Introduction
+Diffusion and flow models offer an approach to lan-
+guage generation in which an initial random state
+is progressively transformed into text (Li et al.,
+2022; Lee et al., 2026). In continuous formula-
+tions, this transformation operates on numerical
+representations that must ultimately be converted
+into discrete tokens (Dieleman et al., 2022; Hu
+et al., 2026). The choice of representation there-
+fore defines both what the model generates and
+how its output connects to language. Existing ap-
+proaches use representations with different struc-
+tures, learning requirements, and recovery mech-
+anisms (Li et al., 2022; Karimi Mahabadi et al.,
+2024; Lovelace et al., 2023). Figure 1 illustrates
+these representation choices and their role in text
+generation. For researchers developing continu-
+ous diffusion language models (DLMs), representa-
+tion choice guides pretrained-component selection,
+training objectives, and text recovery. We use con-
+tinuous DLMs as an umbrella for diffusion, flow
+matching, flow maps, and Bayesian flows with con-
+tinuous generation states. A systematic account
+connects these choices to intended capabilities and
+the available computational resources.
+Representation design couples generation and
+text recovery. A space that supports accurate recon-
+struction or discriminative language understanding
+need not provide suitable targets for continuous
+generation (Meshchaninov et al., 2025; Zhang et al.,
+2026). Generated vectors can also differ from clean
+encoder outputs, motivating recovery mechanisms
+trained to tolerate representation errors (Shabalin
+et al., 2025). Compressing text into fewer contin-
+uous positions can reduce generation cost, while
+the decoder remains part of the generation pro-
+cess (Lovelace et al., 2023). We examine these
+choices through four questions.
+RQ1:
+What continuous representations are
+used for language generation? Methods gen-
+erate feature vectors at token positions, states in-
+dexed by vocabulary entries or bit positions, or
+latents that jointly represent text spans (Li et al.,
+2022; Karimi Mahabadi et al., 2024; Lovelace et al.,
+2023). We examine their construction and organi-
+zation for continuous generation.
+RQ2: How do representation choices shape
+model training?
+Predefined codes, pretrained
+features, and jointly learned representations im-
+pose different requirements on training and super-
+vision (Karimi Mahabadi et al., 2024; Shabalin
+1
+arXiv:2612.08555v1  [cs.CL]  5 Dec 2026
+
+
+Text representations
+Discrete text
+Cats chase mice.
+Token sequence
+Cats
+chase
+mice
+.
+Representation choice
+Continuous targets for generation
+Token-Aligned Feature
+Representations
+A feature vector at each token position
+Vocabulary-Indexed and
+Bitwise Representations
+One coordinate per vocabulary entry or bit
+Span-Level Latent
+Representations
+A latent vector or sequence for a text span
+Cats
+0.2
+-0.7
+0.4
+chase
+0.8
+0.1
+-0.3
+mice
+-0.4
+0.6
+0.9
+.
+0.1
+-0.2
+0.5
+Cats
+chase
+mice
+.
+Logits
++1
+-1
+-1
+-1
+-1
++1
+-1
+-1
+-1
+-1
++1
+-1
+-1
+-1
+-1
++1
+One-hot
+1000
+0100
+0010
+0001
+Bits
+00
+01
+10
+11
+Cats chase mice.
+0.3
+-0.6
+0.5
+Generation and
+text recovery
+Training targets
+Generate
+Continuous DLM
+0.7
+-0.2
+0.4
+Generated representations
+0.7
+Aa
+Text recovery
+Dogs chase
+balls.
+Generated text
+Figure 1: Text representation choices for continuous DLMs. The top panel shows how one input yields three types
+of training targets. The bottom panel shows generation in the chosen space and recovery of tokens.
+et al., 2025; Meshchaninov et al., 2026). We exam-
+ine how reconstruction, alignment, and token-level
+supervision shape generation targets.
+RQ3: How do representation choices shape gen-
+eration and text recovery? Token-aligned states
+and span-level latents provide different interfaces
+for conditioning and decoding (Gong et al., 2023;
+Lovelace et al., 2023; Zhu et al., 2025). We com-
+pare direct token readouts, parallel decoders, and
+autoregressive recovery (Lee et al., 2026; Shabalin
+et al., 2025; Shen et al., 2026).
+RQ4:
+What trade-offs and design insights
+emerge from existing studies? Published anal-
+yses and experiments provide evidence about learn-
+ing stability, text recovery, generation capabilities,
+and computational cost (Gao et al., 2024; Ye et al.,
+2023; Meshchaninov et al., 2025; Batzolis et al.,
+2026). We synthesize this evidence into trade-offs
+and representation-design recommendations.
+Contribution and Uniqueness. Existing surveys
+cover modeling paradigms and technical compo-
+nents (Li et al., 2023; Zou et al., 2023; Zhao
+et al., 2025), generation tasks (Yi et al., 2024), or
+broader training and inference developments (Li
+et al., 2025). These reviews discuss representations
+within broader accounts of modeling and gener-
+ation, leaving their construction and design im-
+plications distributed across topics. Our survey
+focuses on representation choices in continuous
+DLMs. First, we group methods into token-aligned
+feature representations, vocabulary-indexed and
+bitwise representations, and span-level latent rep-
+resentations. Second, we review how representa-
+tions are constructed, learned, generated, and de-
+coded, synthesizing experimental evidence on their
+design trade-offs. Third, we derive practical recom-
+mendations for representation selection and further
+development in continuous DLMs.
+2
+Preliminaries
+2.1
+Continuous Text Representations
+Let x = (x1, . . . , xL) be a length-L text sequence
+over vocabulary V. We write representation con-
+struction and recovery as
+zdata = E(x),
+ˆx ∼D(· | ˆzdata),
+(1)
+Here zdata ∈Z is the clean target representation,
+ˆzdata is its generated counterpart, and D recov-
+ers text ˆx. The encoder E can use a coding rule,
+an embedding lookup, or a learned network. The
+recovery rule D can be deterministic or probabilis-
+tic (Li et al., 2022; Karimi Mahabadi et al., 2024;
+Lovelace et al., 2023). These symbols describe
+functional roles rather than requiring separate neu-
+ral modules. For a probabilistic encoder, E(x)
+denotes the representation supplied to the gener-
+ative model, which can be a sample or a statistic
+such as the mean. For M vectors of dimension d,
+Z ⊆RM×d; M can differ from L (Lovelace et al.,
+2023). Conditioning inputs are omitted.
+2
+
+
+2.2
+Continuous Diffusion and Flow Models
+Let zt denote the continuous generation state at
+time t ∈[0, 1], using the convention that t = 0
+is the initial state and t = 1 is the data endpoint.
+A denoiser prediction is a network output used to
+update the state. Discrete-state models can also use
+continuous time (Li et al., 2025).
+Continuous diffusion.
+Gaussian diffusion per-
+turbs representations according to
+zt = αtzdata + σtϵ,
+ϵ ∼N(0, I),
+(2)
+where I is the identity covariance and αt, σt control
+signal and noise (Ho et al., 2020; Song et al., 2021).
+The idealized endpoints use (α0, σ0) = (0, 1) and
+(α1, σ1) = (1, 0); practical schedules can approxi-
+mate these limits. A network predicts noise, clean
+representations, or the score ∇zt log pt(zt) of the
+intermediate density pt; reverse diffusion or a corre-
+sponding SDE/ODE generates representations for
+text recovery (Song et al., 2021; Li et al., 2022).
+Flow Matching and Flow Maps.
+Flow Match-
+ing learns a velocity field vθ along a probability
+path (Lipman et al., 2023).
+For independently
+sampled noise and data with linear path zt =
+(1 −t)ϵ + tzdata, a squared-error objective fits vθ
+to zdata −ϵ. Generation integrates
+dzt
+dt = vθ(zt, t)
+(3)
+from noise to data (Hu et al., 2026; Lee et al., 2026).
+A flow map Φθ(zt, t, s) instead predicts transport
+over a finite interval 0 ≤t < s ≤1, enabling
+fewer generation updates (Lee et al., 2026). These
+Euclidean formulations introduce common mecha-
+nisms without requiring all representations to share
+their geometry or objectives. The taxonomy uses
+the representation and coordinates of the generation
+state updated by the sampler.
+3
+Taxonomy
+Figure 2 classifies text representations by how they
+organize the continuous generation state in each
+method’s main configuration. A denoiser can pre-
+dict vocabulary probabilities while the sampler still
+updates vectors in a learned space.
+We first check whether the sampler’s coordinates
+correspond to vocabulary entries or codeword bits.
+CoBit remains bitwise when a codeword expands
+to several tokenizer tokens (Batzolis et al., 2026).
+For learned vectors, we distinguish token-aligned
+positions from spans encoded jointly.
+In Token-Aligned Feature Representations,
+each token position has a learned feature vector.
+The target vector can depend on token identity
+alone or also on context (Li et al., 2022; Shabalin
+et al., 2025; Jiang et al., 2026).
+Vocabulary-Indexed and Bitwise Representa-
+tions assign each coordinate to a vocabulary en-
+try or to a bit position in a codeword. Within the
+vocabulary branch, logits, Euclidean states with
+one-hot targets, and categorical distributions de-
+fine different representations of the generation state
+or path (Karimi Mahabadi et al., 2024; Lee et al.,
+2026; Graves et al., 2023; Batzolis et al., 2026).
+Span-Level Latent Representations jointly en-
+code a text span in one or more vectors without
+one-to-one token alignment (Lovelace et al., 2023).
+A span can be a sentence, a passage, or the entire
+text being encoded. Deterministic encoders map
+each span to a fixed representation, while proba-
+bilistic encoders define a conditional distribution
+over its representations (Zhang et al., 2023).
+4
+Token-Aligned Feature Representations
+These models generate a learned feature vector
+at each token position, with targets drawn from
+a lookup table or a contextual encoder that incor-
+porates available context from other tokens in the
+sequence (Li et al., 2022; Hu et al., 2026).
+4.1
+Context-Independent Token Features
+The target at each position depends only on the
+token type, typically through a lookup e : V →Rd
+giving E(x) = [e(x1), . . . , e(xL)]. Diffusion-LM
+jointly learns the embedding table and diffusion
+model with discrete reconstruction supervision,
+whereas SED fixes the table and learns a token
+readout (Li et al., 2022; Strudel et al., 2022). These
+choices respectively adapt the targets to generation
+or keep them stationary during training.
+Discrete supervision also shapes embedding
+predictions.
+CDCD learns normalized embed-
+dings with cross-entropy and interpolates token-
+conditional scores using predicted token probabili-
+ties (Dieleman et al., 2022). Plaid optimizes a vari-
+ational text-likelihood bound over embeddings and
+model parameters, constructing clean predictions
+as probability-weighted vocabulary vectors (Gul-
+rajani and Hashimoto, 2023). Both use learned
+embedding targets and predict token probabilities
+3
+
+
+Context-Independent
+Token Features
+Diffusion-LM (Li et al., 2022), SED (Strudel et al., 2022), CDCD (Dieleman et al.,
+2022), Plaid (Gulrajani and Hashimoto, 2023), Difformer (Gao et al., 2024), DI-
+NOISER (Ye et al., 2023), DiffuSeq (Gong et al., 2023), SeqDiffuSeq (Yuan et al.,
+2024), RePlaid (Yang et al., 2026), LangFlow (Chen et al., 2026)
+Contextualized
+Token Features
+TEncDM (Shabalin et al., 2025), CoDAR (Shen et al., 2026), ELF (Hu et al., 2026),
+DeltaFlow (Guo et al., 2026a), TextLDM (Jiang et al., 2026), Cola DLM (Guo et al.,
+2026b), LDLM (Meshchaninov et al., 2026), AURORA-LM (Liang et al., 2026),
+Scaling & Distilling Embeddings (Zhang et al., 2026)
+Vocabulary-Logit
+Representations
+SSD-LM (Han et al., 2023), TESS (Karimi Mahabadi et al.,
+2024), TESS 2 (Tae et al., 2025), Logit-KL Flow (Sevriu-
+gov et al., 2026)
+Euclidean
+Representations with
+One-Hot Targets
+FLM / FMLM (Lee et al., 2026), Categorical Flow
+Maps (Roos et al., 2026), Discrete Flow Maps (Potaptchik
+et al., 2026), Scaling Categorical Flow Maps (Davis et al.,
+2026)
+Categorical Probability
+Representations
+BFN (Graves et al., 2023), RDLM (Jo and Hwang, 2025)
+Bitwise
+Representations
+Bit Diffusion (Analog Bits) (Chen et al., 2023), CoBit (Batzolis et al., 2026),
+BitLM (Zhuang et al., 2026), H-CoBit (Ollu and Komodakis, 2026)
+Latents from
+Deterministic
+Encoders
+Diffusion-based LCM (LCM team et al., 2024), DGLM (Lovelace et al., 2024), STAR-
+LDM (Lovelace et al., 2025), LD4LG (Lovelace et al., 2023), Cosmos (Meshchani-
+nov et al., 2025), SLD (Zhu et al., 2025), DiLaDiff (Lemercier et al., 2026), JPEG-
+DLM (Yuan et al., 2026)
+Latents from
+Probabilistic
+Encoders
+LDEBM (Yu et al., 2022), PLANNER (Zhang et al., 2023), EDDPM (Liu et al., 2024),
+LaDiR (Kang et al., 2026b), LaDi-RL (Kang et al., 2026a)
+Vocabulary-Indexed
+Representations
+Token-Aligned
+Feature
+Representations
+Vocabulary-Indexed
+and Bitwise
+Representations
+Span-Level Latent
+Representations
+Text
+Representations
+for Continuous
+DLMs
+Figure 2: A taxonomy of text representations for continuous DLMs. Representative methods appear on the right.
+internally. These predictions help update the gener-
+ation state in embedding space.
+Embedding geometry interacts with corrup-
+tion and supervision. Difformer counters embed-
+ding collapse with a token-recovery anchor loss
+and rescales noise to avoid denoising degenera-
+tion (Gao et al., 2024). DINOISER finds that weak
+corruption can make token identity recoverable
+without sufficient context use, motivating noise ad-
+justment (Ye et al., 2023). Its experiments connect
+this effect to embedding dimension: a noise sched-
+ule must account for how readily the representation
+reveals individual tokens, rather than treating cor-
+ruption strength independently of the target space.
+Lookup targets also support different condition-
+ing mechanisms: DiffuSeq corrupts target embed-
+dings concatenated with source embeddings, while
+SeqDiffuSeq uses an encoder–decoder architec-
+ture (Gong et al., 2023; Yuan et al., 2024). RePlaid
+scales Plaid’s framework; LangFlow instead gener-
+ates lookup vectors through Flow Matching (Yang
+et al., 2026; Chen et al., 2026).
+4.2
+Contextualized Token Features
+Contextual targets E(x) = [h1, . . . , hL] incor-
+porate surrounding text or the available prefix
+into each hi ∈Rd.
+TEncDM diffuses frozen
+pretrained-encoder outputs; ELF’s default config-
+uration uses frozen T5 representations with Flow
+Matching (Shabalin et al., 2025; Hu et al., 2026).
+The encoder supplies training targets, without re-
+quiring unknown target text during generation.
+Position-aligned autoencoders can learn these
+targets specifically for generation. TextLDM uses
+a Transformer VAE with reconstruction, KL regu-
+larization, and pretrained-feature alignment, then
+learns its prior (Jiang et al., 2026). Cola DLM
+uses causal VAE representations with a block-
+causal flow prior and continues joint training with
+a reference-encoder regularizer (Guo et al., 2026b).
+LDLM transforms frozen language-model features
+through a trainable encoder, jointly learning its
+space with diffusion and recovering features before
+tokens (Meshchaninov et al., 2026). AURORA-
+LM uses learned queries with expanding prefix
+visibility, retaining one position per token in its
+main configuration (Liang et al., 2026). These au-
+toencoders use token-aligned latents in their main
+configurations. Cola DLM also evaluates a variant
+that maps pairs of tokens to one latent within its
+causal autoencoder (Guo et al., 2026b).
+Text recovery ranges from separate decoders to
+shared networks. TEncDM trains a parallel Trans-
+former decoder on perturbed representations; Co-
+DAR uses frozen Qwen3-Embedding targets with
+4
+
+
+an autoregressive decoder (Shabalin et al., 2025;
+Shen et al., 2026). ELF shares its network between
+continuous generation and token decoding, super-
+vising recovery under token-wise corruption (Hu
+et al., 2026). Separate decoders provide recovery
+capacity, whereas sharing reuses the generation
+network; autoregressive recovery uses previous
+tokens to resolve ambiguity. Within this frame-
+work, Zhang et al. (2026) adapt an encoder us-
+ing teacher-decoded soft probabilities, reshaping
+neighborhoods to improve recovery from generated
+vectors. Supervising these decoded distributions
+preserves plausible alternatives that hard labels or
+direct vector matching would treat differently, mak-
+ing the recovery interface part of representation
+adaptation. DeltaFlow retains ELF’s representa-
+tion and recovery interface while replacing most
+attention layers with recurrent blocks for sequence
+modeling (Guo et al., 2026a).
+5
+Vocabulary-Indexed and Bitwise
+Representations
+These models use continuous states whose coordi-
+nates correspond to vocabulary entries or bit po-
+sitions (Karimi Mahabadi et al., 2024; Lee et al.,
+2026; Batzolis et al., 2026).
+5.1
+Vocabulary-Indexed Representations
+Each coordinate corresponds to a vocabulary en-
+try. A one-hot target identifies a single vocabulary
+entry, while a categorical distribution can assign
+probability to several entries. The following de-
+signs differ in how they use these coordinates to
+define the generation state or path.
+Vocabulary-Logit Representations. SSD-LM rep-
+resents token xi by a vocabulary-score vector c(xi)
+with value +k at coordinate xi and −k elsewhere,
+for k > 0 (Han et al., 2023). Gaussian corruption
+acts on E(x) = [c(x1), . . . , c(xL)], while softmax
+supplies probability inputs to the network. Despite
+the original simplex terminology, noisy logits can
+be negative and unnormalized. SSD-LM generates
+successive blocks; TESS retains the code but gen-
+erates full targets in parallel, remapping predicted
+tokens to the code before re-noising (Karimi Ma-
+habadi et al., 2024). TESS 2 extends this represen-
+tation to instruction-following generation through
+autoregressive-model adaptation and instruction
+tuning (Tae et al., 2025).
+Logit-KL Flow Matching interpolates logits of
+smoothed categorical endpoints, yielding a softmax
+path formulated as a KL-geodesic (Sevriugov et al.,
+2026). Smoothing avoids infinite log coordinates at
+one-hot endpoints. Logit-KL uses logits to define
+the path and softmax to express the same path on
+the probability simplex.
+Euclidean Representations with One-Hot Tar-
+gets. FLM constructs paths from Gaussian noise
+to one-hot targets in RL×|V| and recovers tokens
+by argmax (Lee et al., 2026). Posterior-probability
+predictions determine its velocity, but intermedi-
+ate states need not be nonnegative or normalized.
+FMLM learns finite-interval mappings in the same
+space for few-step generation. Neither requires
+learned target embeddings or an auxiliary decoder.
+A simplex-valued prediction and a simplex-valued
+trajectory are therefore distinct choices: the former
+constrains the denoiser output, while the latter con-
+strains intermediate generation states. Categorical
+Flow Maps and Discrete Flow Maps likewise ex-
+ploit categorical endpoints with simplex-valued de-
+noisers (Roos et al., 2026; Potaptchik et al., 2026).
+Scaling Categorical Flow Maps extends Gaussian–
+one-hot modeling to large-scale training, identify-
+ing sequence-by-vocabulary tensors as a computa-
+tional burden (Davis et al., 2026).
+Categorical Probability Representations. BFN
+maintains normalized categorical input-distribution
+parameters, initially uniform, and refines them
+through Bayesian updates and joint neural predic-
+tion (Graves et al., 2023). Although updates can
+use logit coordinates, the maintained states repre-
+sent beliefs over token identity. Each probability
+coordinate corresponds to a vocabulary entry. This
+interpretation survives refinement even though a
+neural network supplies context-dependent predic-
+tions over the whole sequence. RDLM instead
+equips the simplex with the Fisher–Rao metric and
+maps square-root probabilities to a sphere for diffu-
+sion with one-hot endpoints (Jo and Hwang, 2025).
+BFN thus organizes refinement through Bayesian
+updates, while RDLM incorporates distribution ge-
+ometry into the dynamics.
+5.2
+Bitwise Representations
+Analog Bits represents the bits of discrete codes
+as real-valued coordinates during diffusion (Chen
+et al., 2023). CoBit applies Gaussian corruption
+to text codes, predicting clean-bit probabilities for
+thresholding and inverse symbol mapping (Batzo-
+lis et al., 2026). Its OpenWebText configuration
+uses a reversible codec, so codes need not be bi-
+nary token IDs. For |V| symbols, m = ⌈log2 |V|⌉
+5
+
+
+bits replace vocabulary-sized coordinates. CoBit
+groups each code into one Transformer patch and
+combines independent-bit analytic denoising with
+a learned contextual residual. Overall cost also de-
+pends on codec-induced sequence length. Bitwise
+states reduce the number of coordinates per symbol,
+while span-level compression reduces the number
+of generation positions.
+BitLM uses fixed 18-bit token IDs with continu-
+ous blockwise denoising conditioned on a causal
+backbone (Zhuang et al., 2026). H-CoBit appends
+semantic-cluster bits to token codes and jointly de-
+noises both channels, discarding cluster bits during
+recovery (Ollu and Komodakis, 2026). These de-
+signs add contextual or semantic guidance while
+retaining binary identity codes.
+6
+Span-Level Latent Representations
+Span-level latent representations jointly encode a
+multi-token span in a vector or a sequence of vec-
+tors without one-to-one correspondence to token
+positions (Lovelace et al., 2023; Zhang et al., 2023).
+We distinguish encoders that define a single rep-
+resentation for each span from those that define a
+conditional distribution over representations.
+6.1
+Latents from Deterministic Encoders
+Deterministic encoders supply targets z = Eϕ(x).
+Diffusion-based Large Concept Models (LCM)
+represent each sentence by a pretrained SONAR
+vector, generate subsequent vectors, and recover
+sentences through the SONAR decoder, adapted
+to perturbed embeddings (LCM team et al.,
+2024). DGLM encodes continuations with frozen
+Sentence-T5 and maps generated semantic vec-
+tors to soft prompts for an autoregressive decoder;
+STAR-LDM integrates this representation with dif-
+fusion planning and autoregressive language mod-
+eling (Lovelace et al., 2024, 2025).
+Other methods learn sets of codes from contextu-
+alized token embeddings. LD4LG uses a Perceiver
+resampler to form a fixed-length sequence, then re-
+constructs features for a pretrained autoregressive
+decoder (Lovelace et al., 2023). Cosmos aggre-
+gates features with learned queries and decodes
+through a decompressor and token projection, su-
+pervising both token and contextual-feature recon-
+struction (Meshchaninov et al., 2025). SLD com-
+presses sentences or dialogue utterances separately,
+using reconstruction, contrastive, and adversarial
+training; segment representations can be decoded
+in parallel (Zhu et al., 2025).
+Representation learning can also be coupled
+to generation and recovery.
+DiLaDiff learns
+compressed latents with a masked diffusion de-
+coder, then trains and distills a continuous latent
+prior (Lemercier et al., 2026). JPEG-DLM jointly
+learns its compressor, flow model, and decoding
+module with joint-embedding prediction and re-
+construction objectives (Yuan et al., 2026). Its tar-
+gets evolve during training, whereas LD4LG and
+Cosmos establish their continuous representations
+before learning the diffusion prior.
+6.2
+Latents from Probabilistic Encoders
+Probabilistic span encoders define a conditional
+distribution qϕ(z | x) over latent representations of
+the input span x. Variational objectives can train
+these encoders and their text decoders (Yu et al.,
+2022; Zhang et al., 2023). PLANNER uses recon-
+struction and weighted KL regularization to learn a
+Gaussian posterior over fixed-length paragraph la-
+tents. Its diffusion prior models the encoder means,
+which serve as plans for autoregressive text recov-
+ery (Zhang et al., 2023). LDEBM couples vari-
+ational encoding to an energy-based latent prior
+with learned reverse diffusion transitions and dis-
+crete symbols for text attributes (Yu et al., 2022).
+EDDPM uses a Gaussian encoder with a learned
+mean and trains it jointly with latent diffusion and
+autoregressive decoding (Liu et al., 2024).
+Probabilistic span encoders can also represent
+intermediate reasoning text. LaDiR uses a VAE to
+encode each reasoning sentence into a latent block,
+generating blocks before conditioning answer gen-
+eration on them (Kang et al., 2026b). LaDi-RL in-
+stead compresses a short reasoning trajectory into
+one block and optimizes the latent generator and
+answer policy with reinforcement learning (Kang
+et al., 2026a). The encoded object remains text;
+these applications differ in span organization and
+in whether generated codes support text realization
+or directly condition an answer.
+7
+Comparative Analysis
+We compare representations along four dimensions
+using Figures 3 and 4. Appendix A gives additional
+results and details the generation settings.
+Symbol identity and representation geometry.
+Token positions, symbol identity, and linguistic
+similarity describe different properties of a repre-
+sentation. A code can specify symbol identity inde-
+6
+
+
+20
+40
+80
+160
+5.0
+5.1
+5.2
+5.3
+5.4
+5.5
+5.6
+LangFlow
+RePlaid
+LDLM
+ELF-B
+DeltaFlow-P
+AURORA-LM-S
+Distill. + ELF-M
+FLM
+FMLM
+DFM (ESD)
+CoBit-S
+H-CoBit + PMS
+DiLaDiff
+JPEG-DLM
+GenPPL (log scale) ↓
+Unigram entropy
+Token-aligned features
+Vocabulary-indexed / bitwise
+Span-level latents
+Figure 3: Reported OpenWebText generation (length
+1,024). Each point represents one configuration. Re-
+sults use the generation settings reported by each source.
+Tables 1 and 2 give scores and budgets.
+pendently of linguistic similarity. RDLM models
+categorical distribution geometry, while H-CoBit
+adds semantic-cluster information (Jo and Hwang,
+2025; Ollu and Komodakis, 2026). Learned spaces
+likewise require more than distinguishable clean
+targets: DINOISER finds that easy token recovery
+can reduce context use, and representation distilla-
+tion identifies ambiguous recovery between plausi-
+ble contextual candidates (Ye et al., 2023; Zhang
+et al., 2026). Among the configurations in Figure 3,
+the lowest GenPPL in each family is 17.80 for dis-
+tilled embeddings with ELF-M, 27.06 for CoBit-S,
+and 34.52 for JPEG-DLM. ELF-B and distilled
+ELF-M both score below 20 GenPPL, with a gap
+of 0.35 in reported unigram entropy.
+Representation learning and generation.
+Pre-
+defined codes can supply targets without an en-
+coder. Pretrained features can be reused, and jointly
+learned spaces adapt to the generator (Karimi Ma-
+habadi et al., 2024; Hu et al., 2026; Yuan et al.,
+2026). Reusing pretrained features can leave a mis-
+match with generated states (Zhang et al., 2026).
+Joint learning can use token reconstruction to pre-
+serve information in the learned space (Gao et al.,
+2024; Meshchaninov et al., 2026).
+On TinyS-
+tories, TextLDM’s representation alignment im-
+proves generation ROUGE-L from 19.5 to 21.0,
+with token reconstruction accuracy at 99.60% in
+both settings (Jiang et al., 2026). LDLM’s con-
+trolled comparisons favor representation adapta-
+tion, and PLANNER shows a trade-off between re-
+construction and robustness (Meshchaninov et al.,
+2026; Zhang et al., 2023). These findings moti-
+vate testing decoder robustness on generated states
+alongside clean reconstruction.
+Representation size and compression.
+The fam-
+ilies differ in state width and sequence length.
+Token-aligned features use L × d coordinates
+and vocabulary-indexed states use L × |V|. Bi-
+nary codes reduce the width per symbol to
+O(log |V|) (Davis et al., 2026; Batzolis et al., 2026).
+Span-level latent representations can shorten gen-
+eration to M < L positions (Lovelace et al., 2023;
+Meshchaninov et al., 2025; Yuan et al., 2026).
+Width reduction and sequence compression of-
+fer distinct savings. A short binary code retains
+symbol-level prediction, while a shorter latent se-
+quence shifts more of text realization to the decoder.
+In Figure 4(a), COSMOS illustrates the quality
+cost of aggressive sequence compression. In panel
+(b), CoBit’s narrower prediction interface cuts peak
+generation memory to about one-tenth or less of the
+dense baseline, with a smaller gain in throughput.
+Smaller states still require different update budgets
+and direct, autoregressive, or diffusion-based re-
+covery, so complete cost depends on all three (Lee
+et al., 2026; Shen et al., 2026; Lemercier et al.,
+2026). Parallel generation can require sequential
+recovery, while direct readout can retain a wide
+vocabulary-facing state. Appendix A.2 compares
+these generation interfaces and details the measure-
+ment settings for the two studies.
+Generation capabilities.
+Granularity shapes con-
+ditioning and control without restricting families to
+separate tasks: Appendix Table 3 documents sum-
+marization and paraphrasing across methods using
+token-aligned states or span-level latents. Token
+alignment provides access to positions and lexi-
+cal constraints; span-level latents support larger-
+unit planning and delegate wording to decoders (Li
+et al., 2022; Karimi Mahabadi et al., 2024; LCM
+team et al., 2024; Zhu et al., 2025).
+Capabil-
+ities also vary within families:
+SSD-LM and
+TESS both use vocabulary logits but differ in
+generation organization and reported QQP perfor-
+mance (Karimi Mahabadi et al., 2024). LaDiR uses
+span-level latent generation for reasoning, condi-
+tioning answers on codes without first realizing
+textual reasoning (Kang et al., 2026b). Control
+and task support thus depend on conditioning and
+recovery as well as the chosen representation gran-
+7
+
+
+2
+4
+8
+16
+32
+64
+128
+0
+0.2
+0.4
+0.6
+0.8
+1
+LM1B
+OWT
+LM1B
+OWT
+1×
+2×
+4×
+8×
+16×
+32×
+Training
+Generation
+BERT baseline: 0.762
+Number of latent vectors
+MAUVE
+(a) Latent capacity (COSMOS)
+10.02×
+19.25×
+Factor vs. baseline
+(b) CoBit saves more memory in generation
+Peak VRAM reduction
+Throughput gain
+Figure 4: Latent capacity and model efficiency. (a) COSMOS varies latent length for 128-token ROCStories
+generation. Error bars show standard deviations and the dashed line marks the BERT baseline (Meshchaninov et al.,
+2025). (b) CoBit’s peak VRAM savings over a matched dense vocabulary baseline are largest during generation.
+GH200 measurements use synthetic inputs and exclude text decoding (Batzolis et al., 2026).
+ularity within the generation pipeline.
+8
+Challenges and Future Directions
+The analysis suggests three directions for represen-
+tation design and development.
+Learning representations for generation.
+De-
+signers should evaluate recovery from perturbed
+and generated states alongside clean reconstruc-
+tion (Meshchaninov et al., 2025; Zhang et al.,
+2026). For joint learning, objectives must also pre-
+serve information (Gao et al., 2024; Meshchaninov
+et al., 2026). A promising direction is to coordinate
+information retention, ease of generative modeling,
+and robust recovery. Experiments with matched
+architectures and training budgets can show when
+frozen representations suffice and when adaptation
+or joint learning improves generation. Perturba-
+tions can also be calibrated to the errors observed
+in generated states because small input noise may
+miss failures that appear at inference.
+Designing compression together with decoding.
+Compression should preserve task-relevant details
+while reducing complete generation cost. Design-
+ers should vary latent length and width, measure
+end-to-end latency and memory, and report prior
+and decoding costs separately (Meshchaninov et al.,
+2025; Yuan et al., 2026; Lemercier et al., 2026).
+Future work could allocate capacity by content
+complexity and coordinate allocation with recov-
+ery instead of compressing every span at the same
+rate. Allocation should preserve names, numbers,
+and task-critical details. An adaptive encoder could
+assign more latent positions to information-dense
+spans. Evaluating the resulting models should track
+which details survive decoding and whether re-
+duced prior computation translates into faster text
+generation. Comparisons at matched output quality
+could reveal when reducing the number of latent
+positions saves computation even after accounting
+for extra decoding work.
+Matching granularity to task requirements.
+Lexical editing requires access to specified tokens,
+whereas semantic planning requires larger units
+whose decoders retain necessary details (Li et al.,
+2022; Karimi Mahabadi et al., 2024; LCM team
+et al., 2024; Zhu et al., 2025). Coordinating span-
+level planning with token-level realization is a
+promising direction for combining global coher-
+ence and local control. A useful test would pair
+global requirements, such as maintaining event
+order, with local constraints, such as preserving
+named entities. Separate scores would distinguish
+failures of global coherence from violations of lo-
+cal constraints in the generated text.
+9
+Conclusion
+This survey groups representations for continu-
+ous DLMs into token-aligned feature representa-
+tions, vocabulary-indexed and bitwise representa-
+tions, and span-level latents. We review their con-
+struction, training, generation, and decoding, and
+synthesize implications for learnability, text recov-
+ery, capabilities, and cost. Representation choice
+should account for the generator, decoder, and task
+together. Comparisons should track which details
+survive decoding and measure the end-to-end cost
+of producing the final text.
+8
+
+
+Limitations
+This survey focuses on the text representations used
+by continuous DLMs. It does not provide a com-
+prehensive review of discrete-state DLMs or of all
+training and sampling techniques within continuous
+models. Our taxonomy groups methods by the rep-
+resentation of their generation state. Architectures,
+conditioning, and decoders also vary within each
+family. The resulting categories therefore provide
+a representation perspective rather than a complete
+characterization of individual systems.
+Our comparative analysis and design recom-
+mendations synthesize evidence reported in the re-
+viewed papers. These studies use different datasets,
+model scales, training objectives, and generation
+configurations, which limits the extent to which
+observed differences can be attributed to represen-
+tation choices alone. We do not conduct a unified
+experimental evaluation, and our qualitative find-
+ings do not establish a universally superior repre-
+sentation or guarantee the same tradeoffs under
+other settings.
+References
+Georgios Batzolis, Mark Girolami, and Luca Ambro-
+gioni. 2026. CoBit: Language modeling with bit-
+stream diffusion. arXiv preprint arXiv:2605.07013.
+Ting Chen, Ruixiang Zhang, and Geoffrey Hinton. 2023.
+Analog bits: Generating discrete data using diffusion
+models with self-conditioning. In International Con-
+ference on Learning Representations.
+Yuxin Chen, Chumeng Liang, Hangke Sui, Ruihan
+Guo, Chaoran Cheng, Jiaxuan You, and Ge Liu.
+2026.
+LangFlow:
+Continuous diffusion rivals
+discrete in language modeling.
+arXiv preprint
+arXiv:2604.11748. Accepted at NeurIPS 2026.
+Oscar Davis, Anastasiia Filippova, Pierre Ablin, Victor
+Turrisi, Amitis Shidani, Marco Cuturi, and Louis
+Béthune. 2026. Scaling categorical flow maps. arXiv
+preprint arXiv:2605.07820.
+Sander Dieleman, Laurent Sartran, Arman Roshan-
+nai, Nikolay Savinov, Yaroslav Ganin, Pierre H.
+Richemond, Arnaud Doucet, Robin Strudel, Chris
+Dyer, Conor Durkan, Curtis Hawthorne, Rémi
+Leblond, Will Grathwohl, and Jonas Adler. 2022.
+Continuous diffusion for categorical data.
+arXiv
+preprint arXiv:2211.15089.
+Zhujin Gao, Junliang Guo, Xu Tan, Yongxin Zhu, Fang
+Zhang, Jiang Bian, and Linli Xu. 2024. Empowering
+diffusion models on the embedding space for text
+generation. In Proceedings of the 2024 Conference
+of the North American Chapter of the Association
+for Computational Linguistics: Human Language
+Technologies (Volume 1: Long Papers), pages 4664–
+4683. Association for Computational Linguistics.
+Shansan Gong, Mukai Li, Jiangtao Feng, Zhiyong Wu,
+and Lingpeng Kong. 2023. DiffuSeq: Sequence to
+sequence text generation with diffusion models. In
+International Conference on Learning Representa-
+tions.
+Alex Graves, Rupesh Kumar Srivastava, Timothy Atkin-
+son, and Faustino Gomez. 2023. Bayesian flow net-
+works. arXiv preprint arXiv:2308.07037. Version 6,
+revised March 2025.
+Ishaan Gulrajani and Tatsunori B. Hashimoto. 2023.
+Likelihood-based diffusion language models. In Ad-
+vances in Neural Information Processing Systems,
+volume 36, pages 16693–16715.
+Guangfu Guo, Xiaoqian Lu, Linsey Pang, Weiran Yao,
+Haolin Chen, Kunpeng Liu, and Long Cheng. 2026a.
+DeltaFlow: Noise-adaptive bidirectional gated delta
+networks for embedded language flows.
+arXiv
+preprint arXiv:2608.01240.
+Hongcan Guo, Qinyu Zhao, Yian Zhao, Shen Nie,
+Rui Zhu, Qiushan Guo, Feng Wang, Tao Yang,
+Hengshuang Zhao, Guoqiang Wei, and Yan Zeng.
+2026b. Continuous latent diffusion language model.
+Preprint, arXiv:2605.06548. Accepted at NeurIPS
+2026.
+Xiaochuang Han, Sachin Kumar, and Yulia Tsvetkov.
+2023. SSD-LM: Semi-autoregressive simplex-based
+diffusion language model for text generation and
+modular control.
+In Proceedings of the 61st An-
+nual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), pages 11575–
+11596. Association for Computational Linguistics.
+Jonathan Ho, Ajay Jain, and Pieter Abbeel. 2020.
+Denoising diffusion probabilistic models.
+In Ad-
+vances in Neural Information Processing Systems,
+volume 33, pages 6840–6851.
+Keya Hu, Linlu Qiu, Yiyang Lu, Hanhong Zhao, Tian-
+hong Li, Yoon Kim, Jacob Andreas, and Kaiming
+He. 2026. ELF: Embedded language flows. arXiv
+preprint arXiv:2605.10938. Accepted at NeurIPS
+2026.
+Jiaxiu Jiang, Jingjing Ren, Wenbo Li, Bo Wang, Haoze
+Sun, Yijun Yang, Jianhui Liu, Yanbing Zhang,
+Shenghe Zheng, Yuan Zhang, Haoyang Huang, Nan
+Duan, and Wangmeng Zuo. 2026. TextLDM: Lan-
+guage modeling with continuous latent diffusion.
+Preprint, arXiv:2605.07748.
+Jaehyeong Jo and Sung Ju Hwang. 2025.
+Continu-
+ous diffusion model for language modeling. In Ad-
+vances in Neural Information Processing Systems,
+volume 38, pages 97394–97430.
+9
+
+
+Haoqiang Kang, Yizhe Zhang, Nikki Lijing Kuang,
+Yi-An Ma, and Lianhui Qin. 2026a.
+LaDi-
+RL: Latent Diffusion Reasoning Prevents Entropy
+Collapse in Reinforcement Learning.
+Preprint,
+arXiv:2602.01705.
+Haoqiang Kang, Yizhe Zhang, Nikki Lijing Kuang,
+Nicklas Majamaki, Navdeep Jaitly, Yi-An Ma, and
+Lianhui Qin. 2026b. LaDiR: Latent Diffusion En-
+hances LLMs for Text Reasoning. In International
+Conference on Learning Representations.
+Rabeeh Karimi Mahabadi, Hamish Ivison, Jaesung
+Tae, James Henderson, Iz Beltagy, Matthew Peters,
+and Arman Cohan. 2024. TESS: Text-to-text self-
+conditioned simplex diffusion. In Proceedings of
+the 18th Conference of the European Chapter of the
+Association for Computational Linguistics (Volume
+1: Long Papers), pages 2347–2361. Association for
+Computational Linguistics.
+LCM team, Loïc Barrault, Paul-Ambroise Duquenne,
+Maha Elbayad, Artyom Kozhevnikov, Belen Alas-
+truey, Pierre Andrews, Mariano Coria, Guillaume
+Couairon, Marta R. Costa-jussà, David Dale, Hady
+Elsahar, Kevin Heffernan, João Maria Janeiro,
+Tuan Tran, Christophe Ropers, Eduardo Sánchez,
+Robin San Roman, Alexandre Mourachko, and 2 oth-
+ers. 2024. Large Concept Models: Language Mod-
+eling in a Sentence Representation Space. Preprint,
+arXiv:2412.08821.
+Chanhyuk Lee, Jaehoon Yoo, Manan Agarwal, Sheel
+Shah, Jerry Huang, Aditi Raghunathan, Seunghoon
+Hong, Nicholas M. Boffi, and Jinwoo Kim. 2026.
+Flow map language models: One-step language
+modeling via continuous denoising. arXiv preprint
+arXiv:2602.16813. Accepted at NeurIPS 2026.
+Jean-Marie Lemercier, Tomas Geffner, Morteza Mar-
+dani, Karsten Kreis, Arash Vahdat, and Ante Juki´c.
+2026.
+DiLaDiff:
+Distilled Latent-Augmented
+Diffusion for Language Modeling.
+Preprint,
+arXiv:2605.23605. Accepted at NeurIPS 2026.
+Tianyi Li, Mingda Chen, Bowei Guo, and Zhiqiang
+Shen. 2025. A survey on diffusion language models.
+arXiv preprint arXiv:2508.10875. Version 3, revised
+June 2026.
+Xiang Lisa Li, John Thickstun, Ishaan Gulrajani, Percy
+Liang, and Tatsunori B. Hashimoto. 2022. Diffusion-
+LM improves controllable text generation. In Ad-
+vances in Neural Information Processing Systems,
+volume 35, pages 4328–4343.
+Yifan Li, Kun Zhou, Wayne Xin Zhao, and Ji-Rong Wen.
+2023. Diffusion models for non-autoregressive text
+generation: A survey. In Proceedings of the Thirty-
+Second International Joint Conference on Artificial
+Intelligence, pages 6692–6701.
+Jiajun Liang, Yucheng Liao, Yukang Cao, Jiazhe
+Wei, Ken Li, Wende Tan, Jiankun Zhang, ZY Cui,
+Jingkang Yang, Liucheng Guo, Shiqi Yang, B. Yang,
+Caifeng Shan, Ziwei Liu, and Chenyang Si. 2026.
+AURORA-LM: Autoencoding unified representation
+for continuous-latent diffusion language modeling.
+Preprint, arXiv:2608.02602.
+Yaron Lipman, Ricky T. Q. Chen, Heli Ben-Hamu, Max-
+imilian Nickel, and Matt Le. 2023. Flow matching
+for generative modeling. In International Conference
+on Learning Representations.
+Guangyi Liu, Yu Wang, Zeyu Feng, Qiyu Wu, Lip-
+ing Tang, Yuan Gao, Zhen Li, Shuguang Cui, Julian
+McAuley, Zichao Yang, Eric P. Xing, and Zhiting
+Hu. 2024. Unified Generation, Reconstruction, and
+Representation: Generalized Diffusion with Adaptive
+Latent Encoding-Decoding. In Proceedings of the
+41st International Conference on Machine Learning,
+volume 235, pages 31964–31993. PMLR.
+Justin Lovelace, Christian Belardi, Sofian Zalouk, Ad-
+hitya Polavaram, Srivatsa Kundurthy, and Kilian Q.
+Weinberger. 2025. Stop-Think-AutoRegress: Lan-
+guage Modeling with Latent Diffusion Planning. In
+Conference on Language Modeling.
+Justin Lovelace, Varsha Kishore, Yiwei Chen, and Kil-
+ian Q. Weinberger. 2024. Diffusion Guided Lan-
+guage Modeling. In Findings of the Association for
+Computational Linguistics: ACL 2024, pages 14936–
+14952. Association for Computational Linguistics.
+Justin Lovelace, Varsha Kishore, Chao Wan, Eliot
+Shekhtman, and Kilian Q. Weinberger. 2023. Latent
+diffusion for language generation. In Advances in
+Neural Information Processing Systems, volume 36,
+pages 56998–57025.
+Viacheslav Meshchaninov, Egor Chimbulatov, Alexan-
+der Shabalin, Aleksandr Abramov, and Dmitry
+Vetrov. 2025. Cosmos: Compressed and Smooth
+Latent Space for Text Diffusion Modeling. In Ad-
+vances in Neural Information Processing Systems,
+volume 38, pages 14271–14299.
+Viacheslav Meshchaninov, Alexander Shabalin, Egor
+Chimbulatov, Nikita Gushchin, Ilya Koziev, Alexan-
+der Korotin, and Dmitry Vetrov. 2026. How to train
+your latent diffusion language model jointly with the
+latent space. Preprint, arXiv:2605.07933. Accepted
+at NeurIPS 2026.
+Mathias Ollu and Nikos Komodakis. 2026. Denois-
+ing hierarchical representations: Joint continuous
+diffusion for language modeling.
+arXiv preprint
+arXiv:2610.08738.
+Peter Potaptchik, Jason Yim, Adhi Saravanan, Peter
+Holderrieth, Eric Vanden-Eijnden, and Michael S.
+Albergo. 2026. Discrete flow maps. arXiv preprint
+arXiv:2604.09784.
+Daan Roos, Oscar Davis, Floor Eijkelboom, Michael M.
+Bronstein, Max Welling, ˙Ismail ˙Ilkan Ceylan, Luca
+Ambrogioni, and Jan-Willem van de Meent. 2026.
+Categorical flow maps. In Proceedings of the 43rd
+International Conference on Machine Learning, vol-
+ume 306, pages 105618–105642. PMLR.
+10
+
+
+Egor Sevriugov, Nikita Dragunov, Anton Razzhigaev,
+Andrey Kuznetsov, and Ivan Oseledets. 2026. Logit-
+KL flow matching: Non-autoregressive text genera-
+tion via sampling-hybrid inference. In International
+Conference on Learning Representations.
+Alexander Shabalin, Viacheslav Meshchaninov, Egor
+Chimbulatov, Vladislav Lapikov, Roman Kim, Grig-
+ory Bartosh, Dmitry Molchanov, Sergey Markov, and
+Dmitry Vetrov. 2025. TEncDM: Understanding the
+properties of the diffusion model in the space of lan-
+guage model encodings. Proceedings of the AAAI
+Conference on Artificial Intelligence, 39(23):25110–
+25118.
+Junzhe Shen, Jieru Zhao, Ziwei He, and Zhouhan Lin.
+2026. CoDAR: Continuous diffusion language mod-
+els are more powerful than you think. In Proceedings
+of the 2026 Conference on Empirical Methods in
+Natural Language Processing, pages 23172–23187.
+Association for Computational Linguistics.
+Yang Song, Jascha Sohl-Dickstein, Diederik P. Kingma,
+Abhishek Kumar, Stefano Ermon, and Ben Poole.
+2021.
+Score-based generative modeling through
+stochastic differential equations. In International
+Conference on Learning Representations.
+Robin Strudel, Corentin Tallec, Florent Altché, Yilun
+Du, Yaroslav Ganin, Arthur Mensch, Will Grathwohl,
+Nikolay Savinov, Sander Dieleman, Laurent Sifre,
+and Rémi Leblond. 2022. Self-conditioned embed-
+ding diffusion for text generation. arXiv preprint
+arXiv:2211.04236.
+Jaesung Tae, Hamish Ivison, Sachin Kumar, and Arman
+Cohan. 2025. TESS 2: A large-scale generalist dif-
+fusion language model. In Proceedings of the 63rd
+Annual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), pages 21171–
+21188. Association for Computational Linguistics.
+Zhihan Yang, Wei Guo, Shuibai Zhang, Subham Sekhar
+Sahoo, Yongxin Chen, Arash Vahdat, Morteza Mar-
+dani, and John Thickstun. 2026. Continuous diffu-
+sion scales competitively with discrete diffusion for
+language. arXiv preprint arXiv:2605.18530. Ac-
+cepted at NeurIPS 2026; arXiv version 3, revised
+October 2026.
+Jiasheng Ye, Zaixiang Zheng, Yu Bao, Lihua Qian, and
+Mingxuan Wang. 2023. DINOISER: Diffused con-
+ditional sequence learning by manipulating noises.
+arXiv preprint arXiv:2302.10025.
+Qiuhua Yi, Xiangfan Chen, Chenwei Zhang, Zehai
+Zhou, Linan Zhu, and Xiangjie Kong. 2024. Dif-
+fusion models in text generation: A survey. PeerJ
+Computer Science, 10:e1905.
+Peiyu Yu, Sirui Xie, Xiaojian Ma, Baoxiong Jia,
+Bo Pang, Ruiqi Gao, Yixin Zhu, Song-Chun Zhu,
+and Ying Nian Wu. 2022. Latent Diffusion Energy-
+Based Model for Interpretable Text Modelling. In
+Proceedings of the 39th International Conference on
+Machine Learning, volume 162, pages 25702–25720.
+PMLR.
+Hongyi Yuan, Zheng Yuan, Chuanqi Tan, Fei Huang,
+and Songfang Huang. 2024. Text diffusion model
+with encoder-decoder transformers for sequence-to-
+sequence generation. In Proceedings of the 2024
+Conference of the North American Chapter of the
+Association for Computational Linguistics: Human
+Language Technologies (Volume 1: Long Papers),
+pages 22–39. Association for Computational Linguis-
+tics.
+Yulin Yuan, Ying Zhang, and Xiangming Meng. 2026.
+One Latent, Many Tokens: Jointly Learning Com-
+pressed Embeddings for Efficient Language Diffu-
+sion. Preprint, arXiv:2609.33698v1.
+Yizhe Zhang, Jiatao Gu, Zhuofeng Wu, Shuangfei Zhai,
+Joshua Susskind, and Navdeep Jaitly. 2023. PLAN-
+NER: Generating Diversified Paragraph via Latent
+Language Diffusion Model. In Advances in Neural
+Information Processing Systems, volume 36, pages
+80178–80190.
+Zekai Zhang, Yunjie Tian, Yanjin He, Xiaoyan Zhang,
+Dongdi Zhao, Qing Qu, and Di Fu. 2026. Scaling
+and distilling text embeddings for better diffusibility.
+arXiv preprint arXiv:2610.01016.
+Haiyang Zhao, Jian Huang, and Shangsong Liang. 2025.
+A technical overview of continuous and discrete
+diffusion-based language models. In 2025 5th Inter-
+national Conference on Information Communication
+and Software Engineering (ICICSE), pages 178–187.
+IEEE.
+Xiaochen Zhu, Georgi Karadzhov, Chenxi Whitehouse,
+and Andreas Vlachos. 2025. Segment-Level Dif-
+fusion: A Framework for Controllable Long-Form
+Generation with Diffusion Language Models. In Pro-
+ceedings of the 63rd Annual Meeting of the Associa-
+tion for Computational Linguistics (Volume 1: Long
+Papers), pages 4163–4183. Association for Compu-
+tational Linguistics.
+Shaobin Zhuang, Yuang Ai, Jiaming Han, Xiaohui Li,
+Huaibo Huang, Xiangyu Yue, Xuefeng Hu, Kun Xu,
+Yali Wang, and Hao Chen. 2026. BitLM: Unlocking
+multi-token language generation with bitwise contin-
+uous diffusion. arXiv preprint arXiv:2605.11577.
+Hao Zou, Zae Myung Kim, and Dongyeop Kang. 2023.
+A survey of diffusion models in natural language
+processing. arXiv preprint arXiv:2305.14671.
+A
+Reported Results and Evaluation
+Settings
+The quantitative summaries transcribe results from
+the cited papers rather than rerunning their systems.
+Table 2 adds LM1B results and shorter OpenWeb-
+Text configurations.
+11
+
+
+Unconditional generation.
+Table 1 shows GPT-
+2 Large GenPPL on OpenWebText at length 1,024.
+Budgets use the source definitions of steps and
+network function evaluations (NFEs). LangFlow’s
+paired GenPPL and entropy values come from its
+appendix NFE comparisons. RePlaid uses ances-
+tral sampling with self-conditioning; LDLM uses
+256 NFEs. ELF-B uses 64 SDE steps with self-
+conditioning and classifier-free guidance (CFG)
+of 3; DeltaFlow-P uses 32 SDE steps with CFG
+3; AURORA-LM-S uses 64 SDE-DPM++ steps
+with self-conditioning and CFG 4. The distilled-
+embedding result is selected from a 64–512-NFE
+sweep at or above data entropy, rather than a
+fixed-budget comparison. FLM uses 1,024 steps,
+whereas FMLM and DFM (ESD) are distilled mod-
+els using one step and four NFEs, respectively.
+CoBit-S uses stochastic sampling at 256 NFEs (Bat-
+zolis et al., 2026). H-CoBit uses PMS. DiLaDiff
+lists five continuous-prior steps and 32 discrete-
+decoder steps; the continuous part requires ten
+NFEs with self-conditioning. JPEG-DLM uses the
+32-step ODE configuration from Table 1 of ver-
+sion 1 (Yuan et al., 2026). Training data volume,
+model size, guidance, and sampling differ across
+these reported configurations.
+Additional settings.
+The LM1B block uses
+length 128. CoBit-S measures entropy with the
+BERT tokenizer, while JPEG-DLM uses GPT-2 to-
+kenization (Batzolis et al., 2026; Yuan et al., 2026).
+CoDAR and COSMOS use 512-token OpenWeb-
+Text configurations and are therefore excluded from
+the 1,024-token block. The CoDAR row uses 250
+ancestral steps with decoder temperature 1.0. Co-
+DAR reports GPT-2 Large GenPPL and n-gram
+diversity (Shen et al., 2026). A dash denotes a
+metric not reported for the selected configuration.
+A.1
+Conditional Generation Protocols
+Table 3 uses a 0–100 scale for ROUGE, BLEU, and
+BERTScore; scores originally reported between
+zero and one are multiplied by 100. Metric im-
+plementations and candidate-selection protocols
+retain the source settings. In particular, DINOISER
+reports sentence-level BLEU. “Default” refers to
+the cited paper’s selected evaluation configuration,
+rather than a shared decoding protocol.
+XSum.
+DiffuSeq is the reimplementation re-
+ported by LD4LG, and both rows use the source’s
+random-output setting rather than MBR or oracle
+selection. We use PLANNER’s ordinary ROUGE-
+L of 33.97 rather than its oracle-of-ten result of
+41.23. ELF-B, DeltaFlow-P, and AURORA-LM-S
+use their reported task configurations; DeltaFlow
+uses 64 ODE steps with external CFG, and AU-
+RORA uses 32 ODE steps with CFG 2. BitLM uses
+an 8B model pretrained on FineWeb and fine-tuned
+on XSum, with 15 denoising steps per four-token
+block and CFG 9. Its table reports ROUGE-1/2/L
+of 26.05/6.44/20.12, whereas nearby prose gives
+25.91/6.40/20.02; our summary consistently uses
+the table values. The 7B Diffusion LCM result is
+instruction-tuned summarization without XSum-
+specific supervised fine-tuning. LD4LG Table 7
+lists the XSum scores 19.3/1.7/14.1 under DiffuSeq
+with MBR-5. Later work attributes the row to Se-
+qDiffuSeq (Liang et al., 2026).
+QQP.
+DiffuSeq uses MBR selection among ten
+candidates; SeqDiffuSeq uses its single-output row.
+DINOISER uses a length beam of ten with 20 de-
+noising steps, requiring 200 NFEs, and no addi-
+tional MBR candidate selection. Difformer uses its
+b = 1 row rather than the higher-scoring b = 10
+setting. SSD-LM is evaluated by the TESS pa-
+per, allowing the two logit-based rows to share an
+evaluation source. LD4LG uses its FLAN-T5-base
+random-output row; this table reports BERTScore
+and ROUGE-L but not BLEU.
+A.2
+Supporting Capacity and Cost
+Measurements
+Table 4 compares state shapes, update budgets, and
+the methods used to recover text.
+Capacity and cost.
+Figure 4(a) uses COSMOS
+Table 3, with fixed latent width and training recipe
+as latent length varies. Its BERT-based baseline dif-
+fers in representation construction, so the dashed
+line is a reference rather than an isolated compres-
+sion ablation. Figure 4(b) uses CoBit’s matched
+profiling results (Table 3), which include a 12-layer,
+width-768 Transformer in both models. The au-
+thors use BF16 on a GH200 with synthetic states
+and random targets. LM1B training and genera-
+tion use batches of 512 and 1,024, respectively,
+and both OpenWebText runs use batches of 64.
+Generation uses 128 NFEs and excludes data load-
+ing, tokenization, text decoding, and scoring. Peak
+VRAM reduction is the baseline-to-CoBit ratio,
+and throughput gain is the CoBit-to-baseline ratio.
+Throughput counts tokenizer tokens for LM1B and
+codec symbols for OpenWebText.
+12
+
+
+Method
+Generation budget
+GenPPL ↓
+Entropy
+Token-Aligned Feature Representations
+LangFlow (Chen et al., 2026)
+1,024 NFEs
+36.53
+5.250
+RePlaid (Yang et al., 2026)
+64 steps
+48.50
+5.500
+LDLM (Meshchaninov et al., 2026)
+256 NFEs
+34.30
+5.460
+ELF-B (Hu et al., 2026)
+64 steps; SDE
+19.72
+5.100
+DeltaFlow-P (Guo et al., 2026a)
+32 steps; SDE
+21.23
+5.084
+AURORA-LM-S (Liang et al., 2026)
+64 steps; SDE
+23.56
+5.241
+Distilled emb. + ELF-M (Zhang et al., 2026)
+Sweep: 64–512 NFEs
+17.80
+5.450
+Vocabulary-Indexed and Bitwise Representations
+FLM (Lee et al., 2026)
+1,024 steps
+62.23
+5.330
+FMLM (Lee et al., 2026)
+1 step∗
+168.30
+5.170
+DFM (ESD) (Potaptchik et al., 2026)
+4 NFEs∗
+77.08
+5.270
+CoBit-S (Batzolis et al., 2026)
+256 NFEs
+27.06
+5.260
+H-CoBit + PMS (Ollu and Komodakis, 2026)
+256 NFEs
+50.40
+5.460
+Span-Level Latent Representations
+DiLaDiff (Lemercier et al., 2026)
+5 cont. + 32 disc.∗
+108.70
+5.530
+JPEG-DLM (Yuan et al., 2026)
+32 steps; ODE
+34.52
+5.067
+Table 1: Reported unconditional generation on OpenWebText with 1,024-token sequences and generative perplexity
+(GenPPL) scored by GPT-2-Large. Bold marks the lowest reported GenPPL within each family. Budgets retain each
+source’s step/NFE definition; ∗marks distilled models. DiLaDiff lists continuous-prior and discrete-decoder steps.
+Sampling settings and additional LM1B results are recorded in Appendix A.
+Method
+Generation budget
+GenPPL ↓
+Entropy
+(a) LM1B, 128-token sequences
+LangFlow (Chen et al., 2026)
+128 NFEs
+92.24
+4.310
+LDLM (Meshchaninov et al., 2026)
+1,024 NFEs
+57.40
+4.360
+FLM (Lee et al., 2026)
+1,024 steps
+96.91
+4.290
+FMLM (Lee et al., 2026)
+1 step
+119.34
+4.160
+DFM (ESD) (Potaptchik et al., 2026)
+4 NFEs
+71.53
+4.130
+CoBit-S (Batzolis et al., 2026)
+256 NFEs; stochastic
+59.76
+4.310
+H-CoBit + PMS (Ollu and Komodakis, 2026)
+512 NFEs
+49.40
+4.340
+JPEG-DLM (Yuan et al., 2026)
+32-step ODE
+96.76
+4.263
+(b) OpenWebText, 512-token sequences
+CoDAR (Shen et al., 2026)
+250 steps; ancestral
+160.39
+–
+COSMOS (N = 512) (Meshchaninov et al., 2025)
+Source default
+55.00
+–
+Table 2: Additional reported unconditional generation results. Bold marks the lowest reported GenPPL within each
+dataset/length block. CoDAR reports an n-gram diversity score rather than entropy; COSMOS also omits entropy in
+this table. LM1B entropy uses the evaluation tokenizer of each source.
+13
+
+
+(a) XSum summarization
+Method
+Representation
+Protocol
+R-1 ↑
+R-2 ↑
+R-L ↑
+DiffuSeq† (Lovelace et al., 2023)
+Context-independent
+Random
+18.90
+1.30
+13.60
+ELF-B (Hu et al., 2026)
+Contextualized
+Default
+36.00
+12.20
+27.80
+DeltaFlow-P (Guo et al., 2026a)
+Contextualized
+Default
+35.51
+12.22
+27.79
+AURORA-LM-S (Liang et al., 2026)
+Contextualized
+Default
+36.60
+13.40
+28.90
+BitLM-8B (Zhuang et al., 2026)
+Binary code
+SFT, 8B
+26.05
+6.44
+20.12
+LD4LG (FLAN-T5) (Lovelace et al., 2023)
+Span latent (det.)
+Random
+38.10
+15.90
+31.20
+SLD (Zhu et al., 2025)
+Span latent (det.)
+Default
+34.24
+12.38
+27.77
+PLANNER (Zhang et al., 2023)
+Span latent (prob.)
+Single
+–
+–
+33.97
+Diffusion LCM (7B-IT) (LCM team et al., 2024)
+Span latent (det.)
+IT, 7B
+–
+–
+23.71
+(b) QQP paraphrase generation
+Method
+Representation
+Selection
+BLEU ↑
+BERT ↑
+R-L ↑
+DiffuSeq (Gong et al., 2023)
+Context-independent
+MBR-10
+24.13
+83.65
+58.80
+SeqDiffuSeq (Yuan et al., 2024)
+Context-independent
+Single
+23.28
+82.91
+–
+DINOISER (Ye et al., 2023)
+Context-independent
+LB-10
+26.07
+–
+–
+Difformer (Gao et al., 2024)
+Context-independent
+b=1
+28.52
+83.80
+60.15
+SSD-LM† (Karimi Mahabadi et al., 2024)
+Vocabulary logits
+Default
+22.90
+83.80
+58.30
+TESS (Karimi Mahabadi et al., 2024)
+Vocabulary logits
+Default
+30.20
+85.70
+62.20
+LD4LG (FLAN-T5) (Lovelace et al., 2023)
+Span latent (det.)
+Random
+–
+85.80
+59.70
+Table 3: Reported conditional generation results, on a 0–100 metric scale. Bold marks the highest reported value for
+each metric within a task block. R-L denotes ROUGE-L and BERT denotes BERTScore. † marks task evaluations
+supplied by the cited source rather than the original method paper. SFT/IT denote task-supervised/instruction tuning;
+LB denotes length beam. Dashes denote unreported metrics. Protocols, including the reported BitLM discrepancy,
+appear in Appendix A.1.
+Method
+State shape
+Generation budget
+Text recovery
+Token-Aligned Feature Representations
+ELF-B (Hu et al., 2026)
+L × d
+64 SDE steps
+Shared token-prediction network
+CoDAR (Shen et al., 2026)
+L × d
+250 steps
+Autoregressive decoder
+Vocabulary-Indexed and Bitwise Representations
+FLM / FMLM (Lee et al., 2026)
+L × |V|
+1,024 / 1 steps
+Argmax
+CoBit-S (Batzolis et al., 2026)
+Lc × m
+256 NFEs
+Bit thresholding and inverse codec
+BitLM (Zhuang et al., 2026)
+L × 18
+15 steps/block
+Binary ID recovery; causal blocks
+Span-Level Latent Representations
+LD4LG (Lovelace et al., 2023)
+M × d
+–
+Autoregressive decoder
+DiLaDiff (Lemercier et al., 2026)
+M × d
+5 cont. + 32 disc.
+Masked diffusion decoder
+JPEG-DLM (Yuan et al., 2026)
+M × d
+32 ODE steps
+Learned decoding module
+Table 4: Representation size, update budget, and recovery interfaces across representative methods. L denotes
+token length, Lc codec-symbol length, m bits per symbol, and M the number of latent positions. Budgets refer to
+configurations in Tables 1, 3, and 2; they retain source-specific step/NFE definitions. BitLM lists steps per block,
+and DiLaDiff separates prior and decoder steps. A dash indicates that no budget is selected here.
+14

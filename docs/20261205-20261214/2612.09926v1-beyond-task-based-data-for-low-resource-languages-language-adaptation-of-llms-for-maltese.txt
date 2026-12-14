@@ -1,0 +1,2238 @@
+Beyond Task-Based Data for Low-Resource Languages:
+Language Adaptation of LLMs for Maltese
+Kurt Micallef1,2
+kurt.micallef@tu-darmstadt.de
+Gabriel Hili1
+gabriel.hili@um.edu.mt
+Claudia Borg1
+claudia.borg@um.edu.mt
+Albert Gatt3
+a.gatt@uu.nl
+1Department of Artificial Intelligence, University of Malta
+2Ubiquitous Knowledge Processing Lab (UKP Lab),
+Department of Computer Science, Technnical University of Darmstadt
+3Information and Computing Sciences, Utrecht University
+Abstract
+While Large Language Models (LLMs) have
+made steady progress, many languages still
+lack adequate support. Language adaptation is
+a common strategy for further training models
+on language-specific data to improve perfor-
+mance. However, for low-resource languages,
+this endeavour can be challenging due to lim-
+ited data and compute. In this paper, we study
+LLM language adaptation for Maltese.
+We
+explore different language adaptation strate-
+gies using pre-training and instruction-tuning
+data on different base models. As part of this
+work, we curate Korpus Malti v4.3, the largest
+Maltese-specific corpus, approaching 1 billion
+tokens. We also create two instruction-tuning
+datasets: one based on publicly available Mal-
+tese labelled datasets from MELABench and
+one on open-ended English instruction-answer
+pairs from Alpaca that we machine-translate.
+Our task-based evaluation shows that contin-
+ued training on specific datasets yields sub-
+stantial improvements relative to the base mod-
+els. A complementary preference evaluation
+using LLM-as-a-judge and human raters high-
+lights that instruction-tuning on a broader mix-
+ture of datasets produces substantially better
+responses, despite sacrificing a few percent-
+age points on task-based benchmarks, and
+approaches closed-source model performance.
+These findings demonstrate that carefully cu-
+rated data can substantially improve LLM per-
+formance for low-resource languages, even un-
+der resource constraints.
+1
+Introduction
+Large Language Models (LLMs) have demon-
+strated remarkable performance and generalisa-
+tion capabilities across a wide range of tasks
+(Brown et al., 2020). However, these advances
+are not distributed evenly across languages. While
+performance in English is consistently strong,
+many other languages show significant degrada-
+tion, particularly those with limited digital re-
+sources (Ahuja et al., 2023; Khanna and Li, 2025;
+Lupaşcu et al., 2026).
+Low-resource languages are disproportionately
+affected by this imbalance. The primary cause lies
+in the composition of pre-training corpora: large-
+scale LLMs are trained on vast quantities of data
+that overwhelmingly represent high-resource lan-
+guages. As a result, languages with limited online
+presence or standardised corpora receive minimal
+to no exposure during training.
+Multilingual models offer a partial solution.
+These models have shared representations across
+languages, in principle allowing knowledge ac-
+quired in high-resource settings to benefit re-
+lated or typologically similar languages (Wu
+and Dredze, 2019; Martínez-García et al., 2021;
+de Vries et al., 2022; inter alia). Although these
+models yield measurable improvements, their ef-
+fectiveness diminishes for languages that are typo-
+logically distant from dominant training languages
+or that lack sufficient representation to establish
+strong shared embeddings (Asai et al., 2024; Ahuja
+et al., 2023). Consequently, cross-lingual transfer
+alone often fails to close the performance gap for
+severely low-resourced languages.
+While training language-specific models can be
+an option, it is often infeasible due to data scarcity.
+Language adaptation offers a promising middle
+ground, where an existing model is further trained
+on data from the target language (Chau et al.,
+2020). This approach exploits a reasonably strong
+base model and specialises the language represen-
+tation for a target language.
+arXiv:2612.09926v1  [cs.CL]  6 Dec 2026
+
+
+In this work, we investigate language adapta-
+tion for Maltese, an EU language that ranks among
+the lowest in terms of available resources (Ros-
+ner and Borg, 2023) and remains underserved
+by publicly available LLMs (Micallef and Borg,
+2025). Linguistically, Maltese is also an interest-
+ing case study due to its Semitic base, Latin-based
+script, and significant influence from Romance
+languages.
+By focusing on Maltese as a case
+study, we aim to better understand the challenges
+of adapting LLMs to low-resource languages and
+to study language adaptation for Maltese with lin-
+guistically targeted efforts. Concretely, our contri-
+butions include:
+1. An expanded 920M-token version of Korpus
+Malti (v4.3) with extensive filtering and nor-
+malisation;1
+2. New instruction-tuning datasets, constructed
+from: (i) prior labelled Maltese data from
+MELABench (Micallef and Borg, 2025)2 and
+(ii) open-ended instructions in English from
+Alpaca (Taori et al., 2023) machine translated
+into Maltese;3
+3. A set of language adaptation experiments
+analysing the effect of different data sources
+(unlabelled corpora vs labelled datasets)
+and different model architectures (encoder-
+decoder vs decoder-only);
+4. A collection of models adapted to Maltese;4
+5. A dual evaluation using a task-based bench-
+mark and the first preference-based assess-
+ment for Maltese using LLM and human
+judges,
+revealing important trade-offs in
+model performance across the two evaluation
+paradigms.
+We make all the code,5 data, and models pub-
+licly available to facilitate future research in the
+area.
+1https://huggingface.co/datasets/MLRS/
+korpus_malti 4.3.0
+2https://huggingface.co/datasets/MLRS/
+MELABench
+3https://huggingface.co/datasets/MLRS/
+Alpaca_Maltese
+4https://huggingface.co/collections/MLRS/
+maltese-language-adaptation-models
+5https://github.com/MLRS/maltese_language_
+adaptation.
+2
+Related Work
+Continual training is a common approach for adapt-
+ing a language model, leveraging the base model’s
+strong capabilities. This idea was initially applied
+for domain adaptation (Han and Eisenstein, 2019;
+Gururangan et al., 2020; Guo et al., 2025b; Lu
+et al., 2025) to specialise models in specific do-
+mains such as financial (Araci, 2019) or biomed-
+ical (Lee et al., 2019) domains. Subsequent work
+drew inspiration from this and adapted models to
+specific languages not seen during pre-training by
+exploiting models’ cross-lingual transfer capabili-
+ties (Chau et al., 2020; Muller et al., 2021).
+Various works apply continual training of con-
+temporary LLMs for language adaptation, such as
+LLaMA to Turkish (Toraman, 2024), LLaMA and
+GPT-J to Portuguese (Pires et al., 2023), Llama 2
+to Basque (Etxaniz et al., 2024), Llama 2 to Per-
+sian (Mahdizadeh Sani et al., 2025), and Cerebras-
+GPT and BLOOM to Spanish and Catalan (Da Dalt
+et al., 2024). Most of these works perform lan-
+guage adaptation using English-centric models
+(e.g. Llama). Nag et al. (2025) study language
+adaptation of Llama 3 for 9 Indian languages us-
+ing at most 100K sentences obtained through a data
+quality filtering pipeline. Khade et al. (2025) apply
+continued instruction-tuning for Marathi and find
+that adapted models perform worse on automatic
+evaluation but better with human evaluation. Touk-
+maji and Flanigan (2025) study language adapta-
+tion of several English-centric models (Llama 2,
+MPT, and Phi-2) for a diverse set of low-resource
+languages with at most 25M pre-training tokens
+and 5K instruction-tuning instances, finding that
+performance is worse than few-shot prompting
+(Toukmaji and Flanigan, 2025).
+Several of these works also include a portion of
+English data to mitigate against “catastrophic for-
+getting” of the model’s prior knowledge. Da Dalt
+et al. (2024) and Etxaniz et al. (2024) include ∼4B
+and ∼0.9B English tokens, respectively, which
+amounts to ∼16% of the entire training corpus. El-
+hady et al. (2025) find that the inclusion of En-
+glish pre-training data is crucial due to a more reg-
+ularised parameter shift. With only 30K sentences
+in a given target language, Nag et al. (2025) find
+that an additional 20K English sentences helps im-
+prove performance for some of the languages con-
+sidered.
+Ibrahim et al. (2024) find that includ-
+ing English data during German language adap-
+tation mitigates against catastrophic forgetting on
+
+
+English tasks. Similarly, Gogoulou et al. (2024)
+find that catastrophic forgetting on English is re-
+duced for languages with a higher proportion of
+English data contamination. Although substantial
+evidence shows the importance of mitigating catas-
+trophic forgetting through data replay, both the
+model’s training data mixture and the resources
+available in the target language contribute to the
+effectiveness of language adaptation.
+Catastrophic forgetting is particularly impor-
+tant to consider with instruction-tuned models,
+since language adaptation risks losing the model’s
+instruction-following capabilities.
+Yong et al.
+(2023) observe performance degradation when car-
+rying out language adaptation of BLOOM solely
+on target-language data. Sainz et al. (2025) ob-
+serve that applying continued training on pre-
+training and instruction-tuning data jointly yields
+similar results to applying them sequentially. They
+further show that this strategy works well on
+instruction-tuned models, since stronger models
+are used and they are adapted with more diverse
+data in the target language (Sainz et al., 2025).
+We also experiment with this joint training pol-
+icy in our setup, but while Sainz et al. (2025)
+use instruction-tuning data generated directly from
+an LLM in their target language, our instruction-
+tuning datasets come from Maltese task-based
+datasets or open-ended datasets in English, which
+we machine-translate into Maltese.
+3
+Data
+This section describes the data used to train our
+models. Section 3.1 provides an overview of our
+pre-training data, including the extensive data cu-
+ration. Section 3.2 presents the instruction-tuning
+data.
+3.1
+Pre-Training Corpora
+Sources
+Our primary pre-training resource is
+Korpus Malti v4.2 (Micallef et al., 2022), the
+largest corpus specifically curated for Maltese. In
+addition, we also use other data sources, includ-
+ing smaller Maltese corpora and larger multilin-
+gual corpora. A description of the different data
+sources follows.
+• Korpus Malti v4.2: The latest publicly avail-
+able version of the corpus, at the time of writ-
+ing. This includes data from Micallef et al.
+(2022) and additional data collected since its
+initial release, standing at 475M tokens. The
+corpus was collected from specific targeted
+sources identified in advance as providing au-
+thentic (i.e. non-synthetic) Maltese data, and
+it is organised into 19 subsets based on data
+provenance.
+• Korpus Malti Mitkellem: This data diversi-
+fies the pre-training data, as it includes spo-
+ken Maltese (Vella et al., 2024). We discard
+the audio and use only the transcriptions. In
+addition, the data contains annotations mark-
+ing various spoken features, which are also
+removed.
+• Fine Data: In addition to Maltese-specific
+corpora, we make use of multilingual cor-
+pora that include Maltese data, Specifically,
+we use the FineWeb2 (Penedo et al., 2025)
+and FinePDFs (Kydlíček et al., 2025), which
+are large scale corpora based on Common-
+Crawl6 for webpages and PDF files, respec-
+tively. These corpora are extensively filtered,
+cleaned, and automatically partitioned into
+language subsets using automatic language
+classifiers. We use the Maltese (mlt_Latn)
+portion of this data for this work.
+How-
+ever, these data sources are noisy, particu-
+larly for low-resource languages, as they also
+contain low-quality machine-generated texts,
+or worse, data not in the target language
+(Kreutzer et al., 2022; Thompson et al., 2024;
+van Noord et al., 2024). Hence, we perform
+additional data filtering by manually verify-
+ing the data and its source. Documents are
+grouped by domain (the base URL) and are
+reviewed by the authors of this paper, who
+are native Maltese speakers, to remove doc-
+uments from domains whose content is not
+fluent or is machine-translated. The data that
+is kept largely originates from Maltese, Eu-
+ropean, or Australian entities that are either
+native speakers or have used human transla-
+tors. Since this process is time-consuming,
+the long tail of less-frequent domains (>10
+documents for FineWeb and >5 documents
+for FinePDFs) is dropped without review.
+Table 1 provides statistics for this filtering
+process.
+Only ∼28% of the reviewed do-
+mains are retained for FineWeb2, highlight-
+ing the prevalence of low-quality web data,
+while ∼96% of the documents are retained for
+FinePDFs.
+6https://www.commoncrawl.org/
+
+
+Dataset
+Total
+Reviewed
+Kept
+FineWeb2
+14,221
+2,672
+751
+FinePDFs
+2,053
+486
+466
+Table 1: Fine Data Filtering by Base URL
+Normalisation
+The data is passed through a
+normalisation pipeline to address common is-
+sues. First, Unicode NFC normalisation is applied,
+which standardises combining characters into a sin-
+gle Unicode character. For instance, the Maltese
+character ċ would be normalised to a single Uni-
+code character in cases where this is represented by
+two Unicode characters c and ◌̇ (Unicode charac-
+ter U+02D9). Second, we empirically observed in-
+stances in which characters commonly used in Mal-
+tese orthography were incorrectly rendered and re-
+placed with arbitrary characters, as shown in Ta-
+ble 2. Since some of these characters can be used
+correctly in certain contexts, simple character sub-
+stitutions might introduce new errors. Hence, we
+apply substitutions only when they appear in a
+word list generated from Korpus Malti v4.2 with
+a frequency of at least 100, reducing the likeli-
+hood of introducing noise. Across all Maltese cor-
+pora, 497,177 words were modified with one or
+more of these heuristic substitutions (∼5% of all
+words), covering 16,440 unique cases. We release
+this code as part of the malti library.7
+Deduplication
+All deduplication is performed
+using Onion (Pomikálek, 2011).
+Korpus Malti
+Mitkellem is deduplicated with an overlap of 30%
+based on 10-gram counts.8 The other corpora are
+otherwise already deduplicated. However, since
+they were collected independently, some overlap
+is expected.
+Hence, Korpus Malti Mitkellem,
+FineWeb2, and FinePDFs are further deduplicated
+against Korpus Malti v4.2. The filtered corpora are
+then combined, giving a unified corpus of 920 mil-
+lion tokens, as shown in Table 3. This effort effec-
+tively doubles the corpus size, bringing it closer to
+1 billion tokens while maintaining the high-quality
+standard set in Korpus Malti.
+Resampling
+A major issue is skewness toward
+certain domains (Micallef et al., 2022; Micallef
+7https://github.com/MLRS/malti;
+malti.normalisation.normalise.
+8We choose this low tolerance threshold empirically to
+minimise duplicates, as some documents overlap when dif-
+ferent speakers read the same content.
+Original
+Fixed
+Accents or apostrophes
+ta`
+ta’
+diġa`
+diġà
+Visually similar characters (Cyrillic characters)
+komunitа (Unicode U+0430)
+komunità
+gћal (Unicode U+045B)
+għal
+Arbitrary character substitutions
+soðjali
+soċjali
+ëimiterju
+ċimiterju
+reíjonali
+reġjonali
+jagómel
+jagħmel
+xoæol
+xogħol
+úball
+żball
+iŜda
+iżda
+Maltese keyboard layout
+`ens
+ċens
+ji[i
+jiġi
+ta]t
+taħt
+ka#
+każ
+ka\
+każ
+Table 2: Examples of fixes applied due to incorrectly
+rendered characters in Maltese corpora
+and Borg, 2025), which may impact the fluency
+and naturalness of generated texts (Guo et al.,
+2025a). EU sources account for ∼47% of Korpus
+Malti v4.2 (Micallef et al., 2022), and we expect
+similar skewness in Fine Data. To counteract this,
+we resample the data to achieve a better balance
+across the different domains. This is inspired by
+multilingual model pre-training approaches which
+balance data from different languages (Conneau
+et al., 2020; Imani et al., 2023).9 This process fol-
+lows three broad steps: Fine Data redistribution,
+truncation, and the actual resampling. This process
+is based on the subsets defined in Korpus Malti.
+The starting point is Korpus Malti v4.2, which
+consists of 470M tokens. First, we include Ko-
+rpus Malti Mitkellem as an additional kmm sub-
+9Our approach exploits the data provenance metadata,
+which is a weak signal for the domain. Hence, our resam-
+pling is more analogous to resampling based on language ID
+metadata as opposed to approaches that resample based on the
+actual text (Xie et al., 2023a,b).
+
+
+Dataset
+Documents
+Sentences
+Tokens
+Korpus Malti 4.2
+166,834
+21,117,805
+474,841,749
+Korpus Malti Mitkellem
+104
+9,834
+81,799
+Korpus Malti Mitkellem (deduplicated)
+103
+9,808
+81,632
+FineWeb2
+248,647
+4,512,715
+123,108,918
+FineWeb2 (deduplicated)
+226,092
+4,181,643
+114,043,960
+FinePDFs
+148,331
+11,303,254
+424,010,644
+FinePDFs (deduplicated)
+114,399
+8,833,244
+331,581,303
+Total
+457,428
+34,142,500
+920,548,644
+Table 3: Maltese Corpora Deduplication
+set, while Fine Data is sorted into the different
+Korpus Malti subsets by recursively matching the
+base URLs found in the metadata. In total, ∼48%
+of the curated Fine Data tokens are distributed
+across the Korpus Malti subsets, with the remain-
+ing documents kept in a separate finedata sub-
+set. This results in a total of 920M tokens. Sec-
+ond, we truncate some subsets due to persistent
+skewness still prevalent in certain domains before
+proceeding to the resampling process. We trun-
+cate the largest four subsets – court, eu_docs,
+law_eu, and parliament – to the same size as
+the next largest subset – press_mt. Moreover, for
+finedata we drop any data with a europea.eu
+base URL.10 This accounts for 64% of the tokens
+in the remaining finedata subset. We do this to
+reduce the skewness towards EU data in the data
+mixture. This brings the corpus to 515M tokens.
+Finally, following Conneau et al. (2020), we re-
+sample the 21 subsets using a multinomial distribu-
+tion with α = 0.3. We do not include finedata in
+the resampling process since it remains the largest
+subset.
+The truncation and resampling are carried out
+at the sentence level. Each subset is truncated up
+to the number of sentences in press_mt and re-
+sampled as whole sentences. After this procedure,
+the data is combined and shuffled, yielding a cor-
+pus of 500M tokens across 21M sentences. Al-
+though this yields a smaller corpus than the 920M-
+token version, we believe that better domain re-
+distribution will yield a stronger model. We re-
+lease the combined corpora (before and after re-
+sampling/truncation) as Korpus Malti v4.3. Ap-
+10Many documents in eu_docs, law_eu, and press_eu
+have this base URL, but we could not deterministically sort
+them into one of these subsets.
+pendix A provides further details and statistics.
+English Data
+To mitigate catastrophic forget-
+ting, a small portion of English data is also in-
+cluded. This is sourced from FineWeb (Penedo
+et al., 2024), which follows a similar pipeline as
+the aforementioned FineData corpora.
+163,010
+documents are sampled, containing a total of
+96,176,871 tokens from 5,155,871 sentences.
+When combined with the Maltese corpora, the En-
+glish tokens make up a total of 16% of the entire
+596M corpus.
+3.2
+Instruction-Tuning Data
+For instruction-tuning,
+we use the following
+sources.
+MELABench
+This is a collection of datasets en-
+compassing 11 discriminative (NLU) and genera-
+tive (NLG) tasks (Micallef and Borg, 2025). Each
+dataset is transformed into text format using the
+zero-shot English prompt templates defined in Mi-
+callef and Borg (2025).11 An input sequence con-
+sists of the source text formatted with an instruc-
+tion describing the task, paired with an output se-
+quence as a textual label (for NLU) or a target
+text (NLG). From the MELABench tasks, we omit
+Belebele, Flores-200, and EUR-Lex-Sum. Bele-
+bele and Flores-200 are not used for instruction-
+tuning since no training set is available for these
+tasks.
+EUR-Lex-Sum is omitted due to its ex-
+tremely long sequences, most of which would end
+up being truncated when training. The combined
+instruction-tuning dataset covers 8 tasks and con-
+tains 111,454 training set instances.
+11We do not use the Maltese prompt since Micallef and
+Borg (2025) find that performance degrades with this prompt.
+
+
+Alpaca
+This is a dataset of ∼52K instruction-
+answer pairs that was originally generated using
+GPT 3 (text-davinci-003) (Taori et al., 2023).
+Specifically, we use a cleaned version of the origi-
+nal dataset that filters out hallucinations, empty re-
+sponses, and refusals, amongst others.12 The gen-
+erated data was not tied to a specific task, and its
+open-ended nature therefore provides better gen-
+eralisability. Since this data was constructed in
+English, we machine-translate it to Maltese using
+GPT 5.5 (2026-04-24) (Singh et al., 2026). We
+selected the model empirically based on a small
+pilot and chose the system that maximises quality
+from a native speaker’s perspective. We provide
+the model with individual instruction-answer pairs
+and prompt it to translate both into Maltese. We
+conduct a qualitative analysis of the produced data
+and note that while the overall quality is high, the
+data contains issues related to grammar and unnat-
+uralness, as well as a few cases related to task solv-
+ability. Appendix B provides further details on the
+process, costs, and analysis.
+4
+Experimental Setup
+The goal of our experiments is to explore different
+data mixtures to adapt LLMs to Maltese. We ex-
+periment with the encoder-decoder Aya-101 (13B)
+(Üstün et al., 2024) and the decoder-only Llama
+3 Instruct 8B (Grattafiori et al., 2024). This deci-
+sion follows Micallef and Borg (2025), who report
+high performance on MELABench with these two
+models We additionally experiment with the newer
+decoder-only Qwen3.5 9B, 4B, and 0.8B (Qwen
+Team, 2026). Our model choices enable system-
+atic comparisons across different model families.
+These models are then further trained using the
+data sources described in Section 3. We consider
+the following data mixtures:
+• MELABench:
+MELABench training data
+only, formatted with the English prompt tem-
+plates.
+• MELABench + Alpaca:
+Using all the
+instruction-tuning data considered in this
+work, by shuffling MELABench and Al-
+paca together.
+In terms of number of in-
+stances, the resulting ratio between Alpaca
+and MELABench is 1:∼2.2.
+12https://huggingface.co/datasets/yahma/
+alpaca-cleaned
+• MELABench + Alpaca + Corpus: All the
+data considered in this work, including both
+instruction-tuning datasets and the combined
+596M corpus. Individual sentences from the
+corpora are considered as separate training in-
+stances. The instruction-tuning data makes
+up ∼9.64% of the total amount of data in this
+mixture in terms of tokens.
+Llama 3 Instruct 8B and Qwen3.5 9B are trained
+using the Causal Language Modelling (CLM) ob-
+jective. When training on instruction-tuning data,
+the model receives the prompt as context, and com-
+putes the loss only on the target sequence. For Aya-
+101, the prompt and completion sequences from
+instruction-tuning datasets are passed through the
+encoder and decoder, respectively. When given
+corpus sentences, we use the span corruption ob-
+jective originally used to pre-train the model (Raf-
+fel et al., 2020; Xue et al., 2021), with the same
+noise density of 15%. For Llama 3 Instruct 8B and
+Qwen3.5 9B, we also format instruction-tuning in-
+stances with the same chat template used to train
+the model itself, while for Aya-101 no chat tem-
+plate was used since it was not trained with one.
+Instances from the corpora are left as is.
+To ease computational requirements, we use
+half-precision (bfloat16) and LoRA (Hu et al.,
+2022) with a rank of 8, α = 32, and a dropout
+of 0.05.
+A learning rate of 3e-4 is used, with
+a warmup for the first 10% steps and a linear
+decay for the remaining steps. We use packing
+to improve throughput per batch.
+This merges
+shorter sequences and reduces the need for exces-
+sive padding tokens (Raffel et al., 2020). We use
+a maximum sequence length of 4096 for decoder-
+only models. For the encoder-decoder model, the
+sequence length of both the encoder and decoder is
+set to 2048.13 For instruction-tuning data, prompt
+and completion sequences are truncated to a max-
+imum of 2048 tokens each, resulting in a maxi-
+mum sequence length of 4096. We use a batch size
+of 16 and apply gradient accumulation as needed
+when memory is insufficient.
+All training pro-
+cesses are performed for one epoch. Experiments
+are performed using transformers (Wolf et al.,
+2020), trl (von Werra et al., 2020), and peft
+(Mangrulkar et al., 2022). Models are trained on
+two NVIDIA RTX Pro 6000 GPUs using native
+PyTorch DDP for Aya-101 and DeepSpeed (Ren
+13With pre-training data, the decoder sequence length is
+443 tokens, accounting for 15% of the encoder tokens.
+
+
+et al., 2021) for Llama 3 Instruct 8B and Qwen3.5
+9B.
+In addition, we prompt a number of closed-
+source models as an additional comparison point.
+We consider GPT-5 Nano and GPT-5.6 Sol (Singh
+et al., 2026) in this work.
+5
+Benchmark Evaluation
+5.1
+Setup
+Our main evaluation covers the MELABench
+tasks, including those excluded from the training
+data (see Section 3.2). We follow the setup of Mi-
+callef and Borg (2025) using the zero-shot v1.0 En-
+glish prompt templates defined using LM Evalua-
+tion Harness (Gao et al., 2023). For NLU tasks,
+the log-likelihood of generating the label given the
+prompt is used, while for NLG tasks we simply use
+the generated text. For GPT models, we extract la-
+bels from the generated output since the API does
+not provide access to log-likelihoods. We also add
+explicit instructions so that the model only returns
+the label(s). The full prompt templates are pro-
+vided in Appendix C.
+5.2
+Results
+Table 4 shows the results for all models. We focus
+here on the scores for NLU tasks, NLG tasks, and
+overall. Appendix C provides the results for the
+individual tasks.
+Comparing base models, Aya-101 performs
+much better than Llama 3 Instruct 8B, consistent
+with Micallef and Borg (2025).
+Closed-source
+models perform better than both open-source base
+models, with GPT-5.6 Sol achieving significantly
+higher scores. With further training, we see better
+scores over the respective models in all cases.
+Larger data quantity is not as effective
+Lan-
+guage adaptation with corpus data seems to be
+less effective, despite including more Maltese data.
+However, results still show an improvement over
+base models, diverging from those of Yong et al.
+(2023) who find that instruction-tuning on a single
+language negatively impacts downstream task per-
+formance. This also contrasts with findings from
+Sainz et al. (2025), who find that training jointly on
+pre-training and instruction-tuning data yields bet-
+ter results than training on only instruction-tuning
+data. However, our setup differs in that they are us-
+ing data self-generated by the base model, whereas
+we use a composition of curated data and data dis-
+tilled from more capable models.
+Model
+NLU NLG All
+Aya-101
+Base Model
+47.4 36.4 41.9
+MELABench
+57.7 39.6 48.7
+MELABench + Alpaca
+55.7 39.2 47.5
+MELABench + Alpaca + Corpus
+49.2 38.6 43.9
+Llama 3 Instruct 8B
+Base Model
+29.4 24.9 27.1
+MELABench
+59.8 36.3 48.0
+MELABench + Alpaca
+58.6 36.9 47.8
+MELABench + Alpaca + Corpus
+42.0 32.7 37.4
+Qwen3.5 9B
+Base Model
+42.7 36.5 39.6
+MELABench
+68.0 39.7 53.9
+MELABench + Alpaca
+66.6 39.1 52.8
+MELABench + Alpaca + Corpus
+47.0 37.1 42.0
+Closed-Source Models
+GPT-5 Nano
+48.2 37.4 42.8
+GPT-5.6 Sol
+71.3 53.3 62.3
+Table 4: Zero-shot prompting results on MELABench
+for different base models models with various language
+adaptation strategies. The best scores for each model
+are shown in bold.
+Targeted
+instruction-tuning
+adaptation
+is
+more
+effective
+Models
+adapted
+with
+MELABench data achieve higher overall scores
+on MELABench.
+However, this is probably
+because the training data used is in the same
+distribution as the benchmark data, and results are
+inconsistent for the tasks which we did not explic-
+itly train on (Tables7-8). We examine this further
+in Section 6. We also note that Llama 3 Instruct
+8B obtains the highest NLG score when adapted
+with MELABench + Alpaca.
+Models adapted
+with both instruction-tuning datasets achieve
+similar performance. Indeed, Aya-101 and Llama
+3 Instruct 8B adapted with instruction-tuning
+data perform similarly to each other, despite the
+initial gap in performance for the base models.
+On the other hand, the newer Qwen3.5 9B yields
+a better performance by ∼5 points compared to
+the other models, despite the base model initially
+performing worse than Aya-101.
+
+
+0.8
+4
+9
+Size (billions of parameters)
+20
+30
+40
+50
+Score (All)
+Base Model
+MELABench
+MELABench + Alpaca
+MELABench + Alpaca + Corpus
+Figure 1: MELABench results with different Qwen3.5
+sizes under various language adaptation strategies.
+Model scale
+Figure 1 shows the results for
+Qwen3.5 at different sizes. Overall, the improve-
+ments are almost uniform across different model
+sizes. The only exception is MELABench + Al-
+paca + Corpus, which initially gives a slight degra-
+dation over the base model at the smallest size.
+Closing the gap with closed-source models
+All
+adapted models except Llama 3 Instruct 8B and
+Qwen3.5 9B with MELABench + Alpaca + Cor-
+pus achieve better overall performance than GPT-5
+Nano, but only Aya-101 and Qwen3.5 9B get bet-
+ter scores on NLG tasks. While GPT-5.6 Sol is the
+strongest model on all fronts, the performance gap
+is reduced. This result is particularly encouraging
+given that the open-weight models considered here
+are relatively small. We hypothesise that apply-
+ing our methodology to larger open-weight models
+would further reduce the performance gap, though
+this remains to be validated experimentally.
+6
+Preference Evaluation
+6.1
+Setup
+We evaluate on the Maltese portion of CLaS-
+Bench (Gurgurov et al., 2026), a benchmark of 70
+open-ended questions sampled from Vicuna (Chi-
+ang et al., 2023) and manually translated. For each
+of the 70 questions, we prompt LLMs and collect
+their outputs. We focus this study on a subset of
+8 LLMs, including two variants from each model
+family based on the MELABench performance.
+To evaluate the outputs, we organise the data for
+pairwise comparisons. For each question, we enu-
+merate all pairs of model outputs and present them
+to a judge, who assigns a preference for model A,
+model B, or a tie. The two outputs in each compar-
+ison are randomly ordered to mitigate positional
+bias (Ko et al., 2020). We report pairwise win rate,
+counting a tie as a 0.5 win.
+We use GPT-5.6 Sol as an LLM-as-a-judge
+(Zheng et al., 2023; Chiang et al., 2024) to score
+all 70 questions. We complement the automatic
+evaluation with human annotations to mitigate po-
+tential self-preference bias (since GPT-5.6 Sol is
+one of the LLMs being evaluated; cf. Panickssery
+et al., 2024) and to assess agreement with human
+judgment. In total, we have four human judges,
+comprising three of the authors and a fourth, in-
+dependent judge. All are native Maltese speakers
+and highly fluent in English.
+To estimate inter-
+annotator agreement, all four human judges in-
+dependently annotate the output pairs from three
+questions (84 pairwise comparisons). We follow
+Haldar and Hockenmaier (2025) and compute or-
+dinal Krippendorff’s Alpha, obtaining a moderate
+agreement with a value of 0.72.
+Each human judge labels 7 other questions that
+are not seen by other raters, bringing the total num-
+ber of annotated questions to 31. We then aggre-
+gate the human labels, resolving overlapping judg-
+ments by majority vote and falling back to a tie
+when no consensus is reached. We compute LLM–
+human agreement using ordinal Krippendorff’s Al-
+pha in the same manner, obtaining a value of 0.73,
+similar to the inter-annotator agreement.
+6.2
+Results
+Table 5 reports the win rates obtained using both
+the LLM judge and human judges. The rankings
+show a clear preference for GPT-5.6 Sol. After
+GPT-5.6 Sol, Qwen3.5 9B MELABench + Alpaca
+achieves the next best win rate, surpassing all other
+models as well as GPT-5 Nano. The difference be-
+tween Qwen3.5 9B and GPT-5.6 Sol is 25.5% with
+the LLM judge but only 8.7% with human judge-
+ment, and may reflect some self-preference bias.
+Among the Aya-101 models, the adapted vari-
+ant is slightly preferred over the base model, but
+all other models generally obtain better win rates.
+A more striking finding is the difference between
+the two adapted Llama 3 Instruct 8B and Qwen3.5
+
+
+Model
+Pairwise Win Rate
+LLM-as-a-
+judge
+Aggregated
+Human
+Aya-101
+Base Model
+20.2%
+26.7%
+MELABench
+22.9%
+27.6%
+Llama 3 Instruct 8B
+MELABench
+24.5%
+14.0%
+MELABench + Alpaca
+47.8%
+63.7%
+Qwen3.5 9B
+MELABench
+48.2%
+54.8%
+MELABench + Alpaca
+74.5%
+85.7%
+Closed-Source Models
+GPT-5 Nano
+62.0%
+68.3%
+GPT-5.6 Sol
+100.0%
+94.4%
+Table 5:
+Preference evaluation using pairwise judge-
+ments by LLM and human raters.
+9B models, where including Alpaca yields sig-
+nificantly higher win rates.
+Under LLM judge-
+ment, Llama 3 Instruct 8B MELABench achieves
+slightly higher win rates than the Aya-101 mod-
+els.
+However, under human evaluation, it per-
+forms worse than both Aya-101 models. In con-
+trast, Qwen3.5 9B MELABench + Alpaca attains
+significantly better win rates than the other open-
+source models shown here.
+Consistent with the task-based evaluation in Sec-
+tion 5, these results underscore the importance
+of language adaptation, while also demonstrat-
+ing that its benefit is not universal.
+They fur-
+ther highlight the value of utilising diverse open-
+ended instruction-tuning data. Moreover, the com-
+parison between task-based and preference-based
+evaluations suggests that the magnitude of perfor-
+mance differences can vary considerably across
+evaluation methodologies.
+In particular, results
+for Llama 3 Instruct 8B and Qwen3.5 9B adapted
+with MELABench + Alpaca indicate that sacrific-
+ing a few percentage points on MELABench yields
+outputs judged to be substantially better by both
+LLM and human evaluators. Finally, the results
+for Qwen3.5 9B MELABench + Alpaca emphasise
+the capabilities of small open-source models, and
+how targeted language adaptation efforts can close
+the gap with closed-source models.
+7
+Conclusions and Future Work
+In this work, we presented a series of language
+adaptation experiments of LLMs for Maltese, a
+low-resource language, while investigating a vari-
+ety of data mixtures. Through this, we built several
+datasets. First, we presented the largest curated
+corpus to date for Maltese, approaching one billion
+tokens. We highlight data quality issues in open
+web corpora, which disproportionately affect low-
+resource languages like Maltese, and address this
+through extensive filtering via human verification
+and automated post-processing cleanup. Second,
+we machine-translated Alpaca to Maltese, provid-
+ing valuable open-ended instruction-tuning data to
+complement existing task-based resources. By ex-
+ploring different data mixtures, we further trained
+open-source models and achieved improved re-
+sults over the base models, closing the gap with
+closed-source models. We make all of these re-
+sources publicly available to promote further re-
+search in Maltese NLP.
+Our evaluation using task-based benchmark-
+ing and open-ended preference judgements re-
+veals various interesting findings. First, while all
+adapted models achieved significantly improved
+benchmark results, the better approach remains us-
+ing targeted instruction-tuning datasets. Second,
+training on open-ended instruction-tuning datasets
+produces models that align better with speaker
+preferences beyond task-based performance.
+As our models close the gap with closed-source
+frontier models, we hope that future work contin-
+ues in this vein and improves open-source models
+for low-resource languages. As models become
+more capable at data generation, this will also
+enable more creative ways to generate synthetic
+training data, which could be particularly useful
+for low-resource languages (Pecher et al., 2026).
+Moreover, including data from languages related
+to Maltese, such as Arabic and Italian, would be an
+interesting way to explore cross-lingual transfer in
+tandem with language adaptation.
+8
+Limitations
+Our approach has several limitations. First, the
+models we considered in this study are relatively
+small in size (at most 13 billion parameters), re-
+flecting our computational constraints.
+Second,
+our evaluation is limited in two ways: (a) in terms
+of task coverage for the task-based evaluation;
+and (b) in terms of size for the preference evalu-
+
+
+ation. However, we use the largest documented
+task-based benchmark available for Maltese and
+enhance it with an initial effort to include open-
+ended benchmarking. In general, we emphasise
+that these issues are common for low-resource re-
+search and hence provide a realistic scenario.
+9
+Ethical Considerations
+Any biases present in the data and models used in
+this work are inherited. Moreover, we do not align
+our models against harmful content since this is be-
+yond the scope of this work, so we release these
+models under a non-commercial license.
+We used AI assistants for this work. For writing,
+we used them in line with the ACL Policy on Pub-
+lication Ethics, and limited to “assistance purely
+with the language of the paper” and “short-form
+input assistance”. We also used them for literature
+searches to complement our manual literature sur-
+vey for more thorough coverage. Lastly, we used
+AI assistants for certain aspects of our code imple-
+mentations. In all cases, we verified that the gen-
+erated writing, sources, and code are valid, often
+performing significant post-edits to reach the final
+output.
+Acknowledgments
+This research was conducted as part of the 3M-XL
+project and financed by Xjenza Malta through the
+FUSION: R&I Research Excellence Programme
+2025 (REP-2025-012).
+References
+Kabir Ahuja, Harshita Diddee, Rishav Hada, Milli-
+cent Ochieng, Krithika Ramesh, Prachi Jain, Ak-
+shay Nambi, Tanuja Ganu, Sameer Segal, Mohamed
+Ahmed, Kalika Bali, and Sunayana Sitaram. 2023.
+MEGA: Multilingual evaluation of generative AI.
+In Proceedings of the 2023 Conference on Empiri-
+cal Methods in Natural Language Processing, pages
+4232–4267, Singapore. Association for Computa-
+tional Linguistics.
+Dogu Araci. 2019. FinBERT: Financial sentiment anal-
+ysis with pre-trained language models.
+Preprint,
+arXiv:1908.10063.
+Akari Asai, Sneha Kudugunta, Xinyan Yu, Terra
+Blevins, Hila Gonen, Machel Reid, Yulia Tsvetkov,
+Sebastian Ruder, and Hannaneh Hajishirzi. 2024.
+BUFFET: Benchmarking large language models for
+few-shot cross-lingual transfer. In Proceedings of
+the 2024 Conference of the North American Chap-
+ter of the Association for Computational Linguistics:
+Human Language Technologies (Volume 1: Long Pa-
+pers), pages 1771–1800, Mexico City, Mexico. As-
+sociation for Computational Linguistics.
+Tom Brown, Benjamin Mann, Nick Ryder, Melanie
+Subbiah,
+Jared
+D
+Kaplan,
+Prafulla
+Dhariwal,
+Arvind Neelakantan, Pranav Shyam, Girish Sastry,
+Amanda Askell, Sandhini Agarwal, Ariel Herbert-
+Voss, Gretchen Krueger, Tom Henighan, Rewon
+Child, Aditya Ramesh, Daniel Ziegler, Jeffrey Wu,
+Clemens Winter, and 12 others. 2020.
+Language
+models are few-shot learners. In Advances in Neural
+Information Processing Systems, volume 33, pages
+1877–1901. Curran Associates, Inc.
+Ethan C. Chau, Lucy H. Lin, and Noah A. Smith. 2020.
+Parsing with multilingual BERT, a small corpus, and
+a small treebank.
+In Findings of the Association
+for Computational Linguistics: EMNLP 2020, pages
+1324–1334, Online. Association for Computational
+Linguistics.
+Wei-Lin Chiang, Zhuohan Li, Zi Lin, Ying Sheng,
+Zhanghao Wu, Hao Zhang, Lianmin Zheng, Siyuan
+Zhuang, Yonghao Zhuang, Joseph E. Gonzalez, Ion
+Stoica, and Eric P. Xing. 2023. Vicuna: An open-
+source chatbot impressing GPT-4 with 90%* Chat-
+GPT quality.
+Wei-Lin Chiang, Lianmin Zheng, Ying Sheng, Anas-
+tasios N. Angelopoulos, Tianle Li, Dacheng Li,
+Banghua Zhu, Hao Zhang, Michael I. Jordan,
+Joseph E. Gonzalez, and Ion Stoica. 2024. Chatbot
+arena: an open platform for evaluating LLMs by hu-
+man preference. In Proceedings of the 41st Interna-
+tional Conference on Machine Learning, ICML’24.
+JMLR.org.
+Alexis Conneau, Kartikay Khandelwal, Naman Goyal,
+Vishrav Chaudhary, Guillaume Wenzek, Francisco
+Guzmán, Edouard Grave, Myle Ott, Luke Zettle-
+moyer, and Veselin Stoyanov. 2020. Unsupervised
+cross-lingual representation learning at scale. In Pro-
+ceedings of the 58th Annual Meeting of the Asso-
+ciation for Computational Linguistics, pages 8440–
+8451, Online. Association for Computational Lin-
+guistics.
+Severino Da Dalt, Joan Llop, Irene Baucells, Marc
+Pamies, Yishi Xu, Aitor Gonzalez-Agirre, and Marta
+Villegas. 2024. FLOR: On the effectiveness of lan-
+guage adaptation. In Proceedings of the 2024 Joint
+International Conference on Computational Linguis-
+tics, Language Resources and Evaluation (LREC-
+COLING 2024), pages 7377–7388, Torino, Italia.
+ELRA and ICCL.
+Wietse de Vries, Martijn Wieling, and Malvina Nissim.
+2022. Make the best of cross-lingual transfer: Ev-
+idence from POS tagging with over 100 languages.
+In Proceedings of the 60th Annual Meeting of the
+Association for Computational Linguistics (Volume
+1: Long Papers), pages 7676–7685, Dublin, Ireland.
+Association for Computational Linguistics.
+
+
+Ahmed Elhady, Eneko Agirre, and Mikel Artetxe. 2025.
+Emergent abilities of large language models under
+continued pre-training for language adaptation. In
+Proceedings of the 63rd Annual Meeting of the As-
+sociation for Computational Linguistics (Volume 1:
+Long Papers), pages 32174–32186, Vienna, Austria.
+Association for Computational Linguistics.
+Julen Etxaniz, Oscar Sainz, Naiara Perez, Itziar Ald-
+abe, German Rigau, Eneko Agirre, Aitor Ormaza-
+bal, Mikel Artetxe, and Aitor Soroa. 2024. Latxa:
+An open language model and evaluation suite for
+Basque. In Proceedings of the 62nd Annual Meet-
+ing of the Association for Computational Linguis-
+tics (Volume 1: Long Papers), pages 14952–14972,
+Bangkok, Thailand. Association for Computational
+Linguistics.
+Leo Gao, Jonathan Tow, Baber Abbasi, Stella Bider-
+man, Sid Black, Anthony DiPofi, Charles Foster,
+Laurence Golding, Jeffrey Hsu, Alain Le Noac’h,
+Haonan Li, Kyle McDonell, Niklas Muennighoff,
+Chris Ociepa, Jason Phang, Laria Reynolds, Hailey
+Schoelkopf, Aviya Skowron, Lintang Sutawika, and
+5 others. 2023. A framework for few-shot language
+model evaluation.
+Evangelia Gogoulou, Timothée Lesort, Magnus Bo-
+man, and Joakim Nivre. 2024. Continual learning
+under language shift. In Text, Speech, and Dialogue,
+pages 71–84, Cham. Springer Nature Switzerland.
+Aaron Grattafiori, Abhimanyu Dubey, Abhinav Jauhri,
+Abhinav Pandey, Abhishek Kadian, Ahmad Al-
+Dahle, Aiesha Letman, Akhil Mathur, Alan Schel-
+ten, Alex Vaughan, Amy Yang, Angela Fan, Anirudh
+Goyal, Anthony Hartshorn, Aobo Yang, Archi Mi-
+tra, Archie Sravankumar, Artem Korenev, Arthur
+Hinsvark, and 542 others. 2024. The Llama 3 herd
+of models. Preprint, arXiv:2407.21783.
+Yanzhu Guo, Simone Conia, Zelin Zhou, Min Li, Sa-
+loni Potdar, and Henry Xiao. 2025a. Do large lan-
+guage models have an English accent? evaluating
+and improving the naturalness of multilingual LLMs.
+In Proceedings of the 63rd Annual Meeting of the
+Association for Computational Linguistics (Volume
+1: Long Papers), pages 3823–3838, Vienna, Austria.
+Association for Computational Linguistics.
+Yiduo Guo, Jie Fu, Huishuai Zhang, and Dongyan
+Zhao. 2025b.
+Efficient domain continual pretrain-
+ing by mitigating the stability gap. In Proceedings
+of the 63rd Annual Meeting of the Association for
+Computational Linguistics (Volume 1: Long Papers),
+pages 32850–32870, Vienna, Austria. Association
+for Computational Linguistics.
+Daniil Gurgurov, Yusser Al Ghussin, Tanja Baeumel,
+Cheng-Ting Chou, Patrick Schramowski, Marius
+Mosbach, Josef van Genabith, and Simon Oster-
+mann. 2026.
+CLaS-bench: A cross-lingual align-
+ment and steering benchmark. In Findings of the As-
+sociation for Computational Linguistics: ACL 2026,
+pages 21591–21628, San Diego, California, United
+States. Association for Computational Linguistics.
+Suchin
+Gururangan,
+Ana
+Marasović,
+Swabha
+Swayamdipta, Kyle Lo, Iz Beltagy, Doug Downey,
+and Noah A. Smith. 2020. Don’t stop pretraining:
+Adapt language models to domains and tasks.
+In
+Proceedings of the 58th Annual Meeting of the
+Association for Computational Linguistics, pages
+8342–8360, Online. Association for Computational
+Linguistics.
+Rajarshi Haldar and Julia Hockenmaier. 2025.
+Rat-
+ing roulette: Self-inconsistency in LLM-as-a-judge
+frameworks. In Findings of the Association for Com-
+putational Linguistics: EMNLP 2025, pages 24986–
+25004, Suzhou, China. Association for Computa-
+tional Linguistics.
+Xiaochuang Han and Jacob Eisenstein. 2019.
+Unsu-
+pervised domain adaptation of contextualized em-
+beddings for sequence labeling. In Proceedings of
+the 2019 Conference on Empirical Methods in Nat-
+ural Language Processing and the 9th International
+Joint Conference on Natural Language Processing
+(EMNLP-IJCNLP), pages 4238–4248, Hong Kong,
+China. Association for Computational Linguistics.
+Edward J Hu, yelong shen, Phillip Wallis, Zeyuan
+Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang, and
+Weizhu Chen. 2022. LoRA: Low-rank adaptation of
+large language models. In International Conference
+on Learning Representations.
+Adam Ibrahim, Benjamin Thérien, Kshitij Gupta,
+Mats Leon Richter, Quentin Gregory Anthony, Eu-
+gene Belilovsky, Timothée Lesort, and Irina Rish.
+2024. Simple and scalable strategies to continually
+pre-train large language models.
+Transactions on
+Machine Learning Research.
+Ayyoob Imani, Peiqin Lin, Amir Hossein Kargaran,
+Silvia Severini, Masoud Jalili Sabet, Nora Kass-
+ner, Chunlan Ma, Helmut Schmid, André Martins,
+François Yvon, and Hinrich Schütze. 2023. Glot500:
+Scaling multilingual corpora and language models
+to 500 languages.
+In Proceedings of the 61st An-
+nual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), pages 1082–
+1117, Toronto, Canada. Association for Computa-
+tional Linguistics.
+Omkar Khade, Shruti Jagdale, Abhishek Phaltankar,
+Gauri Takalikar, and Raviraj Joshi. 2025.
+Chal-
+lenges in adapting multilingual LLMs to low-
+resource languages using LoRA PEFT tuning.
+In
+Proceedings of the First Workshop on Challenges
+in Processing South Asian Languages (CHiPSAL
+2025), pages 217–222, Abu Dhabi, UAE. Interna-
+tional Committee on Computational Linguistics.
+Saurabh Khanna and Xinxu Li. 2025. Invisible Lan-
+guages of the LLM Universe.
+arXiv preprint.
+ArXiv:2510.11557 [cs.CL].
+Miyoung Ko, Jinhyuk Lee, Hyunjae Kim, Gangwoo
+Kim, and Jaewoo Kang. 2020.
+Look at the first
+sentence: Position bias in question answering. In
+
+
+Proceedings of the 2020 Conference on Empirical
+Methods in Natural Language Processing (EMNLP),
+pages 1109–1121, Online. Association for Computa-
+tional Linguistics.
+Julia Kreutzer, Isaac Caswell, Lisa Wang, Ahsan Wa-
+hab, Daan van Esch, Nasanbayar Ulzii-Orshikh, Al-
+lahsera Tapo, Nishant Subramani, Artem Sokolov,
+Claytone Sikasote, Monang Setyawan, Supheak-
+mungkol Sarin, Sokhar Samb, Benoît Sagot, Clara
+Rivera, Annette Rios, Isabel Papadimitriou, Sa-
+lomey Osei, Pedro Ortiz Suarez, and 33 others. 2022.
+Quality at a glance: An audit of web-crawled multi-
+lingual datasets. Transactions of the Association for
+Computational Linguistics, 10:50–72.
+Hynek Kydlíček, Guilherme Penedo, and Leandro von
+Werra. 2025. FinePDFs. https://huggingface.
+co/datasets/HuggingFaceFW/finepdfs.
+Jinhyuk
+Lee,
+Wonjin
+Yoon,
+Sungdong
+Kim,
+Donghyeon Kim,
+Sunkyu Kim,
+Chan Ho So,
+and Jaewoo Kang. 2019.
+BioBERT: a pre-
+trained biomedical language representation model
+for biomedical text mining.
+Bioinformatics,
+36(4):1234–1240.
+Wei Lu, Rachel K Luu, and Markus J Buehler. 2025.
+Fine-tuning large language models for domain adap-
+tation: Exploration of training strategies, scaling,
+model merging and synergistic capabilities.
+npj
+Computational Materials, 11(1):84.
+Marian Lupaşcu, Ana-Cristina Rogoz, Mihai Sorin Stu-
+pariu, and Radu Tudor Ionescu. 2026. Large multi-
+modal models for low-resource languages: A survey.
+Information Fusion, 131.
+Samin Mahdizadeh Sani, Pouya Sadeghi, Thuy-Trang
+Vu, Yadollah Yaghoobzadeh, and Gholamreza Haf-
+fari. 2025. Extending LLMs to new languages: A
+case study of llama and Persian adaptation. In Pro-
+ceedings of the 31st International Conference on
+Computational Linguistics, pages 8868–8884, Abu
+Dhabi, UAE. Association for Computational Lin-
+guistics.
+Sourab Mangrulkar, Sylvain Gugger, Lysandre De-
+but, Younes Belkada, Sayak Paul, Benjamin Bossan,
+and Marian Tietz. 2022.
+PEFT: State-of-the-art
+parameter-efficient fine-tuning methods. https://
+github.com/huggingface/peft.
+Antonio Martínez-García, Toni Badia, and Jeremy
+Barnes. 2021. Evaluating morphological typology
+in zero-shot cross-lingual transfer. In Proceedings of
+the 59th Annual Meeting of the Association for Com-
+putational Linguistics and the 11th International
+Joint Conference on Natural Language Processing
+(Volume 1: Long Papers), pages 3136–3153, Online.
+Association for Computational Linguistics.
+Kurt
+Micallef
+and
+Claudia
+Borg.
+2025.
+MELABenchv1:
+Benchmarking large language
+models against smaller
+fine-tuned models
+for
+low-resource Maltese NLP. In Findings of the Asso-
+ciation for Computational Linguistics: ACL 2025,
+pages 20505–20527, Vienna, Austria. Association
+for Computational Linguistics.
+Kurt Micallef, Albert Gatt, Marc Tanti, Lonneke
+van der Plas, and Claudia Borg. 2022. Pre-training
+data quality and quantity for a low-resource lan-
+guage:
+New corpus and BERT models for Mal-
+tese.
+In Proceedings of the Third Workshop on
+Deep Learning for Low-Resource Natural Language
+Processing, pages 90–101, Hybrid. Association for
+Computational Linguistics.
+Benjamin Muller, Antonios Anastasopoulos, Benoît
+Sagot, and Djamé Seddah. 2021. When being un-
+seen from mBERT is just the beginning: Handling
+new languages with multilingual language models.
+In Proceedings of the 2021 Conference of the North
+American Chapter of the Association for Computa-
+tional Linguistics: Human Language Technologies,
+pages 448–462, Online. Association for Computa-
+tional Linguistics.
+Arijit Nag, Soumen Chakrabarti, Animesh Mukherjee,
+and Niloy Ganguly. 2025. Efficient continual pre-
+training of LLMs for low-resource languages.
+In
+Proceedings of the 2025 Conference of the Nations
+of the Americas Chapter of the Association for Com-
+putational Linguistics: Human Language Technolo-
+gies (Volume 3: Industry Track), pages 304–317, Al-
+buquerque, New Mexico. Association for Computa-
+tional Linguistics.
+Arjun Panickssery, Samuel R. Bowman, and Shi Feng.
+2024. Llm evaluators recognize and favor their own
+generations.
+In Proceedings of the 38th Interna-
+tional Conference on Neural Information Processing
+Systems, NIPS ’24, Red Hook, NY, USA. Curran As-
+sociates Inc.
+Branislav Pecher, Jan Cegin, Robert Belanec, Ivan
+Srba, Jakub Simko, and Maria Bielikova. 2026. Bet-
+ter as generators than classifiers: Leveraging LLMs
+and synthetic data for low-resource multilingual clas-
+sification. In Findings of the Association for Compu-
+tational Linguistics: EACL 2026, pages 2840–2857,
+Rabat, Morocco. Association for Computational Lin-
+guistics.
+Guilherme Penedo, Hynek Kydlíček, Loubna Ben al-
+lal, Anton Lozhkov, Margaret Mitchell, Colin Raffel,
+Leandro Von Werra, and Thomas Wolf. 2024. The
+FineWeb datasets: Decanting the web for the finest
+text data at scale. In The Thirty-eight Conference
+on Neural Information Processing Systems Datasets
+and Benchmarks Track.
+Guilherme Penedo, Hynek Kydlíček, Vinko Sabolčec,
+Bettina Messmer, Negar Foroutan, Amir Hossein
+Kargaran, Colin Raffel, Martin Jaggi, Leandro Von
+Werra, and Thomas Wolf. 2025.
+FineWeb2: One
+pipeline to scale them all — adapting pre-training
+data processing to every language. In Second Con-
+ference on Language Modeling.
+
+
+Ramon Pires, Hugo Abonizio, Thales Sales Almeida,
+and Rodrigo Nogueira. 2023.
+Sabiá: Portuguese
+large language models. In Intelligent Systems, pages
+226–240, Cham. Springer Nature Switzerland.
+Jan Pomikálek. 2011.
+Removing boilerplate and du-
+plicate content from web corpora.
+Ph.D. thesis,
+Masaryk university, Faculty of informatics, Brno,
+Czech Republic.
+Qwen Team. 2026. Qwen3.5: Towards native multi-
+modal agents.
+Colin Raffel, Noam Shazeer, Adam Roberts, Katherine
+Lee, Sharan Narang, Michael Matena, Yanqi Zhou,
+Wei Li, and Peter J. Liu. 2020. Exploring the lim-
+its of transfer learning with a unified text-to-text
+transformer. Journal of Machine Learning Research,
+21(140):1–67.
+Jie Ren, Samyam Rajbhandari, Reza Yazdani Am-
+inabadi, Olatunji Ruwase, Shuangyan Yang, Min-
+jia Zhang, Dong Li, and Yuxiong He. 2021. Zero-
+offload: Democratizing billion-scale model training.
+Preprint, arXiv:2101.06840.
+Michael Rosner and Claudia Borg. 2023.
+Language
+Report Maltese.
+In Georg Rehm and Andy Way,
+editors, European Language Equality: A Strategic
+Agenda for Digital Language Equality, pages 183–
+186. Springer International Publishing, Cham.
+Oscar Sainz, Naiara Perez, Julen Etxaniz, Joseba Fer-
+nandez de Landa, Itziar Aldabe, Iker García-Ferrero,
+Aimar Zabala, Ekhi Azurmendi, German Rigau,
+Eneko Agirre, Mikel Artetxe, and Aitor Soroa. 2025.
+Instructing large language models for low-resource
+languages: A systematic study for Basque. In Pro-
+ceedings of the 2025 Conference on Empirical Meth-
+ods in Natural Language Processing, pages 29136–
+29160, Suzhou, China. Association for Computa-
+tional Linguistics.
+Aaditya Singh, Adam Fry, Adam Perelman, Adam Tart,
+Adi Ganesh, Ahmed El-Kishky, Aidan McLaughlin,
+Aiden Low, AJ Ostrow, Akhila Ananthram, Akshay
+Nathan, Alan Luo, Alec Helyar, Aleksander Madry,
+Aleksandr Efremov, Aleksandra Spyra, Alex Baker-
+Whitcomb, Alex Beutel, Alex Karpenko, and 467
+others. 2026. OpenAI GPT-5 system card. Preprint,
+arXiv:2601.03267.
+Rohan Taori, Ishaan Gulrajani, Tianyi Zhang, Yann
+Dubois, Xuechen Li, Carlos Guestrin, Percy Liang,
+and Tatsunori B. Hashimoto. 2023. Stanford alpaca:
+An instruction-following llama model.
+https://
+github.com/tatsu-lab/stanford_alpaca.
+Brian Thompson, Mehak Dhaliwal, Peter Frisch, To-
+bias Domhan, and Marcello Federico. 2024.
+A
+shocking amount of the web is machine translated:
+Insights from multi-way parallelism. In Findings of
+the Association for Computational Linguistics: ACL
+2024, pages 1763–1775, Bangkok, Thailand. Asso-
+ciation for Computational Linguistics.
+Cagri Toraman. 2024.
+Adapting open-source gener-
+ative large language models for low-resource lan-
+guages: A case study for Turkish. In Proceedings of
+the Fourth Workshop on Multilingual Representation
+Learning (MRL 2024), pages 30–44, Miami, Florida,
+USA. Association for Computational Linguistics.
+Christopher Toukmaji and Jeffrey Flanigan. 2025.
+Prompt,
+translate,
+fine-tune,
+re-initialize,
+or
+instruction-tune?
+adapting LLMs for in-context
+learning in low-resource languages.
+In Proceed-
+ings of the Fourth Workshop on Generation,
+Evaluation and Metrics (GEM²), pages 670–704,
+Vienna, Austria and virtual meeting. Association for
+Computational Linguistics.
+Ahmet Üstün, Viraat Aryabumi, Zheng Yong, Wei-
+Yin Ko, Daniel D’souza, Gbemileke Onilude, Neel
+Bhandari, Shivalika Singh, Hui-Lee Ooi, Amr
+Kayid, Freddie Vargus, Phil Blunsom, Shayne Long-
+pre, Niklas Muennighoff, Marzieh Fadaee, Julia
+Kreutzer, and Sara Hooker. 2024. Aya model: An
+instruction finetuned open-access multilingual lan-
+guage model. In Proceedings of the 62nd Annual
+Meeting of the Association for Computational Lin-
+guistics (Volume 1: Long Papers), pages 15894–
+15939, Bangkok, Thailand. Association for Compu-
+tational Linguistics.
+Rik van Noord, Taja Kuzman, Peter Rupnik, Nikola
+Ljubešić, Miquel Esplà-Gomis, Gema Ramírez-
+Sánchez, and Antonio Toral. 2024.
+Do language
+models care about text quality?
+evaluating web-
+crawled corpora across 11 languages. In Proceed-
+ings of the 2024 Joint International Conference
+on Computational Linguistics, Language Resources
+and Evaluation (LREC-COLING 2024), pages 5221–
+5234, Torino, Italia. ELRA and ICCL.
+Alexandra
+(Sandra)
+Vella,
+Sarah
+Agius,
+Aiden
+Williams, and Claudia Borg. 2024.
+Towards
+a corpus of spoken Maltese:
+Korpus tal-malti
+mitkellem, KMM.
+In Proceedings of the 2024
+Joint International Conference on Computational
+Linguistics, Language Resources and Evaluation
+(LREC-COLING
+2024),
+pages
+16343–16352,
+Torino, Italia. ELRA and ICCL.
+Leandro von Werra, Younes Belkada, Lewis Tunstall,
+Edward Beeching, Tristan Thrush, Nathan Lambert,
+Shengyi Huang, Kashif Rasul, and Quentin Gal-
+louédec. 2020.
+TRL: Transformer reinforcement
+learning.
+https://github.com/huggingface/
+trl.
+Thomas Wolf, Lysandre Debut, Victor Sanh, Julien
+Chaumond, Clement Delangue, Anthony Moi, Pier-
+ric Cistac, Tim Rault, Remi Louf, Morgan Funtow-
+icz, Joe Davison, Sam Shleifer, Patrick von Platen,
+Clara Ma, Yacine Jernite, Julien Plu, Canwen Xu,
+Teven Le Scao, Sylvain Gugger, and 3 others. 2020.
+Transformers: State-of-the-art natural language pro-
+cessing. In Proceedings of the 2020 Conference on
+Empirical Methods in Natural Language Processing:
+System Demonstrations, pages 38–45, Online. Asso-
+ciation for Computational Linguistics.
+
+
+Shijie Wu and Mark Dredze. 2019.
+Beto, bentz, be-
+cas: The surprising cross-lingual effectiveness of
+BERT. In Proceedings of the 2019 Conference on
+Empirical Methods in Natural Language Processing
+and the 9th International Joint Conference on Natu-
+ral Language Processing (EMNLP-IJCNLP), pages
+833–844, Hong Kong, China. Association for Com-
+putational Linguistics.
+Sang Michael Xie, Hieu Pham, Xuanyi Dong, Nan Du,
+Hanxiao Liu, Yifeng Lu, Percy S Liang, Quoc V Le,
+Tengyu Ma, and Adams Wei Yu. 2023a.
+Doremi:
+Optimizing data mixtures speeds up language model
+pretraining. In Advances in Neural Information Pro-
+cessing Systems, volume 36, pages 69798–69818.
+Curran Associates, Inc.
+Sang Michael Xie, Shibani Santurkar, Tengyu Ma, and
+Percy S Liang. 2023b. Data selection for language
+models via importance resampling. In Advances in
+Neural Information Processing Systems, volume 36,
+pages 34201–34227. Curran Associates, Inc.
+Linting Xue, Noah Constant, Adam Roberts, Mihir
+Kale, Rami Al-Rfou, Aditya Siddhant, Aditya Barua,
+and Colin Raffel. 2021.
+mT5: A massively mul-
+tilingual pre-trained text-to-text transformer.
+In
+Proceedings of the 2021 Conference of the North
+American Chapter of the Association for Computa-
+tional Linguistics: Human Language Technologies,
+pages 483–498, Online. Association for Computa-
+tional Linguistics.
+Zheng Xin Yong, Hailey Schoelkopf, Niklas Muen-
+nighoff, Alham Fikri Aji, David Ifeoluwa Adelani,
+Khalid Almubarak, M Saiful Bari, Lintang Sutawika,
+Jungo Kasai, Ahmed Baruwa, Genta Winata, Stella
+Biderman, Edward Raff, Dragomir Radev, and Vas-
+silina Nikoulina. 2023.
+BLOOM+1: Adding lan-
+guage support to BLOOM for zero-shot prompting.
+In Proceedings of the 61st Annual Meeting of the As-
+sociation for Computational Linguistics (Volume 1:
+Long Papers), pages 11682–11703, Toronto, Canada.
+Association for Computational Linguistics.
+Lianmin Zheng, Wei-Lin Chiang, Ying Sheng, Siyuan
+Zhuang, Zhanghao Wu, Yonghao Zhuang, Zi Lin,
+Zhuohan Li, Dacheng Li, Eric Xing, Hao Zhang,
+Joseph Gonzalez, and Ion Stoica. 2023.
+Judging
+LLM-as-a-judge with MT-bench and chatbot arena.
+In Advances in Neural Information Processing Sys-
+tems, volume 36, pages 46595–46623. Curran Asso-
+ciates, Inc.
+A
+Korpus Malti
+This section provides some further details for Ko-
+rpus Malti v4.3 detailed in Section 3.1. Figure 2
+shows the corpus data distribution, comparing sen-
+tence counts before and after including the new
+data and after resampling.
+B
+Alpaca Data
+We use yahma/alpaca-cleaned, a cleaned ver-
+sion of the original Alpaca dataset that removes
+several types of problematic instances, such as hal-
+lucinated or incorrect outputs, empty responses,
+and refusals. Before machine translation, we ap-
+ply additional preprocessing to the instruction,
+input, and output fields. In particular, we re-
+move leading and trailing whitespace and any in-
+stances that would cause the API request to be re-
+jected (e.g. the safety filter).
+The dataset is machine-translated using GPT-
+5.5 (version: 2026-04-24), accessed through
+Microsoft Azure.
+The translation pipeline uses
+the AzureOpenAI client from OpenAI’s Python
+SDK and the Chat Completions API. Each Al-
+paca instance is processed independently in a sep-
+arate API request; no request-level batching is ap-
+plied. The model is instructed to return a JSON ob-
+ject, and the API additionally enforces structured
+JSON output using response_format="type":
+"json_object". During JSON serialisation, we
+ensure UTF-8 encoding so Maltese Unicode char-
+acters are retained directly rather than represented
+as escaped sequences. We also configure a max-
+imum generation threshold of 272K tokens, al-
+though no response reaches this limit.
+Figure 3 shows the translation prompt.
+The
+model is instructed to translate all English natural-
+language content in the instruction, input, and
+output fields into Maltese, while leaving code
+blocks unchanged.
+Each instance is assigned a
+row_id, which the model must preserve in its
+output so every translated instance can be easily
+mapped back to its original English text.
+The complete translation process cost $725.89
+in Azure credits – $74.43 in input tokens and
+$651.45 in output tokens. The resulting Maltese
+Alpaca dataset contains 51,683 rows and ∼8.36M
+tokens, which corresponds to ∼19.45M tokens
+when tokenised with the Llama 3 Instruct 8B to-
+keniser.
+We conducted a targeted human evaluation of
+100 Alpaca samples.
+Three independent native
+
+
+0.0
+0.5
+1.0
+1.5
+2.0
+Number of Sentences
+1e8
+belles_lettres
+blogs
+comics
+court
+eu_docs
+gov_docs
+government_
+gazzette
+law_eu
+law_mt
+legal
+nonfiction
+parliament
+press_eu
+press_mt
+speeches
+theses
+umlib_oar
+web_general
+wiki
+kmm
+finedata
+Corpus Subset
+Korpus Malti v4.2
+New Data Sources (Deduplicated)
+Truncation and Resampling
+Figure 2: Korpus Malti data distribution.
+
+
+Translation Prompt
+Given the following JSON, translate the `instruction`, `input`, and `output` fields from
+English to Maltese. Do not translate code blocks. All fields (`instruction`, `input`,
+`output`) must be translated. All English text must be translated to Maltese. Return in this
+JSON format: "data": ["id": {{row_id}}, "instruction": "{{maltese_instruction}}", "input":
+"{{maltese_input}}", "output": "{{maltese_output}}"]
+Figure 3: Prompt used to translate Alpaca.
+speakers (among the authors) rated each sample
+using a 0-5 scale, with 5 indicating perfect qual-
+ity. We obtained an average rating of 3.95 with
+∼71% of samples rated 4 or higher, indicating
+high translation quality. The standard deviation is
+0.66, with most disagreements occurring for sam-
+ples rated lower than 4. Our analysis shows that
+most errors involved incorrect grammar and unnat-
+uralness. However, we also observed issues with
+task solvability, as shown in Table 6.
+C
+Benchmark Evaluation
+We evaluate models using the zero-shot English
+prompt templates defined in Micallef and Borg
+(2025). For open models, we additionally apply
+the chat template used to train a given model. For
+closed-source models, we modified the original
+prompt templates to include additional instructions
+related to the label set and output formatting, as
+shown in Figures 4-13. Braced expressions (e.g.,
+{{text}}) are dataset fields that are replaced with
+actual values during inference.
+We provide fine-grained results for each task for
+the language adaptation experiments presented in
+Section 5. The results from Table 4 are shown in
+full in Tables 7 and 8.
+D
+Preference Evaluation
+Response generation
+For locally hosted models,
+we use greedy decoding and terminate only upon
+generating the native EOS token. All local and
+closed-source models had a maximum generation
+length of 2048 tokens.
+LLM-as-judge
+The eight candidate models pro-
+duced 28 unique unordered pairs for each question,
+resulting totalling of 1,960 pairwise judgements
+over 70 questions. To mitigate positional bias, we
+ensure 50% of responses have their model posi-
+tions swapped. We use GPT-5.6 Sol14 as the LLM
+judge through the Azure Chat Completions API.
+14gpt-5.6-sol-2026-07-09
+The reasoning effort is set to none and the maxi-
+mum completion tokens are set to 16. Each pair-
+wise judgement is formatted in a single message,
+detailed in Figure 15.
+Human preference
+We provide each annotator
+with 189 response pairs to judge, along with in-
+structions (see Figure 16). To ensure a fair com-
+parison, the pairs shown to annotators maintain the
+same model order as the ones used in LLM-as-a-
+judge. In total, four annotators rated 10 questions
+each, 3 of which were common across all annota-
+tors, allowing us to compute inter-annotator agree-
+ment via Krippendorff’s ordinal alpha.
+This re-
+sulted in 756 pairwise judgements across 31 ques-
+tions from the CLaS-Bench dataset, out of a total
+of 70.
+
+
+sentiment_mlt Prompt
+{{text}}
+Is the sentiment positive or negative? Reply with exactly one label: negative or positive.
+Label:
+Figure 4: MELABench sentiment_mlt prompt used for closed-source models.
+sib200_mlt Prompt
+The topic of the news ``{{text}}'' is one of: science/technology, travel, politics, sports,
+health, entertainment, geography.
+Reply with exactly one label and no explanation.
+Label:
+Figure 5: MELABench sib200_mlt prompt used for closed-source models.
+taxi1500_mlt Prompt
+The topic of the verse ``{{text}}'' is one of: Recommendation, Faith, Description, Sin,
+Grace, Violence.
+Reply with exactly one label and no explanation.
+Label:
+Figure 6: MELABench taxi1500_mlt prompt used for closed-source models.
+maltese_news_categories Prompt
+Identify all applicable topics for this Maltese news article:
+{{text}}
+Return only a one-line JSON array containing zero or more labels from this exact vocabulary:
+["court", "covid", "culture", "eu", "economy", "education", "entertainment", "environment",
+"health", "immigration", "international", "opinion", "politics", "religion", "social",
+"sports", "transport"]
+Do not add an explanation or any label outside this vocabulary.
+Topics:
+Figure 7: MELABench maltese_news_categories prompt used for closed-source models.
+multieurlex_mlt Prompt
+Identify all applicable EuroVoc topics for this Maltese legal text:
+{{text}}
+Return only a one-line JSON array containing zero or more labels from this exact vocabulary:
+["kwistjonijiet soċjali", "industrija", "finanzi", "kummerċ", "impriża u kompetizzjoni",
+"relazzjonijiet internazzjonali", "agrikoltura, forestrija u sajd", "produzzjoni, teknoloġija
+u riċerka", "trasport", "impjiegi u kundizzjonijiet tax-xog¯hol", "politika", "dritt",
+"edukazzjoni u komunikazzjoni", "organizzazzjonijiet internazzjonali", "enerġija", "UNJONI
+EWROPEA", "xjenza", "prodotti agroalimentari", "ġeografija", "ekonomija", "ambjent"]
+Do not add an explanation or any label outside this vocabulary.
+Topics:
+Figure 8: MELABench multieurlex_mlt prompt used for closed-source models.
+
+
+belebele_mlt Prompt
+Given the following passage, query, and answer choices, output the letter corresponding to
+the correct answer.
+###
+Passage:
+{{flores_passage}}
+###
+Query:
+{{question.strip()}}
+###
+Choices:
+(A) {{mc_answer1}}
+(B) {{mc_answer2}}
+(C) {{mc_answer3}}
+(D) {{mc_answer4}}
+###
+Reply with exactly one letter: A, B, C, or D.
+Answer:
+Figure 9: MELABench belebele_mlt prompt used for closed-source models.
+opus100_eng-mlt Prompt
+Translate the following English text faithfully into Maltese. Return only the Maltese
+translation: no introduction, explanation, label, quotation marks, or other text. English
+text: {{en}}
+Figure 10: MELABench opus100_eng-mlt prompt used for closed-source models.
+flores200_eng-mlt Prompt
+Translate the following English text faithfully into Maltese. Return only the Maltese
+translation: no introduction, explanation, label, quotation marks, refusal, or other text.
+English text: {{sentence_eng_Latn}}
+Figure 11: MELABench flores200_eng-mlt prompt used for closed-source models.
+webnlg_mlt Prompt
+Verbalize the following triples in Maltese. Return only the Maltese
+verbalization: no explanation, label, quotation marks, or other text. Triples:
+{{modified_triple_sets.mtriple_set[0] | join(', ')}}
+Figure 12: MELABench webnlg_mlt prompt used for closed-source models.
+eurlexsum_mlt Prompt
+Write a concise summary in Maltese of the following text. Return only the Maltese summary:
+no introduction, explanation, label, quotation marks, or other text. Text: {{reference}}
+Figure 13: MELABench eurlexsum_mlt prompt used for closed-source models.
+maltese_news_headlines Prompt
+Write a headline in Maltese for the following news article. Return only the Maltese headline:
+no introduction, explanation, label, quotation marks, or other text. Article: {{text}}
+Figure 14: MELABench maltese_news_headlines prompt used for closed-source models.
+
+
+Original English (Alpaca)
+Machine-Translated Maltese
+No error to correct in the translated question.
+Q: Edit the sentence “She walking to school”
+Q: Ikkoreġi s-sentenza “Hija miexja lejn l-iskola.”
+A: She is walking to school.
+A: Hija miexja lejn l-iskola.
+Not the correct alphabetical order in Maltese (kept the same order as English).
+Q: Re-order the following list of elements in an
+alphabetical order. INPUT: Grapes, Apple,
+Banana
+Q: Irranġa mill-ġdid il-lista ta’ elementi li ġejja
+f’ordni alfabetiku. INPUT: Għeneb, Tuffieħa,
+Banana
+A: Apple, Banana, Grapes
+A: Tuffieħa, Banana, Għeneb
+Translation corrected across question and answer, but the outcome changed (no duplicate characters).
+Q: Given a string, return the characters that
+occurs only once. INPUT: hello
+Q: Mogħtija katina, irritorna l-karattri li jseħħu
+darba biss. INPUT: bonġu
+A: The character that occurs only once in the
+input string ‘hello’ is ‘h’, ‘e’ and ‘o’. So the
+output will be: ‘heo’
+A: Il-karattri li jseħħu darba biss fil-katina
+tal-input ‘bonġu’ huma ‘b’, ‘o’, ‘n’, ‘ġ’ u ‘u’.
+Għalhekk l-output ikun: ‘bonġu’
+Literal translation of a name
+Q: Given a musical artist and a theme, generate a
+song title. INPUT: Coldplay, Nature
+Q: Mogħti artist mużikali u tema, iġġenera titlu ta’
+kanzunetta. INPUT: Coldplay, Natura
+A: “Whispers in the Wild”
+A: “Tpespisiet fis-Selvaġġ”
+Table 6: Analysis of the machine translated Alpaca data.
+LLM-as-judge System Prompt
+Please act as an impartial judge and evaluate the quality of the responses provided by two
+AI assistants to the user question displayed below. The language is Maltese. You should
+choose the assistant that follows the user's instructions and answers the user's question
+better. Your evaluation should consider factors such as the helpfulness, relevance,
+accuracy, depth, creativity, and level of detail of their responses. Avoid any position
+biases and ensure that the order in which the responses are presented does not influence
+your decision. Do not allow the length of the responses to influence your evaluation. Do
+not favour particular assistant names. Be as objective as possible. Your response must
+consist of exactly one letter: output "A" if Assistant A is better, "B" if Assistant B is
+better, and "C" for a tie.
+Prompt:
+[[model_prompt]]
+Model A:
+[[model_a_response]]
+Model B:
+[[model_b_response]]
+Figure 15: System prompt used GPT-5.6 Sol preference evaluation.
+
+
+Input
+Sentiment
+SIB-200
+Taxi1500
+News Cat-
+egories
+Multi-
+EURLex
+Belebele
+Macro-F1
+Macro-F1
+Macro-F1
+Macro-F1
+Macro-F1
+Accuracy
+Aya-101
+Base Model
+78.1
+50.2
+29.5
+31.5
+18.5
+76.6
+MELABench
+79.9
+72.9
+26.9
+48.9
+44.8
+72.8
+MELABench + Alpaca
+77.4
+68.3
+25.7
+45.8
+43.9
+73.2
+MELABench + Alpaca + Corpus
+78.1
+60.0
+16.0
+39.2
+32.0
+70.2
+Llama 3 Instruct 8B
+Base Model
+77.4
+25.8
+6.3
+23.9
+15.3
+27.7
+MELABench
+73.4
+80.4
+51.4
+48.6
+47.5
+57.4
+MELABench + Alpaca
+79.9
+77.4
+42.2
+48.6
+48.9
+54.9
+MELABench + Alpaca + Corpus
+77.1
+39.5
+18.9
+39.2
+28.3
+48.9
+Qwen3.5 9B
+Base Model
+76.8
+46.0
+19.8
+12.6
+15.1
+86.1
+MELABench
+78.7
+83.1
+62.8
+49.7
+49.5
+84.2
+MELABench + Alpaca
+79.6
+80.0
+60.6
+45.5
+47.1
+86.7
+MELABench + Alpaca + Corpus
+76.8
+45.9
+9.2
+34.6
+33.4
+81.8
+Qwen3.5 4B
+Base Model
+76.3
+11.5
+7.0
+7.2
+15.4
+71.1
+MELABench
+74.0
+79.1
+53.8
+48.7
+49.3
+68.2
+MELABench + Alpaca
+75.1
+80.0
+57.8
+48.8
+47.5
+79.4
+MELABench + Alpaca + Corpus
+78.9
+36.2
+19.1
+34.9
+29.1
+72.2
+Qwen3.5 0.8B
+Base Model
+64.4
+6.4
+4.2
+1.8
+11.4
+38.1
+MELABench
+63.8
+58.5
+23.3
+41.2
+40.1
+29.9
+MELABench + Alpaca
+67.9
+61.8
+15.2
+37.2
+30.7
+28.4
+MELABench + Alpaca + Corpus
+54.6
+7.5
+4.2
+19.0
+12.1
+25.9
+Closed-Source Models
+GPT-5 Nano
+52.1
+76.9
+37.3
+31.1
+36.8
+55.0
+GPT-5.6 Sol
+87.8
+89.5
+66.8
+36.1
+52.3
+95.2
+Table 7: Zero-shot prompting results on MELABench NLU tasks for models with various language adaptation
+strategies. The best scores for each model are shown in bold.
+Annotator Instructions
+For each comparison, read the Maltese question and both responses. Choose exactly one
+checkbox: Model A wins, Model B wins, or Tie. Do not infer model identity from wording.
+The pair ID is only an opaque reference for later matching.
+Figure 16: Annotation instructions used for human preference evaluation.
+
+
+Input
+OPUS-100
+Flores-200
+WebNLG
+EUR-Lex-
+Sum
+News
+Headlines
+ChrF
+ChrF
+ChrF
+Rouge-L
+Rouge-L
+Aya-101
+Base Model
+56.6
+52.3
+37.7
+7.7
+27.6
+MELABench
+64.3
+56.1
+43.4
+0.7
+33.8
+MELABench + Alpaca
+63.7
+55.7
+42.6
+0.9
+33.3
+MELABench + Alpaca + Corpus
+62.6
+55.9
+40.5
+1.8
+32.5
+Llama 3 Instruct 8B
+Base Model
+41.8
+42.3
+7.8
+7.1
+25.3
+MELABench
+60.2
+46.0
+43.5
+1.4
+30.3
+MELABench + Alpaca
+59.1
+48.1
+42.8
+4.7
+29.8
+MELABench + Alpaca + Corpus
+50.1
+43.5
+40.0
+3.1
+27.0
+Qwen3.5 9B
+Base Model
+59.7
+52.5
+41.3
+2.7
+26.1
+MELABench
+67.1
+54.0
+42.8
+2.2
+32.4
+MELABench + Alpaca
+65.8
+53.8
+42.4
+1.9
+31.4
+MELABench + Alpaca + Corpus
+58.5
+49.6
+45.8
+4.2
+27.4
+Qwen3.5 4B
+Base Model
+53.7
+44.6
+35.6
+3.3
+25.2
+MELABench
+64.3
+48.2
+41.4
+2.6
+30.3
+MELABench + Alpaca
+62.7
+49.3
+40.7
+1.3
+30.4
+MELABench + Alpaca + Corpus
+51.3
+41.8
+40.9
+2.9
+24.4
+Qwen3.5 0.8B
+Base Model
+19.5
+15.1
+27.0
+5.2
+14.9
+MELABench
+48.1
+30.9
+35.2
+2.3
+23.9
+MELABench + Alpaca
+41.5
+26.8
+32.8
+1.9
+22.5
+MELABench + Alpaca + Corpus
+15.0
+11.9
+19.9
+6.0
+14.9
+Closed-Source Models
+GPT-5 Nano
+53.9
+51.2
+25.4
+14.7
+31.2
+GPT-5.6 Sol
+74.1
+72.0
+57.4
+12.0
+33.2
+Table 8: Zero-shot prompting results on MELABench NLG tasks for models with various language adaptation
+strategies. The best scores for each model are shown in bold.

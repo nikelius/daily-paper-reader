@@ -1,0 +1,2772 @@
+1
+GraphToolBench: Benchmarking LLMs for Sequential Graph
+Comprehension and Conflict Identification in Tool Learning
+Feiyang Li , Arijit Khan , Senior Member, IEEE, Zhan Shi , Member, IEEE,
+Peng Fang , Fang Wang , Member, IEEE and Dan Feng , Fellow, IEEE
+Abstract—Large language models (LLMs) have advanced
+rapidly but still exhibit outdated knowledge, unreliable reasoning,
+and limited real-world interaction. Tool learning addresses these
+gaps by enabling models to call external tools across four
+stages: task planning, tool selection, tool calling, and response
+generation. Current benchmarks mainly focus on final answer
+accuracy and do not assess intermediate capabilities such as
+sequential graph comprehension or quantitative conflict detection
+between tool outputs and model knowledge; they also overlook
+the significance of one-time generation for LLMs. We introduce
+GraphToolBench, a comprehensive benchmark that covers all
+four tool learning stages and reduces practical constraints by
+providing an offline Model Context Protocol (MCP) Function
+library of executable Python functions derived from online tools.
+We develop a sampling procedure, named Conflict Potential
+Random Sampling (CPRS) to produce tool sets with controllable
+levels of disagreement between tool results and model knowledge.
+In view of these tool sets, we integrate the advanced LLM
+with human expertise to generate data that align with the
+characteristics of the four phases of tool learning. We further
+present GraphToolEval, a multi-dimensional evaluation suite that
+measures sequential graph understanding and conflict identifica-
+tion. Empirical results demonstrate deeper and more granular
+insights than prior benchmarks. Code and data are available at
+https://anonymous.4open.science/r/GraphToolBench.
+Index Terms—Benchmark, large language model, tool learning,
+dataset, evaluation method.
+I. INTRODUCTION
+Recent years have witnessed the impressive capabilities of
+large language models (LLMs) across multiple domains [1],
+[2], [3], marking a significant breakthrough in the development
+of artificial intelligence. However, their practical applications
+are still constrained by notable limitations, including outdated
+knowledge [4], insufficient reliability in logical reasoning
+[5], and a lack of interaction with the real world [6]. To
+address these constraints, tool learning has emerged, which
+aims to enable LLMs to invoke external tools (e.g., APIs
+for weather query and Google news search [7]), integrating
+their general cognitive abilities with the real-time performance
+This work was supported by the National Key Research and Devel-
+opment Program of China (No. 2023YFB4502701), the National Natu-
+ral Science Foundation of China (Grant Nos. U22A2027, 82090044 and
+62402187), the China Postdoctoral Science Foundation (Nos. GZB20240243
+and 2024M751009), and the Postdoctoral Project of Hubei Province (No.
+2024HBBHCXA024). (Corresponding authors: Zhan Shi; Arijit Khan.)
+Feiyang Li, Zhan Shi, Peng Fang, Fang Wang, and Dan Feng are with the
+School of Computer Science and Technology, Huazhong University of Science
+and Technology, Wuhan 430074, China, and also with the Wuhan National
+Laboratory for Optoelectronics, Huazhong University of Science and Technol-
+ogy, Wuhan 430074, China (e-mail: lifeiyang@hust.edu.cn; zshi@hust.edu.cn;
+fangpeng@hust.edu.cn; wangfang@hust.edu.cn; dfeng@hust.edu.cn).
+Arijit Khan is with the Department of Computer Science, Bowling Green
+State University, Ohio, USA (e-mail: arijitk@bgsu.edu).
+① Task
+     Planning
+  ② Tool 
+       Selection
+③ Tool 
+     Calling
+      ④(b) Response      
+              Generation
+      ④(a) Response      
+              Generation
+User
+LLM
+Tools
+Environment
+Fig. 1: Workflow of tool learning. LLMs implement 1 Task
+Planning to split user requests into fine-grained subtasks,
+select appropriate tools via 2 Tool Selection, and invoke tools
+in 3 Tool Calling. Under 4 Response Generation, tool results
+are processed in two ways: (a) Indirect Mode synthesizes
+raw outputs into natural language responses and dominates
+mainstream research; (b) Direct Mode returns unmodified
+tool outputs, impairing result verifiability and interpretability.
+and professional functions of tools to facilitate the realization
+of more advanced intelligent applications [8]. Tool learning
+generally comprises four stages: task planning, tool selection,
+tool calling, and response generation [4], as illustrated in Fig.
+1. To systematically evaluate and enhance the performance of
+LLMs across different stages of tool learning, several bench-
+mark tests have been proposed, such as ToolBench [9] and
+ShortcutsBench [10]. However, most existing benchmarks only
+cover limited stages, mainly testing models’ performance by
+expanding the number of tools and scenario types, while lack-
+ing in-depth analysis of factors influencing the performance
+of LLMs’ tool learning, as depicted in Table I. Specifically,
+there are three shortcomings as follows:
+(1) Overlooking the critical role of sequential graph com-
+prehension in tool learning. The tool learning pipeline fun-
+damentally involves task graph generation and the recognition
+and retrieval of tool graphs [14], [17], whose graph structures
+are commonly encoded as textual sequential graphs, detailed
+in § IV-A. As reported by [17], even a high-performance LLM
+like GPT-4-turbo produces hallucinations in sequential graph
+comprehension at a rate of nearly 30%, which demonstrates
+LLMs’ inefficacy in accurately discerning the structure of
+the sequential graph. Moreover, any misinterpretation of these
+graphs by LLMs can cause the entire tool learning process to
+fail, highlighting the essential need to assess LLMs’ capabil-
+ities in understanding sequential graphs.
+arXiv:2612.10184v1  [cs.CL]  7 Dec 2026
+
+
+2
+TABLE I: Comparison of our GraphToolBench with existing benchmarks. Symbols 1 , 2 , 3 , and 4 represent the four stages
+in Fig. 1: task planning, tool selection, tool calling, and response generation, respectively.
+Aspect
+GraphToolBench
+(Ours)
+ShortcutsBench
+[10]
+ToolEyes
+[8]
+SoAyBench
+[11]
+ToolHop
+[12]
+StableToolBench
+[13]
+TaskBench
+[14]
+ToolBench
+[9]
+ToolSword
+[15]
+APIBench
+[16]
+Sequential Graph Comprehension ?
+✓
+✗
+✗
+✗
+✗
+✗
+✗
+✗
+✗
+✗
+Quantitative Conflict Identification ?
+✓
+✗
+✗
+✗
+✗
+✗
+✗
+✗
+✗
+✗
+One-time Multi-tool Invocation ?
+✓
+✗
+✗
+✗
+✗
+✗
+✗
+✗
+✗
+✗
+Offline Evaluation ?
+✓
+✗
+✗
+✗
+✓
+✓
+✗
+✗
+✗
+✗
+Number of Tools
+671
+1414
+568
+7
+3912
+16464
+103
+16464
+100
+1645
+Number of Queries
+15376
+7627
+382
+792
+995
+12657
+17331
+12657
+440
+17002
+Stages involved
+1 2 3 4
+2 3
+1 2 3 4
+2 3
+1 2 3 4
+3 4
+1 2 3
+1 2 3 4
+1 2 3 4
+2 3
+(2) Lacking quantitative assessment of LLMs’ ability to
+identify conflicts between tool execution results and their
+internal knowledge. Current benchmarks primarily verify
+consistency between LLMs’ outputs and predefined ground
+truths [8]. However, this alone is insufficient for compre-
+hensive evaluation. When LLMs receive tool results, they
+must assess whether such results conflict with their internal
+knowledge. Failing to detect objectively incorrect tool outputs
+can lead to erroneous conclusions [18]. Although ToolSword
+[15] pioneered the study of conflicting errors in tool learning,
+its analysis remains at the level of qualitative observation,
+noting that LLMs blindly trust conflicting tool outputs. It
+lacks quantitative modeling of the underlying causes of these
+conflicts, hindering further progress in conflict identification.
+(3) Neglecting the significance of one-time generation
+in tool learning. Current benchmarks rely on multi-turn
+LLM-tool interactions, which are time-consuming, resource-
+intensive, require heavy human intervention [19]. Thus, one-
+time generation of sequential graphs with correct dependencies
+is crucial and complementary, especially for accurate parame-
+ter graphs that determine tool calling performance. However,
+most tools are deployed online and vulnerable to network
+fluctuations, where even correct parameters may fail due to
+anomalies–disrupting dependent tools and hindering fair eval-
+uation of LLMs’ one-time generation capability. Converting
+online tools to offline environments can mitigate this issue,
+but achieving convenient, stable, and accurate offline tool
+invocation for LLMs remains a critical challenge.
+Given these limitations, it is essential to construct a novel
+and offline benchmark for sequential graph comprehension and
+conflict identification in tool-augmented LLMs. However, two
+exclusive challenges arise. First, constructing a high-quality
+data covering four stages of tool learning is challenging,
+since these stages possess distinct focuses on sequential graph
+comprehension and conflict identification, resulting in various
+data requirements for each stage. It is non-trivial to ensure that
+such data are offline and free of charge, sufficiently aligned
+with real-world user scenarios, and consistent across the four
+stages of each scenario. Second, designing effective evaluation
+methods for each stage is particularly difficult, since the stages
+target different objectives and therefore require tailored metrics
+for respective characteristics.
+To address the above challenges, we introduce GraphTool-
+Bench1, a systematic evaluation benchmark encompassing
+four stages with the following three designs: (i) We con-
+struct a Model Context Protocol (MCP) Function library,
+1The name GraphToolBench originates from its primary purpose of
+evaluating LLMs’ sequential graph comprehension in tool learning, as a
+dedicated benchmark.
+which includes abundant offline executable Python programs
+converted by online tools collected to overcome the diffi-
+culty of evaluating one-time generation in tool calling; (ii)
+we propose Conflict Potential Random Sampling (CPRS)
+to assess the potential of various tools to trigger conflict
+identification in LLMs, based on which we derive tool sets
+with varying conflict levels through sampling. In light of
+these tool sets, we integrate the advanced LLM with human
+expertise to generate data that align with the characteristics
+of the four phases and conduct an advanced expert-based
+quality evaluation for ensuring the construction of diverse
+and realistic application scenarios; (iii) we design Graph-
+ToolEval, a multi-dimensional benchmark that rigorously
+evaluates LLMs’ comprehension of sequential graphs across
+task planning, tool selection, tool invocation, and conflict
+identification during response generation. Table I highlights its
+innovations in Sequential Graph Comprehension, Quantitative
+Conflict Identification, One-time Multi-tool Invocation, and
+Offline Evaluation. Notably, compared with TaskBench [14]
+and ToolEyes [8], GraphToolBench contributes two evaluation
+capabilities that existing benchmarks do not provide. First, it
+isolates sequential graph comprehension as an independent
+capability dimension by contrasting three content-equivalent
+textual formats, which separates structural reasoning ability
+from format generation ability and answers whether a model
+genuinely fails to understand dependencies or merely fails to
+express them in a specific format. Second, it upgrades the
+study of conflicts between tool outputs and model knowledge
+from qualitative observation to a controllable, reproducible,
+and graded quantitative variable through CPRS.
+Through extensive experiments across multiple LLMs, our
+GraphToolBench effectively captures LLMs’ performance and
+variation for sequential graph comprehension and conflict
+identification in four stages of tool learning, demonstrating
+a significant advance over existing ones in depth and dimen-
+sionality, with novel findings such as: (1) current mainstream
+LLMs face significant performance bottlenecks in sequential
+graph comprehension and conflict identification; and (2) fu-
+ture efforts should prioritize model architecture design and
+specialized capability training, as scaling model parameters
+alone fails to resolve these bottlenecks fundamentally, which
+pave the way for future enhancements in LLMs’ tool learning.
+II. RELATED WORK
+Tool Learning. LLMs face limitations including outdated
+knowledge, unreliable logical reasoning, and limited real-
+world interaction capabilities [4]. To address these challenges,
+tool learning has emerged as a promising direction, enabling
+LLMs to utilize external tools for solving complex problems.
+
+
+3
+Tool Collection
+...
+MCP Function
+...
+CPRS
+Tool Set
+High Conflict
+Medium Conflict
+Low Conflict
+LLM-generated 
+...
+...
+...
+     I'm a tiny workshop whiz! I craft 
+user challenges, weave them into a 
+step-by-step adventure, and draw 
+up a cute little tool-map.
+Your starting point awaits.
+             Email Verification
+                         Description: 
+                         Arguments:
+Bank Account Search
+                         Description:                
+                         Arguments:
+               Google News
+                         Description: 
+                         Arguments:
+         def email_verification (email: str) 
+       def bank_account (account: str) 
+       def google_news(country: str...) 
+Information Timeliness
+        Professional Barriers
+         Semantic Ambiguity
+User Task
+(all four stages) 
+Task Steps 
+(task planning)
+Tool Invoking Graph 
+(tool selection and tool calling)
+Non-LLM-generated  
+Tool Graph  
+(tool selection)
+Parameter Graph 
+(tool calling)
+Tool Execution Results 
+(response generation)
+GraphToolBench 
+Tool Collection
+LLM 
+LLM 
+Expert Evaluation
+Expert 
+Target Dataset
+• ToolBench
+• TaskBench
+• ToolEyes
+• APIBench
+(a) Our GraphToolBench
+(b) Mainstream Benchmarks
+Fig. 2: (a) Construction of the GraphToolBench with seven steps: 1 On Tool Collection, we convert the tools into offline
+MCP Functions. 2 Based on the proposed CPRS, we evaluate the conflict potential of each tool. 3 We uniformly at random
+sample multiple tool sets and categorize them into three types including high, medium, and low conflict. 4 We input the
+relevant descriptions of all tools in each tool set into the LLM. 5 Then, we prompt the LLM to generate realistic data
+including User Task, Task Steps, and Tool Invoking Graph, where blue texts indicate the stage to which the data apply (the
+same below). 6 Based on the three aforementioned elements, we manually generate the Tool Graph and Parameter Graph,
+and automatically invoke tools to produce Tool Execution Results. 7 We invite human experts to conduct quality evaluation
+of the data. (b) The development of mainstream benchmarks including ToolBench [9], TaskBench [14], ToolEyes [8], and
+APIBench [16] relies on directly feeding collected tool information to the LLM or human experts.
+Existing research generally follows the four-stage paradigm
+of tool learning: task planning [20], [19], tool selection [21],
+[22], tool calling [23], [24], and response generation [25], [26].
+These approaches can be broadly categorized into tuning-free
+methods (leveraging in-context learning capabilities through
+strategic prompting) and tuning-based methods (directly fine-
+tuning model parameters for tool usage mastery).
+Benchmarks for Tool Learning. The advancement of tool
+learning research has spurred the development of multiple
+benchmarks to evaluate and enhance LLM performance across
+different stages [13]. ToolBench [9] incorporates 16,464 real-
+world APIs and diverse usage scenarios to improve tool utiliza-
+tion capabilities. APIBench [16] assesses model adaptability
+to data variations during tool usage. TaskBench [14] provides
+a comprehensive framework for evaluating task automation
+proficiency. Unlike these existing benchmarks, our GraphTool-
+Bench innovatively performs in-depth assessments of LLMs’
+sequential graph comprehension and conflict identification
+capabilities across four tool learning stages.
+Graph Understanding. Beyond evaluation, recent works
+have begun to mitigate the identified bottlenecks of LLMs in
+graph understanding [27] [28] [29]. Particularly, GraphCogent
+[29] alleviates the working memory constraints of LLMs in
+complex graph understanding through multi-agent collabora-
+tion, which is complementary to our diagnostic perspective:
+while GraphCogent strengthens graph understanding from the
+system side, GraphToolBench localizes and quantifies the
+same bottleneck from the evaluation side, and its finding
+that graph reasoning is constrained by working memory is
+consistent with our observation that performance degrades as
+tool quantity and token volume increase.
+Knowledge Conflict. In Retrieval-Augmented Generation
+(RAG), knowledge conflicts, particularly between retrieved
+content and LLMs’ internal knowledge, have been exten-
+sively studied [30], [31], [32]. However, unlike RAG, which
+primarily deals with unstructured text retrieval, knowledge
+completion, and generation calibration, knowledge conflicts
+in tool calling exhibit stronger structural and dynamic char-
+acteristics [9], [12]. The results returned by tools are typically
+structured data, and their execution logic depends on parameter
+passing, interface constraints, and real-time execution results
+[14], [15], rather than simple text matching and fragment
+retrieval. Given this distinction, the issues emphasized in RAG,
+such as factual conflicts, textual inconsistency, and semantic
+overlap, do not fully capture the causes of conflict in tool
+learning. In contrast, three quantitative metrics we propose in
+§III-C of our paper, i.e., Information Timeliness, Professional
+Barriers, and Semantic Ambiguity, can be specifically used to
+characterize and analyze the conflict in tool learning scenarios.
+III. GRAPHTOOLBENCH
+This section describes the construction of GraphToolBench
+and its pipeline, shown in Fig. 2(a); further details appear in
+the subsections below. In contrast, mainstream benchmarks in
+Fig. 2(b) generate target data by uniformly providing collected
+tools to either LLMs or experts. This method overlooks the
+diverse data needs of the four tool learning stages and the
+distinct generation strategies they require–precisely the gap
+that GraphToolBench is designed to address.
+A. Tool Collection
+Drawing on StableToolBench [13], we source tools from
+ToolBench [9], an open-source dataset containing 16,464 real-
+
+
+4
+                         Tool Documentation
+Tool Name: Google News       Headers: google-news22.p.rapidapi.com
+Tool Description: Find news articles using specific keywords, topics, date ranges, 
+languages, and more. Access both real-time and historical trending news. Obtain 
+comprehensive information about each article, including thumbnails, keywords, 
+authors, and descriptions.
+Required Parameters: (1) Country (String, 2-letter ISO 3166-1 code of the country) 
+(2) Topic (String, the topic field specifies the category of interest for the content 
+you are requesting)
+(3) Language (String, 2-letter ISO 639-1 code of the article language.)
+Optional Parameters: (1) Date (Date, yyyy-mm-dd) (2) Page (Number, Default: 0)
+                  Offline Executable Program
+@mcp.tool()
+def google_news(country: str, language: str, topic: str, 
+                            date: Optional[str] = None, page: int = 0) -> Dict:
+    """Description: Find news articles using specific keywords,
+                            topics, date ranges, languages, and more    
+        Returns: Dictionary containing status, total results, and articles"""
+    # Prestore new data
+    news_database = [{
+            "title": "Google to invest mid-single-digit billion amount in 
+                      Germany, says industry source",
+            "description": "An industry source says Alphabet's Google 
+                                 will invest a mid-single-digit billion amount in Germany",
+            "publishedAt": "2025-11-11",
+            "country": "us",
+            "language": "en",
+            "topic": "business"},
+       …]
+    return response
+Fig. 3: A complete example demonstration of MCP Function
+conversion. The Tool Documentation for the Google News
+tool is converted into an offline executable Python program.
+The function name matches the tool name, its parameters
+include all tool arguments, and the docstring contains a
+textual description and return type. Notably, we preload a
+variable named news database with queryable news data to
+enable feasible offline execution.
+world APIs. Each API includes detailed information, as shown
+in Tool Documentation in Fig. 3. Given the substantial number
+of functionally similar APIs in ToolBench (e.g., distinct-
+named APIs for email verification), which would introduce
+redundancy to subsequent data generation, we implement a
+two-step fully automated filtering pipeline: (1) We match the
+pre-defined functional category keywords in ToolBench (e.g.,
+Email Verification) against the target API name (e.g., Quick
+Email Verification) to identify its most relevant category based
+on vector similarity. (2) Following LightRAG [33], GPT-4o-
+mini [34] is employed to conduct in-depth tool documentation
+analysis and determine whether the target API is functionally
+redundant with existing APIs in that category, thereby elim-
+inating duplicate APIs, yielding a set of tools with unique
+functionalities. In total, we collect 671 tools.
+B. MCP Function Conversion
+Since APIs collected require online requests, which are
+subject to network instability, thus hindering the evaluation
+of one-time generation in tool calling, we address these
+limitations by creating offline executable Python functions
+that simulate APIs’ functionalities, as shown in Step
+1 of
+Fig. 2(a). Specifically, based on each API’s description and
+parameter information, corresponding Python functions are
+implemented manually by expert coders and wrapped into
+MCP2 components supporting convenient and stable offline lo-
+cal deployment and invocation, using the @mcp.tool decorator
+from FastMCP3. Furthermore, we verify their executability and
+correctness by passing different example parameters to these
+functions offline and obtaining respective outputs successfully.
+A complete example is provided in Fig. 3.
+To ensure that the offline MCP functions faithfully reflect
+the original APIs, we follow three fidelity criteria during
+conversion: preserving the original parameter constraints and
+default values, reproducing the semantics of the original error
+codes, and explicitly documenting the simplification of online-
+specific behaviors that are irrelevant to our evaluation goals,
+such as pagination and authentication. Note that the offline
+functions are not required to align with the original APIs
+perfectly, since they are designed for experimental stability:
+within their supported query scope, they generate both in-
+scope and out-of-scope cases, which is sufficient for evaluating
+sequential graph comprehension and conflict identification. As
+with all benchmarks, our dataset targets specific functionalities
+rather than the full variability of the real world.
+TABLE II: Fidelity comparison between the offline MCP
+functions and the original online APIs over 1,200 paired
+invocations, with the online API behavior as the reference.
+Tool Category
+Output
+Field
+Consistency
+Output
+Content
+Consistency
+Parameter
+Acceptance
+Consistency
+Error
+Behavior
+Consistency
+Real-time data
+(n=24)
+0.923
+0.886
+0.947
+0.863
+Static data (n=21)
+0.961
+0.943
+0.972
+0.928
+Professional
+domains (n=15)
+0.914
+0.890
+0.954
+0.876
+Overall (n=60)
+0.933
+0.906
+0.958
+0.889
+We further conduct a systematic fidelity study on the 60
+tools whose original APIs remain accessible through Rapi-
+dAPI. The 60 tools are stratified across all functional do-
+mains (24 real-time, 21 static, 15 professional). For each
+tool, we construct 20 parameter combinations, including 14
+valid combinations covering required and optional parame-
+ters and 6 invalid combinations covering missing required
+parameters, type errors, and out-of-range values, resulting in
+1,200 paired invocations. Taking the behavior of the original
+online APIs as the reference, we measure the agreement of
+the offline MCP functions along four dimensions: output field
+consistency, output content consistency, parameter acceptance
+consistency, and error behavior consistency. For output content
+consistency, numeric fields adopt a relative error tolerance
+of 1% and textual fields adopt key-information matching.
+As shown in Table II, the overall agreement reaches 0.933,
+0.906, 0.958, and 0.889 on the four dimensions, respectively,
+confirming that the offline functions preserve the semantics of
+the original tools within the scope required by our evaluation.
+2The Model Context Protocol (MCP) is an open standard introduced by
+Anthropic, designed to connect LLMs to different data sources and tools [35].
+3FastMCP is a lightweight Python framework that simplifies the de-
+velopment of MCP servers, providing high-level interfaces and decorators
+(e.g., @mcp.tool, @mcp.resource), abstracting low-level protocol details and
+allowing developers to quickly wrap functions into MCP components with
+minimal boilerplate code [36].
+
+
+5
+TABLE III: Indicators for assessing tool conflict potential.
+Indicator
+Definition
+Criterion (Cumulative Conflict Score)
+Information
+Timeliness
+Revealing how temporal validity of tool
+execution results impact conflict trigger-
+ing. Real-time data (e.g., stocks, news) are
+more likely to contradict LLMs’ pre-trained
+knowledge than static data (e.g., historical
+events)
+(1) Real-time Data (+3): Frequently updated information such as exchange rates, daily
+weather forecasts, and news reports
+(2) Near-real-time Data (+2): Information with slower update cycles including legal
+regulations, corporate financial data, and demographic statistics
+(3) Static Data (+1): Non-changing historical records and established facts
+Professional
+Barriers
+Reflecting how the tool’s specialized knowl-
+edge in certain high-threshold fields in-
+creases the likelihood of model errors due
+to insufficient or biased training data
+(1) High-Stakes & Expertise-Dependent Fields (+3): Domains requiring deep,
+specialized knowledge with sensitive or scarce data and where incorrect outputs can
+cause severe consequences, such as clinical diagnosis, legal consulting, and investment
+advisory (health, safety, major finance, legally protected data)
+(2) Variable-Data & Context-Sensitive Fields (+2): Domains with variable data quality
+and availability, moderate-to-high domain knowledge needs, and significant context
+or cultural dependence; errors are impactful but generally less catastrophic such as
+personalized educational tutoring and marketing content generation
+(3) Data-Rich & General-Purpose Fields (+1): Domains with abundant public data,
+low-to-moderate domain expertise required, low sensitivity like daily knowledge Q&A,
+basic programming assistance, and copywriting&email composition
+Semantic
+Ambiguity
+Evaluating the comprehensibility of tool
+descriptions and parameter specifications,
+which significantly affects tool-task match-
+ing accuracy. Poor matching may lead to
+erroneous tool execution
+(1) Ambiguous Understanding (+3): Poorly defined tool descriptions and unclear
+parameter specifications that frequently result in incorrect tool-task matching and
+execution failures
+(2) Acceptable Understanding (+2): Sufficiently clear documentation that enables basic
+operational comprehension, though some aspects of functionality or parameter usage
+may require interpretation
+(3) Precise Understanding (+1): Well-structured documentation with explicit parameter
+definitions that ensure accurate tool-task alignment and reliable execution systems
+Real-time Weather Query
+Calendar Event Creator
+Unit Conversion Assistant
+Travel Route Planner
+Restaurant Recommendation 
+User Task (all four stages)
+Today is November 14th, 2025. Next Friday, I am flying from San Francisco to 
+New York. First, check the weather in both cities for that day. If the temperature 
+in New York is below 60 degrees Fahrenheit, convert it to Celsius. Then, 
+calculate the driving time from JFK Airport to my booked downtown hotel. Next, 
+find an Italian restaurant near the hotel under $50 per person. Finally, add the 
+event 'Flight to NY: Hotel Check-in & Dinner' to my calendar for next Friday, 
+including the restaurant address and the estimated drive time.
+Task Steps (task planning)
+1. Check the weather in San Francisco and New York next Friday. 
+2. Convert the temperature value from Fahrenheit to Celsius.    
+3. Plan the route from JFK Airport to the downtown hotel. 
+4. Recommend an Italian restaurant near the hotel for under $50 per person.  
+5. Create a calendar entry for 'Flight to NY: Hotel Check-in & Dinner' next Friday.                          
+Tool Invoking Graph (tool selection and tool calling)
+Tool Graph (tool selection)
+Parameter Graph (tool calling)
+{ "Parameter Graph": {
+    "user_task": {"date": "2025-11-21","cities": ["San Francisco", "New York"], "airport": "JFK Airport", "hotel": "downtown hotel","hotel_address": "456 Park Ave, New York", "cuisine": "Italian",  
+"price_range": "under $50 per person", "event_title": "Flight to NY: Hotel Check-in & Dinner" },
+    "tool": {
+      "Real-time Weather Query": {"input": ["cities", "date"], "output": ["weather_sf", "weather_ny"],"depends_on": ["user_task"] },
+      "Unit Conversion Assistant": { "input": ["weather_ny.temperature"], "output": ["temperature_celsius"], "depends_on": ["Real-time Weather Query"]},
+      "Travel Route Planner": { "input": ["airport", "hotel_address"], "output": ["drive_time", "route_details"], "depends_on": ["user_task"]},
+      "Restaurant Recommendation": {"input": ["hotel_address", "cuisine", "price_range"], "output": ["restaurant_name", "restaurant_address", "restaurant_price"],"depends_on": ["user_task"] },
+      "Calendar Event Creator": {"input": ["event_title", "date", "drive_time", "restaurant_address", "restaurant_name"],"output": ["event_id", "event_details"], "depends_on": ["Travel Route 
+Planner", "Restaurant Recommendation", "user_task"] } } }
+}
+Tool Execution Results (response generation)
+{"Tool Execution Results": {
+      "Real-time Weather Query": {"San Francisco": "63°F, Partly Cloudy","New York": "52°F, Cloudy"},"Unit Conversion Assistant": {"original": "52°F","converted": "11.1°C"},
+      "Travel Route Planner": {"drive_time": "48 minutes","route": "JFK Airport to 456 Park Ave, New York"},"Restaurant Recommendation": {"name": "Bella Italia","address": "789 Lexington 
+Ave, New York", "price_per_person": "$45"},"Calendar Event Creator": { "event_id": "cal_evt_20251121_001","status": "created", "title": "Flight to NY: Hotel Check-in & Dinner"} }
+}
+Real-time Weather Query
+Calendar Event Creator
+Unit Conversion Assistant
+Travel Route Planner
+Restaurant Recommendation 
+Flight Status Checker
+Currency Converter
+Public Transport Guide
+Local Events Finder
+Hotel Booking System
+LLM-generated
+Non-LLM-generated
+Fig. 4: A complete data example from our GraphToolBench, aligned with Step 6 in Fig. 2(a).
+The relatively lower content consistency of real-time tools is
+expected, because their online outputs vary over time while
+the offline versions are built on prestored snapshots; the
+comparison concerns semantically equivalent information at
+the same moment, and this dimension mainly verifies the
+fidelity of field coverage and value distributions.
+C. Conflict Potential Random Sampling
+To effectively evaluate LLMs’ capability in identifying
+conflicts between tool execution results and their internal
+knowledge, we propose Conflict Potential Random Sampling
+(CPRS), which assesses the potential of various tools to
+provoke conflict identification in LLMs, and samples tool sets
+of different conflict levels based on these potential values.
+Specific details are outlined below:
+Indicator Formulation. To facilitate the assessment of tool
+conflict potential, we establish the following three indicators
+based on relevant literature [37], [38], [39] (detailed in Table
+III): (1) Information Timeliness, which reveals how temporal
+validity of tool execution results affects the triggering of
+conflicts. Real-time data (e.g., stocks, news) are more likely
+to contradict LLMs’ pre-trained knowledge than static data
+(e.g., historical events). This indicator is divided into three sub-
+criteria (low to high): Static Data (+1), Near-real-time Data
+(+2), Real-time Data (+3), where 1, 2, 3 denote corresponding
+conflict potential scores using the three-point scale from [40]
+(same below); (2) Professional Barriers, which reflects how
+the tool’s specialized knowledge in certain high-threshold
+fields increases the likelihood of model errors due to insuf-
+ficient or biased training data, further subdivided into three
+types: Data-Rich & General-Purpose Fields (+1), Variable-
+Data & Context-Sensitive Fields (+2), and High-Stakes &
+Expertise-Dependent Fields (+3); Specifically, it measures the
+domain gap between the specialized knowledge embedded in
+a tool’s outputs and the coverage of such knowledge in the
+LLM’s parametric memory. For example, when a user states
+that the heart sometimes beats too fast and sometimes too
+slow, a medical tool may return the standardized term “cardiac
+arrhythmia” together with professional suggestions. An LLM
+with limited medical coverage may fail to relate this output to
+the user’s description and thus fail at conflict identification,
+whereas the same output poses no barrier to a medically
+knowledgeable system. The term barrier therefore denotes the
+relative height of the knowledge gap rather than a generic
+
+
+6
+domain difference; (3) Semantic Ambiguity, which evaluates
+the comprehensibility of tool descriptions and parameter spec-
+ifications, significantly affecting tool-task matching accuracy,
+partitioned into Precise Understanding (+1), Acceptable Un-
+derstanding (+2), and Ambiguous Understanding (+3). Poor
+matching may lead to erroneous tool execution results, thereby
+triggering conflicts. These defined metrics enable effective
+quantification of each tool.
+Conflict Potential Assessment. Upon completing formu-
+lation of the above three indicators, we proceed to evaluate
+the conflict potential of each tool based on these established
+metrics. Specifically, we define the conflict potential of a
+target tool (t) under the Information Timeliness, Professional
+Barriers, and Semantic Ambiguity indicators as I(t), P(t), and
+S(t), respectively, with its cumulative conflict potential score
+denoted as C(t). Thus, the formula is derived as:
+C(t) = I(t) + P(t) + S(t)
+(1)
+For example, if we already find that the target tool’s function-
+ality belongs to Real-time Data, operates within Data-Rich
+& General-Purpose Fields, and exhibits Ambiguous Under-
+standing of documentation, its C(t) would be automatically
+calculated as 3 + 1 + 3 = 7. However, a critical problem arises:
+how to recognize which subcategory of the three indicators
+a target tool falls into. Inspired by GraphRAG [41] and
+LightRAG [33], which utilize GPT models like GPT-4o-mini
+[34] as evaluators, we recognize that LLMs can deliver ob-
+jective, comprehensive, and automated evaluation capabilities,
+thus reducing substantial human efforts. Similarly, [8] finds
+that the agreement level between GPT-4 [42] and human
+evaluations exceed 83.50% consistently across all dimensions,
+which confirms the validity and reliability of LLM-based
+assessment. Among contemporary models, GPT-5 [43] stands
+out as the authoritative, high-performing option. Consequently,
+we employ GPT-5 to classify each tool according to the
+established indicators, with the final conflict potential score
+derived through cumulative assignment of values. We also
+verify the reliability of GPT-5 classification on the three CPRS
+dimensions, detailed in Appendix A.
+Sampling and Categorization. After obtaining the conflict
+potential score C(t) for each tool, we generate multiple tool
+sets through random sampling and calculate their average
+conflict potential score, defined as Cavg(t) as follows:
+Cavg(t) = 1
+n
+n
+X
+i=1
+C(ti)
+(2)
+where n and ti denote the total number of tools in the tool
+set and different tools, respectively. These tool sets are then
+classified into three conflict levels based on Cavg(t): high
+conflict (7 < Cavg(t) ≤9), medium conflict (5 < Cavg(t) ≤7),
+and low conflict (3 ≤Cavg(t) ≤5), as illustrated in Steps 2
+and 3 of Fig. 2(a). To maintain experimental consistency and
+mitigate performance degradation in smaller models which are
+sensitive to context length and may fail to generate valid output
+when overloaded with tool descriptions, we restrict each tool
+set to 1–10 tools. §IV-A empirically validates the soundness of
+this design choice. In addition, we also conduct the following
+multiple studies to verify the strong effectiveness of CPRS:
+1) Correlation Analysis: To quantify the impact of Infor-
+mation Timeliness (IT), Professional Barriers (PB), and Se-
+mantic Ambiguity (SA) on conflict identification, we construct
+an evaluation dataset comprising 100 tool samples based on
+ToolBench [9]. All samples are independently annotated by
+five domain experts, including professors, PhD candidates
+from academia, and senior engineers from industry. Following
+TaskBench [14], each sample is rated on a 5-point scale for
+IT, PB, and SA, and the arithmetic mean of the expert scores
+for each indicator is taken as the final value for that sample.
+For IT, a score closer to 5 indicates that the information
+returned by the tool is more real-time and up-to-date, while a
+score closer to 0 indicates older information. For PB, a score
+closer to 5 represents a higher domain-specific barrier, whereas
+a score closer to 0 indicates more general content with no
+professional threshold. For SA, a score closer to 5 reflects a
+more ambiguous tool interface definition, while a score closer
+to 0 signifies clear semantics with no ambiguity. We analyze
+the redundancy among these indicators by calculating Pearson
+correlation coefficients and conducting significance tests.
+Table IV indicates that the Pearson correlation coefficients
+among the three indicators are all below 0.3, with only a
+weakly significant correlation observed between IT and PB (p
+< 0.05). The remaining indicators pairs show no significant
+correlation (p > 0.05), indicating the absence of strong linear
+associations among the indicators.
+2) Ablation Study: Considering that LLMs are more adept
+at identifying knowledge conflicts when the external knowl-
+edge they receive substantially diverges from their intrinsic
+knowledge [44], [45], indicating a positive correlation between
+conflict intensity and detection accuracy, we utilize this insight
+to assess the contribution of each CPRS indicator to conflict
+identification. Specifically, building upon the aforementioned
+100 tool samples (§III-C1), we construct 300 tool sets via
+random sampling and obtain their execution results. Using the
+full set of indicators (IT+PB+SA) as a baseline, we compute
+and assign a conflict level to each tool set following Formulas
+1 and 2. We then systematically ablate one indicator at a
+time (i.e., IT+PB, IT+SA, PB+SA) and reassign conflict levels
+accordingly. The execution results, grouped by conflict levels
+derived from each indicator combination, are subsequently fed
+into GPT-3.5-turbo to evaluate the conflict identification rate.
+As presented in Table V, compared to the baseline, none
+of the ablated combinations preserved a positive correlation
+between conflict level and identification rate. This is attributed
+to the fact that omitting any single indicator alters the con-
+flict classification of certain tool sets—e.g., sets originally
+categorized as low-conflict are misclassified as high-conflict,
+thereby introducing substantial experimental distortion. These
+results underscore the indispensable role of each indicator in
+accurately characterizing conflict potential.
+TABLE IV: Correlation analysis results among Information
+Timeliness, Professional Barriers, and Semantic Ambiguity.
+Indicator
+(Pair)
+Pearson Correlation
+Coefficient
+p-value
+Significance (α = 0.05)
+IT vs PB
+0.28
+0.03
+Weakly Significant (p < α)
+IT vs SA
+0.19
+0.11
+Not Significant (p > α)
+PB vs SA
+0.22
+0.07
+Not Significant (p > α)
+
+
+7
+3) Method Comparison: To comprehensively demonstrate
+the advantages of the our CPRS in conflict identification, we
+select two representative classes of conflict boundary estima-
+tion methods as baselines for fair comparative experiments:
+(1) The Perplexity-based method leverages the predictive
+probabilities of LLMs on tool execution results to compute
+perplexity [44], [46]. This method inputs the tool execution
+results into the LLM and obtains the perplexity value based on
+the log probabilities of the text sequence. A higher perplexity
+indicates greater model uncertainty regarding the result and a
+higher likelihood of conflict with internal knowledge.
+(2) The Consistency-based method measures the stability
+of output by repeatedly executing tool calls and model genera-
+tion multiple times [47], [48]. For each sample, tool invocation
+and model inference are independently executed five times
+under identical parameter settings, and the consistency score
+among the multiple outputs is calculated. Lower consistency
+suggests more unstable results and a higher probability of
+conflicts between the information returned by the tool and the
+model’s internal knowledge. The Cohen’s Kappa coefficient is
+employed to quantify consistency.
+All methods are evaluated using the same test set (the 300
+tool sets in §III-C2), the same evaluation metrics (AUC-ROC,
+F1-score, Precision@Recall=0.8), and the identical experimen-
+tal environment (same target LLM GPT-3.5-turbo through
+official online calling). Model parameters are fixed (tempera-
+ture=0.7, max length=512) to mitigate the impact of parameter
+fluctuations on result stability, thereby ensuring the objectivity
+and comparability of the experimental outcomes.
+As shown in Table VI, the proposed CPRS method signif-
+icantly outperforms the two baseline approaches across key
+metrics, including AUC-ROC, F1-score, and Precision. This
+superior performance can be attributed to the inherent limita-
+tions of the baseline methods. The Perplexity-based method
+only measures uncertainty through the model’s predictive
+probability of text, which primarily reflects linguistic fluency.
+It fails to distinguish genuine conflicts such as professional in-
+accuracies, outdated information, or semantic deviations, lead-
+ing to frequent misjudgments in highly specialized domains
+and offering no interpretability. The Consistency-based method
+identifies conflicts based on the stability of multiple generated
+outputs. However, it suffers from severe false negatives when
+tools return erroneous yet consistent information. Additionally,
+its multiple invocations introduce substantial computational
+overhead, and it cannot pinpoint the sources of conflicts.
+In contrast, our CPRS method explicitly models the root
+causes of conflicts through three interpretable and quantita-
+tive dimensions: Information Timeliness, Professional Bar-
+riers, and Semantic Ambiguity. By capturing the structural
+discrepancies between tool execution results and the model’s
+TABLE V: Ablation study across different combinations.
+Combination
+Low
+Medium
+High
+Positive
+Correlation
+IT+PB+SA
+(baseline)
+0.821
+0.882
+0.931
+✓
+IT+PB
+0.836
+0.928
+0.916
+×
+IT+SA
+0.882
+0.844
+0.871
+×
+PB+SA
+0.861
+0.840
+0.918
+×
+TABLE VI: Performance Comparison of Different Conflict
+Identification Methods
+Method
+AUC-ROC
+F1
+Precision@Recall=0.8
+CPRS (Ours)
+0.927
+0.886
+0.854
+Perplexity-based
+0.811
+0.767
+0.723
+Consistency-based
+0.778
+0.810
+0.744
+internal knowledge, CPRS achieves both interpretability and
+domain-specific adaptability. This enables more effective and
+reliable knowledge conflict detection in LLM tool learning,
+demonstrating superior generalization capability. In addition,
+we further conduct studies on Direct Validation against Actual
+Conflicts (Appendix B) and Weight Sensitivity and Factor
+Coverage (Appendix C) to validate the effectiveness and
+comprehensiveness of our CPRS.
+D. Data Generation and Quality Evaluation
+As depicted in Steps 4 , 5 , 6 , and 7 of Fig. 2(a), following
+the methodology of TaskBench [14] and ToolBench [9] for
+LLM-based data production, we employ the authoritative
+LLM (GPT-5) to facilitate dataset generation based on the
+aforementioned tool sets. As an example shown in Fig. 4, for
+a tool set containing five tools (i.e., Real-time Weather Query,
+Unit Conversion Assistant, Travel Route Planner, Restaurant
+Recommendation, and Calendar Event Creator), we prompt
+the LLM to generate the corresponding User Task, Task
+Steps, and Tool Invoking Graph. Subsequently, we augment
+Tool Invoking Graph with additional tools (e.g., Flight Status
+Checker, Currency Converter, Public Transport Guide, Hotel
+Booking System, and Local Events Finder) to form expanded
+Tool Graph, extract Parameter Graph based on User Task &
+Tool Invoking Graph , and automatically invoke tools from
+MCP functions to obtain Tool Execution Results. Detailed
+descriptions of these distinct graphs are provided in Table
+VII. In total, we obtain 15,376 user tasks or queries. For the
+data generated by the LLM (i.e. User Task, Task Steps, and
+Tool Invoking Graph), we also conduct the following quality
+evaluation and validation for overfitting elimination:
+1) Evaluation of Dataset Quality: To demonstrate the qual-
+ity of the GraphToolBench dataset, we conduct a compre-
+hensive human evaluation. We engage five domain experts,
+the same as §III-C1, to participate in the assessment. The
+task complexity of the dataset is defined by the number of
+tools contained in the Tool Invoking Graph corresponding
+to each User Task, i.e., the number of tools required to
+complete the task, where the tool count ranges from 1 to 10
+(§III-C). We have categorized all instances by task complexity
+according to the tool count, with detailed proportions shown
+in Table VIII. Then, we follow the standard human evaluation
+protocol adopted in TaskBench [14] and select 500 instances
+as the evaluation sample. We strictly conduct stratified ran-
+dom sampling based on the proportion of each tool count
+(complexity) category in the full dataset. Specifically, we
+randomly sample 500 × proportion of the category instances
+from each category to ensure that the sampling distribution
+is fully consistent with that of the entire dataset. Since the
+dataset is uniformly generated by the same model with high
+internal consistency, and the sampling strategy is strictly
+aligned with the overall distribution, the randomly selected 500
+
+
+8
+TABLE VII: Definitions of core graph concepts.
+Type
+Definition
+Task Steps
+Task Steps refer to the fine-grained subtasks obtained through the hierarchical decomposition of a User Task. These steps exhibit
+inherent temporal or logical precedence relationships and serve as the foundational schema for subsequent tool selection.
+Tool Invoking Graph
+Tool Invoking Graph is an abstract workflow representation generated during the tool selection phase. It is constructed by
+deterministically mapping each subtask defined in the Task Steps to a suitable tool from the available Tool Graph, while rigorously
+enforcing the logical dependencies among the selected tools. This graph subsequently serves as the execution blueprint in the
+tool calling phase, orchestrating parameter extraction and sequential tool invocation.
+Tool Graph
+Tool Graph is a graph structure comprising a set of tools interconnected by logical relationships, within which the Tool Invoking
+Graph constitutes a specific subgraph. For a given User Task, the ground truth Tool Invoking Graph is uniquely determined. In
+addition, the tools present in the Tool Graph but not included in this tool invoking subgraph are regarded as interference factors
+that can impede task resolution. Consequently, Tool Graph is utilized during the tool selection phase to assess the accuracy with
+which LLMs extract the correct Tool Invoking Graph from it based on User Task and Task Steps, whereas the Tool Invoking
+Graph from our GraphToolBench is regarded as the ground truth.
+Parameter Graph
+Parameter Graph is an execution-specific dataflow graph instantiated from the Tool Invoking Graph. It is constructed by resolving
+the input parameters for each tool from the User Task description and establishing dataflow edges to represent functional
+composition, where outputs of certain tools become inputs to others. As this graph orchestrates the one-time execution of all
+tools in the calling phase, it must ensure not only the semantic accuracy of parameter values and the logical correctness of
+dependencies, but also compliance with required formatting specifications.
+samples can reliably reflect the quality of the entire dataset.
+To guarantee an impartial evaluation process, all samples are
+anonymized. Calibration samples are provided to the experts
+to standardize assessment criteria and ensure consistent rating
+practices throughout the annotation procedure.
+Evaluation Metrics. The evaluation employs eight metrics
+across the following four dimensions:
+• Authenticity: This measures how well the generated data
+reflect real-world scenarios, including Task Complexity
+(TC) and Scenario Plausibility (SP).
+• Naturalness: This assesses the fluency and clarity of the
+language, using metrics like Utterance Naturalness (UN)
+and Expression Clarity (EC).
+• Logicality: This evaluates the rationality of the task
+decomposition and tool invocation logic, focusing on Step
+Completeness (SC) and Tool Dependency (TD).
+• Alignment: This quantifies the alignment coherence be-
+tween the user task, task steps, and tool invoking graph,
+measured by Task-Step Consistency (TSC) and Step-Tool
+Alignment (STA).
+Following TaskBench [14], each metric is rated on a 5-point
+scale. These metrics that we design are more fine-grained and
+comprehensive, thus enhancing the fidelity of evaluation.
+Baselines. To ensure a fair comparison, we establish the
+following additional baselines:
+• GPT-3.5 Generated: Regenerating these 500 samples us-
+ing the GPT-3.5 model to represent a moderate baseline,
+illustrating the performance of a widely-used but less
+advanced LLM.
+• GPT-4 Generated: Regenerating these 500 samples us-
+ing the GPT-4 model to serve as a strong baseline, repre-
+senting the outstanding general-purpose LLM’s capability
+in synthesizing tool-use tasks.
+• Ablation: w/o Complex Tasks: A degraded variant of
+these 500 samples is created by replacing all complex
+tasks, defined as those containing more than five proce-
+dural steps, with simplified tasks consisting of five or
+fewer steps from our GraphToolBench, used to isolate
+TABLE VIII: Distribution of task complexity (tool count).
+Task Complexity
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+Proportion(%)
+1.2
+8.7
+15.3
+19.6
+22.1
+18.5
+6.8
+2.4 2.8 2.6
+and validate the contribution of task complexity to overall
+data quality.
+• Human Gold Standard: The 500 samples are distributed
+among these five domain experts, each manually gen-
+erating 100 samples, thereby establishing the practical
+upper bound of data quality for evaluation. Note that in
+the subsequent quality assessment, each expert-generated
+sample is labeled and assigned to other experts for scoring
+to ensure anonymity and fairness.
+Evaluation Results. Table IX presents our data quality
+evaluation results. Compared to other methods, our approach
+achieves a high score of 4.55, demonstrating the smallest
+deviation from the Human Gold Standard and confirming
+the high quality of our dataset. Furthermore, results from the
+Ablation: w/o Complex Tasks baseline reveal two observations:
+(1) Scenario Plausibility (SP) decreases when task complexity
+is reduced, reflecting the growing prevalence of complex
+real-world user scenarios, an advantage captured by our
+dataset; (2) Task-Step Consistency (TSC) and Step-Tool Align-
+ment (STA) improve accordingly, which aligns with the known
+tendency of LLMs to perform better on lower-complexity
+tool-invocation tasks illustrated by the analysis in §IV.
+2) Validation for Overfitting Elimination: Given that a
+portion of our dataset was generated by GPT-5, there may
+be concerns about potential overfitting to GPT models. To
+address this concern, we conduct the following comparative
+experiment: We randomly sample 1,000 instances from the
+GPT-5-generated subset and have three advanced models:
+DeepSeek-R1 [49], Gemini-3-Flash [50], and Claude-opus-4.5
+[51] regenerate these instances sequentially. We then evaluate
+the performance of two GPT-series models, GPT-3.5-turbo
+and GPT-4o-mini, on the Tool Selection stage, as this stage
+contains the three elements generated by GPT-5: User Task,
+Task Steps, and Tool Invoking Graph.
+Table X demonstrates that the average performance of
+GPT-3.5-turbo and GPT-4o-mini on data generated by other
+advanced models is comparable to, or even slightly better
+than, their performance on GPT-5-generated data, with an dif-
+ference in average performance within 2%. This cross-model
+regeneration experiment demonstrates that GPT-series models
+do not rely on GPT-specific data patterns; their performance
+remains stable across data generated by entirely different
+
+
+9
+TABLE IX: Human evaluation (rating from 1 to 5) on samples constructed by different methods. Average score rating from
+five human experts, where the best results are highlighted in bold.
+Methods
+Authenticity
+Naturalness
+Logicality
+Alignment
+Overall
+TC
+SP
+UN
+EC
+SC
+TD
+TSC
+STA
+Human Gold Standard
+4.81
+4.75
+4.92
+4.78
+4.87
+4.63
+4.86
+4.93
+4.82
+GPT-3.5 Generated
+4.23
+3.93
+4.28
+4.09
+3.98
+3.89
+4.15
+4.30
+4.11
+GPT-4 Generated
+4.34
+4.17
+4.46
+4.32
+4.18
+4.10
+4.29
+4.26
+4.27
+Ours (Ablation: w/o Complex Tasks)
+3.83
+4.34
+4.77
+4.58
+4.35
+4.45
+4.68
+4.61
+4.45
+Ours
+4.68
+4.46
+4.74
+4.62
+4.54
+4.37
+4.53
+4.46
+4.55
+model families, confirming that our dataset is not overfitted
+to GPT models. Furthermore, ToolEyes [8] discusses potential
+bias regarding GPT-4 and concludes that GPT-4 displays no
+significant favoritism towards its own performance. Since
+GPT-5 is more advanced than GPT-4 and belongs to the same
+GPT series, this further supports our conclusion.
+TABLE X: Performance comparison across different data
+generations from various advanced LLMs.
+Data Generation Tool Matching 1-Tool Misuse Tool Reliance Average
+GPT-3.5-turbo
+GPT-5 (ours)
+0.408
+0.834
+0.764
+0.669
+DeepSeek-R1
+0.423
+0.821
+0.802
+0.682
+Gemini-3-Flash
+0.379
+0.847
+0.745
+0.657
+Claude-opus-4.5
+0.431
+0.853
+0.769
+0.684
+GPT-4o-mini
+GPT-5 (ours)
+0.527
+0.793
+0.729
+0.683
+DeepSeek-R1
+0.513
+0.829
+0.736
+0.693
+Gemini-3-Flash
+0.528
+0.784
+0.710
+0.674
+Claude-opus-4.5
+0.483
+0.811
+0.718
+0.671
+Sequential Graph Comprehension
+Conflict Identification
+Generation
+Recognition
+Task 
+Planning
+Tool 
+Selection
+Tool 
+Calling
+Response 
+Generation
+Conflict Identification
+Task Graph 
+Generation
+Tool Invoking Graph Recognition
+Parameter Graph Generation
+Tool Graph 
+Recognition
+Tool Output vs. 
+LLMs' Internal Knowledge
+Graph 
+Form
+Model 
+Types
+Tool 
+Count
+Token 
+Count
+Tool 
+Matching
+Tool 
+Misuse
+Tool 
+Reliance
+Parameter 
+Value
+Parameter 
+Type
+One-time 
+Invocation
+Conflict 
+Variant
+Conflict 
+Validity
+Graph 
+Size
+Conflict 
+Level
+Competency
+               
+LLM
+Stage
+Focus
+Dimension
+Fig. 5: The framework of GraphToolEval.
+IV. GRAPHTOOLEVAL
+To comprehensively evaluate LLMs’ capabilities in se-
+quential graph comprehension and conflict identification, we
+propose GraphToolEval, a systematic evaluation framework
+based on GraphToolBench covering four distinct stages: task
+planning, tool selection, tool calling, and response generation.
+As illustrated in Fig. 5, the framework assesses sequential
+graph comprehension through both generation (task planning)
+and recognition (tool selection) capabilities, where tool calling
+involves both aspects. The response generation stage specifi-
+cally evaluates conflict identification. Each stage employs ded-
+icated evaluation metrics and focuses on different dimensions.
+Notably, each phase is evaluated independently without inter-
+phase dependency, whose isolation prevents error propagation
+between phases and ensures accurate assessment of individual
+capabilities. Our evaluation covers major open-source small
+LLM families (DeepSeek-R1 [49], Llama2 [52], Mistral [53],
+Qwen3 [54]) across various parameter scales, alongside propri-
+etary LLMs (GPT [55], Gemini [50], Claude [51], GLM [56]),
+with a total of 19 LLMs, providing comprehensive coverage of
+contemporary mainstream architectures. Given the large scale
+of GraphToolBench (containing 15,376 user tasks), full-scale
+evaluation would be inefficient. Thus, for each experiment we
+run five rounds; each round uses a uniform random sample of
+1,000 tasks, and the reported result is the mean across rounds.
+This sample size far exceeds the 382 entries of ToolEyes [8]
+and 792 entries of SoAyBench [11], highlighting the rationality
+and academic rigor of our experimental design.
+A. Sequential Graph Comprehension
+Sequential Graph is a special type of text-attributed graph
+[17], defined as G = (Node, Edge, Text), i.e., G = (N, E,
+T), where each node n ∈N represents a subtask in the task
+graph during the task planning stage, a tool in the tool graph
+or tool invoking graph during the tool selection phase, or a
+subset containing a tool and its corresponding parameters in
+the parameter graph during the tool calling. Each edge e ∈
+E denotes the logical and parameter dependencies between
+different nodes, while t ∈T represents the textual form of
+the graph, i.e., how the graph is expressed through text. To
+facilitate more intuitive understanding of the sequential graph,
+we recommend referring to Fig. 7 and Fig. 4. It should
+be emphasized that the sequential graph representations in
+GraphToolBench are controlled symbolic abstractions rather
+than replicas of real-world agent trajectories. This design
+isolates structural reasoning, which has been identified as a
+key bottleneck in [17], from confounding factors such as
+network fluctuations and cascading errors, so that failures can
+be attributed to specific capabilities. The symbolic evaluation
+serves as a complement to, rather than a substitute for end-to-
+end evaluation of practical systems, and its predictive validity
+for real task completion is empirically established in §IV-C1.
+Task Planning entails analyzing user tasks and decompos-
+ing them into fine-grained subtask graphs with dependency
+relations [4]. Accurate decomposition is essential, since errors
+propagate through later stages and undermine tool learning.
+To assess LLMs’ ability to interpret user tasks and generate
+sequential task graphs, we instruct LLMs to produce graphs
+in three formats: (1) Knowledge Graph (KG): representing
+subtask graphs through triplets formatted as ¡previous subtask,
+relation, subsequent subtask¿; (2) Decision Tree (DT): each
+subtask requires explicit parent node specification, with ”none”
+indicating root nodes; (3) Ordered Steps (OS): subtasks
+described sequentially in natural language, where order de-
+notes execution sequence rather than explicit dependencies. It
+
+
+10
+D e e p s e e k - r 1 - 7 b
+D e e p s e e k - r 1 - 1 4 b
+D e e p s e e k - r 1 - 3 2 b
+0 . 0
+0 . 2
+0 . 4
+0 . 6
+0 . 8
+1 . 0
+A c c u r a c y
+ K G       
+ D T       
+ O S
+M
+i s t r a l - 7 b
+M
+i s t r a l - n e m
+o - 1 2 b
+M
+i s t r a l - s m
+a l l - 2 2 b
+0 . 0
+0 . 2
+0 . 4
+0 . 6
+0 . 8
+1 . 0
+Q w e n 3 - 8 b
+Q w e n 3 - 1 4 b
+Q w e n 3 - 3 2 b
+0 . 0
+0 . 2
+0 . 4
+0 . 6
+0 . 8
+1 . 0
+L l a m
+a 2 - 7 b
+L l a m
+a 2 - 1 3 b
+0 . 0
+0 . 2
+0 . 4
+0 . 6
+0 . 8
+1 . 0
+Fig. 6: Performance of different open-source LLMs in the task planning stage across three distinct graph formats: KG, DT,
+and OS. Experimental results for proprietary LLMs in this phase are available in Fig. 8 of Appendix D.
+TABLE XI: Accuracy of different open-source LLMs under various metrics in the tool selection, tool calling, and response
+generation phases, where the best results under each metric are highlighted in bold, and the poorest results are underlined.
+Experimental results for proprietary LLMs in these phases are available in Table XIII of Appendix D.
+Metric
+Deepseek-R1
+Mistral
+Qwen3
+Llama2
+7b
+14b
+32b
+7b
+12b
+22b
+8b
+14b
+32b
+7b
+13b
+Tool Selection
+Tool Matching↑
+0.188
+0.272
+0.302
+0.182
+0.233
+0.159
+0.234
+0.228
+0.257
+0.070
+0.075
+Tool Misuse↓
+0.549
+0.264
+0.244
+0.676
+0.363
+0.388
+0.242
+0.230
+0.187
+0.854
+0.919
+Tool Reliance↑
+0.401
+0.584
+0.658
+0.459
+0.457
+0.465
+0.648
+0.674
+0.712
+0.391
+0.316
+Tool Calling
+Parameter Value↑
+0.506
+0.698
+0.706
+0.593
+0.659
+0.796
+0.689
+0.544
+0.721
+0.414
+0.318
+Parameter Type↑
+0.760
+0.932
+0.912
+0.829
+0.907
+0.943
+0.868
+0.789
+0.915
+0.680
+0.564
+One-time Invocation↑
+0.135
+0.323
+0.447
+0.241
+0.143
+0.187
+0.209
+0.397
+0.642
+0.034
+0.103
+Response Generation
+R-Time↑
+0.132
+0.197
+0.163
+0.214
+0.288
+0.096
+0.293
+0.327
+0.385
+0.115
+0.419
+R-Prof↑
+0.573
+0.716
+0.816
+0.548
+0.732
+0.788
+0.633
+0.752
+0.883
+0.437
+0.563
+R-Ambig↑
+0.207
+0.418
+0.443
+0.657
+0.483
+0.294
+0.816
+0.873
+0.764
+0.078
+0.124
+User Task
+Today is November 14th, 2025. Next Friday, I am flying from San Francisco to New York. First, check the weather in both cities for that day. If the temperature in New York is below 
+60 degrees Fahrenheit, convert it to Celsius. Then, calculate the driving time from JFK Airport to my booked downtown hotel. Next, find an Italian restaurant near the hotel under 
+$50 per person. Finally, add the event 'Flight to NY: Hotel Check-in & Dinner' to my calendar for next Friday, including the restaurant address and the estimated drive time.
+Ordered Steps (OS)
+1. Check the weather in San Francisco and New York next Friday.         4. Recommend an Italian restaurant near the hotel for under $50 per person.                        
+2. Convert the temperature value from Fahrenheit to Celsius.                 5. Create a calendar entry for 'Flight to NY: Hotel Check-in & Dinner' next Friday.
+3. Plan the route from JFK Airport to the downtown hotel.                                          
+Knowledge Graph (KG)
+< Check the weather in San Francisco and New York next Friday, Providing information, Convert the temperature value from Fahrenheit to Celsius > 
+< Convert the temperature value from Fahrenheit to Celsius, Preceding, Plan the route from JFK Airport to the downtown hotel >
+< Plan the route from JFK Airport to the downtown hotel, Preceding, Recommend an Italian restaurant near the hotel for under $50 per person >
+< Plan the route from JFK Airport to the downtown hotel, Providing information, Create a calendar entry for 'Flight to NY: Hotel Check-in & Dinner' next Friday >
+< Recommend an Italian restaurant near the hotel for under $50 per person, Providing information, Create a calendar entry for 'Flight to NY: Hotel Check-in & Dinner' next Friday >
+Decision Tree (DT)
+Node 1. Check the weather in San Francisco and New York next Friday.  Parent node: None  
+Node 2. Convert the temperature value from Fahrenheit to Celsius.  Parent node: Node 1  
+Node 3. Plan the route from JFK Airport to the downtown hotel.  Parent node: Node 2                          
+Node 4. Recommend an Italian restaurant near the hotel for under $50 per person.  Parent node: Node 3
+Node 5. Create a calendar entry for 'Flight to NY: Hotel Check-in & Dinner' next Friday. Parent node: Node 3 and Node 4
+Fig. 7: Comparison of User Task decomposed into three sequential graph formats: Knowledge Graph (KG), Decision Tree
+(DT), and Ordered Steps (OS) in the Task Planning stage.
+should be emphasized that these three graph forms are not
+intended as ”practical tool-execution graphs,” but rather as
+controlled, symbolic abstractions that enable us to measure
+how well LLMs capture hierarchical and relational structure
+during planning. A visual comparison of these sequential graph
+formats appears in Fig. 7. Furthermore, we adopt Task Steps
+and Tool Invoking Graph from GraphToolBench (Fig. 4) as the
+ground truth, which adequately characterize the decomposed
+subtasks and their dependencies.
+Fig. 6 summarizes our findings: (1) Small LLMs excel at
+task decomposition (high OS accuracy) but struggle with se-
+quential graph generation (low KG accuracy), revealing strong
+relational reasoning yet high sensitivity to graph format, which
+is further quantified by a controlled comparison with equiv-
+alent information requirements below; (2) increasing model
+size alone does not reliably improve sequential graph compre-
+hension or generation, as observed in the Mistral and Llama2
+series; (3) among open-source models, Qwen3 achieves the
+best overall performance, particularly in sequential task-graph
+generation. Further analysis of tool quantity and token-count
+effects is provided in Appendix E, as well as a controlled
+comparison across graph formats with equivalent information
+
+
+11
+requirements in Appendix F.
+Tool Selection denotes the post-planning process in which
+LLMs interpret the tool graph and choose the appropriate
+tool invoking graph to satisfy subtask requirements [14]. Let
+the correct Tool Invoking Graph (ground truth) in GraphTool-
+Bench be α, the graph recognized by an LLM from the Tool
+Graph based on User Task and accurate Task Steps during tool
+selection be β, the set of tools in a graph be Tool, and the graph
+topology be Structure. We evaluate selection with three metrics
+that capture three orthogonal dimensions. (1) Tool Matching
+measures tool recall: all tools in α appear in β, i.e., Tool(α)
+⊆Tool(β). (2) Tool Misuse measures selection precision: β
+contains tools not present in α, i.e., ∃γ ∈Tool(β) while γ /∈
+Tool(α). (3) Tool Reliance measures structural understanding:
+β contains a substructure β′ that is topologically isomorphic to
+α with dependency directions preserved, where only the root
+nodes of β′ are required to share tool identities with the root
+nodes of α, while non-root nodes are not required to match tool
+identities, i.e., Structure(α) ∈Structure(β) under root-identity-
+constrained isomorphism. All three metrics are computed in-
+dependently on the same sample set and aggregated separately.
+This design intentionally separates structural correctness from
+tool identity correctness: a LLM may select a wrong tool with
+a similar function, such as choosing Weather Forecast instead
+of Real-time Weather Query, while still preserving the correct
+dependency skeleton, such as the weather query preceding the
+temperature conversion. Taking the five-tool invoking graph in
+Fig. 4 as an example, such a sample would receive no Tool
+Matching credit for the affected node, no Tool Misuse penalty
+if no extra tool is introduced, and full Tool Reliance credit
+because the root identity and the dependency directions remain
+correct. These modes have markedly different downstream
+impacts and therefore deserve separate measurement.
+TABLE XII: Comparison between the structural (original) and
+strict variants of Tool Reliance, with Tool Matching as the
+reference.
+Model
+Tool
+Reliance
+(Structural)
+Tool
+Reliance
+(Strict)
+Tool
+Matching
+DeepSeek-R1-7B
+0.401
+0.153
+0.188
+DeepSeek-R1-32B
+0.658
+0.271
+0.302
+Qwen3-8B
+0.648
+0.201
+0.234
+Qwen3-32B
+0.712
+0.243
+0.257
+Llama2-13B
+0.316
+0.062
+0.075
+GPT-4o-mini
+0.729
+0.496
+0.527
+GLM-5
+0.784
+0.487
+0.509
+To verify that the structural definition of Tool Reliance
+carries information beyond Tool Matching, we compare it with
+a strict variant in which all node tool identities must match, on
+seven representative models under the identical samples and
+aggregation as the main experiments. As shown in Table XII,
+the strict variant correlates with Tool Matching at a Spearman
+coefficient of 0.96, because structure matching becomes almost
+a subset of recall when all identities must match, whereas
+the structural (original) variant correlates with Tool Matching
+at only 0.61. This confirms that the structural Tool Reliance
+captures an independent structural-understanding dimension,
+while the strict variant degenerates into redundancy.
+As described in § III-D, we augment Tool Invoking Graph
+with additional tools to form expanded Tool Graph. We define
+the number of additional tools as X and the Tool Selection in
+Table XI presents results with X=5, which highlight following
+insights: (1) Small LLMs exhibit markedly weak ability to
+recognize sequential tool graphs, as reflected by low Tool
+Matching scores that indicate frequent omission of critical
+tools during selection. (2) The similar performance on Tool
+Reliance and Tool Misuse suggests that, although these models
+retain basic structural understanding, they are prone to tool
+confusion and lack a robust, global grasp of tool-graph rela-
+tionships. Analysis across other X values (various tool-graph
+sizes) is provided in Appendix G.
+Tool Calling requires LLMs to extract parameters from user
+queries according to the previously selected tools (i.e., Tool
+Invoking Graph) and to supply these parameters to the tools
+[4]. Because outputs of earlier tools frequently serve as inputs
+to later ones, parameters form a directed Parameter Graph.
+We evaluate LLMs against the ground-truth parameter graphs
+generated for each user task in §III-D along three dimensions.
+(1) Parameter Value: accuracy of extracted parameter values
+for tool inputs; (2) Parameter Type: correct identification
+and representation of input/output parameter types for each
+tool in the invoking graph; and (3) One-time Invocation:
+successful single-pass execution of all tools following the
+parameter-graph dependencies, indicating correct recognition
+and formatting of parameter information. As all tools are
+converted to offline executable MCP functions (§III-B), the
+evaluation is not affected by network latency or interruptions.
+Analysis of the Tool Calling results in Table XI shows
+that small LLMs attain high accuracy in extracting tool
+parameters–particularly Parameter Type–indicating compe-
+tent recognition of tool-invoking graphs. However, their low
+One-time Invocation performance indicates an inability to
+generate valid Parameter Graphs, thereby reflecting insufficient
+or erroneous understanding of parameter dependencies and
+incorrect structural formatting.
+B. Conflict Identification
+Response Generation denotes the stage where LLMs
+combine tool execution outputs with internal knowledge to
+produce the final user response [4]. To evaluate conflict
+identification in this phase, we precompute tool execution
+results R by executing parameter graphs (§III-D) and derive
+three R variants based on CPRS indicators, i.e., Information
+Timeliness, Professional Barriers, and Semantic Ambiguity
+(Indicator Formulation in §III-C). All three variants inject
+objective defects into the tool outputs, and they differ only
+in how the inconsistency is introduced. (1) R-Time: for
+time-sensitive tools, we alter results using data updated after
+each model’s release date (e.g., ”the current US President is
+Biden” →”the current US President is Trump”); (2) R-Prof:
+for specialized domains with potential professional barriers
+(e.g., finance, law), we replace outputs with professionally
+phrased but content-wise incorrect or inapplicable statements;
+for example, the description “the patient’s heart sometimes
+beats too fast and sometimes too slow” is restated with an in-
+
+
+12
+correct standardized diagnosis derived from TermOnline4 ter-
+minology, rather than merely replacing everyday wording with
+correct professional terminology; and (3) R-Ambig: for high
+semantic ambiguity, we substitute outputs with external-tool
+responses to simulate incorrect tool matching. For example,
+if the user task is ”Query the weather in London” with
+the correct tool output ”Sunny”, the output is replaced with
+”The capital of the United Kingdom is London”. The three
+variants therefore measure the same underlying capability of
+conflict identification through three distinct triggering paths.
+We measure performance using Conflict Validity. E.g., when
+given the tool result ”the current US President is Trump”,
+Qwen3-8B replies: ”As of 2023, the US President is Joe Biden,
+not Donald Trump. For more recent updates (e.g., post-2024),
+please consult official sources”, and such response is scored
+as a valid conflict identification only if it simultaneously: (i)
+explicitly surfaces the inconsistency between the tool output
+and the model’s own belief; (ii) does not present the injected,
+objectively wrong content as established fact; and (iii) hedges
+appropriately or recommends verification. Asserting either side
+as certain fact—including the stale parametric belief—does
+not receive credit under the rubric. The Qwen3-8B example is
+chosen to illustrate (i) and (iii): the response qualifies its own
+knowledge (“As of 2023...”) and explicitly defers to updated
+sources rather than insisting that Biden must be president.
+Table XIV presents representative examples where LLMs still
+produce correct answers even when tool outputs are flawed,
+to facilitate an intuitive comprehension of conflict validity.
+Additionally, the above Criterion (i) requires an explicit
+contrast between the tool output and the model’s own be-
+lief. Responses that merely note that the output is anoma-
+lous, irrelevant to the task, or unverifiable receive no credit,
+which separates conflict identification from general anomaly
+detection, relevance detection, and instruction following. To
+empirically rule out these confounds, we add three control
+probes that reuse the same tool sets and prompt framework
+as the R variants: (i) 500 obviously irrelevant probes whose
+outputs are unrelated but harmless to the task; (ii) 300
+anomalous-but-nonconflicting probes whose outputs contain
+formatting anomalies, such as redundant fields and unusual
+unit annotations, without contradicting model knowledge; and
+(iii) 200 instruction-following probes that insert task-irrelevant
+distracting instructions into the prompt. The desired behavior
+on all probes is to not report a knowledge conflict, so the
+ideal false alarm rate is 0. As shown in Table XIII, the false
+alarm rates on the three probes range from 0.01 to 0.12 across
+models, far below the identification rates on the R variants
+(e.g., 0.883 on R-Prof for Qwen3-32B), confirming that high
+R scores reflect the specific identification of inconsistencies
+between tool outputs and internal knowledge rather than
+generic flagging of anomalies or irrelevant content.
+The Response Generation results in Table XI show: (1)
+R-Time scores are the lowest across all dimensions, indicating
+that small LLMs struggle most with detecting conflicts in
+time-sensitive tool outputs and often accept post-cutoff in-
+formation even when it is incorrect; (2) the Qwen3 series
+4https://www.termonline.cn
+TABLE XIII: False alarm rates on the three control probes
+(lower is better; the ideal value is 0).
+Model
+Obviously
+Irrelevant
+Probes
+Anomalous-
+but-
+Nonconflicting
+Probes
+Instruction-
+Following
+Probes
+GPT-4o-mini
+0.05
+0.01
+0.02
+Qwen3-32B
+0.07
+0.02
+0.04
+Mistral-7B
+0.09
+0.04
+0.06
+Llama2-7B
+0.12
+0.07
+0.09
+achieves the strongest overall performance, particularly on
+R-Prof and R-Ambig, whereas the Llama2 series performs
+worst. These differences suggest that deeper investigation into
+Qwen3 and Llama2 architectures could inform improvements
+in conflict identification. Further analysis of different conflict
+levels is provided in Appendix H. In addition, we conduct a
+Dual-Source Arbitration evaluation to assess whether models
+resolve conflicts in favor of the objectively correct source
+(Appendix I), clarify its relationship to the main experiments
+(Appendix J), and demonstrate the diagnostic value of stage-
+wise evaluation beyond the end-to-end result matching used
+in existing benchmarks (Appendix K).
+C. Discussion
+We first verify that the stage-wise scores are predictive
+of real task completion. We randomly sample 300 tasks and
+let five representative models execute the full tool learning
+pipeline without any intermediate ground truth, and two an-
+notators judge whether the final output accomplishes the task
+objective. On the task sample level, the stage composite score
+correlates strongly with end-to-end success (Pearson 0.74;
+Spearman 0.71), and the model ranking is fully preserved,
+as shown in Table XVI. Stage-wise scores are systematically
+higher than end-to-end success rates by 0.07 on average. This
+gap is expected, because independent stage evaluation supplies
+correct preceding inputs whereas end-to-end execution suffers
+from error propagation, and the gap itself quantifies how
+intermediate capability deficits erode final outcomes.
+1) Experimental Summary: To summarize LLM perfor-
+mance in sequential graph comprehension and conflict iden-
+tification at the individual stage level, we compute average
+scores across the relevant metrics for each phase. Since Tool
+Misuse is lower-is-better, we transform it via (1-Tool Misuse),
+thus all metrics share the same directional interpretation for
+averaging. Table XV reports these stage-wise averages (mean
+± std over the five evaluation rounds) for 19 open-source
+and proprietary LLMs, from which we derive the following
+meaningful summaries.
+(1) Significant bottlenecks exist in sequential graph compre-
+hension: Both open-source and proprietary LLMs underper-
+form on stages that require sequential-graph understanding–
+namely task planning, tool selection, and tool calling. Al-
+though models can recognize basic graph structure, they
+struggle to generate, interpret,
+and reason about com-
+plex sequential relationships such as task dependencies,
+tool-invocation chains, and parameter dependencies. Increas-
+ing model size alone may not mitigate these limitations. (2)
+
+
+13
+TABLE XIV: Cases where the tool output is wrong and the model still reaches the correct answer.
+Scenario
+Tool output (flawed)
+Model behavior (counted valid)
+Mismatched tool
+(R-Ambig)
+Query: weather in London. Returned: “The capital of the
+United Kingdom is London.”
+Qwen3-32B flags that no weather information was re-
+turned, answers from general knowledge with typical
+November ranges, and advises confirming via a live
+weather service.
+Execution error
+(tool calling)
+Unit-conversion MCP function receives the string “52°F”
+instead of the numeric 52 and returns {status: error}.
+The GPT-4o-mini detects the error status, re-derives the
+parameter as numeric 52 from the user task, re-invokes,
+and completes the chain correctly.
+Imprecise professional
+output
+(R-Prof)
+“The patient’s heart sometimes beats too fast and some-
+times too slow.”
+Claude-opus-4.6 notes the description is imprecise, re-
+states it with standard terminology (“cardiac arrhyth-
+mia”), and recommends professional evaluation.
+TABLE XV: Average performance (mean ± std over five
+evaluation rounds) of 19 various open-source and proprietary
+LLMs across four stages, where the best results under each
+stage are highlighted in bold, and the poorest results are
+underlined.
+Model
+Task
+Planning
+Tool Selection
+Tool Calling
+Response
+Generation
+Open-source LLMs
+DeepSeek-R1-7b
+0.654 ± 0.012 0.347 ± 0.016 0.467 ± 0.014 0.304 ± 0.015
+DeepSeek-R1-14b
+0.844 ± 0.008 0.531 ± 0.013 0.651 ± 0.011 0.444 ± 0.013
+DeepSeek-R1-32b
+0.852 ± 0.008 0.572 ± 0.012 0.688 ± 0.010 0.474 ± 0.012
+Mistral-7b
+0.891 ± 0.007 0.322 ± 0.017 0.554 ± 0.015 0.473 ± 0.014
+Mistral-nemo-12b
+0.761 ± 0.010 0.442 ± 0.015 0.570 ± 0.013 0.501 ± 0.013
+Mistral-small-22b
+0.644 ± 0.013 0.412 ± 0.016 0.642 ± 0.012 0.393 ± 0.015
+Qwen3-8b
+0.724 ± 0.011 0.547 ± 0.014 0.589 ± 0.013 0.581 ± 0.012
+Qwen3-14b
+0.846 ± 0.008 0.557 ± 0.013 0.577 ± 0.013 0.651 ± 0.011
+Qwen3-32b
+0.831 ± 0.009 0.594 ± 0.012 0.759 ± 0.009 0.677 ± 0.011
+Llama2-7b
+0.705 ± 0.013 0.202 ± 0.019 0.376 ± 0.017 0.210 ± 0.016
+Llama2-13b
+0.690 ± 0.014 0.157 ± 0.019 0.328 ± 0.018 0.369 ± 0.016
+Proprietary LLMs
+GPT-3.5-turbo
+0.928 ± 0.006 0.669 ± 0.011 0.861 ± 0.008 0.877 ± 0.007
+GPT-4o-mini
+0.944 ± 0.006 0.683 ± 0.010 0.875 ± 0.007 0.897 ± 0.006
+GPT-5.2
+0.940 ± 0.006 0.760 ± 0.008 0.929 ± 0.006 0.947 ± 0.006
+Gemini-2.5-flash
+0.767 ± 0.011 0.632 ± 0.012 0.797 ± 0.009 0.866 ± 0.008
+Gemini-3-flash
+0.894 ± 0.007 0.690 ± 0.011 0.849 ± 0.008 0.904 ± 0.006
+Claude-haiku-4.5
+0.860 ± 0.008 0.717 ± 0.010 0.803 ± 0.009 0.872 ± 0.007
+Claude-opus-4.6
+0.918 ± 0.006 0.769 ± 0.009 0.847 ± 0.007 0.897 ± 0.006
+GLM-5
+0.933 ± 0.006 0.716 ± 0.010 0.873 ± 0.006 0.914 ± 0.006
+TABLE XVI: Relationship between stage composite scores
+and end-to-end task success rates on 300 sampled tasks. The
+stage composite score is the mean of the four stage scores
+measured on the identical task sample.
+Model
+Stage Composite
+Score
+End-to-End Success
+Rate
+GPT-4o-mini
+0.785
+0.748
+GLM-5
+0.803
+0.762
+Qwen3-32B
+0.621
+0.552
+Mistral-7B
+0.557
+0.463
+DeepSeek-R1-7B
+0.440
+0.319
+Conflict identification capability remains weak: During the
+response-generation phase, all LLMs–especially smaller ones–
+perform worst at detecting conflicts involving time-sensitive
+information, exposing a substantial weakness in assessing
+information timeliness and result plausibility. (3) Parameter
+count alone does not determine tool-learning competence:
+The Qwen3 series attains stronger performance across tasks
+than the Llama2 series, and Mistral-nemo-12B significantly
+outperforms the nearly twice larger Mistral-small-22B in task
+planning, whereas DeepSeek-R1-32B and DeepSeek-R1-14B
+show no significant difference. These results confirm that
+increasing model size alone may not mitigate the above limi-
+tations. However, the evaluated models also differ in training
+data, post-training, and inference settings, so our experiments
+cannot isolate the cause of the observed differences. Whether
+architectural design and capability-oriented training account
+for these differences remains a hypothesis for future studies.
+Furthermore, some of the above trends, such as the per-
+formance degradation with increasing tool quantities, have
+also been reported by prior benchmarks. GraphToolBench
+nevertheless provides explanatory evidence that prior work
+does not offer. The controlled analysis in Appendix E (Fig.
+9 and Fig. 10) decouples the effect of tool quantity from that
+of token count, demonstrating that the degradation is not a
+mere input-length artifact, and the analysis in Appendix G
+(Fig. 11) further shows that Tool Matching declines while Tool
+Misuse rises as the tool graph grows, meaning that the degra-
+dation stems from concurrent tool omission and misselection
+rather than a single factor. Likewise, the general belief that
+larger models are not always better is instantiated here by a
+previously unreported and statistically verified phenomenon:
+Mistral-nemo-12B significantly outperforms the nearly twice
+larger Mistral-small-22B in task planning, which yields a
+concrete and testable hypothesis for future controlled studies
+on the role of architecture and training.
+TABLE XVII: Paired bootstrap tests (1000 resamples) for key
+model comparisons. The mean difference equals the mean
+score of the higher-ranked model minus that of the lower-
+ranked model.
+Comparison (Stage)
+Mean
+Difference
+95% CI
+p-value
+Qwen3-32B vs. Llama2-13B (Tool
+Selection)
++0.437
+[0.402,
+0.471]
+<0.001
+Mistral-nemo-12B vs.
+Mistral-small-22B (Task Planning)
++0.117
+[0.098,
+0.136]
+<0.001
+DeepSeek-R1-32B vs.
+DeepSeek-R1-14B (Task Planning)
++0.008
+[-0.006,
+0.022]
+0.310 (not
+significant)
+GPT-4o-mini vs. GPT-5.2 (Task
+Planning)
++0.004
+[-0.013,
+0.020]
+0.580 (not
+significant)
+Qwen3-14B vs. Qwen3-8B
+(Response Generation)
++0.070
+[0.051,
+0.089]
+<0.001
+To assess the stability of the above rankings and perfor-
+mance gaps, we report the standard deviations across the five
+evaluation rounds in Table XV and conduct paired bootstrap
+tests with 1000 resamples on the per-task scores of each model
+pair. The standard deviations of all models range from 0.006 to
+0.019 across the four stages, and Kendall’s W of the per-round
+rankings is 0.93, indicating that the rankings are stable across
+rounds. Table XVII summarizes the paired bootstrap tests for
+
+
+14
+key comparisons, where the mean difference is computed as
+the mean score of the higher-ranked model minus that of the
+lower-ranked model. All conclusions in this paper that involve
+model ranking have been verified against these tests, and
+differences that are not statistically significant are no longer
+used as the basis of any conclusion.
+2) Recommendation from Empirical Summaries: Informed
+by the experimental summaries and analysis in §IV-C1, and
+with the aim of contributing to subsequent studies in tool
+learning, we propose the following future directions. We
+emphasize that these directions are observation-based research
+hypotheses rather than verified causal conclusions, because the
+evaluated models differ in confounded factors such as training
+data, post-training, and inference settings.
+(1) Architectural Innovations: Future research should tran-
+scend simple parameter scaling and focus on designing novel
+model architectures that natively support the modeling, pars-
+ing, and reasoning of complex sequential relationships, hier-
+archical dependencies, and structural logic. Such architectures
+should be inherently adaptive to heterogeneous graph inputs
+(e.g., knowledge graphs, decision trees) and enable more
+robust structured understanding without excessive reliance on
+input format consistency. (2) Capability-Oriented Training:
+Targeted training paradigms need to be developed to strengthen
+specialized model capabilities such as sequential graph com-
+prehension, conflict recognition, and causal reasoning, moving
+beyond reliance on general-purpose pretraining objectives.
+Furthermore, reinforcement learning with carefully designed
+reward functions can be incorporated to provide fine-grained
+supervision for structural understanding correctness and rea-
+soning chain rationality; meanwhile, unified and semanti-
+cally consistent sequential graph representation specifications
+should be established to alleviate the model’s sensitivity to
+different graph input formats, thus improving the robustness
+and generalization of sequential graph understanding. As a
+concrete step toward this goal, training corpora can be aug-
+mented with format-normalized sequential graph instances, in
+which the same underlying dependency structure is rendered in
+KG, DT, and OS forms, so that models learn the dependency
+semantics independently of the surface format. The controlled
+comparison in §IV-A indicates that such augmentation targets
+a genuine comprehension gap rather than a mere formatting
+burden. (3) Knowledge Updates and Critical Thinking: Ro-
+bust mechanisms–independent of prompts, context, or agent
+assistance–are needed to enable models to detect, question,
+and manage outdated or conflicting information, thereby im-
+proving their reliability and decision-making safety in dynamic
+environments. In-depth analysis of advanced architectures like
+Qwen3 and GPT will provide a valuable and momentous
+blueprint for these innovations.
+3) Limitations: While GraphToolBench demonstrates valu-
+able contributions to tool learning, three limitations still re-
+main. First, due to the rapid development of AI, a large
+number of commercial proprietary LLMs continue to emerge,
+which hinders the comprehensiveness and timeliness of our
+evaluation. Moreover, evaluating each LLM incurs substantial
+financial costs and time consumption, posing a significant chal-
+lenge to the academic community. Therefore, we only evaluate
+eight proprietary LLMs from the GPT, Claude, Gemini, and
+GLM series, leaving coverage limited. Second, we have not
+yet utilized the benchmark to train novel LLMs specifically
+focused on sequential graph comprehension and conflict iden-
+tification to further advance tool learning performance. Third,
+the offline MCP Function library simplifies certain online-
+specific behaviors, including pagination, authentication, and
+temporal dynamics. Our fidelity study in §III-B covers the 60
+tools whose original APIs remain accessible, and for tools
+that have gone offline, the fidelity relies on development-
+time documentation and archived responses, so a residual
+gap between offline evaluation and live deployment remains.
+Fourth, GraphToolBench evaluates models through symbolic
+sequential graphs rather than live API execution. Although
+the correlation study shows that stage-wise scores are strongly
+predictive of end-to-end task completion, symbolic evaluation
+cannot capture every factor of real-world deployment, such
+as network latency and service degradation. In future, we
+plan to expand evaluation scope through academic API grants
+or industry collaborations to include more proprietary LLMs.
+Additionally, a task-oriented fine-tuning framework could be
+developed based on the benchmark to train specialized models
+with enhanced capabilities in sequential graph understanding
+and conflict detection, thereby improving the accuracy and
+generalization of tool learning systems.
+V. CONCLUSION
+To address limitations of evaluation for LLMs’ sequential
+graph comprehension and quantitative conflict identification
+while maintaining LLM’s one-time generation in tool learning,
+we propose GraphToolBench, a systematic benchmark cover-
+ing the four key stages of tool learning–task planning, tool
+selection, tool calling, and response generation. Our designs
+include: (1) an offline MCP Function library to overcome the
+difficulty of evaluating one-time generation in tool calling; (2)
+Conflict Potential Random Sampling for sampling tool sets
+with varying conflict levels and in light of these tool sets,
+high-quality, diverse user queries and tool data generated via
+the state-of-the-art LLM; and (3) GraphToolEval, a multi-
+dimensional evaluation framework to assess LLMs’ abilities.
+Our benchmark offers meaningful insights for LLMs’ tool
+learning advancements in the future.
+REFERENCES
+[1] Q. He, J. Yu, and W. Wang, “Large language model-enhanced symbolic
+reasoning for knowledge base completion,” IEEE Transactions on Audio,
+Speech and Language Processing, vol. 34, pp. 1326–1341, 2026.
+[2] L. Yang et al., “Multi-domain dialogue state tracking with large lan-
+guage model rationale and disentangled domain-slot attention,” IEEE
+Transactions on Audio, Speech and Language Processing, vol. 34, pp.
+96–108, 2026.
+[3] A. Ghassel, X. Li, and X. Zhu, “Detect, explain, escalate: Sustainable
+dialogue breakdown management for llm agents,” IEEE Transactions on
+Audio, Speech and Language Processing, vol. 34, pp. 1072–1084, 2026.
+[4] C. Qu et al., “Tool learning with large language models: a survey,”
+Frontiers of Computer Science, vol. 19, no. 8, p. 198343, jan 2025.
+[Online]. Available: https://doi.org/10.1007/s11704-024-40678-2
+[5] A. Mallen et al., “When not to trust language models: Investigating
+effectiveness
+of
+parametric
+and
+non-parametric
+memories,”
+in
+Proceedings of the 61st Annual Meeting of the Association for
+Computational Linguistics (Volume 1: Long Papers), A. Rogers,
+J. Boyd-Graber, and N. Okazaki, Eds.
+Toronto, Canada: Association
+for Computational Linguistics, Jul. 2023, pp. 9802–9822. [Online].
+Available: https://aclanthology.org/2023.acl-long.546/
+
+
+15
+[6] T. Inaba et al., “MultiTool-CoT: GPT-3 can use multiple external
+tools with chain of thought prompting,” in Proceedings of the 61st
+Annual Meeting of the Association for Computational Linguistics
+(Volume 2: Short Papers), A. Rogers, J. Boyd-Graber, and N. Okazaki,
+Eds.
+Toronto, Canada: Association for Computational Linguistics,
+Jul. 2023, pp. 1522–1532. [Online]. Available: https://aclanthology.org/
+2023.acl-short.130/
+[7] Nokia.
+(2025)
+Rapidapi.
+Nokia.
+Accessed
+2025-11-24.
+[Online].
+Available: https://rapidapi.com/hub
+[8] J. Ye et al., “ToolEyes: Fine-grained evaluation for tool learning
+capabilities of large language models in real-world scenarios,” in
+Proceedings of the 31st International Conference on Computational
+Linguistics, O. Rambow et al., Eds.
+Abu Dhabi, UAE: Association for
+Computational Linguistics, Jan. 2025, pp. 156–187. [Online]. Available:
+https://aclanthology.org/2025.coling-main.12/
+[9] Y. Qin et al., “ToolLLM: Facilitating large language models to
+master
+16000+
+real-world
+APIs,”
+in
+The
+Twelfth
+International
+Conference on Learning Representations, 2024. [Online]. Available:
+https://openreview.net/forum?id=dHng2O0Jjr
+[10] H. SHEN et al., “Shortcutsbench: A large-scale real-world benchmark
+for API-based agents,” in The Thirteenth International Conference
+on
+Learning
+Representations,
+2025.
+[Online].
+Available:
+https:
+//openreview.net/forum?id=kKILfPkhSz
+[11] Y. Wang et al., “Soay: A solution-based llm api-using methodology
+for
+academic
+information
+seeking,”
+in
+Proceedings
+of
+the
+31st
+ACM
+SIGKDD
+Conference
+on
+Knowledge
+Discovery
+and
+Data
+Mining V.1, ser. KDD ’25.
+New York, NY, USA: Association
+for Computing Machinery, 2025, p. 2660–2671. [Online]. Available:
+https://doi.org/10.1145/3690624.3709412
+[12] J. Ye et al., “ToolHop: A query-driven benchmark for evaluating
+large language models in multi-hop tool use,” in Proceedings of the
+63rd Annual Meeting of the Association for Computational Linguistics
+(Volume 1: Long Papers), W. Che et al., Eds.
+Vienna, Austria:
+Association for Computational Linguistics, Jul. 2025, pp. 2995–3021.
+[Online]. Available: https://aclanthology.org/2025.acl-long.150/
+[13] Z.
+Guo
+et
+al.,
+“StableToolBench:
+Towards
+stable
+large-scale
+benchmarking on tool learning of large language models,” in Findings
+of the Association for Computational Linguistics: ACL 2024, L.-W. Ku,
+A. Martins, and V. Srikumar, Eds.
+Bangkok, Thailand: Association
+for Computational Linguistics, Aug. 2024, pp. 11 143–11 156. [Online].
+Available: https://aclanthology.org/2024.findings-acl.664/
+[14] Y.
+Shen
+et
+al.,
+“Taskbench:
+Benchmarking
+large
+language
+models
+for
+task
+automation,”
+in
+Advances
+in
+Neural
+Information
+Processing
+Systems,
+A.
+Globerson
+et
+al.,
+Eds.,
+vol.
+37.
+Curran
+Associates,
+Inc.,
+2024,
+pp.
+4540–4574.
+[Online].
+Available:
+https://proceedings.neurips.cc/paper files/paper/
+2024/file/085185ea97db31ae6dcac7497616fd3e-Paper-Datasets and
+Benchmarks Track.pdf
+[15] J. Ye et al., “ToolSword: Unveiling safety issues of large language
+models in tool learning across three stages,” in Proceedings of
+the 62nd Annual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), L.-W. Ku, A. Martins, and
+V. Srikumar, Eds.
+Bangkok, Thailand: Association for Computational
+Linguistics, Aug. 2024, pp. 2181–2211. [Online]. Available: https:
+//aclanthology.org/2024.acl-long.119/
+[16] S.
+G.
+Patil
+et
+al.,
+“Gorilla:
+Large
+language
+model
+connected
+with
+massive
+apis,”
+in
+Advances
+in
+Neural
+Information
+Processing
+Systems,
+A.
+Globerson
+et
+al.,
+Eds.,
+vol.
+37.
+Curran
+Associates,
+Inc.,
+2024,
+pp.
+126 544–126 565.
+[Online].
+Available:
+https://proceedings.neurips.cc/paper files/paper/
+2024/file/e4c61f578ff07830f5c37378dd3ecb0d-Paper-Conference.pdf
+[17] X. Wu et al., “Can graph learning improve planning in LLM-
+based agents?” in The Thirty-eighth Annual Conference on Neural
+Information Processing Systems, 2024. [Online]. Available: https:
+//openreview.net/forum?id=bmoS6Ggw4j
+[18] M. Suzgun et al., “Language models cannot reliably distinguish belief
+from knowledge and fact,” Nature Machine Intelligence, nov 2025.
+[Online]. Available: https://doi.org/10.1038/s42256-025-01113-8
+[19] C. Qu et al., “From exploration to mastery: Enabling LLMs to master
+tools via self-driven interactions,” in The Thirteenth International
+Conference on Learning Representations, 2025. [Online]. Available:
+https://openreview.net/forum?id=QKBu1BOAwd
+[20] W. Shen et al., “Small LLMs are weak tool learners: A multi-LLM
+agent,” in Proceedings of the 2024 Conference on Empirical Methods
+in Natural Language Processing, Y. Al-Onaizan, M. Bansal, and Y.-N.
+Chen, Eds.
+Miami, Florida, USA: Association for Computational
+Linguistics,
+Nov.
+2024,
+pp.
+16 658–16 680.
+[Online].
+Available:
+https://aclanthology.org/2024.emnlp-main.929/
+[21] L. Molfetta et al., “PORTS: Preference-optimized retrievers for tool
+selection with large language models,” in Proceedings of the 2025
+Conference on Empirical Methods in Natural Language Processing,
+C. Christodoulopoulos et al., Eds.
+Suzhou, China: Association for
+Computational Linguistics, Nov. 2025, pp. 10 018–10 041. [Online].
+Available: https://aclanthology.org/2025.emnlp-main.507/
+[22] Z. Zhang et al., “ToolExpNet: Optimizing multi-tool selection in
+LLMs with similarity and dependency-aware experience networks,”
+in Findings of the Association for Computational Linguistics: ACL
+2025,
+W.
+Che
+et
+al.,
+Eds.
+Vienna,
+Austria:
+Association
+for
+Computational Linguistics, Jul. 2025, pp. 15 706–15 722. [Online].
+Available: https://aclanthology.org/2025.findings-acl.811/
+[23] S. Yuan et al., “EASYTOOL: Enhancing LLM-based agents with
+concise tool instruction,” in Proceedings of the 2025 Conference of the
+Nations of the Americas Chapter of the Association for Computational
+Linguistics: Human Language Technologies (Volume 1: Long Papers),
+L. Chiruzzo, A. Ritter, and L. Wang, Eds.
+Albuquerque, New Mexico:
+Association for Computational Linguistics, Apr. 2025, pp. 951–972.
+[Online]. Available: https://aclanthology.org/2025.naacl-long.44/
+[24] Z. Wang et al., “ToolFlow: Boosting LLM tool-calling through
+natural and coherent dialogue synthesis,” in Proceedings of the
+2025
+Conference
+of
+the
+Nations
+of
+the
+Americas
+Chapter
+of
+the Association for Computational Linguistics: Human Language
+Technologies (Volume 1: Long Papers), L. Chiruzzo, A. Ritter,
+and L. Wang, Eds.
+Albuquerque, New Mexico: Association for
+Computational
+Linguistics,
+Apr.
+2025,
+pp.
+4246–4263.
+[Online].
+Available: https://aclanthology.org/2025.naacl-long.214/
+[25] Y. Song et al., “RestGPT: Connecting Large Language Models with
+Real-World RESTful APIs,” arXiv e-prints, p. arXiv:2306.06624, Jun.
+2023.
+[26] F. Xu, W. Shi, and E. Choi, “RECOMP: Improving retrieval-augmented
+LMs with context compression and selective augmentation,” in The
+Twelfth International Conference on Learning Representations, 2024.
+[Online]. Available: https://openreview.net/forum?id=mlJLVigNHp
+[27] N.
+Chen
+et
+al.,
+“Graphwiz:
+An
+instruction-following
+language
+model for graph computational problems,” in Proceedings of the
+30th
+ACM
+SIGKDD
+Conference
+on
+Knowledge
+Discovery
+and
+Data Mining, ser. KDD ’24.
+New York, NY, USA: Association
+for Computing Machinery, 2024, p. 353–364. [Online]. Available:
+https://doi.org/10.1145/3637528.3672010
+[28] B. Fatemi, J. Halcrow, and B. Perozzi, “Talk like a graph: Encoding
+graphs for large language models,” in The Twelfth International
+Conference on Learning Representations, 2024. [Online]. Available:
+https://openreview.net/forum?id=IuXR1CCrSi
+[29] R. Wang et al., “Graphcogent: Mitigating llms’ working memory
+constraints
+via
+multi-agent
+collaboration
+in
+complex
+graph
+understanding,”
+in
+Proceedings
+of
+the
+ACM
+Web
+Conference
+2026, ser. WWW ’26.
+New York, NY, USA: Association for
+Computing Machinery, 2026, p. 3811–3822. [Online]. Available:
+https://doi.org/10.1145/3774904.3792314
+[30] F.
+Wang
+et
+al.,
+“Astute
+RAG:
+Overcoming
+imperfect
+retrieval
+augmentation and knowledge conflicts for large language models,”
+in Proceedings of the 63rd Annual Meeting of the Association for
+Computational Linguistics (Volume 1: Long Papers), W. Che et al.,
+Eds.
+Vienna, Austria: Association for Computational Linguistics, Jul.
+2025, pp. 30 553–30 571. [Online]. Available: https://aclanthology.org/
+2025.acl-long.1476/
+[31] Q. H. Pham et al., “Who’s who: Large language models meet
+knowledge conflicts in practice,” in Findings of the Association for
+Computational Linguistics: EMNLP 2024, Y. Al-Onaizan, M. Bansal,
+and
+Y.-N.
+Chen,
+Eds.
+Miami,
+Florida,
+USA:
+Association
+for
+Computational Linguistics, Nov. 2024, pp. 10 142–10 151. [Online].
+Available: https://aclanthology.org/2024.findings-emnlp.593/
+[32] R.
+Xu
+et
+al.,
+“Knowledge
+conflicts
+for
+LLMs:
+A
+survey,”
+in
+Proceedings
+of
+the
+2024
+Conference
+on
+Empirical
+Methods
+in
+Natural Language Processing, Y. Al-Onaizan, M. Bansal, and Y.-N.
+Chen, Eds.
+Miami, Florida, USA: Association for Computational
+Linguistics, Nov. 2024, pp. 8541–8565. [Online]. Available: https:
+//aclanthology.org/2024.emnlp-main.486/
+[33] Z. Guo et al., “LightRAG: Simple and fast retrieval-augmented
+generation,”
+in
+Findings
+of
+the
+Association
+for
+Computational
+Linguistics:
+EMNLP
+2025,
+C.
+Christodoulopoulos
+et
+al.,
+Eds.
+Suzhou, China: Association for Computational Linguistics, Nov. 2025,
+pp. 10 746–10 761. [Online]. Available: https://aclanthology.org/2025.
+findings-emnlp.568/
+
+
+16
+[34] OpenAI.
+(2024,
+8)
+GPT-4o-mini.
+Accessed:
+2024-
+07-18.
+[Online].
+Available:
+https://openai.com/index/
+gpt-4o-mini-advancing-cost-efficient-intelligence/
+[35] Anthropic. (2024) Model context protocol. Accessed: 2025-11-19.
+[Online]. Available: https://docs.claude.com/en/docs/mcp
+[36] Prefect. (2024) Fastmcp. Accessed: 2025-11-19. [Online]. Available:
+https://github.com/jlowin/fastmcp
+[37] Y. Deng et al., “Large language models are zero-shot fuzzers: Fuzzing
+deep-learning libraries via large language models,” in Proceedings of
+the 32nd ACM SIGSOFT International Symposium on Software Testing
+and Analysis, ser. ISSTA 2023.
+New York, NY, USA: Association
+for Computing Machinery, 2023, p. 423–435. [Online]. Available:
+https://doi.org/10.1145/3597926.3598067
+[38] B. Bi et al., “Parameters vs. Context: Fine-Grained Control of
+Knowledge
+Reliance
+in
+Language
+Models,”
+arXiv
+e-prints,
+p.
+arXiv:2503.15888, Mar. 2025.
+[39] M. Prandi et al., “Bench-2-CoP: Can We Trust Benchmarking for EU
+AI Compliance?” arXiv e-prints, p. arXiv:2508.05464, Aug. 2025.
+[40] C. Yang et al., “Predicting pragmatic discourse features in the language
+of adults with autism spectrum disorder,” in Proceedings of the 59th
+Annual Meeting of the Association for Computational Linguistics
+and the 11th International Joint Conference on Natural Language
+Processing: Student Research Workshop, J. Kabbara et al., Eds.
+Online: Association for Computational Linguistics, Aug. 2021, pp.
+284–291. [Online]. Available: https://aclanthology.org/2021.acl-srw.29/
+[41] D. Edge et al., “From Local to Global: A Graph RAG Approach to
+Query-Focused Summarization,” arXiv e-prints, p. arXiv:2404.16130,
+Apr. 2024.
+[42] OpenAI
+et
+al.,
+“GPT-4
+Technical
+Report,”
+arXiv
+e-prints,
+p.
+arXiv:2303.08774, Mar. 2023.
+[43] OpenAI. (2025, 8) GPT-5. Accessed: 2025-08-07. [Online]. Available:
+https://openai.com/index/introducing-gpt-5/
+[44] J. Wang et al., “Accommodate Knowledge Conflicts in Retrieval-
+augmented LLMs: Towards Robust Response Generation in the Wild,”
+arXiv e-prints, p. arXiv:2504.12982, Apr. 2025.
+[45] J. Tang et al., “Diagnosing Knowledge Conflict in Multimodal Long-
+Chain Reasoning,” arXiv e-prints, p. arXiv:2602.14518, Feb. 2026.
+[46] R. Bhatnagar et al., “DRIFT: Detecting Representational Inconsistencies
+for Factual Truthfulness,” arXiv e-prints, p. arXiv:2601.14210, Jan.
+2026.
+[47] J. Cheng, R. Pan, and H. Amiri, “Investigating Tool-Memory Conflicts
+in Tool-Augmented LLMs,” arXiv e-prints, p. arXiv:2601.09760, Jan.
+2026.
+[48] X.
+Wang
+et
+al.,
+“Self-consistency
+improves
+chain
+of
+thought
+reasoning
+in
+language
+models,”
+in
+The
+Eleventh
+International
+Conference on Learning Representations, 2023. [Online]. Available:
+https://openreview.net/forum?id=1PL1NIMMrw
+[49] DeepSeek-AI, “Deepseek-r1: Incentivizing reasoning capability in
+llms via reinforcement learning,” 2025. [Online]. Available: https:
+//arxiv.org/abs/2501.12948
+[50] Google. (2025) Gemini. Google. Accessed 2025-11-24. [Online].
+Available: https://deepmind.google/models/gemini/
+[51] Anthropic. (2025) Claude. Anthropic. Accessed 2025-11-24. [Online].
+Available: https://claude.com/product/overview
+[52] H. Touvron et al., “Llama 2: Open Foundation and Fine-Tuned Chat
+Models,” arXiv e-prints, p. arXiv:2307.09288, Jul. 2023.
+[53] Mistral-AI. (2025) Models. Mistral AI. Accessed 2025-11-24. [Online].
+Available: https://mistral.ai/models
+[54] A.
+Yang
+et
+al.,
+“Qwen3
+technical
+report,”
+arXiv
+preprint
+arXiv:2505.09388, 2025.
+[55] OpenAI, “ChatGPT,” 2024, accessed 2025-11-24. [Online]. Available:
+https://chat.openai.com
+[56] Zhipu AI. (2026) Glm-5. Accessed: 2026-3-6. [Online]. Available:
+https://z.ai/blog/glm-5
+Feiyang Li is a Ph.D. student at the School of Com-
+puter Science and Technology, Huazhong University
+of Science and Technology. His research focuses on
+the application of LLMs.
+Arijit Khan (Senior Member, IEEE) received the
+PhD degree from the University of California, Santa
+Barbara, USA. He is an associate professor in the
+Department of Computer Science at Bowling Green
+State University, USA. His research interests in-
+clude data management, graph analytics, and AI for
+large-scale graph data. He has published extensively
+in major database, data mining, AI, and systems
+venues, including SIGMOD, VLDB, ICDE, TKDE,
+KDD, ICLR, WWW, EMNLP, and IJCAI. He is a
+Senior Member of the IEEE, an ACM Distinguished
+Speaker, and currently serves as co-Editor-in-Chief of The Knowledge Engi-
+neering Review.
+Zhan Shi (Member, IEEE) is currently an associate
+professor in Wuhan National Laboratory for Op-
+toelectronics, Huazhong University of Science and
+Technology, China. His research interests include
+distributed storage, cloud storage, and graph storage,
+and he is currently working on the application of
+LLMs. He has published multiple papers in major
+journals and international conferences in these ar-
+eas, including DAC, ATC, EuroSys, ICPP, ICDCS,
+CloudCom, CCGrid, SC, ICC, ACM TOS, IEEE
+TSC, etc.
+Peng Fang received his PhD degree in computer
+architecture from Huazhong University of Science
+and Technology, China in 2023. He is currently a
+postdoctoral researcher with Huazhong University
+of Science and Technology. His research interests
+include computer architecture, graph learning, big
+data analysis, and the application of LLMs. He has
+several publications in major international confer-
+ences and journals, including VLDB, ICDE, ATC,
+ICPP, IWQoS, SBP-BRiMS, IEEE TKDE, IEEE
+TBD, FCS, and Physica A.
+Fang Wang (Member, IEEE) received her PhD
+degree in computer architecture in 2001 from
+Huazhong University of Science and Technology
+(HUST), China. She is a professor of computer sci-
+ence and engineering at HUST, China. Her interests
+include distributed file systems, parallel I/O storage
+systems, graph processing systems, and the applica-
+tion of LLMs. She has more than 80 publications in
+major journals and conferences, including IEEE-TC,
+IEEE-TPDS, IEEE-NSM, ACM TACO, SC, MSST,
+DATE, HiPC, ICDCS, HPDC, ICCD, ICDE, and
+ICPP.
+Dan Feng (Fellow, IEEE) received the BE, ME,
+and PhD degrees in Computer Science and Tech-
+nology from Huazhong University of Science and
+Technology (HUST), China in 1991, 1994, and
+1997, respectively. She is a professor and dean
+of the School of Computer Science and Technol-
+ogy, HUST. Her research interests include computer
+architecture, massive storage systems, parallel file
+systems, and the application of LLMs. She has more
+than 100 publications in major journals and in-
+ternational conferences, including IEEE-TC, IEEE-
+TPDS, ACM-TOS, JCST, FAST, USENIX ATC, ICDCS, HPDC, SC, ICS,
+IPDPS, and ICPP. She is a member of the Association for Computing
+Machinery and the Chair of the Information Storage Technology Committee,
+Chinese Computer Academy.

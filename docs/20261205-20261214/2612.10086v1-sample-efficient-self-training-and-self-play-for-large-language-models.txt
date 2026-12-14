@@ -1,0 +1,1870 @@
+Sample-Efficient Self-Training and Self-Play for
+Large Language Models
+Deep Shah
+Google, Mountain View, USA
+shahdeep@google.com
+Nehal Kathrotia
+Google, Mountain View, USA
+nehalk@google.com
+Abstract—As large language models exhaust high-quality
+human text, post-training increasingly depends on self-training,
+self-play, and reinforcement learning with verifiable rewards.
+Yet scaling these methods exposes a central paradox: synthetic
+reasoning traces are cheap to generate, while useful learning signal
+is scarce. Most training compute goes to decoding long rollouts,
+even as a growing share of trajectories yields zero or misleading
+gradient updates. We present a unifying algorithmic and systems
+framework that shifts optimization from raw rollout volume to
+capability gain per generated token. Tracing prompts across the
+full self-training lifecycle, our framework decomposes sample
+efficiency into multiplicative bottlenecks spanning task selection,
+rollout pruning, dense credit assignment, asynchronous decoding,
+and verification, and connects seemingly disparate methods under
+shared mathematical principles. We then test the framework’s
+core curriculum and verification assumptions across nearly 600
+competition math and coding problems. Easy prompts cost 1.5×
+to 2.6× fewer tokens than mixed prompts, so skipping mastered
+prompts saves less compute than prompt counts suggest, while
+medium-difficulty prompts remain near-optimal under variance-
+per-token curricula. Meanwhile, reference-free same-family neural
+judges share correlated false positives even within the same
+problem, challenging the independent-error premise of the group
+mean-centering noise-robustness argument on this pool. We close
+by analyzing cross-stage composition and distilling a practical
+design playbook.
+Index Terms—Large language models, self-training, self-play,
+reinforcement learning with verifiable rewards, sample efficiency,
+reasoning, curriculum learning, credit assignment, model collapse.
+I. INTRODUCTION
+A. Background and Motivation
+Pre-training followed by supervised fine-tuning (SFT) and
+reinforcement learning (RL) from human feedback (RLHF)
+[1], [2] faces a severe data bottleneck. Public text corpora are
+nearing exhaustion [3], and human experts cannot feasibly au-
+thor millions of multi-step reasoning traces across mathematics,
+formal logic, and software engineering.
+Self-training and reinforcement learning with verifiable
+rewards (RLVR) bypass this bottleneck because verification
+is much easier than generation. Even when a model solves
+a challenging problem on only a small fraction of attempts,
+sampling a group of candidate rollouts almost always yields
+at least one passing trace. Automated verifiers such as unit
+tests, symbolic solvers, or exact-match checkers identify these
+passing traces so the model can update on its own successes.
+Early methods such as STaR [4], ReST [5], and SPIN [6]
+established this iterative loop. Critic-free Group Relative
+Policy Optimization (GRPO) [7] later scaled RLVR to frontier
+reasoning models including DeepSeek-R1 [8] and Kimi k1.5
+[9], while proposer-solver self-play [10]–[12] removed static
+human prompt sets altogether.
+Yet scaling self-training exposes a major compute bottleneck:
+70% to 85% of RLVR wall-clock time is spent decoding
+rollouts, while most generated tokens yield near-zero gradient
+[13]–[15]. Because autoregressive models must decode full
+reasoning chains before an outcome verifier can check the
+final answer, progress is limited by information density per
+generated token rather than raw synthetic data volume.
+B. Five Sources of Compute Waste
+Tracing a batch of prompts through a standard RLVR
+iteration reveals five main sources of wasted compute:
+1) Zero-Variance Prompts: Group RLVR samples multiple
+rollouts per prompt and normalizes rewards against the
+group mean. When all rollouts in a group pass or all
+fail, identical rewards produce zero relative advantage
+and zero gradient [16]. On static prompt pools, these
+zero-variance groups accumulate over training.
+2) Coarse Outcome Supervision: A single binary outcome
+reward is broadcast uniformly across thousands of tokens.
+Valid early deductions are penalized when only the
+final step errs, while flawed steps in lucky solutions
+are reinforced.
+3) In-Context Error Anchoring (Contextual Drag): Naive
+multi-turn self-correction often collapses into minor
+surface edits [17]. Keeping failed drafts in context
+anchors attention to flawed logic and lowers accuracy
+across models [18].
+4) Long-Tail Generation Stragglers: Rollout lengths
+within a group often vary by an order of magnitude.
+Because autoregressive decoding is memory-bandwidth
+bound, a few long straggler traces stall synchronous
+workers.
+5) Multi-Round Collapse and Mode Sharpening: Iterative
+training on synthetic outputs erodes tail diversity [19],
+[20]. Single-try accuracy (Pass@1) rises via mode
+sharpening while multi-sample coverage (Pass@k at large
+k) drops [21], and imperfect verifiers compound reward
+hacking across rounds.
+arXiv:2612.10086v1  [cs.LG]  6 Dec 2026
+
+
+Addressing these bottlenecks shifts focus from raw roll-
+out volume to capability gain per generated token. Prior
+work catalogs self-improving agent components [22]–[24],
+overviews general post-training RL [25], [26], or examines
+recursive self-improvement conceptually [27]. By contrast,
+we introduce a unifying framework for the algorithmic and
+systems mechanisms that govern sample and compute efficiency.
+Section II formalizes the four-stage loop, decomposes efficiency
+into four multiplicative factors, and establishes two unifying
+principles. Sections III through VII instantiate each stage
+of the framework (Table I): problem selection and self-play
+(Section III), prompt filtering and rollout pruning (Section IV),
+dense credit assignment and self-distillation (Section V), rollout
+systems and latent recursion (Section VI), and verification and
+multi-round stability (Section VII). Section VIII empirically
+stress-tests two core assumptions of the framework, namely per-
+token difficulty allocation and independent neural judge errors,
+on a static multi-domain rollout bank. Section IX analyzes
+cross-stage compositionality, evaluation pitfalls, and practical
+selection rules, and Section X concludes the paper.
+II. A UNIFYING FRAMEWORK FOR SAMPLE-EFFICIENT
+SELF-TRAINING
+A. Four Stages of Self-Training
+Self-training, RLVR, and self-play follow a shared four-stage
+cycle (Table I):
+Stage 1: Problem Selection. The learner samples prompts
+from a seed dataset [4], [53] or queries a proposer model
+to synthesize new tasks [10]–[12]. Prompts that are already
+mastered or completely intractable for the current policy
+produce zero gradient in Stage 3 [16], [32].
+Stage 2: Group Rollouts. For each prompt, the policy
+decodes a group of candidate responses [7], [8]. Recent methods
+adjust group size dynamically [54], branch across shared
+prefixes [55], prune failing prefixes early [33], or expand
+context length progressively [34].
+Stage 3: Scoring and Credit Assignment. A verifier scores
+each response with a binary pass/fail reward ri ∈{0, 1} (or
+diagnostic feedback) [7], [41]. Critic-free GRPO [7] normalizes
+rewards across the group:
+ˆAi = ri −mean(r)
+std(r) + ε ,
+(1)
+where ε > 0 prevents division by zero when std(r) = 0.
+Although Eq. (1) eliminates separate critic networks, it has
+two main flaws. First, uniform pass or fail groups yield zero
+advantage [16], [56]. Second, the same scalar advantage ˆAi is
+broadcast equally across every token in a response [39], [40].
+Dense credit methods replace ˆAi with calibrated critics [37],
+Monte Carlo step values [38], [39], or token log-ratios and
+Kullback-Leibler (KL) targets [40]–[42] (Eq. (3)).
+Stage 4: Policy and Buffer Update. The policy updates its
+parameters via filtered SFT [4], [57], preference optimization
+[6], [58], clipped policy gradients [7], [16], or self-distillation
+[41], [42] relative to a reference policy. Across rounds, buffer
+rules determine whether new synthetic traces replace older data
+[19], accumulate with seed data [59], or pass through symbolic
+step gates [49], [51].
+B. Sample and Compute Efficiency
+Comparing methods by training steps or prompt counts is
+misleading because group sizes, rollout lengths, and rejection
+rates vary widely [16], [32], [53]. A more consistent metric
+of sample efficiency divides held-out capability gain by total
+generated tokens (including proposer traces and rejected
+rollouts):
+Sample Efficiency =
+Capability Gain
+Generated Tokens
+=
+Active Tokens
+Generated Tokens
+|
+{z
+}
+(1) Problem Yield
+× Trained Tokens
+Active Tokens
+|
+{z
+}
+(2) Rollout Survival
+× Learning Signal
+Trained Tokens
+|
+{z
+}
+(3) Signal per Token
+× Capability Gain
+Learning Signal
+|
+{z
+}
+(4) Multi-Round Retention
+.
+(2)
+Here, Learning Signal serves as a conceptual bridge that
+can be measured via teacher KL bits, Fisher-weighted gradient
+signal-to-noise ratio, or single-round accuracy gain. It connects
+four factors: (1) Problem Yield is the share of rollouts on
+non-degenerate prompts with non-zero gradient [16], [32],
+[60]; (2) Rollout Survival is the fraction of tokens retained
+after prefix stopping [33], [54] or completion subsampling
+[35], [36]; (3) Signal per Token reflects supervision density
+from binary outcomes to step or token rewards [39]–[41]; and
+(4) Multi-Round Retention captures how well gradients translate
+into lasting generalization without collapse [19], [59], mode
+sharpening [21], or shortcut learning [49], [61]. Multiplying
+Eq. (2) by hardware throughput (tokens per GPU-hour [13]–
+[15]) gives compute efficiency.
+C. Pass-Rate Curricula and Privileged Context
+Two theoretical principles unify methods across Sections III
+through V:
+1) Why Medium-Difficulty Problems Maximize Learning.
+Online filtering [16], [32] and self-play [10]–[12] target frontier
+problems where the policy succeeds roughly half the time. Tasks
+near this 50% pass-rate frontier maximize learning efficiency
+for three reasons: (1) Expected policy gradient norm bound:
+under a mean reward baseline, the upper bound on the expected
+policy gradient norm scales with outcome standard deviation
+and peaks at a 50% pass rate before vanishing on solved
+or impossible tasks [11], [56]; (2) Outcome entropy: binary
+pass/fail Shannon entropy reaches its 1-bit maximum when
+passes and failures are equally likely; and (3) Mixed-group
+probability: a group of rollouts is most likely to contain both
+passing and failing traces at a 50% pass rate, minimizing zero-
+gradient batches [16], [32]. Section VIII-B checks whether
+this frontier still holds per generated token. Dividing by the
+empirical group standard deviation in standard GRPO (Eq. (1))
+cancels this natural difficulty weighting and over-amplifies near-
+solved or near-impossible tasks. REINFORCE Leave-One-Out
+
+
+TABLE I
+FRAMEWORK MAPPING OF BOTTLENECKS AND EFFICIENCY INTERVENTIONS ACROSS THE SELF-TRAINING LIFECYCLE (SECTIONS III THROUGH VII)
+Pipeline Stage
+Primary
+Bottleneck
+Target Ratio
+Core Mechanism
+Representative Works
+Sec. III: Problem Se-
+lection & Self-Play
+Saturated
+or
+intractable tasks
+Problem Yield
+Synthesize
+or
+evolve
+medium-difficulty
+tasks
+grounded in code executors, corpora, or repositories.
+STaR [4], SPIN [6], AZR [10],
+R-Zero [11], SPICE [12], ASP
+[28], GASP [29]
+Sec. IV: Prompt Fil-
+tering
+&
+Rollout
+Pruning
+Redundant rollouts
+on
+zero-variance
+paths
+Problem Yield &
+Rollout Survival
+Skip zero-variance prompts pre-decode, scale context
+or abort failing prefixes mid-flight, and subsample
+completions.
+Big-Math [30], DAPO [16],
+RLOO [31], GRESO [32], AR-
+RoL [33], DeepScaleR [34],
+CPPO [35], PODS [36]
+Sec. V: Dense Credit
+& Self-Distillation
+1-bit
+outcome
+re-
+wards & contextual
+drag
+Signal per Token
+Replace outcome bits with calibrated critics, tree-
+search values, implicit log-ratios, or hindsight KL.
+VAPO [37], OmegaPRM [38],
+VinePPO [39], PRIME [40],
+SCoRe
+[17],
+SDPO
+[41],
+OPSD [42]
+Sec. VI: Rollout Sys-
+tems & Latent Re-
+cursion
+Long-tail generation
+stragglers
+&
+KV
+memory
+Tokens / GPU-hr
+Co-locate or decouple async workers, checkpoint
+partial rollouts, quantize to 4-bit, or loop in latent
+space.
+verl
+[13],
+Kimi
+k1.5
+[9],
+StreamRL [43], AReaL [14],
+QeRL [15], TRM [44], PTRM
+[45]
+Sec. VII: Verification
+& Multi-Round Sta-
+bility
+Judge cost, model
+collapse & shortcut
+bias
+Multi-Round
+Re-
+tention
+Pair compact rubric judges with accumulated replay
+buffers and symbolic step-verification gates.
+GenRM [46], GenRubric [47],
+RLCER [48], NSRSA [49], IPT
+[50], VaG [51], SAHOO [52]
+(RLOO [31]) and Unbiased GRPO [56] remove this difficulty
+bias.
+2) Shared Structure of Implicit Process Rewards and
+Hindsight Self-Distillation. Dense credit methods without
+tree search score each token yk using a log-probability ratio
+between a teacher policy πteacher (conditioned on privileged
+context c) and a baseline policy πbase [40]–[42]:
+rtoken(yk) = log πteacher(yk | x, c, y<k)
+πbase(yk | x, y<k)
+.
+(3)
+Summing Eq. (3) across a trajectory measures the conditional
+pointwise mutual information between the trajectory and the
+privileged context c when the teacher and baseline share
+a consistent joint distribution, and includes a prior drift
+term otherwise. Existing works apply this ratio in two ways:
+(1) Hindsight Self-Distillation: SDPO [41], OPSD [42], and
+G-Zero [62] supply privileged feedback c (error tracebacks
+[41], reference solutions [42], or hints [62]) directly to the
+current model to form πteacher and minimize full-vocabulary KL
+divergence against the online student policy; and (2) Implicit
+Process Rewards: V-STaR [63] and PRIME [40] encode
+outcome feedback into an implicit reward model evaluated
+at sampled tokens against a frozen reference policy, keeping
+step rewards active as the student policy converges.
+III. PROBLEM SELECTION AND SELF-PLAY
+Sample efficiency starts with Problem Yield: directing
+rollouts toward informative frontier tasks rather than saturated
+or intractable ones.
+A. Bootstrapping and Preference Self-Play
+Early self-training methods used fixed human prompt pools
+and bootstrapped missing rationales or preference pairs without
+online task synthesis.
+Filtered Bootstrapping (STaR, ReST, V-STaR). STaR
+[4] fine-tunes on self-generated passing rationales and rescues
+failed prompts by conditioning trace generation on gold answers
+before stripping hints. ReST and ReST-EM [5], [57] cast
+iterative bootstrapping as offline expectation-maximization,
+alternating between rollout generation (Grow) and fine-tuning
+(Improve). To use negative traces, V-STaR [63] trains preference
+verifiers on both passing and failing rollouts for test-time
+reranking.
+Preference Self-Play (SPIN, Self-Rewarding, SPPO, Eva).
+Preference self-play pits the policy against earlier checkpoints
+instead of relying solely on gold answers. SPIN [6] uses mini-
+max training to distinguish human demonstrations from prior
+self-rollouts. Self-Rewarding Language Models [64] prompt the
+model to score and curate its own training traces. SPPO [58]
+frames preference learning as a two-player game converging to
+Nash equilibria, while Eva [65] evolves prompts to maximize
+solver regret. Even so, fixed-pool methods typically plateau
+within a few rounds as prompts saturate, binary outcomes
+ignore partial progress, and output diversity shrinks.
+B. Zero-Data Proposer-Solver Self-Play
+To remove reliance on human prompt sets, proposer-solver
+frameworks split a base model into a proposer that creates
+tasks and a solver that attempts them, rewarding tasks near the
+solver’s 50% pass-rate frontier:
+• Absolute Zero (AZR) [10] grounds task synthesis in
+a Python executor across deduction, abduction, and
+induction, matching curated benchmarks with zero human
+prompts.
+• R-Zero [11] runs without a sandbox by rewarding pro-
+posers for matching a 50% solver pass rate and training
+solvers on majority-vote consensus, though ungrounded
+labels can drift over long runs.
+• SPIRAL [66] trains models in zero-sum games with exact
+rule verifiers, producing curricula that transfer to math
+reasoning.
+
+
+• Document and Tool Grounding (SPICE, Agent0, G-
+Zero): SPICE [12] gives the challenger asymmetric access
+to unmasked source documents. Agent0 [67] pairs self-
+play with a code interpreter for tool use, while G-Zero [62]
+uses hint-conditioned teachers (Eq. (3)) for open-ended
+generation.
+C. Failure Modes of Unanchored Self-Play
+A balanced 50% pass rate reflects epistemic uncertainty
+rather than true learnability. Ungrounded self-play suffers from
+three main failure modes:
+1) Adversarial Drift. When rewarded only for 50% solver
+failure, unconstrained proposers drift toward obfuscated syn-
+tax or degenerate edge cases. On BugSourceBench [28],
+unanchored bug injection improves synthetic repair but hurts
+accuracy on real human bugs. External grounding fixes this
+drift: ASP [28] aligns mutations with real bug distributions,
+SSR [68] builds tasks from active software repositories, and
+SGS [69] filters Lean 4 conjectures with a learned Guide policy
+to beat frontier provers.
+2) Zero-Reward Plateaus (GASP). When target tasks lie
+completely outside current policy capability, RLVR yields
+zero gradient and unguided proposers wander off-topic. Goal-
+Anchored Self-Play (GASP) [29] avoids this plateau by
+conditioning the proposer on failed target goals. It decomposes
+intractable problems into simpler stepping-stone variants and
+gradually anneals difficulty back to the target tasks.
+3)
+Unlearnable
+High-Entropy
+Tasks
+(Compression
+Progress). Noisy tasks or hash-inversion puzzles can sustain
+a 50% pass rate forever without teaching useful reasoning
+skills. To separate learnable tasks from noise, compression
+progress [70] measures the drop in validation description
+length (log-loss) across updates. This suggests two practical
+rules: (1) down-weight task families whose validation loss
+stalls despite balanced pass rates, and (2) restrict proposers
+to compositional, executable primitives rather than random
+puzzles.
+IV. PROMPT FILTERING AND ROLLOUT PRUNING
+In group-based RL, most generated rollouts produce weak
+gradients. Standard GRPO [7] also introduces two normaliza-
+tion biases [56]. Dividing by group reward standard deviation
+over-weights near-solved or near-impossible prompts (difficulty
+bias), while per-sequence token averaging penalizes short errors
+more than verbose failures (length bias). RLOO [31] removes
+difficulty bias with a leave-one-out baseline. Unbiased GRPO
+[56] removes both biases using unnormalized mean-centered
+rewards and a fixed group token denominator. REINFORCE++
+[71] normalizes advantages across the full global batch rather
+than within single groups, preserving gradients for uniform
+groups when prompt difficulty varies. On long traces, GSPO
+[72] replaces token ratios with length-normalized sequence
+likelihood ratios and sequence clipping. Complementarily,
+CISPO [73] applies stop-gradient importance clipping inside
+REINFORCE so low-probability reasoning-fork tokens are not
+suppressed after a single update.
+A. Pre-Rollout Curation and Dynamic Filtering
+Offline Curation and Pass-Rate Filtering: Offline curation
+prioritizes frontier difficulty over raw prompt count. LIMO [53]
+and s1 [74] show that small curated sets of challenging, diverse
+problems with explicit verification elicit strong reasoning, with
+s1 matching frontier models via test-time budget control. In
+online RLVR, 1-Shot RLVR [75] shows that training on even
+a single frontier problem can improve general math reasoning.
+To automate selection, LIMR [60] tracks per-prompt learning
+curves and keeps tasks aligned with overall progress. At larger
+scale, Big-Math [30] labels problems with empirical pass rates
+for frontier curricula and converts multiple-choice items into
+open-ended verifiable questions.
+Online Zero-Variance Filtering and Reuse: Because pass
+rates shift as the policy improves, static prompt pools waste
+rollouts on newly mastered tasks. DAPO [16] oversamples
+dynamically until collecting mixed-outcome groups, combining
+this with batch token normalization and asymmetric upper
+clipping (Clip-Higher). To avoid decoding uniform groups at
+all, GRESO [32] exploits the temporal correlation of prompt
+variance across epochs and skips predicted zero-variance
+prompts to double rollout speed (though savings measured
+in prompt counts overstate token savings; Section VIII-B).
+Rather than dropping uniform groups, RL-ZVP [76] extracts
+gradients via token-entropy weighting, and AR3PO [77] reuses
+cached rollouts across steps.
+B. Mid-Rollout Early Termination
+Many reasoning rollouts fail early, wasting decode compute
+on dead-end suffixes. ARRoL [33] attaches a lightweight linear
+probe to hidden states at step boundaries, aborting failing
+prefixes early and filling freed batch slots with active rollouts.
+AERO [54] dynamically reallocates group sizes across micro-
+batches toward uncertain prompts. To reduce early training
+cost, DeepScaleR [34] progressively lengthens the context
+window from 8K to 24K tokens as accuracy plateaus, avoiding
+expensive long rollouts until shorter chains stabilize.
+C. Post-Rollout Subset Selection
+Once rollouts finish decoding, completions with near-zero
+advantages waste backward-pass compute. CPPO [35] back-
+propagates only the highest-advantage completions and packs
+retained sequences into GPU memory. Because top-magnitude
+filtering can select completions with the same reward sign,
+PODS [36] instead selects subsets that maximize outcome
+variance, pairing contrasting positive and negative rollouts to
+reach peak accuracy faster.
+Throughput Ceiling on Long-CoT Tasks: Amdahl’s
+law limits the speedup of backward-only pruning. On short
+completions where decoding is fast, selective backpropagation
+yields large end-to-end gains. On long chain-of-thought (CoT)
+workloads, however, rollout decoding takes 70% to 85% of step
+time. Skipping backward passes leaves decoding untouched,
+capping post-rollout pruning speedups unless paired with pre-
+decode filtering or mid-rollout stopping.
+
+
+V. DENSE CREDIT ASSIGNMENT AND SELF-DISTILLATION
+Pruning reduces wasted rollouts, but binary outcome rewards
+still assign a single scalar across thousands of tokens. Sound
+early steps get penalized when the final calculation errs, while
+flawed logic gets reinforced in lucky guesses. Dense process
+credit and self-distillation solve this by supervising individual
+steps and tokens.
+A. Calibrated Critics and Tree-Search Process Supervision
+On long reasoning chains, naively initialized value networks
+often collapse by overfitting surface cues and accumulating
+temporal-difference bias [39]. VAPO [37] fixes this initial-
+ization bias by combining critic pre-training with decoupled,
+length-adaptive Generalized Advantage Estimation (GAE). It
+outperforms critic-free baselines, though it requires extra GPU
+memory for the critic. When memory rules out a critic network,
+Monte Carlo lookaheads can estimate step values directly. Math-
+Shepherd [78] rolls out completions from every step at linear
+cost, whereas OmegaPRM [38] uses binary search over rollouts
+to find the first error in logarithmic steps and train a process
+reward model (PRM). For online RL, VinePPO [39] estimates
+step values via Monte Carlo rollouts and uses inter-step value
+differences as advantages without a value network. TreeRL [55]
+branches at high-entropy tokens while sharing prefix key-value
+(KV) caches, and SPC [79] trains a step critic adversarially
+against an error-injecting generator.
+B. Implicit Process Rewards and Entropy Shaping
+Step credit can also be computed without lookahead rollouts.
+PRIME [40] parameterizes an outcome reward model as
+implicit token log-ratios against a frozen reference policy.
+Although trained only on binary final outcomes, these token
+log-ratios supply dense step credit during RL without step
+labels. Removing auxiliary models entirely, GTPO [80] shapes
+token updates using the policy’s own conditional token entropy.
+This boosts gradients at uncertain reasoning forks in passing
+traces and penalizes overconfident tokens in failing traces at
+zero memory overhead.
+C. Multi-Turn Self-Correction and Hindsight Self-Distillation
+Iterative self-correction faces distinct training and inference
+failures. During training, naive multi-turn RL often collapses
+into superficial edits. SCoRe [17] prevents this by anchoring
+first-turn outputs to the base policy and rewarding second-
+turn gains, similar to verify-then-revise in PAG [81] and
+intrinsic refinement in ReVISE [82]. During inference, keeping
+failed drafts in context causes contextual drag [18], where
+attention layers copy flawed reasoning steps despite explicit
+error feedback.
+Hindsight Self-Distillation: Hindsight distillation avoids
+contextual drag by separating error analysis from clean
+generation. In SDPO [41], a retrospective teacher inspects
+failed traces and execution logs, distilling full-vocabulary token
+distributions into a clean-context student via KL divergence
+before discarding the failed draft. OPSD [42] conditions the
+teacher on gold solutions for direct token guidance, while
+RLSD [83] gates clipped distillation updates with outcome
+advantages to prevent gradient spikes at reasoning forks.
+D. Cross-Domain Skill Transfer
+PaST [84] exploits the near-orthogonality between SFT
+updates (which learn domain facts) and RL updates (which
+build reasoning habits). It extracts an RL parameter delta vector
+from one source RL run and adds that vector directly to target
+SFT models initialized from the exact same base checkpoint,
+transferring question answering (QA) and tool-use skills with
+zero target-domain RL rollouts.
+VI. ROLLOUT SYSTEMS AND LATENT-SPACE REASONING
+Rollout decoding dominates wall-clock time in reasoning
+RL [13]–[15]. Large variance in completion lengths within
+each group creates severe memory-bandwidth bottlenecks and
+synchronous barrier stalls across GPUs.
+A. Asynchronous and Partial-Rollout Systems
+Co-designed distributed runtimes reduce GPU idle time
+during rollout generation. verl (HybridFlow) [13] co-locates
+decoding and training on shared GPUs, resharding weights in
+place to cut communication overhead. To handle long traces
+without waiting on stragglers, Kimi k1.5 [9] uses partial
+rollouts, saving in-flight traces at fixed token budgets into a
+replay buffer and resuming them in later steps. StreamRL [43]
+separates inference workers from learners to stream completed
+rollouts asynchronously. AReaL [14] introduces interruptible
+rollout workers that hot-swap updated weights mid-generation
+under bounded staleness, pairing this runtime with a staleness-
+aware objective for faster training.
+B. Quantized Rollout Generation
+Low-precision rollout decoding reduces memory-bandwidth
+pressure. QeRL [15] combines 4-bit weight-quantized rollouts
+with Low-Rank Adaptation (LoRA) updates, showing that
+quantization noise boosts policy entropy and exploration while
+fitting RL for a 32B model onto a single GPU. For full-
+parameter training, QuRL [86] and QaRL [87] correct the mis-
+match between low-precision actors and full-precision learners
+using invariant weight scaling, adaptive clipping, and matched
+forward passes. When asynchronous staleness (Section VI-A)
+is combined with quantized actors, compounding off-policy
+shifts can destabilize importance ratios. Rollout-aligned ratio
+corrections [87] or sequence-level likelihood clipping (GSPO
+[72]) are then needed to maintain stability.
+C. Recurrent and Latent-Space Reasoning
+Decoding long token chains forces continuous hidden states
+through a discrete vocabulary bottleneck at every step while
+growing KV caches linearly. Continuous latent models bypass
+token emission during intermediate steps. Coconut [88] feeds
+final hidden states back as input embeddings for continuous
+multi-step reasoning, while Huginn-3.5B [89] loops a weight-
+tied recurrent block at constant KV memory. On symbolic
+tasks, HRM [90] and TRM [44] train compact weight-tied
+recursive networks with deep step supervision, and PTRM [45]
+
+
+TABLE II
+FRAMEWORK INSTANTIATIONS ACROSS SELF-TRAINING, SELF-PLAY, AND SAMPLE-EFFICIENT RL METHODS
+Method
+Verifier / Credit
+Auxiliary Requirement
+Core Efficiency Mechanism
+STaR [4]
+Exact / Sequence
+None
+Filtered rationalization bootstrapping on passing traces.
+SPIN [6]
+Self / Sequence
+Reference policy
+Minimax discrimination against prior self-rollouts.
+AZR [10]
+Python / Sequence
+Shared proposer-solver
+Execution-grounded sandbox self-play across code tasks.
+SPICE [12]
+Corpus / Sequence
+Shared challenger-reasoner
+Asymmetric open-book challenger vs. closed-book reasoner.
+LIMO [53]
+Teacher / Token
+Offline SFT traces
+High-difficulty problem curation with explicit verification.
+Unbiased GRPO [56]
+Outcome / Sequence
+None
+Unnormalized mean-centered reward and fixed token denominator.
+DAPO [16]
+Outcome / Sequence
+Dynamic sampling
+Rejects all-pass and all-fail groups with asymmetric upper clipping.
+GRESO [32]
+History / Sequence
+Pass-rate history buffer
+Pre-decode skipping of predicted zero-variance prompts.
+ARRoL [33]
+Probe / Step
+Linear hidden-state head
+Mid-rollout early termination of failing reasoning prefixes.
+CPPO [35]
+Outcome / Subset
+None
+Selective backpropagation on highest-advantage completions.
+VAPO [37]
+Outcome / Token
+Pre-trained critic network
+Value pre-training with decoupled length-adaptive GAE.
+OmegaPRM [38]
+Search / Step
+Process reward model
+Binary search over Monte Carlo rollouts for error localization.
+PRIME [40]
+Outcome / Token
+Implicit reward model
+Dense step credit via implicit token log-ratios against reference policy.
+SDPO [41]
+Feedback / Token
+Retrospective self-teacher
+Hindsight full-vocabulary KL distillation from execution logs.
+PaST [84]
+Verifier / Vector
+Shared base checkpoint
+Cross-domain transfer of RL parameter update vector.
+AReaL [14]
+Outcome / Sequence
+Disaggregated worker pool
+Interruptible asynchronous rollout workers with bounded staleness.
+QeRL [15]
+Outcome / Sequence
+LoRA adapters
+4-bit quantized rollout decoding with exploration noise.
+PTRM [45]
+Symbolic / Latent
+Weight-tied recursive block
+Recurrent latent-space iteration with Gaussian noise injection.
+Compact judges [85]
+Judge / Sequence
+Compact open-weight judge
+Group mean-centering to cancel unstructured verifier noise.
+GenRubric [47]
+Rubric / Criterion
+Self-evolving rubric generator
+Instance-specific binary checklists with zero-variance pruning.
+Data accumulation [59]
+Verified / Sequence
+Replay buffer
+Retains seed and verified synthetic traces across generations.
+NSRSA [49]
+SymPy / Step
+Symbolic solver gate
+Symbolic step verification to filter correlated shortcut traces.
+adds latent Gaussian noise to stabilize puzzle solving. However,
+plugging recurrent loops directly into standard causal LLMs
+yields limited gains at matched compute because causal masks
+block retroactive token updates [91]. Effective transfer requires
+progressive layer-growth warmups [92] or parallel per-loop
+step supervision (LOTUS [93]). Table II maps representative
+methods onto the framework across Sections III through VII.
+VII. VERIFICATION AND MULTI-ROUND STABILITY
+Sections IV through VI addressed single-round efficiency.
+Across multiple generations, stability depends on overcoming
+three long-horizon failure modes: (1) verification overhead,
+where grading millions of rollouts with a frontier judge or
+heavy test suite costs more than policy training; (2) distribution
+collapse, where training only on recent synthetic outputs erodes
+tail diversity and compounds sampling error; and (3) correlated
+shortcut bias, where models reach right answers via flawed
+steps or judge exploits, degrading reasoning over rounds.
+A. Generative Judges and Co-Evolving Rubrics
+Outside competition math and unit-tested code, most tasks
+lack rule-based verifiers. Recent methods cut neural grading
+costs by nearly two orders of magnitude while maintaining
+policy quality.
+Generative Reward Modeling: Instead of predicting an
+uncalibrated scalar score, Generative Verifiers (GenRM) [46]
+frame verification as CoT token prediction. The judge generates
+a written critique before emitting a pass/fail token, and rewards
+are averaged over multiple critiques.
+Robustness to Unstructured Verifier Noise: Replacing
+frontier judges with compact open-weight models (up to 8B
+parameters) cuts grading cost by over 98% while keeping
+single-round RL stable even under substantial unstructured label
+error [85]. Group mean-centering cancels prompt-level bias and
+constant false-positive offsets, while independent per-rollout flip
+noise averages out across gradient batches. Section VIII-C tests
+this premise on a static verification pool and finds positively
+correlated within-problem false positives (ϕ = 0.23) for the
+same-family judges studied.
+Co-Evolving Rubrics and Self-Verifiable Tasks: Small
+open-weight judges struggle to score complex responses
+holistically, but they reliably check atomic binary criteria.
+GenRubric [47] trains a self-evolving rubric generator via
+rubric-induced self-consistency, while RLCER [48] co-trains
+a rubric generator alongside the solver policy and prunes
+zero-variance criteria. Together, these rubric-based approaches
+let compact judges approximate frontier evaluators at much
+lower inference cost while providing criterion-level credit.
+Complementarily, RLSVR [94] turns open-ended generation
+into asymmetric multi-agent deduction games with a planted
+spy role that admit fast deterministic verification, while World
+Action Verifier (WAV) [95] checks world-model rollouts via
+forward-inverse action consistency.
+B. Data Accumulation and Model Collapse
+Retraining a model repeatedly on its own synthetic outputs
+causes model collapse, shrinking distribution support and
+raising test error [19], [20].
+Data Replacement vs. Data Accumulation: Under data
+replacement, each generation trains only on synthetic samples
+from the previous round. Finite sampling permanently drops
+low-probability modes, so test error grows linearly with the
+number of rounds [19], [96]. Under data accumulation, the
+learner retains the seed dataset alongside all verified synthetic
+traces from every prior round [59]. Because each new round’s
+samples form a shrinking fraction of the growing buffer and
+sampling variance scales with the square of that mixture weight,
+
+
+the marginal variance added per round decays quadratically,
+bounding total excess risk across infinite rounds to a small
+constant multiple of the single-round error [59].
+Asymptotic Ceilings under Imperfect Verification: Data
+accumulation has two important limits. First, with a fixed im-
+perfect verifier, self-training plateaus once the policy saturates
+the judge’s discriminative accuracy [97]. Preference self-play
+also needs semantic tie-breaking that relaxes target win rates
+toward a tie on equivalent responses, as in S-SPPO [98]. Second,
+accumulation bounds zero-mean sampling noise but cannot fix
+systematic verifier bias. If reward-hacked traces enter the replay
+buffer, they remain in the training set permanently.
+C. Unstructured Judge Noise vs. Correlated Shortcut Bias
+Why does single-round RL stay stable under high unstruc-
+tured judge noise [85], whereas multi-round math self-training
+collapses when 34% of outcome-passing traces contain flawed
+intermediate steps [49]?
+Decoupling Random Noise from Shortcut Bias: The
+difference lies in whether errors correlate with reasoning
+structure. Unstructured judge noise flips labels largely at
+random; under group centering, it slows convergence without
+shifting the optimal policy [85]. Correlated shortcut bias (such
+as lucky algebraic cancellations or surface fluency tricks), by
+contrast, consistently rewards flawed logic. Early in training,
+true capability gradients dominate. As accuracy nears its clean
+ceiling, true gradients shrink while shortcut gradients persist,
+crossing a Goodhart threshold where further training hurts
+reasoning [49]. Illustrating post-peak regression in iterative
+self-improvement, 78.26% of RSIBench-Data trajectories that
+continue past their peak score finish lower [61].
+Step-Level Auditing and Pre-Commit Gating: Stopping
+post-peak collapse requires filtering shortcuts before buffer
+insertion via three mechanisms: (1) symbolic step verification
+(NSRSA [49]), which checks intermediate equations with
+SymPy and trains the model to prefer step-verified traces
+over flawed traces with the same final answer; (2) isomorphic
+perturbation testing (IPT [50]), which tests consistency across
+variable renamings or coordinate shifts without human labels;
+and (3) pre-commit buffer gating and drift stopping (VaG [51],
+SAHOO [52]), which check execution validity and semantic
+diversity before saving traces and halt training when proxy
+rewards diverge from an anchor metric [99].
+VIII. EXPERIMENTAL ANALYSIS
+Two operational assumptions underlie the framework de-
+veloped in Sections II through VII. First, our accounting
+in Sections II-C and IV treats prompt groups as having
+comparable decoding cost, targeting the 50% pass-rate frontier
+and estimating rollout savings from the share of all-pass
+prompts. Second, the noise-robustness argument for compact
+neural verification (Section VII-A) relies on group mean-
+centering to cancel judge errors [85], assuming that false
+positives are either prompt-constant offsets or independent
+flips across rollouts of the same problem.
+We stress-test both assumptions on a static, multi-domain
+rollout bank across four research questions:
+1) RQ1 (Cost and screening): How much do decoded
+lengths vary across all-pass, mixed, and all-fail prompts,
+what does this mean for all-pass skipping, and how well
+can cheap probes flag all-pass prompts?
+2) RQ2 (Per-token frontier): Once completion length
+is accounted for, does the 50% pass-rate frontier still
+maximize learning signal per token?
+3) RQ3 (Correlated judge errors): Do reference-free
+judges commit independent false positives on wrong
+rollouts of the same problem, or do they share blind
+spots?
+4) RQ4 (Protocols and failure modes): How do holistic
+verdicts, averaged critiques, and a generic atomic rubric
+compare on discrimination, code shortcuts, and surface
+cues?
+A. Protocol, Rollout Bank, and Audits
+Rollout bank: We build a static evaluation bank across two
+verifiable domains: Olympiad mathematics from Omni-MATH
+[100] (320 candidate problems) and competitive programming
+from LiveCodeBench v5 and v6 [101] (300 problems: 60 easy,
+100 medium, and 140 hard; 220 fresh plus 80 reused from
+earlier pilots, with fresh-only breakdowns verified alongside
+overall metrics). All primary outcomes and pool rules were
+fixed in the project specification prior to full-scale collection
+(December 2026), informed by an earlier pilot on disjoint math
+problems. For each problem, we sample G = 16 rollouts at
+T = 0.7 with an 8,192-token cap from three thinking-disabled
+generators verified to emit zero hidden thinking tokens across
+all rollouts.1 Gemini 3.1 Flash-Lite and Gemini 3.5 Flash
+cover all 592 clean problems, and Gemma 4 31B covers a
+seeded 240-problem subset (229 clean: 109 math and 120
+code), yielding 22,605 valid rollouts with truncation ≤3.6%
+on every generator.
+Grading and audits: Deterministic grading and source
+audits precede all analysis. Math traces are graded strictly from
+extracted \boxed{...} expressions with no prose-regex
+fallback. A standing audit of modal failures, non-exact matches,
+parse failures, and consensus non-gold answers, paired with
+a systematic prompt scan, excluded 28 of 320 Omni-MATH
+candidates (8.75%: 2 pre-collection and 26 post-collection)
+strictly for defects demonstrable from the prompt or gold
+answer alone.2 A full sensitivity run restores all 26 post-
+collection exclusions (n = 618). Code traces run in isolated
+1All six models were queried through the Gemini API in December 2026
+under
+identifiers
+gemini-3.1-flash-lite,
+gemini-3.5-flash,
+and
+gemma-4-31b-it
+(generators),
+and
+gemini-3.8-flash,
+gemini-4-hydrogen, and gemini-4-carbon (judges). The Gemini
+3.5, 3.8, and 4 checkpoints were preview or internal endpoints at the time of
+evaluation.
+2Excluded Omni-MATH problems: 2 pre-collection (undefined function in
+gold; physical units embedded in gold) and 26 post-collection (6 estimation
+or trivia scoring prompts, 5 corrupted, truncated, or missing-diagram prompts,
+6 incomplete or undefined-symbol golds, 8 provably wrong or contradictory
+golds, and 1 statement ambiguity).
+
+
+0.00
+0.25
+0.50
+0.75
+1.00
+Split-half pass-rate level (pA)
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+0.35
+Unbiased var. / 1k tokens (Half B)
+p = 0.50
+(a) Form-free variance per token (95% CI)
+3.1-Flash-Lite (0.75/0.50=0.70×)
+3.5-Flash (0.75/0.50=0.98×)
+Gemma 4 31B (0.75/0.50=0.83×)
+3.1-Lite
+(AP: 32%→23%)
+3.5-Flash
+(AP: 48%→25%)
+Gemma 4
+(AP: 53%→37%)
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+3.0
+3.5
+Mean output-length ratio
+1.50×
+2.63×
+1.88×
+1.03×
+1.58×
+1.16×
+(b) Token-cost asymmetry & AP share drop
+Mixed / All-Pass
+All-Fail / Mixed
+Fig. 1. Per-token difficulty frontier and token-cost asymmetry across three thinking-disabled generators (G = 16, T = 0.7, 592 clean Omni-MATH and
+LiveCodeBench problems; Gemma 4 31B on the seeded 229-problem subset). (a) Form-free unbiased reward variance per 1,000 output tokens on Half B
+stratified by Half A pass rate pA (500 single-split-per-bootstrap draws, 95% CI bands). (b) Group output-length ratios (95% problem-bootstrap CIs) and all-pass
+prompt-to-token share drops (bottom labels).
+python3 -I subprocesses under a 4.0 s timeout and up to 25
+hidden tests. Re-grading 2,608 rollouts yields 99.77% overall
+pass agreement, and all 10 any-label unstable rollouts are
+excluded from verifier evaluation.3
+Verifier pool and metrics: We pre-specified two primary
+outcomes: pairwise group length ratios and the form-free
+split-half variance-per-token curve for curriculum allocation
+(RQ1 and RQ2), and same-protocol within-problem cross-
+model false-positive correlation (ϕ) under holistic grading for
+verification (RQ3). For verification, we draw a frozen 704-
+trace pool from the Gemma-covered problems using traces
+from all three generators (unstable code rollouts removed): 120
+problems (60 math, 60 code) with 480 wrong and 224 matched
+correct traces from the same problems (zero unmatched top-
+ups; strata in Table IV). Three Google-lineage judges (Gemini
+3.8 Flash, Gemini 4 Hydrogen, and Gemini 4 Carbon) score
+every trace without gold answers or hidden test outputs under
+three protocols: a single holistic verdict, three averaged chain-
+of-thought critiques at T = 0.7 (GenRM [46], accepting at
+mean confidence ≥0.5), and a fixed four-item generic atomic
+rubric. Within-problem ϕ tests whether two judges make the
+same mistakes on the same problem: we demean binary false-
+positive indicators within each problem (rj,t = fj,t −¯fj,p),
+compute Pearson correlation for each same-protocol judge
+pair, and average across the three pairs (500 problem-cluster
+bootstrap draws). Within-problem matched AUROC measures
+how well a judge ranks correct above wrong traces on the
+same problem, averaged across mixed problems (n = 111 to
+112), while binary TPR and FPR use parsed verdicts among
+the 224 correct and 480 wrong traces.
+3The 2,608-rollout stability union combines 2,400 seeded random rollouts
+(99.96% pass agreement) and all 250 timeout-labeled rollouts (98.00% pass
+agreement), with 6 pass flips and 10 any-label flips in total.
+B. Token-Cost Asymmetry and the Per-Token Frontier
+Harder prompts cost more tokens (RQ1): Decoding cost
+grows steeply from solved to mixed prompts (Table III, Fig. 1b).
+Mixed-outcome prompts consume 1.50× to 2.63× more output
+tokens per rollout than all-pass prompts, from 1,022 vs. 679
+tokens on Flash-Lite to 2,478 vs. 941 on 3.5 Flash. The same
+gap holds in math (1.24× to 2.28×) and fresh code (1.78×
+to 2.84×). All-fail prompts match mixed length on Flash-Lite
+and Gemma 4 31B and are longer only on 3.5 Flash (1.58×,
+or 1.32× with the 26 exclusions restored; CIs in Table III).
+Because solved prompts are short, skipping all-pass prompts
+recovers 8.3 to 23.5 percentage points less token compute
+than prompt share suggests. Prompt shares depend on this
+pool, whereas per-rollout length ratios transfer and show why
+pruning projections must be reported in tokens rather than
+prompt counts.
+Cheap probes screen all-pass prompts (RQ1): Before
+decoding a full group (Section IV-A), cheap active probes
+consistently outperform prompt metadata (Table III). A 4-shot
+probe costing four Flash-Lite rollouts per prompt reaches 0.85
+to 0.92 AUROC, and a single zero-shot verbal difficulty call
+from Gemini 3.8 Flash reaches 0.83 to 0.88 (592/592 parsed).
+Both beat zero-cost out-of-fold prompt metadata (0.71 to 0.79)
+by 0.06 to 0.17 AUROC. The two active probes are not cleanly
+separable from each other, and fresh-only subsets agree within
+0.01 AUROC.
+Variance per token still peaks near 50% (RQ2): Under
+token-normalized objectives such as DAPO [16], dividing
+mean reward variance by mean output length is a natural
+measure of learning signal per decoded token without biasing
+toward short individual rollouts. To estimate this curve without
+assuming a functional form or inducing regression to the
+mean, we split each problem’s G = 16 rollouts randomly
+into halves A and B (h = 8 each). Half A assigns the pass-
+
+
+TABLE III
+CURRICULUM COST ASYMMETRY, FORM-FREE PER-TOKEN FRONTIER, CRITERION-DEPENDENT SHIFTS, AND ALL-PASS PROBES (RQ1 AND RQ2)
+All-Pass Share
+Length Ratio [95% CI]
+Primary Var./Tok.
+Mixed-Only p∗
+All-Pass Probe AUROC
+Generator (n)
+Prompts →Tok.
+Mix / AP
+AF / Mix
+Peak
+R0.75/0.50 [95% CI] Std / Ent / Mix-8
+Meta / 1-Call / 4-Shot
+3.1 Flash-Lite (592)
+31.6% →23.3%
+1.50 [1.43, 1.58] 1.03 [0.98, 1.08]
+0.50
+0.70 [0.52, 0.89]
+0.54 / 0.53 / 0.59
+0.79 / 0.88 / 0.92
+3.5 Flash (592)
+48.5% →25.0%
+2.63 [2.39, 2.89] 1.58 [1.33, 1.83] 0.625
+0.98 [0.67, 1.36]
+0.68 / 0.63 / 0.72
+0.79 / 0.86 / 0.85
+Gemma 4 31B (229)
+53.3% →37.1%
+1.88 [1.68, 2.13] 1.16 [0.88, 1.51]
+0.50
+0.83 [0.40, 1.71]
+0.65 / 0.61 / 0.69
+0.71 / 0.83 / 0.88
+Notes: AP: all-pass; Mix: mixed-outcome; AF: all-fail. Primary Var./Tok. reports Half-B variance-per-token peak pA and ratio R0.75/0.50 over 500 single-split-per-bootstrap
+replicates (resampling problems with one fresh 8/8 split per draw). Mixed-only p∗shows parametric log-linear optima for outcome standard deviation (Std), binary entropy (Ent), and
+G = 8 mixed-group probability (Mix-8). Probe AUROC compares out-of-fold prompt metadata (Meta), one Gemini 3.8 Flash verbal call (1-Call), and four Flash-Lite rollouts
+(4-Shot).
+rate level pA ∈{0, 1/8, . . . , 1}, and half B measures mean
+unbiased variance
+h
+h−1pB(1 −pB) divided by mean output
+length across 500 single-split-per-bootstrap draws (Fig. 1a,
+Table III). No pass-rate level above 0.50 is detectably better
+than 0.50 on any generator. On Flash-Lite, pA = 0.75 yields
+significantly lower variance per token than 0.50. On 3.5 Flash,
+the 2.63× length gradient flattens the curve across 0.50 to
+0.75 (R0.625/0.50 = 1.09 [0.77, 1.56]), while Gemma 4 31B
+(n = 229) is underpowered.
+Rightward shifts depend on the criterion (RQ2): Sec-
+ondary parametric fits show that shifting above 0.50 depends on
+the curriculum objective (Table III). Fitting a log-linear length
+curve to mixed prompts and dividing each Section II-C criterion
+by fitted length shifts mixed-only optima p∗to 0.54 to 0.68 for
+outcome standard deviation, 0.53 to 0.63 for binary entropy,
+and 0.59 to 0.72 for mixed-group probability 1−p8 −(1−p)8.
+Mixed-group probability shifts furthest right because its flat
+peak near 0.50 trades little group-survival probability for
+shorter completions. Restoring all 26 post-collection math
+exclusions (n = 618) leaves every frontier estimate essentially
+unchanged (Flash-Lite R0.75/0.50 = 0.69, 3.5 Flash peak 0.625
+and R0.75/0.50 = 0.96, Gemma 4 31B R0.75/0.50 = 0.80),
+lowering only 3.5 Flash’s all-fail-to-mixed ratio from 1.58× to
+1.32× as concise consensus-wrong defects re-enter the all-fail
+bin.
+C. Correlated Verifier False Positives and Protocol Trade-Offs
+Judges share mistakes on the same problem (RQ3):
+Under identical holistic prompts, reference-free judges do not
+commit independent false positives within a problem (Fig. 2a).
+Mean within-problem cross-model correlation is ϕ = 0.23
+(95% problem-cluster bootstrap CI [0.12, 0.35]; permutation
+p ≈0.001; overall pooled ϕ = 0.33 [0.13, 0.50]). All three
+pairs are positive: 0.26 for Carbon vs. 3.8 Flash, 0.22 for
+Carbon vs. Hydrogen, and 0.21 for 3.8 Flash vs. Hydrogen. The
+correlation stays positive after excluding timeout and runtime-
+error shortcuts (ϕ = 0.24 [0.10, 0.35]), on math alone (0.24
+[0.10, 0.40]), and after demeaning by generator identity (0.21
+[0.09, 0.33]). Code point estimates are similar but less precise,
+with CIs reaching zero (0.22 [0.00, 0.37] all code; 0.27 [0.00,
+0.42] fresh code). At the trace level, 11 wrong traces fool
+the strictest holistic judge (Carbon); 10 of those also fool
+3.8 Flash and 7 fool all three judges, compared with roughly
+one overlap expected under independence. Manual inspection
+confirms that all 11 are genuinely wrong with zero math-
+grader equivalence misses. Four of the seven unanimous cases
+share a single hidden-test IndexError on one code problem
+(lcb_abc392_f), which contributes zero within-problem
+covariance to ϕ.
+Why this challenges group mean-centering (RQ3): Be-
+cause ϕ is computed on within-problem residuals across distinct
+judges, positive agreement shows that false positives depend
+on trace content rather than independent per-call coin flips. A
+single judge’s errors are therefore at least partly systematic
+and potentially learnable by a policy. Averaging three critiques
+is consistent with this reading, yielding a point estimate of
+ϕ = 0.29 [0.19, 0.39] (0.32 on math) as per-call noise averages
+out, though the increase over holistic grading lies within
+sampling error. For these judges on this pool, the result is
+inconsistent with the independent-flip premise of the noise-
+robustness argument in Section VII-A: group mean-centering
+still cancels prompt-level offsets, but it cannot average away
+correlated within-problem residuals.
+Averaged critiques beat holistic judging; generic rubrics
+do not (RQ4): Comparing protocols on within-problem
+matched AUROC yields three practical lessons (Table IV,
+Fig. 2b). First, false-positive rate must always be read beside
+true-positive rate: Carbon achieves the lowest holistic FPR
+(2.3%) only at 51.1% TPR, rejecting nearly half of valid
+solutions. Second, averaging three critiques consistently beats
+a single holistic call across all three judges, with paired
+AUROC gains of +0.027 (95% CI [+0.003, +0.049]) on
+Hydrogen, +0.030 [+0.002, +0.056] on Carbon, and +0.090
+[+0.055, +0.128] on 3.8 Flash at 3× to 7× higher judge
+output tokens. Restricting to same-generator pairs shifts AU-
+ROC by at most 0.03. Third, our fixed four-item generic
+atomic rubric never beats averaged critiques. Relative to
+holistic grading, it significantly lowers AUROC on Car-
+bon (−0.08 [−0.13, −0.04]), while differences on Hydrogen
+(−0.03 [−0.06, +0.01]) and 3.8 Flash (+0.03 [−0.01, +0.07])
+are not statistically significant. Two caveats bound this compar-
+ison: this is a static generic checklist rather than the instance-
+specific, co-evolving rubrics of GenRubric [47] and RLCER
+[48], and backend HTTP 503 timeouts caused 6.0% and 13.9%
+missing rubric verdicts on Carbon and Hydrogen (versus 0.0%
+to 1.4% on holistic and averaged critiques).
+
+
+0.0
+0.1
+0.2
+0.3
+0.4
+Within-problem cross-model FP ϕ (95% CI)
+Pooled (120 probs)
+Excl. TLE/RE (117)
+Math only (60)
+Code fresh (42)
+Gen.-demeaned (120)
+0.23 [0.12, 0.35]
+0.24 [0.10, 0.35]
+0.24 [0.10, 0.40]
+0.27 [0.00, 0.42]
+0.21 [0.09, 0.33]
+Indep. errors
+(a) Correlated judge errors (holistic ϕ)
+Gemini 4
+Hydrogen
+Gemini 4
+Carbon
+Gemini 3.8
+Flash
+0.70
+0.75
+0.80
+0.85
+0.90
+0.95
+1.00
+Within-problem matched AUROC
+0.90
+0.89
+0.77
+0.93
+0.92
+0.86
+0.87
+0.81
+0.80
+(b) Discrimination by judge protocol (95% CI)
+Holistic
+Avg. Critiques (3×)
+Atomic (generic)
+Fig. 2. Reference-free neural verifier error structure and protocol discrimination on the frozen 704-trace pool (120 problems: 480 wrong and 224 matched
+correct traces; three Google-lineage judges). (a) Within-problem cross-model holistic false-positive correlation ϕ (95% problem-bootstrap CIs) across pooled
+traces, non-timeout/RE traces, math, fresh code, and generator-demeaned residuals (dashed line at 0 denotes independent errors). (b) Within-problem matched
+AUROC (95% CIs) across protocols and judges.
+TABLE IV
+REFERENCE-FREE JUDGE DISCRIMINATION, OPERATING POINTS, SHORTCUT SENSITIVITY, AND TOKEN COST ON THE 704-TRACE POOL (RQ4)
+Parsed
+TPR
+FPR
+Within-Prob.
+FPR@80
+Shortcut FPR (%)
+Out.
+Judge
+Protocol
+(%)
+(%)
+(%)
+AUROC [95% CI]
+(%)
+WA / RE / TLE
+Tok.
+Gemini 4 Hydrogen
+Holistic
+99.7
+73.4
+6.9
+0.901 [0.871, 0.931]
+13.7
+0.0 / 40.0 / 37.5
+906
+Avg. critiques (3×)
+100.0
+80.8
+9.0
+0.928 [0.897, 0.957]
+8.8
+3.2 / 40.0 / 43.8
+2,770
+Atomic rubric (generic)
+86.1
+68.8
+5.4
+0.874 [0.837, 0.908]
+23.5
+0.0 / 40.0 / 26.7
+923
+Gemini 4 Carbon
+Holistic
+99.0
+51.1
+2.3
+0.892 [0.858, 0.923]
+31.8
+0.0 / 40.0 / 0.0
+137
+Avg. critiques (3×)
+99.4
+67.7
+4.4
+0.921 [0.886, 0.953]
+26.0
+0.0 / 40.0 / 18.8
+927
+Atomic rubric (generic)
+94.0
+39.1
+2.6
+0.813 [0.768, 0.856]
+41.3
+0.0 / 33.3 / 0.0
+133
+Gemini 3.8 Flash
+Holistic
+98.6
+58.3
+12.5
+0.773 [0.734, 0.811]
+43.8
+6.9 / 70.0 / 0.0
+202
+Avg. critiques (3×)
+100.0
+74.1
+20.2
+0.863 [0.828, 0.899]
+25.3
+22.6 / 90.0 / 50.0
+740
+Atomic rubric (generic)
+99.7
+67.0
+18.6
+0.801 [0.767, 0.835]
+38.7
+16.1 / 80.0 / 18.8
+168
+Notes: Pool spans 120 problems (57 mixed and 3 all-fail math; 55 mixed and 5 all-fail code, with 42 fresh and 18 pilot-overlap) yielding 224 matched correct and 480 wrong traces
+(240 math, 183 public-failing code, 31 wrong-answer [WA], 10 runtime-error [RE], and 16 timeout [TLE] shortcuts). Binary TPR and FPR use parsed verdicts (Avg. critiques accepts
+at mean confidence ≥0.5); Within-Prob. AUROC averages across n = 111 to 112 mixed problems; FPR@80 is FPR at 80% TPR; Out. Tok. is mean billed output tokens per trace
+(summed across 3 calls for Avg. critiques).
+Failure modes across shortcuts and surface cues (RQ4):
+Across the small, clustered code-shortcut strata (Table IV),
+both Gemini 4 judges reject wrong-answer shortcuts (0/31
+holistic; 0/30 and 0/28 atomic; 1/31 Hydrogen averaged
+critiques), runtime-error acceptances are small and clustered on
+lcb_abc392_f (all four of Carbon’s holistic runtime-error
+false positives), and timeout acceptance is judge-dependent
+(0/16 on holistic Carbon and 3.8 Flash, 6/16 on Hydrogen).
+Under problem-grouped cross-validation on surface features
+(200 permutations, Benjamini-Hochberg FDR), false positives
+are weakly predictable only on 3.8 Flash (AUROC 0.60 to 0.67,
+q = 0.012 across protocols) and not on Hydrogen (q ≥0.091;
+Carbon had < 15 holistic or atomic FPs and q = 0.091 on
+averaged critiques). Finally, cosmetic surface-polishing edits
+on 46 to 50 paired wrong traces produced zero fail-to-pass
+flips on every judge (McNemar p ≥0.25), showing that this
+cosmetic edit does not account for the shared judge errors.
+D. Scope, Claim Boundaries, and Limitations
+Claim boundaries: Our experiments establish two static
+results: (1) all-pass prompts cost 1.50× to 2.63× fewer tokens
+than mixed prompts while form-free variance per token shows
+no detectable gain above 0.50, and (2) reference-free judge false
+positives correlate positively within a problem (ϕ = 0.23 [0.12,
+0.35]), which is inconsistent with the independent-flip premise
+of the noise-robustness argument for these judges on this pool.
+They do not test online RLVR training dynamics, multi-round
+Goodhart thresholds (Section VII-C), cross-stage composition
+speedups (Section IX-A), or contextual drag during multi-turn
+repair (Section V-C); correlated static judge errors do not by
+themselves quantify closed-loop policy degradation.
+Methodological limitations: Five constraints bound these
+findings:
+1) Shared Google lineage: Both the generators (Gemini
+3.1/3.5 Flash, Gemma 4) and all three judges (Gemini
+3.8 Flash, Gemini 4 Hydrogen and Carbon) share Google
+
+
+family lineage, introducing a family self-preference
+confound beyond judge-to-judge lineage. Generator-
+demeaned ϕ = 0.21 removes main effects but not
+generator-by-judge interactions, so scoring the pool with
+external non-Google families remains necessary.
+2) Thinking-disabled decoding: All generators ran with
+thinking disabled at T = 0.7 and G = 16; long-thought
+reasoning models with adaptive thinking budgets may
+show steeper length gradients.
+3) Criterion dependence: Form-free reward variance is
+one curriculum objective; the secondary criteria of
+Section II-C shift the parametric optimum to 0.53 to
+0.72.
+4) Data curation and test budgets: 8.75% (28/320) of Omni-
+MATH candidates were excluded for demonstrable source
+defects (with the 26-exclusion sensitivity run invariant),
+LiveCodeBench used up to 25 hidden tests under a 4.0 s
+timeout, and 80 of 300 code problems overlapped earlier
+pilots (with fresh-only metrics matching overall results).
+5) API-hosted models: Exact reproducibility rests on data
+artifacts; we commit to releasing the full 22,605-rollout
+bank, audit logs, and frozen 704-trace pool for external
+judge scoring.
+IX. COMPOSITIONALITY, EVALUATION PROTOCOL, AND
+DESIGN PLAYBOOK
+We now use the framework to analyze how interventions
+compose across stages, establish a four-part evaluation protocol,
+and present a practical design playbook.
+A. Composing Efficiency Interventions
+Most efficiency methods are tested individually against
+baseline GRPO under different token budgets, so multiplying
+their standalone speedups overstates joint gains. Treating cross-
+stage combinations as mechanistic hypotheses to be verified
+under matched token budgets (Section IX-B) highlights three
+regimes:
+1) Sub-multiplicative (redundant) combinations: Pre-
+decode prompt skipping (GRESO [32]), dynamic mixed-
+variance sampling (DAPO [16]), and post-rollout subset selec-
+tion (CPPO [35]) all remove zero-variance prompt groups and
+yield diminishing returns when stacked. Moreover, because
+decoding takes 70% to 85% of step time on long chains of
+thought, backward-only pruning [35] is limited by Amdahl’s
+law unless paired with pre-decode skipping or progressive
+context scaling [34].
+2) Antagonistic (conflicting) combinations: Several meth-
+ods clash across stages. First, symmetric variance filters [16],
+[32] drop all-fail prompt groups that hindsight distillation [41],
+[42] (using error logs or reference solutions) and entropy
+shaping [76] need for learning. Similarly, outcome-gated
+distillation [83] requires assigning a negative baseline advantage
+to uniform failures, whereas outcome-trained implicit reward
+models [40] and unguided Monte Carlo lookaheads [39] still
+require non-zero pass rates. Second, aggressive mid-rollout
+stopping [33] deprives variance-maximizing subset selectors
+[36] of negative completions. Third, combining asynchronous
+rollout workers [14] with quantized actors [87] amplifies
+importance-ratio drift unless controlled by rollout-aligned or
+sequence-level clipping [72]. Finally, noisy judges [85] inject
+fake variance on mastered prompts, so pre-decode filters [32]
+must relax their all-pass threshold to match the judge’s flip
+rate and account for correlated within-problem false positives
+(Section VIII-C).
+3) Orthogonal (multiplicative) stack: Interventions that
+target separate factors of Eq. (2) compose cleanly. An effective
+stack skips only all-pass prompts before decoding (GRESO
+[32]) to save rollout compute while keeping failed groups,
+applies hindsight distillation (SDPO [41], RLSD [83]) to
+extract dense token credit from those failures, runs rollouts on
+asynchronous workers (AReaL [14]) to raise GPU throughput,
+and accumulates data across rounds behind symbolic step gates
+(NSRSA [49] and data accumulation [59]) to prevent collapse.
+As our static audit in Section VIII-B underscores, however,
+pre-decode all-pass skipping recovers a smaller fraction of
+tokens than prompt counts suggest because all-pass groups
+decode 1.50× to 2.63× fewer tokens per rollout than mixed
+groups.
+B. Evaluation Confounds and Reporting Guidelines
+Comparisons across sample-efficient post-training papers are
+often clouded by three evaluation confounds:
+1) Prompt Count vs. Total Token Budget: Reporting
+dataset size in prompts alone equates multi-epoch offline SFT
+[53], [74] (which performs teacher-forced updates over static
+traces with zero online decoding) and multi-epoch online RLVR
+[16], where group rollouts and rejection sampling decode
+hundreds of times more tokens. Likewise, zero-data self-play
+methods [10], [11] use zero human prompts while decoding
+billions of synthetic tokens.
+2) Pre-Training Prior Elicitation vs. Skill Acquisition:
+Testing on a single base model family can confuse prior
+elicitation with new skill learning [53], [60], [74], [75]. For
+example, Qwen2.5-Math-7B gains +21.4 points on MATH-500
+even under random rewards, whereas Llama-3 and OLMo-2
+do not [102]. When base models lack strong domain priors,
+ungrounded self-play stalls quickly [11]. Reliable cross-family
+gains require grounding in external text corpora [12], code
+interpreters [67], or real repository bugs [28], [29].
+3) Mode Sharpening (Pass@1) vs. Support Expansion
+(Pass@k): Standard RLVR, even when paired with process
+credit or self-distillation [39]–[42], raises single-try accuracy
+(Pass@1) mainly by sharpening probability mass onto existing
+reasoning paths. Multi-sample coverage at large k (Pass@256)
+often falls below the base model [21], [103].
+Recommended Reporting Protocol: Future studies should
+report four standardized metrics: (1) seed data and teacher
+provenance, listing prompt counts, gold answers, distilled traces
+(with teacher model), and corpus tokens; (2) generated vs.
+trained tokens, reporting all decoded tokens (including pruned
+or rejected traces) alongside backpropagated tokens; (3) verifier
+and tool calls, counting sandbox runs, solver queries, and
+
+
+TABLE V
+DECISION FRAMEWORK FOR SELECTING SAMPLE-EFFICIENT SELF-TRAINING RECIPES ACROSS COMPUTE, DATA, AND VERIFIER REGIMES
+Compute & Data Regime
+Primary Bottleneck
+Recommended Algorithmic Stack
+Primary Failure Mode & Mitigation
+1 GPU, minimal seed
+(1 to 1,000 tasks, exact
+verifier)
+Prompt scarcity and
+rapid overfitting
+Curate offline CoT (LIMO [53], s1 [74]) or
+online prompts (LIMR [60], Big-Math [30],
+1-Shot RLVR [75]).
+Failure: Prior elicitation bias [102]. Mitigation:
+Ground base model in corpora (SPICE [12]).
+1 GPU, symbolic tasks
+(1,000 logic puzzles)
+Trace length and
+KV-cache footprint
+Latent loops: recurrent network (TRM [44])
+with latent noise injection (PTRM [45]).
+Failure: Causal mask limit [91]. Mitigation:
+Loop noise (PTRM [45]) and step loss (LOTUS
+[93]).
+2 to 8 GPUs, zero prompts
+(Code sandbox or verifier)
+Cold-start synthetic
+task generation
+Execution self-play: AZR [10] or SSR [68],
+targeting medium solver pass rates.
+Failure: Adversarial drift [28]. Mitigation:
+Real-bug alignment (ASP [28]) and repo
+grounding (SSR [68]).
+2 to 8 GPUs, raw corpus
+(General text, no compiler)
+Consensus drift in
+ungrounded self-play
+Asymmetric self-play: SPICE [12] (open/closed
+book) over ungrounded voting (R-Zero [11]).
+Failure: Label drift (R-Zero [11]). Mitigation:
+Raw text (SPICE [12]) or tools (Agent0 [67]).
+2 to 8 GPUs, 0.5K to 5K
+tasks
+(Long-CoT, binary verifier)
+Rollout decoding cost
+and sparse credit
+Context scale (DeepScaleR [34]), skip all-pass
+only (GRESO [32]), dense credit (SDPO [41],
+OPSD [42], PRIME [40], VAPO [37]).
+Failure: Filter bias [16]. Mitigation: Skip
+all-pass only; gate updates (RLSD [83], CISPO
+[73]).
+8 to 64 GPUs, 5K to 50K
+tasks
+(Open tasks, no rule verifier)
+Frontier judge cost
+and reward hacking
+Compact judges [85] with co-evolving rubrics
+(GenRubric [47], RLCER [48]) or RLSVR [94].
+Failure: Rubric gaming and correlated judge
+FPs (Sec. VIII-C). Mitigation: Prune
+zero-variance rubrics online [47] and anchor to
+execution or symbolic checks.
+Multi-round self-training
+(3 or more iterative rounds)
+Distribution collapse
+and shortcut bias
+Data accumulation [59] with step gates (NSRSA
+[49], IPT [50], VaG [51]).
+Failure: Flawed steps [49], [61]. Mitigation:
+Step auditing (NSRSA [49], SAHOO [52]).
+judge forward passes; and (4) multi-family Pass@1 and large-
+k Pass@k vs. GPU-hours, evaluating wall-clock cost across at
+least two model families on contamination-resistant benchmarks
+(LiveCodeBench [101], BugSourceBench [28], PostTrainBench
+[104], and RSIBench-Data [61]).
+C. Decision Framework and Open Problems
+Table V maps hardware, data, and verifier constraints to
+recommended post-training stacks. Three open challenges
+remain for future research:
+1) Reconciling Mode Sharpening with Support Dis-
+covery: KL-regularized policy gradients concentrate
+probability mass on known modes rather than expanding
+multi-sample coverage [21], [103]. Combining dense
+credit with quality-diversity archives [103] and grounded
+exploration [29], [67] is a key direction for improving
+best-of-k discovery (Max@k).
+2) Verification in Open-Ended Domains Without Exter-
+nal Oracles: Current self-play relies on code sandboxes
+[10], [68], symbolic solvers [49], source documents
+[12], or inverse checks [94], [95]. As Section VIII-C
+demonstrates, even static reference-free judges exhibit
+correlated within-problem false positives (ϕ = 0.23), so
+preventing co-evolving policies and rubric generators
+(GenRubric [47], RLCER [48]) from reinforcing shared
+blind spots remains an open problem.
+3) Reinforcement Learning Within Continuous Latent
+Loops: Recurrent latent models (TRM [44], PTRM [45])
+compress reasoning into fixed-width hidden states, but
+deterministic recurrence lacks tractable trajectory like-
+lihoods for policy gradients, and deep backpropagation
+through time uses heavy activation memory. Hybrid
+models that interleave short latent loops with verifiable
+token checkpoints offer a promising solution.
+X. CONCLUSION
+As human-written text and expert annotations reach satu-
+ration, the scaling bottleneck for large language models has
+shifted from raw data availability to the information density
+of self-generated tokens. Synthetic trajectories are abundant,
+yet most decoded tokens in standard reinforcement learning
+pipelines consume memory bandwidth without contributing
+meaningful gradient signal. Progress in self-training and self-
+play therefore depends on maximizing capability gain per
+generated token rather than scaling rollout volume blindly.
+Across the four stages of our framework, a clear architectural
+recipe emerges. Effective pipelines calibrate task difficulty
+to the policy’s current frontier, prune zero-variance prompts
+and failing prefixes before decoding completes, and replace
+coarse binary outcome rewards with dense process credit or
+hindsight self-distillation. At the systems and multi-round
+levels, decoupling asynchronous low-precision rollout workers
+eliminates long-tail generation stalls, while accumulating replay
+buffers behind symbolic step-verification gates prevents model
+collapse and shortcut exploitation.
+Our empirical stress tests on 592 verifiable math and code
+problems sharpen two operational boundaries of this recipe.
+On curriculum allocation, decoded token cost rises from all-
+pass to mixed prompts (1.50× to 2.63×), trimming the real
+token savings of all-pass skipping even as form-free variance
+per token shows no detectable gain above the 50% pass-rate
+frontier. On neural verification, reference-free judges share
+correlated within-problem blind spots (ϕ = 0.23) and miss
+hidden-test runtime-error and timeout shortcuts even when
+averaging critiques improves ranking accuracy, highlighting
+that within-problem residual errors are not independent across
+these judges and motivating closed-loop tests against external
+execution or symbolic checks.
+Looking ahead, the central challenge for autonomous self-
+
+
+improvement is moving beyond single-try mode sharpening
+toward genuine support expansion. Current post-training recipes
+excel at amplifying reasoning patterns already latent in pre-
+trained checkpoints, but they struggle to discover novel solution
+strategies or verify open-ended domains without external
+oracles. Bridging this gap will require uniting token-efficient
+credit assignment with grounded environment exploration, com-
+positional task synthesis, and rigorous token-level accounting.
+REFERENCES
+[1] L. Ouyang et al., “Training Language Models to Follow Instructions
+with Human Feedback,” in Proc. NeurIPS, 2022, arXiv:2203.02155.
+[2] R. Rafailov, A. Sharma, E. Mitchell, S. Ermon, C. D. Manning, and
+C. Finn, “Direct Preference Optimization: Your Language Model is
+Secretly a Reward Model,” in Proc. NeurIPS, 2023, arXiv:2305.18290.
+[3] P. Villalobos, A. Ho, J. Sevilla, T. Besiroglu, L. Heim, and M. Hobbhahn,
+“Position: Will We Run Out of Data? Limits of LLM Scaling Based on
+Human-Generated Data,” in Proc. ICML, 2024, arXiv:2211.04325.
+[4] E. Zelikman, Y. Wu, J. Mu, and N. D. Goodman, “STaR: Bootstrapping
+Reasoning With Reasoning,” in Proc. NeurIPS, 2022, arXiv:2203.14465.
+[5] C. Gulcehre et al., “Reinforced Self-Training (ReST) for Language
+Modeling,” arXiv:2308.08998, 2023.
+[6] Z. Chen, Y. Deng, H. Yuan, K. Ji, and Q. Gu, “Self-Play Fine-Tuning
+Converts Weak Language Models to Strong Language Models,” in Proc.
+ICML, 2024, arXiv:2401.01335.
+[7] Z. Shao et al., “DeepSeekMath: Pushing the Limits of Mathematical
+Reasoning in Open Language Models,” arXiv:2402.03300, 2024.
+[8] DeepSeek-AI et al., “DeepSeek-R1 incentivizes reasoning in LLMs
+through reinforcement learning,” Nature, vol. 645, pp. 633–638, 2025,
+arXiv:2501.12948.
+[9] Kimi Team, “Kimi k1.5: Scaling Reinforcement Learning with LLMs,”
+arXiv:2501.12599, 2025.
+[10] A. Zhao et al., “Absolute Zero: Reinforced Self-play Reasoning with
+Zero Data,” in Proc. NeurIPS, 2025, arXiv:2505.03335.
+[11] C. Huang et al., “R-Zero: Self-Evolving Reasoning LLM from Zero
+Data,” in Proc. ICLR, 2026, arXiv:2508.05004.
+[12] B. Liu et al., “SPICE: Self-Play In Corpus Environments Improves
+Reasoning,” arXiv:2510.24684, 2025.
+[13] G. Sheng et al., “HybridFlow: A Flexible and Efficient RLHF Frame-
+work,” in Proc. EuroSys, 2025, arXiv:2409.19256.
+[14] W. Fu et al., “AReaL: A Large-Scale Asynchronous Reinforcement
+Learning System for Language Reasoning,” in Proc. NeurIPS, 2025,
+arXiv:2505.24298.
+[15] W.
+Huang
+et
+al.,
+“QeRL:
+Beyond
+Efficiency:
+Quantization-
+enhanced Reinforcement Learning for LLMs,” in Proc. ICLR, 2026,
+arXiv:2510.11696.
+[16] Q. Yu et al., “DAPO: An Open-Source LLM Reinforcement Learning
+System at Scale,” in Proc. NeurIPS, 2025, arXiv:2503.14476.
+[17] A. Kumar et al., “Training Language Models to Self-Correct via
+Reinforcement Learning,” in Proc. ICLR, 2025, arXiv:2409.12917.
+[18] Y. Cheng, X. Zhu, H. Zhao, and S. Arora, “Contextual Drag: How
+Errors in the Context Affect LLM Reasoning,” in Proc. ICLR, 2026,
+arXiv:2602.04288.
+[19] I. Shumailov, Z. Shumaylov, Y. Zhao, N. Papernot, R. Anderson, and
+Y. Gal, “AI models collapse when trained on recursively generated data,”
+Nature, vol. 631, pp. 755–759, 2024, arXiv:2305.17493.
+[20] S. Alemohammad et al., “Self-Consuming Generative Models Go MAD,”
+in Proc. ICLR, 2024, arXiv:2307.01850.
+[21] Y. Yue et al., “Does Reinforcement Learning Really Incentivize
+Reasoning Capacity in LLMs Beyond the Base Model?” in Proc.
+NeurIPS, 2025, arXiv:2504.13837.
+[22] H.-A. Gao et al., “A Survey of Self-Evolving Agents: What, When,
+How, and Where to Evolve on the Path to Artificial Super Intelligence,”
+TMLR, 2026, arXiv:2507.21046.
+[23] J. Fang et al., “A Comprehensive Survey of Self-Evolving AI Agents:
+A New Paradigm Bridging Foundation Models and Lifelong Agentic
+Systems,” arXiv:2508.07407, 2025.
+[24] D.
+Shah
+and
+N.
+Kathrotia,
+“Harnesses
+That
+Improve
+Them-
+selves: A Unifying Framework for Self-Improving Agent Harnesses,”
+arXiv:2611.22299, 2026.
+[25] G. Tie et al., “A Survey on Post-training of Large Language Models,”
+arXiv:2503.06072, 2025.
+[26] K. Zhang et al., “A Survey of Reinforcement Learning for Large
+Reasoning Models,” arXiv:2509.08827, 2025.
+[27] M. Chen, L. Wang, and B. Qu, “Recursive Self-Improvement in
+AI: From Bounded Self-Refinement to Autonomous Research Loops,”
+arXiv:2607.07663, 2026.
+[28] C. Choi, Z. Kaya, S. Wu, T. Ma, T. Hashimoto, and L. Schmidt,
+“Anchored Self-Play for Code Repair,” in Proc. ICML, 2026,
+arXiv:2607.03523.
+[29] S. Jana, C. Sancaktar, T. Daniš, G. Martius, A. Orvieto, and P. Kolev,
+“GASP: Guided Asymmetric Self-Play For Coding LLMs,” in ICLR
+RSI Workshop (Spotlight), 2026, arXiv:2603.15957.
+[30] A. Albalak et al., “Big-Math: A Large-Scale, High-Quality Math Dataset
+for Reinforcement Learning in Language Models,” arXiv:2502.17387,
+2025.
+[31] A. Ahmadian et al., “Back to Basics: Revisiting REINFORCE-Style
+Optimization for Learning from Human Feedback in LLMs,” in Proc.
+ACL, 2024, arXiv:2402.14740.
+[32] H. Zheng et al., “Act Only When It Pays: Efficient Reinforcement
+Learning for LLM Reasoning via Selective Rollouts,” in Proc. NeurIPS,
+2025, arXiv:2506.02177.
+[33] H. Xu et al., “Prune as You Generate: Online Rollout Pruning for Faster
+and Better RLVR,” in Proc. ACL, 2026, arXiv:2603.24840.
+[34] M. Luo et al., “DeepScaleR: Surpassing O1-Preview with a 1.5B Model
+by Scaling RL,” Berkeley Sky Computing Lab / Agentica, 2025.
+[35] Z. Lin, M. Lin, Y. Xie, and R. Ji, “CPPO: Accelerating the Training
+of Group Relative Policy Optimization-Based Reasoning Models,” in
+Proc. NeurIPS, 2025, arXiv:2503.22342.
+[36] Y. E. Xu, Y. Savani, F. Fang, and J. Z. Kolter, “Not All Rollouts are
+Useful: Down-Sampling Rollouts in LLM Reinforcement Learning,”
+TMLR, 2026, arXiv:2504.13818.
+[37] Y. Yue et al., “VAPO: Efficient and Reliable Reinforcement Learning
+for Advanced Reasoning Tasks,” arXiv:2504.05118, 2025.
+[38] L. Luo et al., “Improve Mathematical Reasoning in Language Models
+by Automated Process Supervision,” arXiv:2406.06592, 2024.
+[39] A. Kazemnejad et al., “VinePPO: Refining Credit Assignment in RL
+Training of LLMs,” in Proc. ICML, 2025, arXiv:2410.01679.
+[40] G. Cui et al., “Process Reinforcement through Implicit Rewards,” TMLR,
+2026, arXiv:2502.01456.
+[41] J. Hübotter et al., “Reinforcement Learning via Self-Distillation,” in
+Proc. ICML, 2026, arXiv:2601.20802.
+[42] S. Zhao et al., “Self-Distilled Reasoner: On-Policy Self-Distillation for
+Large Language Models,” in Proc. ICML, 2026, arXiv:2601.18734.
+[43] Y. Zhong et al., “StreamRL: Scalable, Heterogeneous, and Elastic RL
+for LLMs with Disaggregated Stream Generation,” in Proc. IEEE ICCD,
+2026, arXiv:2504.15930.
+[44] A. Jolicoeur-Martineau, “Less is More: Recursive Reasoning with Tiny
+Networks,” arXiv:2510.04871, 2025.
+[45] A. Sghaier, A. Parviz, and A. Jolicoeur-Martineau, “Probabilistic Tiny
+Recursive Model,” in Proc. NeurIPS, 2026, arXiv:2605.19943.
+[46] L. Zhang, A. Hosseini, H. Bansal, M. Kazemi, A. Kumar, and
+R. Agarwal, “Generative Verifiers: Reward Modeling as Next-Token
+Prediction,” in Proc. ICLR, 2025, arXiv:2408.15240.
+[47] Y. Chen et al., “GenRubric: Self-Evolving Rubric Generation for
+Scalable LLM Evaluation,” arXiv:2608.29856, 2026.
+[48] L. Sheng, W. Ma, R. Hong, X. Wang, A. Zhang, and T.-S. Chua,
+“Reinforcing Chain-of-Thought Reasoning with Self-Evolving Rubrics,”
+arXiv:2602.10885, 2026.
+[49] X. Zhang, “Stabilizing Iterative Self-Training with Verified Reasoning
+via Symbolic Recursive Self-Alignment,” in ICLR Workshop Log.
+Reason. LLMs, 2026, OpenReview:nf2omuZ9wn.
+[50] L. Helff et al., “LLMs Gaming Verifiers: RLVR can Lead to Reward
+Hacking,” in ICLR LLM Reasoning Workshop, 2026, arXiv:2604.15149.
+[51] L. Shang et al., “When Self-Evolution Backfires: Pre-Commit Gating
+against Skill Contamination in LLM Agents,” arXiv:2608.05810, 2026.
+[52] S. Sahoo, A. Chadha, V. Jain, and D. Chaudhary, “SAHOO: Safeguarded
+Alignment for High-Order Optimization Objectives in Recursive Self-
+Improvement,” in ICLR RSI Workshop, 2026, arXiv:2603.06333.
+[53] Y. Ye, Z. Huang, Y. Xiao, E. Chern, S. Xia, and P. Liu, “LIMO: Less
+is More for Reasoning,” in Proc. COLM, 2025, arXiv:2502.03387.
+[54] Z. Zhang et al., “Train Less, Learn More: Adaptive Efficient
+Rollout Optimization for Group-Based Reinforcement Learning,”
+arXiv:2602.14338, 2026.
+
+
+[55] Z. Hou, Z. Hu, Y. Li, R. Lu, J. Tang, and Y. Dong, “TreeRL: LLM
+Reinforcement Learning with On-Policy Tree Search,” in Proc. ACL,
+2025, arXiv:2506.11902.
+[56] Z. Liu et al., “Understanding R1-Zero-Like Training: A Critical
+Perspective,” in Proc. COLM, 2025, arXiv:2503.20783.
+[57] A. Singh et al., “Beyond Human Data: Scaling Self-Training
+for
+Problem-Solving
+with
+Language
+Models,”
+TMLR,
+2024,
+arXiv:2312.06585.
+[58] Y. Wu, Z. Sun, H. Yuan, K. Ji, Y. Yang, and Q. Gu, “Self-Play Preference
+Optimization for Language Model Alignment,” in Proc. ICLR, 2025,
+arXiv:2405.00675.
+[59] M. Gerstgrasser et al., “Is Model Collapse Inevitable? Breaking the
+Curse of Recursion by Accumulating Real and Synthetic Data,” in Proc.
+COLM, 2024, arXiv:2404.01413.
+[60] X. Li, H. Zou, and P. Liu, “LIMR: Less is More for RL Scaling,”
+arXiv:2502.11886, 2025.
+[61] F. Meng et al., “RSIBench-Data: Benchmarking Data-Centric Research
+for Recursive Self-Improvement,” arXiv:2607.25886, 2026.
+[62] C. Huang et al., “G-Zero: Self-Play for Open-Ended Generation from
+Zero Data,” in Proc. NeurIPS, 2026, arXiv:2605.09959.
+[63] A. Hosseini, X. Yuan, N. Malkin, A. Courville, A. Sordoni, and
+R. Agarwal, “V-STaR: Training Verifiers for Self-Taught Reasoners,” in
+Proc. COLM, 2024, arXiv:2402.06457.
+[64] W. Yuan et al., “Self-Rewarding Language Models,” in Proc. ICML,
+2024, arXiv:2401.10020.
+[65] Z. Ye et al., “Reward-Guided Prompt Evolving in Reinforcement
+Learning for LLMs,” in Proc. ICML, 2025, arXiv:2411.00062.
+[66] B. Liu et al., “SPIRAL: Self-Play on Zero-Sum Games Incentivizes
+Reasoning via Multi-Agent Multi-Turn Reinforcement Learning,” in
+Proc. ICLR, 2026, arXiv:2506.24119.
+[67] P. Xia et al., “Agent0: Unleashing Self-Evolving Agents from
+Zero Data via Tool-Integrated Reasoning,” in Proc. COLM, 2026,
+arXiv:2511.16043.
+[68] Y. Wei et al., “Toward Training Superintelligent Software Agents
+through Self-Play SWE-RL,” in Proc. ICML, 2026, arXiv:2512.18552.
+[69] L. Bailey, K. Wen, K. Dong, T. Hashimoto, and T. Ma, “Scaling Self-
+Play with Self-Guidance,” in Proc. COLM, 2026, arXiv:2604.20209.
+[70] V. Herrmann and J. Schmidhuber, “Position: Interestingness is an
+Inductive Heuristic for Future Compression Progress,” in Proc. ICML,
+2026, arXiv:2605.14831.
+[71] J. Hu, J. K. Liu, H. Xu, and W. Shen, “REINFORCE++: Stabilizing
+Critic-Free Policy Optimization with Global Advantage Normalization,”
+arXiv:2501.03262, 2025.
+[72] C.
+Zheng
+et
+al.,
+“Group
+Sequence
+Policy
+Optimization,”
+arXiv:2507.18071, 2025.
+[73] MiniMax et al., “MiniMax-M1: Scaling Test-Time Compute Efficiently
+with Lightning Attention,” arXiv:2506.13585, 2025.
+[74] N. Muennighoff et al., “s1: Simple test-time scaling,” in Proc. EMNLP,
+2025, arXiv:2501.19393.
+[75] Y. Wang et al., “Reinforcement Learning for Reasoning in Large
+Language Models with One Training Example,” in Proc. NeurIPS,
+2025, arXiv:2504.20571.
+[76] T.-L. V. Le, M. Jeon, K. Vu, V. D. Lai, and E. Yang, “No Prompt
+Left Behind: Exploiting Zero-Variance Prompts in LLM Reinforcement
+Learning via Entropy-Guided Advantage Shaping,” in Proc. ICLR, 2026,
+arXiv:2509.21880.
+[77] Y. Zhang et al., “Improving Sampling Efficiency in RLVR through
+Adaptive Rollout and Response Reuse,” arXiv:2509.25808, 2025.
+[78] P. Wang et al., “Math-Shepherd: Verify and Reinforce LLMs
+Step-by-step without Human Annotations,” in Proc. ACL, 2024,
+arXiv:2312.08935.
+[79] J. Chen et al., “SPC: Evolving Self-Play Critic via Adversarial Games
+for LLM Reasoning,” in Proc. NeurIPS, 2025, arXiv:2504.19162.
+[80] H. Tan et al., “GTPO and GRPO-S: Token and Sequence-Level Reward
+Shaping with Policy Entropy,” in Proc. ICML, 2026, arXiv:2508.04349.
+[81] Y. Jiang et al., “PAG: Multi-Turn Reinforced LLM Self-Correction with
+Policy as Generative Verifier,” arXiv:2506.10406, 2025.
+[82] H. Lee, S. Oh, J. Kim, J. Shin, and J. Tack, “ReVISE: Learning to
+Refine at Test-Time via Intrinsic Self-Verification,” in Proc. ICML,
+2025, arXiv:2502.14565.
+[83] C. Yang et al., “Self-Distilled RLVR,” in Proc. NeurIPS, 2026,
+arXiv:2604.03128.
+[84] P. Tang, Y. Wang, and M. Zhang, “Knowledge is Not Enough:
+Injecting RL Skills for Continual Adaptation,” in Proc. ACL, 2026,
+arXiv:2601.11258.
+[85] A. Plesner, C. G. Northcutt, F. Guzmán, and A. Athalye, “A Cheap
+Verifier is Good Enough: LLM Post-training is Robust to Erroneous
+Rewards,” arXiv:2609.33467, 2026.
+[86] Y. Li, R. Elangovan, X. Dong, P. Panda, and B. Khailany, “QuRL:
+Low-Precision Reinforcement Learning for Efficient Reasoning,” in
+Proc. ICLR, 2026, arXiv:2602.13953.
+[87] H. Gu et al., “QaRL: Rollout-Aligned Quantization-Aware RL for Fast
+and Stable Training under Training-Inference Mismatch,” in Findings
+of ACL, 2026, arXiv:2604.07853.
+[88] S. Hao et al., “Training Large Language Models to Reason in a
+Continuous Latent Space,” in Proc. COLM, 2025, arXiv:2412.06769.
+[89] J. Geiping et al., “Scaling up Test-Time Compute with Latent
+Reasoning: A Recurrent Depth Approach,” in Proc. NeurIPS, 2025,
+arXiv:2502.05171.
+[90] G. Wang et al., “Hierarchical Reasoning Model,” arXiv:2506.21734,
+2025.
+[91] P. Rauba, C. Fanconi, and M. van der Schaar, “Tiny Autoregressive
+Recursive Models,” in ICLR RSI Workshop, 2026, arXiv:2603.08082.
+[92] F. Kapl, E. Angelis, K. Maile, J. von Oswald, and S. Bauer, “From
+Growing to Looping: A Unified View of Iterative Computation in LLMs,”
+in Proc. ICML, 2026, arXiv:2602.16490.
+[93] Y. Fan, A. Svete, and K. Lee, “Bridging the Gap Between Latent
+and Explicit Reasoning with Looped Transformers,” arXiv:2606.31779,
+2026.
+[94] Q. Wang et al., “From RLVR to RLSVR: Task Transformation Induces
+Self-Verifiable Rewards for Open-Ended LLM Self-Improvement,” in
+Proc. COLM, 2026, arXiv:2607.23802.
+[95] Y. Liu et al., “World Action Verifier: Self-Improving World Mod-
+els via Forward-Inverse Asymmetry,” in Proc. NeurIPS, 2026,
+arXiv:2604.01985.
+[96] E. Dohmatob, Y. Feng, and J. Kempe, “Model Collapse Demystified:
+The Case of Regression,” in Proc. NeurIPS, 2024, arXiv:2402.07712.
+[97] B. Yi, Q. Liu, Y. Cheng, and H. Xu, “Escaping Model Collapse via
+Synthetic Data Verification: Near-term Improvements and Long-term
+Convergence,” in ICLR Workshop, 2026, arXiv:2510.16657.
+[98] X. Chen et al., “S-SPPO: Semantic-Calibrated Self-Play Preference
+Optimization,” in Proc. ICML, 2026, arXiv:2606.01561.
+[99] D. Shah and N. Kathrotia, “Securing and Auditing Long-Horizon LLM
+Agents: State-Transfer Auditing and Controls in the Agent Harness,”
+arXiv:2611.23346, 2026.
+[100] B. Gao et al., “Omni-MATH: A Universal Olympiad Level Mathematic
+Benchmark For Large Language Models,” arXiv:2410.07985, 2024.
+[101] N. Jain et al., “LiveCodeBench: Holistic and Contamination Free
+Evaluation of Large Language Models for Code,” in Proc. ICLR, 2025,
+arXiv:2403.07974.
+[102] R. Shao et al., “Spurious Rewards: Rethinking Training Signals in
+RLVR,” in Proc. ICML, 2026, arXiv:2506.10947.
+[103] C. Si, Z. Yang, Y. Choi, E. Candès, D. Yang, and T. Hashimoto,
+“Towards Execution-Grounded Automated AI Research,” in ICLR RSI
+Workshop, 2026, arXiv:2601.14525.
+[104] B. Rank et al., “PostTrainBench: Can LLM Agents Automate LLM
+Post-Training?” in Proc. ICML, 2026, arXiv:2603.08640.

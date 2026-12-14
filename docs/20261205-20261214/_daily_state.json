@@ -1,0 +1,281 @@
+{
+  "date": "20261205-20261214",
+  "date_label": "2026-12-05 ~ 2026-12-14",
+  "generated_at": "2026-12-14 06:48:48 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2612.09668v1",
+      "route": "20261205-20261214/2612.09668v1-hallusination-a-multi-task-multi-domain-sinhala-hallucination-benchmark",
+      "title": "HalluSination: A Multi-Task, Multi-Domain Sinhala Hallucination Benchmark",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "用于评估大语言模型的幻觉基准",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.10086v1",
+      "route": "20261205-20261214/2612.10086v1-sample-efficient-self-training-and-self-play-for-large-language-models",
+      "title": "Sample-Efficient Self-Training and Self-Play for Large Language Models",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向大语言模型的自训练与自对弈后训练框架",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.10184v1",
+      "route": "20261205-20261214/2612.10184v1-graphtoolbench-benchmarking-llms-for-sequential-graph-comprehension-and-conflict-identification-in-tool-learning",
+      "title": "GraphToolBench: Benchmarking LLMs for Sequential Graph Comprehension and Conflict Identification in Tool Learning",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向工具学习中大语言模型评测的基准",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.11053v2",
+      "route": "20261205-20261214/2612.11053v2-cross-model-refusal-transfer-to-unaligned-llms",
+      "title": "Cross-model Refusal Transfer to Unaligned LLMs",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "无梯度跨模型迁移拒答行为以实现大模型安全对齐",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.12852v1",
+      "route": "20261205-20261214/2612.12852v1-bigger-is-not-better-inverse-scaling-and-arbitration-failure-in-counterfactual-visual-grounding",
+      "title": "Bigger Is Not Better: Inverse Scaling and Arbitration Failure in Counterfactual Visual Grounding",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "多模态大语言模型在视觉 grounding 中的局限",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.13262v1",
+      "route": "20261205-20261214/2612.13262v1-evaluating-multilingual-sycophancy-in-frontier-large-language-models",
+      "title": "Evaluating Multilingual Sycophancy in Frontier Large Language Models",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向前沿大语言模型的多语言谄媚基准",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.14277v1",
+      "route": "20261205-20261214/2612.14277v1-readmi-task-aware-optimization-of-reasoning-data-mixtures-for-large-language-model-post-training",
+      "title": "ReaDMi: Task-Aware Optimization of Reasoning Data Mixtures for Large Language Model Post-Training",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向大模型后训练的任务感知推理数据混合优化",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.15773v1",
+      "route": "20261205-20261214/2612.15773v1-decisionscore-exploring-decision-models-for-summarization-evaluation",
+      "title": "DecisionScore: Exploring Decision Models for Summarization Evaluation",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "用决策模型进行摘要生成质量评估",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.16525v1",
+      "route": "20261205-20261214/2612.16525v1-m-claw-synthesizing-high-quality-multilingual-instruction-data-through-expert-guided-multi-agent-collaboration",
+      "title": "M-Claw: Synthesizing High-Quality Multilingual Instruction Data through Expert-Guided Multi-Agent Collaboration",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向大语言模型的多语言指令微调与数据合成",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.16947v1",
+      "route": "20261205-20261214/2612.16947v1-cmed-eval-a-systematic-chinese-medical-benchmark-for-evaluating-large-language-models",
+      "title": "CMed-Eval: A Systematic Chinese Medical Benchmark for Evaluating Large Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "评估大语言模型的中文医学基准",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.09093v1",
+      "route": "20261205-20261214/2612.09093v1-long-form-knowledge-graph-to-text-generation",
+      "title": "Long-Form Knowledge Graph-to-Text Generation",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "评估大模型长文生成忠实性的文档级基准",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.09747v1",
+      "route": "20261205-20261214/2612.09747v1-omni2vec-from-omni-modal-language-models-to-unified-embeddings",
+      "title": "Omni2Vec: From Omni-Modal Language Models to Unified Embeddings",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "将全模态大模型转化为统一多模态嵌入模型",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.09926v1",
+      "route": "20261205-20261214/2612.09926v1-beyond-task-based-data-for-low-resource-languages-language-adaptation-of-llms-for-maltese",
+      "title": "Beyond Task-Based Data for Low-Resource Languages: Language Adaptation of LLMs for Maltese",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "面向低资源马耳他语的LLM语言适配策略",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.10185v1",
+      "route": "20261205-20261214/2612.10185v1-compressed-yet-more-agreeable-evaluating-and-understanding-impact-of-quantization-on-sycophancy-in-large-language-models",
+      "title": "Compressed Yet More Agreeable? Evaluating and Understanding Impact of Quantization on Sycophancy in Large Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "系统评估量化对大模型谄媚行为的影响",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.08555v1",
+      "route": "20261205-20261214/2612.08555v1-representing-text-for-continuous-diffusion-language-models",
+      "title": "Representing Text for Continuous Diffusion Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "综述扩散式生成语言模型的文本表示方法",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.08622v1",
+      "route": "20261205-20261214/2612.08622v1-dapc-efficient-prompt-compression-with-debiased-attention-for-long-context-transformer-inference",
+      "title": "DAPC: Efficient Prompt Compression with Debiased Attention for Long-Context Transformer Inference",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "面向长上下文Transformer推理的提示压缩",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    },
+    {
+      "paper_id": "2612.08713v1",
+      "route": "20261205-20261214/2612.08713v1-quill-query-induced-readout-leverage-for-long-context-cache-eviction",
+      "title": "QUILL: Query-Induced Readout Leverage for Long-Context Cache Eviction",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "面向长上下文大模型推理的KV缓存驱逐",
+      "first_seen_at": "2026-12-14 06:48:48 UTC",
+      "updated_at": "2026-12-14 06:48:48 UTC"
+    }
+  ]
+}

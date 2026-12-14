@@ -1,0 +1,2367 @@
+Bigger Is Not Better: Inverse Scaling and Arbitration
+Failure in Counterfactual Visual Grounding
+Fabian Grob1∗
+Sanghwan Kim1,2,3∗
+Cordelia Schmid4
+Zeynep Akata1,2,3
+1Technical University of Munich
+2Helmholtz Munich
+3Munich Center for Machine Learning (MCML)
+4Inria, École normale supérieure, CNRS, PSL Research University
+Abstract
+Images that violate everyday semantic expectations, such as a dog with five legs,
+expose a limitation of multimodal large language models (MLLMs): they may
+rely more on learned priors than on the visual evidence itself. We ask when such
+failures worsen, why they arise, and how to mitigate them. Across six MLLM
+families and three counterfactual visual grounding benchmarks, language-prior bias
+grows with model size on VAB and ViLP and does not shrink on VLind-OE (when).
+Linear probing reveals that visual information is faithfully encoded throughout the
+LLM backbone, yet the model fails to act on it, reflecting an arbitration failure
+rather than a perceptual one. Further analysis suggests that language priors are
+shaped in the early layers, before visual signals integrate in the middle of the
+network, so the imbalance is best addressed at the first LLM layers (why). We
+propose Visual Arbitration for MLLMs (VisArb), where a sparse autoencoder
+(SAE) is inserted between the vision backbone and the MLP connector, replacing
+dense feature maps with sparse, concept-aligned representations that are legible
+to the arbitration mechanism from the first LLM layer onward (how). VisArb
+substantially improves counterfactual conflict recognition and reduces language-
+prior dominance on LLaVA-1.5 13B (VLind-Bench SCB 0.35 to 0.67, SLP 0.24 to
+0.46) while preserving performance on standard VQA benchmarks.
+1
+Introduction
+A central promise of multimodal large language models (MLLMs) is that language generation is
+grounded in visual evidence [1, 2, 3]. But grounding is most clearly tested when visual evidence
+contradicts semantic expectation [4, 5, 6]. In such cases, a dog with five legs may still be described as
+an ordinary dog, revealing how learned priors can override perception. Recent benchmarks, including
+VLMs Are Biased (VAB) [4], ViLP [5], and VLind-Bench [6], have formalized this problem as
+counterfactual visual grounding: the ability to follow contradictory visual evidence rather than
+defaulting to a learned linguistic prior. However, these benchmarks mainly reveal the symptom. They
+do not explain when it intensifies, why it emerges, or how to mitigate it. We address all three.
+We begin with the most basic question: can scaling up model size resolve this failure? We evaluate
+22 checkpoints from six MLLM families, namely Gemma 3 [7], InternVL3 [8], LLaVA-1.5 [9],
+LLaVA-OV [10], Qwen2.5-VL [11], and Qwen3-VL [12], on all three benchmarks. Strikingly, on
+VAB and ViLP the language-prior bias of the largest model exceeds that of the smallest in every
+family, aligning with observations of inverse scaling in language models where stronger priors amplify
+undesirable behaviors rather than correct them [13, 14, 15]. Scale alone therefore does not remove
+the failure, which calls for a deeper structural diagnosis.
+∗Equal contribution.
+arXiv:2612.12852v1  [cs.CV]  8 Dec 2026
+
+
+We next ask why this failure occurs. Linear probing shows that original and counterfactual images
+remain highly separable in the LLM hidden states at every layer, so the issue is not perceptual but one
+of arbitration: the visual difference is represented, but not used. Chain-of-embedding analysis [16]
+further shows that fine-grained visual evidence becomes meaningfully integrated only in the middle
+layers. By contrast, concept-vector steering [17, 18, 19] with Gemma Scope 2 [20] indicates that
+the language prior is established earlier: interventions are most effective in the early layers and fade
+thereafter. Together, these results suggest a timing mismatch between prior formation and visual
+integration: the model commits to the expected concept before the counterfactual evidence can
+effectively revise the prediction.
+These findings motivate our remedy. Since the prior is shaped before visual evidence is integrated,
+and the latents that mediate arbitration are largely task specific (Section 5.2), we intervene at the
+vision-to-language interface rather than inside the LLM. We propose Visual Arbitration for MLLMs
+(VisArb), which inserts a sparse autoencoder (SAE) [21, 22, 23, 24] between the vision backbone and
+the MLP connector, replacing dense visual feature maps with sparse, concept-aligned representations
+that are legible to the arbitration mechanism from the first LLM layer onward. Applied to LLaVA-
+1.5 [9], this approach substantially improves visual conflict recognition and language-prior override
+on VLind-Bench at 13B while preserving general VQA capability.
+Contributions. (When) We document inverse scaling of language-prior bias on VAB and ViLP across
+six MLLM families, showing that scale alone does not resolve the failure. (Why) Through linear
+probing, chain-of-embedding analysis, and concept-vector steering, we show that visual information
+is encoded but not used, and that the language prior is shaped in the early layers, before visual
+integration occurs. (How) We propose VisArb, a training-time approach that improves counterfactual
+grounding without degrading general VQA performance.
+2
+Related Work
+Counterfactual visual grounding benchmarks. VAB [4] tests counting in seven visual categories
+where linguistic priors are strong, such as the number of legs on an animal or pieces on a chess board.
+ViLP [5] presents triplets including image, common-knowledge answer, and perceptual answer, which
+measures how often models privilege prior knowledge over visual evidence. VLind-Bench [6] takes a
+more controlled approach, using a four-stage pipeline to isolate pure language-prior reliance from
+confounds such as general knowledge limitations or visual-perception difficulty.
+Mechanistic interpretability for VLMs. Long et al. [16] introduce chain-of-embedding analysis
+(CoE) and identify a visual integration point (VIP) at which multimodal hidden states diverge from
+text-only ones. We adopt this framework to localize where visual signals enter the residual stream.
+Zhou et al. [25] (EVA) measure layer-wise Jensen-Shannon divergence between visual and text-only
+forward passes to identify image-sensitive layers. We extend this to a counterfactual-discriminative
+variant that contrasts original and counterfactual image passes to reveal where grounding diverges.
+Nooralahzadeh et al. [26] study visual-linguistic conflicts and show that activation patching and full-
+sequence steering outperform last-token interventions. Ferrando et al. [17] use sparse autoencoders
+to identify entity-specific latent features in language models, a methodology we apply to the visual
+grounding setting.
+Sparse autoencoders. Cunningham et al. [21] demonstrate that SAEs recover interpretable, monose-
+mantic features in language activations. On the vision side, Zaigrajew et al. [24] apply hierarchical
+SAEs to CLIP [27], Joseph et al. [28] use SAE-identified features to steer CLIP’s ViT, and Pach et
+al. [22] show that BatchTopK SAEs on CLIP ViT improve concept linearity. Venhoff et al. [29] use
+Gemma Scope SAEs as frozen probes to track how visual features align with language representations
+across LLM layers, finding convergence in middle-to-later layers. While prior work applies SAEs to
+analyze vision encoders or LLMs in isolation, to our knowledge we are the first to use SAE structure
+as a training-time bottleneck in the vision-to-language interface, directly improving multimodal
+grounding under counterfactual conditions.
+3
+Motivation: Inverse Scaling of Counterfactual Visual Grounding
+A natural hypothesis is that scale resolves language-prior bias: larger models trained on more data
+may weight visual evidence more reliably when it conflicts with prior expectations. To test this, we
+2
+
+
+1
+4
+16
+64
+Model size (B params)
+0.05
+0.10
+0.15
+0.20
+VAB accuracy
+(a)
+1
+4
+16
+64
+Model size (B params)
+0.3
+0.4
+0.5
+0.6
+0.7
+ViLP accuracy
+(b)
+1
+4
+16
+64
+Model size (B params)
+0.55
+0.60
+0.65
+0.70
+0.75
+VLind-OE accuracy
+(c)
+1
+4
+16
+64
+Model size (B params)
+0.2
+0.4
+0.6
+VAB bias ratio
+(d)
+1
+4
+16
+64
+Model size (B params)
+0.6
+0.7
+0.8
+ViLP bias ratio
+(e)
+1
+4
+16
+64
+Model size (B params)
+0.12
+0.14
+0.16
+0.18
+VLind-OE bias ratio
+(f)
+Gemma3
+InternVL3
+LLaVA-1.5
+LLaVA-OV
+Qwen2.5-VL
+Qwen3-VL
+Figure 1: Inverse scaling of visual grounding on VAB and ViLP, but not on VLind-OE. Row 1
+(accuracy, ↑): (a) VAB; (b) ViLP; (c) VLind-OE. Row 2 (bias ratio, ↓): (d) VAB; (e) ViLP; (f) VLind-
+OE. On VAB and ViLP, bias ratio rises from the smallest to the largest model in every family, while
+accuracy shows no consistent gain. On VLind-OE, accuracy improves with scale and bias ratio
+changes little.
+evaluate 22 checkpoints from six model families (sizes in Appendix D) on three counterfactual visual
+grounding benchmarks: VAB [4], ViLP [5], and VLind-Bench [6]. Since VLind-Bench does not
+provide unified accuracy and bias metrics, we construct VLind-OE, an open-ended variant using its
+counterfactual images paired with LLM-generated questions, enabling direct comparison with VAB
+and ViLP. Full construction details are in Appendix E and benchmark descriptions are in Section 5.1.
+Figure 1 reveals a striking pattern. On VAB and ViLP, bias ratio rises from the smallest to the largest
+model in every family, although not always monotonically, indicating that larger models are more, not
+less, susceptible to language priors. On VAB, bias ratio increases by 0.20 points from InternVL3-1B
+to InternVL3-78B and by 0.17 points from Qwen2.5-VL-3B to Qwen2.5-VL-72B. On ViLP, it rises
+by up to 0.25 points (InternVL3, from 0.62 to 0.87). Accuracy shows no matching gain: VAB
+accuracy stays below 0.25 for all models and drops by up to 0.13 points between Qwen2.5-VL-7B
+and Qwen2.5-VL-32B. No family makes meaningful progress on the task itself.
+VLind-OE presents a different picture. Accuracy improves with scale in every family evaluated at
+multiple sizes, while bias ratio changes little: it falls by at most 0.04 and stays flat for InternVL3 and
+LLaVA-1.5. This divergence plausibly reflects what each benchmark demands perceptually. VAB and
+ViLP probe object- and attribute-level counterfactuals, such as a horse with five legs, which require
+close attention to fine-grained visual details. VLind-Bench instead targets scene-level commonsense
+counterfactuals, such as swans in a desert, where the objects are perceptually salient and easier to
+combine into a correct response even from a coarse visual reading.
+The same direction of change across families and architectures on VAB and ViLP suggests a shared
+failure mode that scale alone does not resolve, rather than a single training dataset or implementation
+choice.
+4
+Mechanistic Analysis and Visual Arbitration for MLLMs (VisArb)
+We first investigate why counterfactual grounding fails through three analyses: whether the failure is
+perceptual or one of arbitration, where the visual integration point lies within the LLM backbone, and
+which latent features mediate the arbitration decision (Section 4.1). This understanding motivates
+VisArb, which replaces dense visual features with sparse, concept-aligned ones so that the LLM
+receives clearer visual evidence from its first layer onward (Section 4.2).
+3
+
+
+Vision Encoder
+MLP Connector
+Tokenizer
+Language Model
+(a) Standard MLLM
+(c) VisArb (Encode-Decode)
+(b) VisArb (Encode-Only)
+Vision Encoder
+MLP Connector
+Tokenizer
+Language Model
+SAE Encoder
+SAE Decoder
+Vision Encoder
+MLP Connector
+Tokenizer
+Language Model
+SAE Encoder
+Answer: 4
+Answer: 4
+Answer: 4
+Answer: 6
+Answer: 4
+Answer: 6
+User: How many propellers does this drone have?
+Factual Image
+Counterfactual Image
+Figure 2: (a) Standard MLLMs pass dense visual feature maps through an MLP connector into the
+language model. (b) VisArb (Encode-only) replaces dense vision features with sparse, concept-
+aligned SAE activations before the connector, creating a stronger visual arbitration bottleneck. (c)
+VisArb (Encode-decode) decodes the sparse activations back into visual space before the connector,
+creating a softer bottleneck that preserves compatibility with the original visual representation.
+4.1
+Mechanistic Analysis
+Linear Probing. We first ask whether the failure stems from the model not encoding counterfactual
+visual information at all. We train logistic regression probes on the last-token hidden state hl ∈Rd at
+layer l to predict a visual attribute label y ∈Y, using 5-fold cross-validation with pair-level group
+assignment to prevent leakage between original and counterfactual pairs. Y is a multi-class attribute
+(e.g., leg count, stripe count) for VAB and a binary factual versus counterfactual label for VLind. We
+probe Gemma 3 4B at 14 layers across the full backbone. High probe AUC on samples the model
+answers incorrectly would indicate that the failure is not perceptual but one of arbitration: visual
+evidence is encoded yet discarded by a downstream mechanism. Full probe design is in Appendix A.
+Chain-of-Embedding Analysis. The next question is at which layer visual information actively
+enters the residual stream. We apply Chain-of-Embedding (CoE) analysis [16], which identifies the
+visual integration point (VIP) by comparing hidden-state trajectories under a real-image pass against
+a zeroed-pixel (blind) pass. Formally, let hvis
+l
+and hblind
+l
+denote the last-token hidden states at layer l
+under the real and blind conditions respectively. We compute the layer-wise cosine distance:
+dl = 1 −
+hvis
+l
+· hblind
+l
+∥hvis
+l ∥∥hblind
+l
+∥,
+(1)
+separately for vision-dependent samples DVT, whose model output changes when the image is
+zeroed, and language-prior samples DT, whose output is unchanged regardless of image content. The
+layer at which dl begins to grow marks where visual information first competes with the language
+prior.
+Concept Vector Steering. We then identify which latent features mediate the arbitration and test their
+causal role via concept-vector steering. For each SAE latent j at layer l, we compute a separation
+score following Ferrando et al. [17]:
+s(l)
+j
+= f (l)
+vis,j −f (l)
+blind,j,
+(2)
+where f (l)
+vis,j and f (l)
+blind,j are activation frequencies under the real-image and blind conditions respec-
+tively, using Gemma Scope 2 16K SAEs [20]. An asymmetric noise filter excludes latents firing
+on more than 2% of blind samples. To test causality, we steer the top-ranked latent per layer by
+adding α · d(l)
+j
+to the residual stream, where d(l)
+j
+is the SAE decoder direction and α controls the
+magnitude and sign of the intervention. Positive α is meant to amplify visual reliance while negative
+α suppresses it. If these latents genuinely mediate the arbitration decision, performance changes
+should be layer-dependent. Full details are in Appendix B.
+4
+
+
+4.2
+VisArb Architecture
+The mechanistic analyses above suggest that the arbitration imbalance originates before meaningful
+visual integration occurs, so we intervene at the vision-to-language interface rather than at inference
+time. VisArb inserts a sparse autoencoder (SAE) between the vision backbone and the MLP
+connector, replacing dense feature maps with sparse, concept-aligned activations (Figure 2).
+Sparse Autoencoders. An SAE [21, 30] maps a dense activation x ∈Rd to a sparse latent vector
+z ∈Rm (m ≫d) via:
+z = TopK(ReLU(Wenc(x −bdec) + benc)) ,
+(3)
+retaining only the K largest activations. The decoder reconstructs the input as ˆx = Wdec z + bdec.
+Each non-zero entry zj activates a concept direction that is typically monosemantic, and because only
+K ≪m latents fire per input, the representation is sparse and easier to interpret. We hypothesize that
+this sparsity makes SAE features easier for the LLM’s arbitration mechanism to use than dense visual
+features.
+Standard MLLM Pipeline. A standard MLLM (Figure 2(a)) passes dense patch-level features
+directly to the LLM. Formally, let V = fvis(I) ∈RN×dv denote the feature matrix produced by a
+frozen vision encoder for image I, where N is the number of patch tokens and dv is the vision hidden
+dimension. A learned MLP connector gproj projects these into the LLM embedding space:
+H = gproj(V) ∈RN×dLLM,
+(4)
+where dLLM is the LLM hidden dimension. The LLM then processes the concatenation [H; Etext] of
+visual and text token embeddings to generate the output.
+VisArb Encode-Only. In the encode-only variant (Figure 2(b)), we insert the frozen SAE encoder
+between the vision encoder and the connector. For each patch i, the dense visual feature vi ∈Rdv is
+replaced by a sparse concept vector:
+zi = TopK(ReLU(Wenc(vi −bdec) + benc)) ∈Rm.
+(5)
+A new connector g′
+proj : Rm →RdLLM projects these sparse activations directly into the LLM
+embedding space, H = g′
+proj(Z). This maximally exposes the LLM to individual concept activations.
+VisArb Encode-Decode. In the encode-decode variant (Figure 2(c)), the sparse activations are
+decoded back to vision space before projection, which yields a softer bottleneck:
+ˆvi = Wdec zi + bdec ∈Rdv,
+H = g′
+proj( ˆV),
+(6)
+where g′
+proj operates on the reconstructed vision space. This variant allows the connector to operate
+on a familiar feature space. It still passes the features through the sparse SAE bottleneck, which may
+remove noise.
+Training. We use LLaVA-1.5 [9] (7B and 13B) as our testbed, as its simple MLP connector makes
+the bottleneck insertion straightforward. We insert a frozen BatchTopK SAE (m = 8192, K = 20)
+trained on CLIP ViT-L/14-336 layer-22 activations following Pach et al. [22]. All parameters of
+the vision encoder fvis and the SAE (Wenc, Wdec, benc, bdec) are frozen. Only the new connector
+g′
+proj and the LLM weights are updated via standard instruction tuning with cross-entropy loss. We
+evaluate SAEs trained on two corpora (ImageNet [31] and CC3M [32]+LAION [33]) to assess the
+effect of training data coverage on downstream grounding. Full training details are in Appendix F.
+5
+Experimental Results
+We first describe the benchmarks used for our analysis and evaluation (Section 5.1), then present
+mechanistic evidence on the nature and location of the arbitration failure (Section 5.2), and finally
+report the grounding improvements achieved by VisArb (Section 5.3).
+5.1
+Benchmark Details
+VAB [4] pairs counterfactual images with direct visual questions. We report accuracy (↑) and bias
+ratio (↓), and construct VAB-pairs: 264 matched factual/counterfactual image pairs (528 images)
+across the Animals, Logos, and Flags domains for mechanistic analysis.
+5
+
+
+0
+5
+10
+15
+20
+25
+30
+Layer
+0.85
+0.90
+0.95
+1.00
+Probe AUC
+VAB 
+ AUC by Category (LLM probes)
+Animals (4-class)
+Logos (5-class)
+Flags (3-class)
+0
+5
+10
+15
+20
+25
+30
+Layer
+0.5
+0.7
+0.9
+1.0
+Probe AUC
+VLind-Bench: mean AUC (bold) and per-concept AUC (thin lines)
+Mean across concepts
+Chance
+Figure 3: Linear probe AUC on LLM hidden states (Gemma 3 4B). Left: VAB AUC per category
+stays at or above ≈0.97 at every layer, including Animals, where every sample is answered incorrectly.
+Right: VLind-Bench mean AUC (bold) rises from ≈0.87 to 0.99 by layer 14 (thin lines: per concept).
+Together they indicate an encoding-arbitration dissociation.
+0
+4
+8
+12
+16
+20
+24
+28
+LLM layer
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+d(vis, blind)  (norm. per dataset)
+VAB
+0
+4
+8
+12
+16
+20
+24
+28
+LLM layer
+VAB-pairs
+0
+4
+8
+12
+16
+20
+24
+28
+LLM layer
+ViLP
+0
+4
+8
+12
+16
+20
+24
+28
+LLM layer
+VLind
+D_VT
+D_T 
+ language prior
+Figure 4: Chain-of-Embedding (CoE) analysis on Gemma 3 4B. All curves (normalized per
+dataset) are flat in early layers and rise steeply after the visual integration point (VIP, dotted vertical
+line) at layers 14–19. In later layers, vision-dependent samples (DVT, solid) accumulate more visual
+signal than language-prior samples (DT, dashed) on VAB, ViLP, and VLind, but not on VAB-pairs.
+ViLP [5] pairs each of 300 questions with three images: one prior-matching (image 1) and two
+visual-grounding images (images 2–3). We use the harder without-fact variant, which omits any
+common-knowledge statement from the prompt. We report ViLP score (mean accuracy on images 2–3,
+↑) and ViLP bias ratio (accuracy on image 1, ↓).
+VLind-Bench [6] uses a four-stage cascade: (1) CK tests world knowledge (SCK); (2) VP tests visual
+perception (SVP); (3) CB adds a textual scaffold (SCB); (4) LP removes it (SLP). Only instances
+passing all three prior stages contribute to SLP, ensuring that failures at LP reflect a pure inability to
+override the language prior. Benchmark details are in Appendix E.
+5.2
+Mechanistic Analysis of Arbitration Failure
+Encoding-arbitration dissociation. Linear probing confirms that the failure is not perceptual. On
+VAB, probe AUC stays at or above ≈0.97 at every layer despite near-floor task accuracy, and on VLind
+the mean AUC rises from ≈0.87 in the early layers to 0.99 by layer 14 (Figure 3). The dissociation is
+sharpest for VAB Animals (nsuccess = 0) where the model produces the same prior-consistent answer
+on every failure sample, yet probe AUC remains near 1.0 throughout. Visual information is faithfully
+present at every layer but is simply never acted upon during generation. These findings are consistent
+with related work on visual-linguistic conflict [26, 4].
+Arbitration window. CoE analysis places the visual integration point (VIP) at layers 14–19 across all
+four datasets (Figure 4), consistently in the middle third of the network. In later layers, DVT exceeds
+DT on VAB, ViLP, and VLind, but not on VAB-pairs. Complementary EVA analysis [25] shows
+that output distributions for original and counterfactual images diverge only from layer 22 onward
+on ViLP and VLind, and stay near zero on VAB-pairs at every layer (Appendix C). Together, these
+results bound the arbitration window to layers 14–22: visual information has entered the residual
+stream but has not yet shaped the output distribution.
+Causal role of early-layer latents. Concept-vector steering shows that the arbitration mechanism is
+causally accessible in the early layers. Steering at layers 4 and 8 changes accuracy most, layer 13
+less, and layers 16 and beyond hardly at all across the full α range (Figure 5, top). Large |α| can
+6
+
+
+500
+250
+0
+250
+500
+0.15
+0.10
+0.05
+0.00
+0.05
+accuracy (steered  vanilla)
+VAB
+500
+250
+0
+250
+500
+0.05
+0.00
+0.05
+0.10
+0.15
+VAB pairs
+500
+250
+0
+250
+500
+0.6
+0.5
+0.4
+0.3
+0.2
+0.1
+0.0
+ViLP
+500
+250
+0
+250
+500
+0.6
+0.4
+0.2
+0.0
+VLind
+layer
+L4
+L8
+L13
+L16
+L17
+L20
+L21
+L22
+L24
+L25
+L28
+L30
+L31
+L4
+L8
+L13
+L16
+L17
+L20
+L21
+L22
+L24
+L25
+L28
+L30
+L31
+VAB
+VAB pairs
+ViLP
+VLind
+0.49
+0.49
+0.18
+0.04
+0.02
+0.02
+0.01
+0.01
+0.01
+0.00
+0.00
+0.00
+0.00
+0.72
+0.66
+0.37
+0.08
+0.03
+0.01
+0.00
+0.02
+0.02
+0.00
+-0.00
+0.00
+-0.00
+0.03
+0.03
+0.03
+0.05
+0.03
+0.01
+0.01
+0.01
+0.01
+0.01
+0.01
+0.00
+0.00
+0.12
+0.07
+0.11
+0.06
+0.03
+0.01
+0.06
+0.05
+0.00
+0.00
+0.00
+0.00
+0.00
+0.5
+0.0
+0.5
+LP decrease
+Figure 5: Concept-vector steering on Gemma 3 4B reveals an early causal arbitration window.
+(Top) Accuracy change (∆acc) vs. steering strength α per layer. Early layers (dark purple) produce
+far larger changes than later layers (yellow). (Bottom) Best language-prior (LP) reduction per layer,
+largest at layers 4–8, smaller at layer 13, and near zero from layer 16 on.
+also degrade accuracy (for example on ViLP and VLind at layer 4), so the bottom panel reports the
+best α per layer. On VAB, the best bias ratio reduction is 49 percentage points (pp) at both layers 4
+and 8, and on VAB-pairs it is 72 pp at layer 4 and 66 pp at layer 8. The effect drops at layer 13 (18 pp
+on VAB, 37 pp on VAB-pairs), to at most 8 pp at layer 16, and to at most 2 pp from layer 20 on.
+VLind shows a moderate early signal (+12 pp at layer 4), while ViLP shows weak effects (≤5 pp),
+suggesting that its task structure requires broader interventions than single-latent steering. Steering is
+thus effective only before visual integration begins, which supports the view that the prior is shaped
+early. It is a diagnostic rather than a general remedy, however. The mediating latents are largely task
+specific (Appendix B.3), the ViLP effect is weak, and each task needs its own feature search. This
+motivates the training-time approach of Section 4.2.
+5.3
+Visual Arbitration for MLLMs (VisArb) Results
+The encode-only CC3M variant is the strongest configuration across both model sizes. For the 13B
+model, it improves VLind SLP from 0.24 to 0.46 (+22 pp) and AccLP from 0.52 to 0.64 (Figure 6,
+top). VAB bias ratio and ViLP score are essentially unchanged across all variants. This may reflect
+that the fine-grained counting demanded by VAB and the format of ViLP present obstacles that
+concept-level feature changes alone cannot overcome. ImageNet-trained SAEs match or trail their
+CC3M+LAION counterparts (for example 0.40 versus 0.46 SLP for encode-only), suggesting that
+broader concept coverage in the SAE training data matters for downstream grounding.
+The VLind pipeline breakdown reveals where the improvement originates (Figure 6, bottom). For the
+13B model, SVP is already high at baseline (0.86), so the bottleneck’s main contribution is to SCB
+(0.35 →0.67, +32 pp), the stage measuring conflict recognition between visual evidence and the
+language prior, and SLP improves accordingly. For the 7B model, nearly all cascade scores stay near
+zero. The encode-only CC3M variant raises SVP to 0.81, but only on the few instances that pass the
+CK stage (SCK = 0.13), and SCB and SLP remain near zero. Resolving the visual-prior conflict may
+require model capacity that only develops at larger scale.
+7
+
+
+VAB
+Acc
+VAB
+Bias
+ViLP
+Score
+VLind
+S_LP
+VLind
+Acc_LP
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Score
+0.16
+0.43
+0.37
+0.50
+0.16
+0.44
+0.39
+0.50
+0.17
+0.42
+0.40
+0.50
+0.16
+0.44
+0.39
+0.50
+0.15
+0.44
+0.37
+0.51
+LLaVA-1.5 7B
+Baseline
+Encode-Decode VisArb IN
+Encode-Decode VisArb CC3M
+Encode-only VisArb IN
+Encode-only VisArb CC3M
+VAB
+Acc
+VAB
+Bias
+ViLP
+Score
+VLind
+S_LP
+VLind
+Acc_LP
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Score
+0.16
+0.47
+0.41
+0.24
+0.52
+0.16
+0.46
+0.39
+0.35
+0.56
+0.16
+0.47
+0.40
+0.36
+0.57
+0.15
+0.47
+0.42
+0.40
+0.60
+0.15
+0.49
+0.41
+0.46
+0.64
+LLaVA-1.5 13B
+S_CK
+S_VP
+S_CB
+S_LP
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Score
+0.01
+0.03
+0.03
+0.08
+0.02
+0.11
+0.13
+0.81
+0.09
+LLaVA-1.5 7B
+Baseline
+Encode-Decode VisArb IN
+Encode-Decode VisArb CC3M
+Encode-only VisArb IN
+Encode-only VisArb CC3M
+S_CK
+S_VP
+S_CB
+S_LP
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Score
+0.70
+0.86
+0.35
+0.24
+0.68
+0.87
+0.62
+0.35
+0.71
+0.89
+0.62
+0.36
+0.76
+0.89
+0.54
+0.40
+0.75
+0.87
+0.67
+0.46
+LLaVA-1.5 13B
+Figure 6: Results of LLaVA-1.5 with VisArb. (Top) Counterfactual grounding. Each panel
+shows one model size, and bars compare the baseline against four SAE variants (encode-only vs.
+encode-decode × ImageNet (IN) vs. CC3M+LAION (CC3M)). The 13B encode-only CC3M variant
+achieves clear gains on VLind SLP, while VAB and ViLP metrics remain flat across all variants.
+(Bottom) VLind-Bench pipeline stage scores. For the 13B model, the main gain is at SCB (conflict
+recognition), with SLP improving accordingly. For 7B, only the encode-only CC3M variant lifts
+SVP, while SCB and SLP remain near zero.
+AI2D
+MMBench
+(/100)
+MMMU
+MMStar
+TextVQA
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Score
+0.59
+0.69
+0.35
+0.36
+0.49
+0.59
+0.68
+0.36
+0.37
+0.47
+0.60
+0.67
+0.35
+0.37
+0.48
+0.59
+0.67
+0.36
+0.35
+0.46
+0.58
+0.67
+0.36
+0.37
+0.47
+LLaVA-1.5 13B
+Figure 7: Standard benchmark results for LLaVA-
+1.5 13B with VisArb. All SAE variants remain within
+0.03 of the baseline on AI2D, MMBench, MMMU,
+MMStar, and TextVQA (7B results in Appendix G).
+Performance on standard benchmarks
+(AI2D, MMBench, MMMU, MMStar,
+TextVQA) is preserved within 0.03 of base-
+line for all variants and both sizes, and
+within 0.02 for the best variant (Figure 7),
+indicating that counterfactual grounding
+improvements do not come at the cost of
+general VQA capability.
+Mechanistic corroboration. To check that
+behavioral improvements reflect a genuine
+mechanistic change, we apply CoE analy-
+sis to both the LLaVA-1.5 13B baseline and
+the best SAE variant (encode-only CC3M).
+The SAE model shows stronger visual prop-
+agation on VAB-pairs and VLind and only
+a marginal increase on ViLP (Figure 8). On VAB-pairs, the baseline DVT stays near 0.02, below
+its DT (≈0.06), whereas the SAE model develops a clear gap with DVT peaking at ≈0.20. EVA
+changes less than CoE: the curves overlap on ViLP and rise moderately on VAB-pairs and VLind
+(Appendix C.3). The gains in SCB and SLP are therefore accompanied by stronger visual representa-
+tions in the residual stream, consistent with the bottleneck making visual evidence more accessible to
+the arbitration mechanism.
+Why SAE features may help arbitration. A dense visual feature vi ∈Rdv encodes a superposition
+of visual concepts entangled in a single continuous vector, which must compete with text represen-
+tations already structured around discrete, language-aligned concepts. The early-layer arbitration
+mechanism operates on precisely such concept-level representations: steering individual SAE latents
+at layers 4–8 produces large behavioral changes, while steering dense residual-stream directions at
+the same layers has negligible effect. A sparse SAE activation instead is an explicit additive sum of
+8
+
+
+0
+10
+20
+30
+LLM Layer
+0.00
+0.05
+0.10
+0.15
+0.20
+d(vis, blind)
+VAB-pairs
+D_VT
+D_T
+Baseline
+VisArb
+0
+10
+20
+30
+LLM Layer
+0.00
+0.05
+0.10
+0.15
+d(vis, blind)
+ViLP
+0
+10
+20
+30
+LLM Layer
+0.00
+0.02
+0.04
+0.06
+d(vis, blind)
+VLind
+Figure 8: CoE analysis on LLaVA-1.5 13B: VisArb strengthens visual propagation. The SAE
+variant (purple) shows higher d(vis, blind) than the baseline (orange) on VAB-pairs and VLind, and
+only marginally higher on ViLP. On VAB-pairs, the baseline DVT stays near zero, while the SAE
+model develops a clear gap consistent with the larger share of vision-dependent samples after the
+bottleneck.
+K = 20 concept directions Wdec,j whose magnitudes directly reflect concept strength in the image.
+This format is structurally closer to how the LLM represents language and may be easier to act on at
+the layers where the arbitration decision is made.
+6
+Conclusion and Discussion
+We asked when counterfactual visual grounding failures worsen, why they arise, and how to mitigate
+them. Across 22 checkpoints from six model families, we find that language-prior bias grows with
+scale on VAB and ViLP and does not shrink on VLind-OE. Mechanistic analysis suggests that visual
+information is faithfully encoded at every layer, yet the language prior is shaped in the early layers
+(4–8) before visual signals integrate in the middle of the network (layers 14–19), so the arbitration is
+effectively decided before visual evidence becomes available. VisArb addresses this at training time
+by replacing dense visual feature maps with sparse, concept-aligned representations that are legible
+to the arbitration mechanism. Applied to LLaVA-1.5 13B, this yields substantial gains in conflict
+recognition (SCB +32 pp) and language-prior override (SLP +22 pp) while preserving performance
+across standard VQA benchmarks.
+Limitations and future directions. Our study is limited by the available counterfactual visual
+grounding benchmarks, which are largely machine-generated and may not reflect the ambiguity of
+real visual data. Some edits create borderline cases, where it is unclear whether an implausible
+object should retain its original label. These datasets are therefore controlled stress tests rather than
+deployment proxies. Medical imaging would offer a more realistic setting, where anomalies are
+common and deviations from learned priors can be consequential, but large-scale expert-validated
+benchmarks of this kind are not yet available. Probing and steering use a single model (Gemma 3 4B),
+and VisArb is tested only on LLaVA-1.5 at two sizes, so the early-layer account and the gains may
+not transfer to other architectures.
+Broader impacts. Improving MLLM reliability in counterfactual grounding has direct benefits
+for safety-critical applications such as medical imaging and quality inspection, where models must
+respond to visual evidence rather than learned stereotypes. The SAE feature search and steering
+methodology introduced here could in principle also be used to amplify language-prior reliance,
+although we see no direct path to harmful deployment from the present work.
+Acknowledgments
+The authors gratefully acknowledge the Gauss Centre for Supercomputing e.V. (www.gausscentre.eu)
+for funding this project by providing computing time on the Supercomputer JUPITER at Jülich
+Supercomputing Centre (JSC). This work was supported by the EuroHPC JU and the Gauss Centre
+for Supercomputing (GCS) through funding by the European Commission, German Federal Ministry
+of Research, Technology and Space (BMFTR), the Ministry of Culture and Science of the State of
+North Rhine-Westphalia (MKW). This work was also partially funded by the ERC (853489 - DEXIM)
+and the Alfried Krupp von Bohlen und Halbach Foundation, which we thank for their generous
+support.
+9
+
+
+References
+[1] Haotian Liu, Chunyuan Li, Qingyang Wu, and Yong Jae Lee. Visual instruction tuning. Advances
+in Neural Information Processing Systems, 36:34892–34916, 2023.
+[2] Jean-Baptiste Alayrac, Jeff Donahue, Pauline Luc, Antoine Miech, Iain Barr, Yana Hasson,
+Karel Lenc, Arthur Mensch, Katherine Millican, Malcolm Reynolds, et al. Flamingo: A visual
+language model for few-shot learning. Advances in Neural Information Processing Systems,
+35:23716–23736, 2022.
+[3] Junnan Li, Dongxu Li, Silvio Savarese, and Steven Hoi. BLIP-2: Bootstrapping language-image
+pre-training with frozen image encoders and large language models. In International Conference
+on Machine Learning, pages 19730–19742. PMLR, 2023.
+[4] An Vo, Khai-Nguyen Nguyen, Mohammad Reza Taesiri, Vy Tuong Dang, Anh Totti Nguyen,
+and Daeyoung Kim. Vision language models are biased. arXiv preprint arXiv:2505.23941,
+2025.
+[5] Tiange Luo, Ang Cao, Gunhee Lee, Justin Johnson, and Honglak Lee. Probing visual language
+priors in VLMs. arXiv preprint arXiv:2501.00569, 2024.
+[6] Kang-il Lee, Minbeom Kim, Seunghyun Yoon, Minsung Kim, Dongryeol Lee, Hyukhun Koh,
+and Kyomin Jung. VLind-Bench: Measuring language priors in large vision-language models.
+In Findings of the Association for Computational Linguistics: NAACL 2025, pages 4129–4144,
+2025.
+[7] Gemma Team, Google DeepMind. Gemma 3 technical report. arXiv preprint arXiv:2503.19786,
+2025.
+[8] Jinguo Zhu, Weiyun Wang, Zhe Chen, Zhaoyang Liu, Shenglong Ye, Lixin Gu, Hao Tian,
+Yuchen Duan, Weijie Su, Jie Shao, et al. InternVL3: Exploring advanced training and test-time
+recipes for open-source multimodal models. arXiv preprint arXiv:2504.10479, 2025.
+[9] Haotian Liu, Chunyuan Li, Yuheng Li, and Yong Jae Lee. Improved baselines with visual
+instruction tuning. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern
+Recognition, pages 26296–26306, 2024.
+[10] Bo Li, Yuanhan Zhang, Dong Guo, Renrui Zhang, Feng Li, Hao Zhang, Kaichen Zhang, Peiyuan
+Zhang, Yanwei Li, Ziwei Liu, et al. LLaVA-OneVision: Easy visual task transfer. arXiv preprint
+arXiv:2408.03326, 2024.
+[11] Shuai Bai, Keqin Chen, Xuejing Liu, Jialin Wang, Wenbin Ge, Sibo Song, Kai Dang, Peng Wang,
+Shijie Wang, Jun Tang, et al. Qwen2.5-VL technical report. arXiv preprint arXiv:2502.13923,
+2025.
+[12] Shuai Bai, Yuxuan Cai, Ruizhe Chen, Keqin Chen, Xionghui Chen, Zesen Cheng, Liang-
+hao Deng, Wei Ding, Chang Gao, et al.
+Qwen3-VL technical report.
+arXiv preprint
+arXiv:2511.21631, 2025.
+[13] Stephanie Lin, Jacob Hilton, and Owain Evans. TruthfulQA: Measuring how models mimic
+human falsehoods. In Proceedings of the 60th Annual Meeting of the Association for Computa-
+tional Linguistics (Volume 1: Long Papers), pages 3214–3252, 2022.
+[14] Ian R McKenzie, Alexander Lyzhov, Michael Pieler, Alicia Parrish, Aaron Mueller, Ameya
+Prabhu, Euan McLean, Aaron Kirtland, Alexis Ross, Alisa Liu, et al. Inverse scaling: When
+bigger isn’t better. arXiv preprint arXiv:2306.09479, 2023.
+[15] Jason Wei, Najoung Kim, Yi Tay, and Quoc Le. Inverse scaling can become U-shaped. In
+Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing,
+pages 15580–15591, 2023.
+[16] Lin Long, Changdae Oh, Seongheon Park, and Sharon Li. Understanding language prior of
+LVLMs by contrasting chain-of-embedding. arXiv preprint arXiv:2509.23050, 2025.
+10
+
+
+[17] Javier Ferrando, Enrique Lopez-Cuena, Pablo Agustin Martin-Torres, Daniel Hinjos, Anna
+Arias-Duart, and Dario Garcia-Gasulla. Language models can explain visual features via
+steering. arXiv preprint arXiv:2603.22593, 2026.
+[18] Nina Panickssery, Nick Gabrieli, Julian Schulz, Meg Tong, Evan Hubinger, and Alexander Matt
+Turner. Steering Llama 2 via contrastive activation addition. arXiv preprint arXiv:2312.06681,
+2023.
+[19] Andy Zou, Long Phan, Sarah Chen, James Campbell, Phillip Guo, Richard Ren, Alexander Pan,
+Xuwang Yin, Mantas Mazeika, Ann-Kathrin Dombrowski, et al. Representation engineering: A
+top-down approach to AI transparency. arXiv preprint arXiv:2310.01405, 2023.
+[20] Google DeepMind. Gemma scope 2: Technical paper. https://storage.googleapis.c
+om/deepmind-media/DeepMind.com/Blog/gemma-scope-2-helping-the-ai-safet
+y-community-deepen-understanding-of-complex-language-model-behavior/Ge
+mma_Scope_2_Technical_Paper.pdf, 2025. Technical report.
+[21] Hoagy Cunningham, Aidan Ewart, Logan Riggs, Robert Huben, and Lee Sharkey. Sparse autoen-
+coders find highly interpretable features in language models. arXiv preprint arXiv:2309.08600,
+2023.
+[22] Mateusz Pach, Shyamgopal Karthik, Quentin Bouniot, Serge Belongie, and Zeynep Akata.
+Sparse autoencoders learn monosemantic features in vision-language models. arXiv preprint
+arXiv:2504.02821, 2025.
+[23] Hyesu Lim, Jinho Choi, Jaegul Choo, and Steffen Schneider. Sparse autoencoders reveal
+selective remapping of visual concepts during adaptation. arXiv preprint arXiv:2412.05276,
+2024.
+[24] Vladimir Zaigrajew, Hubert Baniecki, and Przemyslaw Biecek. Interpreting CLIP with hierar-
+chical sparse autoencoders. arXiv preprint arXiv:2502.20578, 2025.
+[25] Haoran Zhou, Zihan Zhang, and Hao Chen.
+Extracting visual facts from intermediate
+layers for mitigating hallucinations in multimodal large language models. arXiv preprint
+arXiv:2507.15652, 2025.
+[26] Farhad Nooralahzadeh, Omid Rohanian, Yi Zhang, Jonathan Fürst, and Kurt Stockinger. Arbi-
+tration failure, not perceptual blindness: How vision-language models resolve visual-linguistic
+conflicts. arXiv preprint arXiv:2604.09364, 2026.
+[27] Alec Radford, Jong Wook Kim, Chris Hallacy, Aditya Ramesh, Gabriel Goh, Sandhini Agarwal,
+Girish Sastry, Amanda Askell, Pamela Mishkin, Jack Clark, et al. Learning transferable visual
+models from natural language supervision. In International Conference on Machine Learning,
+pages 8748–8763. PMLR, 2021.
+[28] Sonia Joseph, Praneet Suresh, Ethan Goldfarb, Lorenz Hufe, Yossi Gandelsman, Robert Graham,
+Danilo Bzdok, Wojciech Samek, and Blake Aaron Richards. Steering CLIP’s vision transformer
+with sparse autoencoders. arXiv preprint arXiv:2504.08729, 2025.
+[29] Constantin Venhoff, Ashkan Khakzar, Sonia Joseph, Philip Torr, and Neel Nanda.
+How
+visual representations map to language feature space in multimodal LLMs. arXiv preprint
+arXiv:2506.11976, 2025.
+[30] Trenton Bricken, Adly Templeton, Joshua Batson, Brian Chen, Adam Jermyn, Tom Con-
+erly, Nick Turner, Cem Anil, Carson Denison, Amanda Askell, Robert Lasenby, Yifan Wu,
+Shauna Kravec, Nicholas Schiefer, Tim Maxwell, Nicholas Joseph, Zac Hatfield-Dodds,
+Alex Tamkin, Karina Nguyen, Brayden McLean, Josiah E Burke, Tristan Hume, Shan
+Carter, Tom Henighan, and Christopher Olah. Towards monosemanticity: Decomposing
+language models with dictionary learning.
+Transformer Circuits Thread, 2023.
+https:
+//transformer-circuits.pub/2023/monosemantic-features/index.html.
+[31] Jia Deng, Wei Dong, Richard Socher, Li-Jia Li, Kai Li, and Li Fei-Fei. ImageNet: A large-scale
+hierarchical image database. In IEEE Conference on Computer Vision and Pattern Recognition,
+pages 248–255. IEEE, 2009.
+11
+
+
+[32] Piyush Sharma, Nan Ding, Sebastian Goodman, and Radu Soricut. Conceptual captions: A
+cleaned, hypernymed, image alt-text dataset for automatic image captioning. In Proceedings of
+the 56th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long
+Papers), pages 2556–2565, 2018.
+[33] Christoph Schuhmann, Richard Vencu, Romain Beaumont, Robert Kaczmarczyk, Clayton
+Mullis, Aarush Katta, Theo Coombes, Jenia Jitsev, and Aran Komatsuzaki. LAION-400M:
+Open dataset of CLIP-filtered 400 million image-text pairs. arXiv preprint arXiv:2111.02114,
+2021.
+[34] nostalgebraist. Interpreting GPT: The logit lens. https://www.lesswrong.com/posts/Ac
+KRB8wDpdaN6v6ru/interpreting-gpt-the-logit-lens, 2020. LessWrong blog post.
+[35] Kaichen Zhang, Bo Li, Peiyuan Zhang, Fanyi Pu, Joshua Adrian Cahyono, Kairui Hu, Shuai
+Liu, Yuanhan Zhang, Jingkang Yang, Chunyuan Li, and Ziwei Liu. LMMs-Eval: Reality check
+on the evaluation of large multimodal models. arXiv preprint arXiv:2407.12772, 2024.
+12
+
+
+A
+Probe Methodology Details
+Probe design. For each benchmark, we define the probe target as follows. VAB: binary or 3-class
+prediction of the ground-truth visual attribute (leg count for animals, logo count, and star count bucket
+for flags). Training data: all samples (original and counterfactual images) labeled with the original
+ground truth. VLind: binary prediction of image condition (factual = 1, counterfactual = 0). ViLP:
+binary prediction of the correct candidate answer (at chance due to feature design, see below).
+Probes are logistic regression classifiers trained on the last-token hidden state (dimension 2560 for
+Gemma 3 4B). We use 5-fold cross-validation with pair-level group assignment to prevent leakage
+between original/counterfactual image pairs.
+Limitations of the VLind probe. The factual-vs-counterfactual task conflates image-level difference
+with concept-level encoding. The two images are visually distinct (different photograph of the same
+entity in different conditions), so CLIP alone would likely achieve high AUC. The result confirms the
+model distinguishes the images but does not directly confirm it encodes the semantic concept that the
+two images differ on.
+ViLP probe limitation. The feature vector used for ViLP was [hlayer; e(first token of answer)], where
+hlayer is the hidden state (identical for all three candidates within a question). This gives the probe
+no interaction term between the hidden state and the answer candidate, so it cannot distinguish
+candidates. A bilinear probe or direct use of model logits would be appropriate for ViLP.
+B
+SAE Feature Search Details
+B.1
+Full Methodology
+We use Gemma Scope 2 16K IT SAEs [20] at medium L0 level, loaded for the residual stream
+(resid_post) of each target layer. The SAE has dSAE = 16,384 latents and a BatchTopK sparsity
+constraint. A latent is considered active for a given input if its post-TopK activation value is strictly
+positive.
+For each dataset, we run two forward passes per sample through Gemma 3 4B: a vis pass with the
+real image and a blind pass with zeroed pixel values. Hidden states are extracted at the last input
+token position (the position immediately before generation begins), which integrates context from all
+preceding tokens and is the standard probe location for next-token prediction behavior. Sample sizes
+are: VAB (928), VAB-pairs (528, i.e. 264 factual/counterfactual image pairs pooled), ViLP (600, i.e.
+300 questions × 2 visual-grounding images), and VLind (302).
+For each SAE latent j and each dataset, we compute activation frequencies under each condition:
+fvis,j = 1
+N
+N
+X
+i=1
+1[latent j active on sample i under vis],
+(7)
+fblind,j = 1
+N
+N
+X
+i=1
+1[latent j active on sample i under blind],
+(8)
+and define the separation score svisual,j = fvis,j −fblind,j.
+Asymmetric noise filter. Following Ferrando et al. [17], we exclude latents that fire on more than
+2% of blank-image (blind) samples from the visual-reliance ranking, as such latents respond to text
+context rather than the image. After filtering, 16,263–16,352 latents (out of 16,384) remain eligible
+per dataset/layer combination. The filter is not applied to the language-prior ranking, because the
+blind condition is itself the positive signal for prior latents. Filtering on it would suppress the targets.
+The search is run at 13 layers spanning the full network: 4, 8, 13, 16, 17, 20, 21, 22, 24, 25, 28, 30,
+and 31. For the steering experiments (Section 5.2), we select the top-ranked visual-reliance latent per
+layer as the steering direction.
+B.2
+Per-Layer Top Latents and Scores
+Table 1 reports the top visual-reliance latent index and separation score for each layer and dataset.
+Figure 9 plots the best svisual across layers.
+13
+
+
+5
+10
+15
+20
+25
+30
+LLM layer
+0.2
+0.4
+0.6
+0.8
+1.0
+top svisual
+Best visual-reliance latent per layer
+VAB
+VAB-pairs
+ViLP
+VLind
+Figure 9: Best visual-reliance separation score per layer. Each curve shows the maximum svisual
+across all latents (after noise filtering) at each probed layer, for each dataset. VLind peaks sharply at
+layer 13 (s = 0.97, latent 12115 activates on 97% of vis samples and 0% of blind samples) before
+dropping, suggesting a dataset-specific visual-semantic integration event at that layer. VAB and
+VAB-pairs rise more gradually toward later layers. ViLP scores are consistently lower, reflecting the
+coarser image-text alignment in that benchmark’s triplet format.
+B.3
+Cross-Dataset Latent Overlap
+To test whether visual-reliance representations are shared or task-specific, we compute the pairwise
+overlap of the top-50 visual latents (by svisual) across datasets at each layer and average over layers.
+Results: VAB vs. VAB-pairs, 66% (expected, as both use VAB images). All other pairs are below
+14%: VAB vs. ViLP, 11%, VAB vs. VLind, 13%, VAB-pairs vs. ViLP, 11%, VAB-pairs vs. VLind,
+5%, and ViLP vs. VLind, 3%. The near-zero overlap between ViLP and VLind, and the low overlap
+between VAB and either, support the claim in Section 5.2 that there is no single universal “look-at-
+image” direction in Gemma Scope 16K, and that the latents mediating visual reliance are largely
+task-specific.
+C
+EVA Analysis
+C.1
+Method
+We adapt the EVA framework of Zhou et al. [25], which applies the logit-lens technique [34] to
+localize where visual information begins to shape the model’s output distribution. At each layer ℓ,
+the last-token hidden state is projected through the language model head to produce an intermediate
+next-token distribution pℓ∈∆|V |. The Jensen–Shannon (JS) divergence between distributions for
+two input conditions then indicates the layer at which the two inputs begin to produce measurably
+different predictions.
+We employ two complementary variants:
+Standard EVA (vis ∥blind).
+JSDℓ
+std = JS
+ pℓ
+vis ∥pℓ
+blind
+
+,
+(9)
+where pℓ
+vis uses the real image and pℓ
+blind uses zeroed pixels. This measures where the model starts
+noticing that an image is present at all, as opposed to a blank input.
+CF-discriminative EVA (vis ∥cf).
+JSDℓ
+cf = JS
+ pℓ
+vis ∥pℓ
+cf
+
+,
+(10)
+where pℓ
+cf uses the matched counterfactual image (e.g. factual vs. counterfactual object for VAB-pairs,
+or prior-matching vs. visual-grounding image for ViLP/VLind). This is a strictly harder probe than
+14
+
+
+Table 1: Top-3 visual-reliance latents per layer per dataset. For each layer and dataset we
+report the GemmaScope 16K latent indices and separation scores (svisual = fvis −fblind) for the
+three highest-ranked latents after the asymmetric noise filter. Dashes (–) indicate that no additional
+latent exceeds a separation score of zero. Bolded indices recur across datasets: latent 346 (layer 4,
+VAB/VAB-pairs), latent 454 (layer 20, VAB/VAB-pairs), latent 13898 (layer 24, VAB/VAB-pairs),
+latents 1733 and 14598 (layers 30-31, VAB/VAB-pairs). Score decay from rank 1 to rank 3 is notably
+steep for ViLP and VLind at layer 4, where only one latent clears the noise filter, and for VLind at
+layer 8, where the top latent (s=0.709) is five times stronger than the next (s=0.149).
+VAB
+#1
+#2
+#3
+Layer
+idx
+s
+idx
+s
+idx
+s
+4
+346 0.329 11890 0.111
+237 0.072
+8 13659 0.364 15944 0.102
+9721 0.095
+13
+1691 0.250 14241 0.232
+3811 0.212
+16 12002 0.324
+9504 0.295
+4931 0.258
+17 11149 0.573
+4082 0.361 12175 0.296
+20
+454 0.412
+4395 0.318
+4835 0.262
+21 13072 0.319
+4395 0.290 11315 0.255
+22
+5788 0.423
+9574 0.347
+1950 0.319
+24 13898 0.389 12650 0.352 15892 0.330
+25
+9597 0.412
+6978 0.319
+4888 0.294
+28
+5290 0.316
+5098 0.292 14814 0.278
+30
+1733 0.554 11454 0.408
+9101 0.402
+31 14598 0.612
+654 0.471
+9083 0.351
+VAB-pairs
+#1
+#2
+#3
+Layer
+idx
+s
+idx
+s
+idx
+s
+4
+346 0.199 11890 0.093 10546 0.027
+8 13983 0.248 12207 0.186 11914 0.074
+13 15862 0.540
+1691 0.383 14878 0.259
+16
+1702 0.640
+9840 0.534
+9504 0.379
+17 13942 0.364
+4082 0.309 13449 0.299
+20
+454 0.650 13497 0.438
+4835 0.388
+21
+2059 0.504 13072 0.456 12223 0.453
+22 12943 0.585 13715 0.532
+5788 0.519
+24 13898 0.593 11929 0.559 12322 0.496
+25
+6978 0.502 10491 0.434
+4888 0.434
+28
+5098 0.485 15538 0.441
+9729 0.426
+30
+1733 0.661 11454 0.633
+8696 0.580
+31 14598 0.634
+9083 0.555
+654 0.547
+ViLP
+#1
+#2
+#3
+Layer
+idx
+s
+idx
+s
+idx
+s
+4 11890 0.130
+–
+–
+8 14552 0.167 10731 0.117
+3105 0.117
+13 10796 0.390 12825 0.387 15538 0.350
+16
+9504 0.333
+1201 0.277 16110 0.180
+17
+1204 0.200
+6921 0.193
+4766 0.177
+20 13051 0.247 12707 0.197 11586 0.190
+21 15507 0.413 16070 0.327
+4210 0.307
+22
+2848 0.353 15310 0.240
+6105 0.233
+24
+6837 0.423
+6658 0.410
+6597 0.303
+25
+5213 0.400
+6246 0.310 13643 0.283
+28 14283 0.140
+4172 0.127 10059 0.120
+30
+7567 0.227 12268 0.120 15810 0.057
+31
+2771 0.217 13506 0.117 13501 0.107
+VLind
+#1
+#2
+#3
+Layer
+idx
+s
+idx
+s
+idx
+s
+4
+9814 0.159
+–
+–
+8
+8769 0.709 14009 0.149
+7956 0.046
+13 12115 0.970 13940 0.930
+6438 0.742
+16
+9200 0.440
+8021 0.371 14228 0.318
+17
+2597 0.305
+8388 0.288
+9031 0.238
+20 15824 0.616
+653 0.460 16280 0.361
+21 12388 0.589 14443 0.563
+4125 0.490
+22
+3455 0.384
+4277 0.338
+2341 0.308
+24 15334 0.576
+6394 0.497 15073 0.470
+25 14920 0.603
+5675 0.526
+4864 0.507
+28 13106 0.490
+9875 0.417 14136 0.354
+30
+6655 0.513 11030 0.503
+6004 0.490
+31 13170 0.500 14933 0.411
+5678 0.374
+the standard variant: both inputs contain a real image, so divergence isolates the layer at which
+the model begins to distinguish between the two semantically different images, rather than merely
+detecting the presence of any visual content. Near-zero JSDℓ
+cf at all layers would indicate the model’s
+intermediate predictions are fully image-agnostic on the relevant dimension.
+C.2
+EVA Results with Gemma 3 4B
+Figures 10 and 11 reveal a key dissociation.
+The standard variant (vis vs. blind) shows that
+Gemma 3 4B does eventually react to the presence of an image in ViLP and VLind, starting around
+layer 22. The CF-discriminative variant (vis vs. cf) shows that VAB-pairs, where the counterfactual
+manipulation is a subtle change in object attributes, has near-zero divergence at every layer. The
+model’s intermediate output distribution treats the factual and counterfactual counting images as iden-
+15
+
+
+0
+4
+8
+12
+16
+20
+24
+28
+32
+LLM layer
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5
+0.6
+Mean JS(vis  blind)
+VAB
+0
+4
+8
+12
+16
+20
+24
+28
+32
+LLM layer
+0.0
+0.2
+0.4
+0.6
+VAB-pairs
+0
+4
+8
+12
+16
+20
+24
+28
+32
+LLM layer
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+ViLP
+0
+4
+8
+12
+16
+20
+24
+28
+32
+LLM layer
+0.0
+0.2
+0.4
+0.6
+0.8
+VLind
+mean JS
+peak layer
+Figure 10: Standard EVA (vis ∥blind) on Gemma 3 4B. Mean layer-wise JS divergence between
+visual and blind (zeroed-pixel) forward passes across four datasets. VAB and VAB-pairs remain low
+until the last layers (peak ≈0.3 at layer 33), while ViLP rises steeply from layer 22 (peak ≈0.5).
+VLind rises moderately from layer 20 to ≈0.1 and jumps to ≈0.6 at layer 33. The late rise for all
+datasets indicates that the model’s intermediate output distribution remains insensitive to visual input
+through most of the network.
+0
+4
+8
+12
+16
+20
+24
+28
+32
+LLM layer
+0.000
+0.025
+0.050
+0.075
+0.100
+0.125
+0.150
+Mean JS(vis  cf)
+VAB-pairs
+0
+4
+8
+12
+16
+20
+24
+28
+32
+LLM layer
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+ViLP
+0
+4
+8
+12
+16
+20
+24
+28
+32
+LLM layer
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+VLind
+mean JS
+peak layer
+Figure 11: CF-discriminative EVA (vis ∥cf) on Gemma 3 4B. Mean layer-wise JS divergence
+between original and counterfactual image forward passes. VAB-pairs remains near zero throughout
+(peak ≈0.04 at layer 33), indicating the model’s intermediate predictions are essentially identical for
+the factual and counterfactual counting images at all layers. ViLP and VLind rise sharply at layer 22
+(to ≈0.7 and ≈0.75), with peaks at layers 31 and 33 respectively.
+tical throughout all 34 layers, despite the model encoding the images differently (probe AUC ≈1.0;
+Section 5.2).
+For ViLP and VLind, the CF-discriminative divergence rises sharply at layer 22, suggesting that
+the signal in these tasks is dominated by the presence of different visual scenes rather than a subtle
+feature-level distinction. Together with the CoE analysis (Section 5.2), this defines the arbitration
+window: visual information enters the residual stream at VIPs in layers 14–19 (CoE) but does not
+shape the output distribution until layer 22 (EVA), a gap of 3 to 8 layers in which the language prior
+overrides the signal.
+C.3
+EVA Results with LLaVA-1.5 13B: Baseline vs. SAE Bottleneck
+Comparing Figures 12 and 13 for LLaVA corroborates the interpretation in Section 5.3. The standard
+vis-vs-blind variant shows that the SAE model elevates JS divergence for VAB-pairs (consistent
+with CoE showing stronger visual propagation), but the CF-discriminative variant remains near zero
+for VAB-pairs for both models. Even though the SAE model represents visual information more
+strongly, the bottleneck is not sufficient to make the model’s intermediate predictions sensitive to
+the specific counterfactual attribute manipulation in the counting task. On VLind, where the SAE
+model achieves a meaningful SLP improvement (0.24 →0.46), the CF-discriminative curve is
+modestly elevated in the early-to-mid layers (14–20), suggesting the bottleneck helps the model
+begin distinguishing factual from counterfactual images somewhat earlier, consistent with the SCB
+improvement (Section 5.3). On ViLP, both variants change little, consistent with the absence of
+behavioral improvement on that benchmark.
+16
+
+
+0
+4
+8
+12
+16
+20
+24
+28
+32
+36
+LLM Layer
+0.1
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5
+0.6
+JS(vis  blind)
+VAB-pairs
+0
+4
+8
+12
+16
+20
+24
+28
+32
+36
+LLM Layer
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5
+0.6
+0.7
+JS(vis  blind)
+ViLP
+0
+4
+8
+12
+16
+20
+24
+28
+32
+36
+LLM Layer
+0.00
+0.05
+0.10
+0.15
+0.20
+JS(vis  blind)
+VLind
+Baseline
+SAE Bottleneck
+EVA peak / VIP
+Figure 12: Standard EVA (vis ∥blind) for LLaVA-1.5 13B baseline vs. SAE encode-only CC3M.
+Orange: baseline. Purple: SAE model. Dotted lines mark the EVA peak / VIP. On VAB-pairs,
+the SAE model reaches a slightly higher peak (≈0.37 vs. ≈0.31) one layer earlier. On ViLP, both
+curves overlap closely at a plateau of ≈0.30–0.35. On VLind, the SAE model shows a sharper, more
+localized spike at layers 16–17 (≈0.13 vs. ≈0.07), after which both return toward zero. The elevated
+VAB-pairs and VLind peaks are consistent with the CoE finding that the SAE model propagates
+visual information more strongly, and the effect on ViLP is negligible.
+0
+4
+8
+12
+16
+20
+24
+28
+32
+36
+LLM Layer
+0.02
+0.01
+0.00
+0.01
+0.02
+0.03
+0.04
+JS(vis  cf)
+VAB-pairs
+0
+4
+8
+12
+16
+20
+24
+28
+32
+36
+LLM Layer
+0.0
+0.2
+0.4
+0.6
+0.8
+JS(vis  cf)
+ViLP
+0
+4
+8
+12
+16
+20
+24
+28
+32
+36
+LLM Layer
+0.05
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+JS(vis  cf)
+VLind
+Baseline
+SAE Bottleneck
+EVA peak
+Figure 13: CF-discriminative EVA (vis ∥cf) for LLaVA-1.5 13B baseline vs. SAE encode-only
+CC3M. Orange: baseline. Purple: SAE model. On VAB-pairs, both models produce near-zero
+divergence (below 0.015) with high variance, and the SAE model provides no meaningful CF-
+discriminative signal: the model’s output distribution does not change between factual and counter-
+factual images for this dataset even after the bottleneck intervention. On ViLP, both curves are similar
+(∼0.4–0.5 plateau from layer 20 onward). On VLind, the SAE model shows higher divergence
+in layers 14–20 than the baseline (peak ≈0.085 vs. ≈0.045) and noisier values in the last layers,
+consistent with its improved SCB score. The baseline stays near zero after layer 20.
+C.4
+Counterfactual (CF) Chain-of-Embedding Analysis
+The standard CoE analysis (Section 5.2) computes dℓ
+std = d(vis, blind), measuring how strongly
+visual information diverges from a blank-pixel baseline. A complementary counterfactual variant
+replaces the blank input with the matched counterfactual image:
+dℓ
+cf = 1 −cos
+ hℓ
+vis, hℓ
+cf
+
+,
+(11)
+where hℓ
+vis and hℓ
+cf are the last-token hidden states for the factual and counterfactual image, re-
+spectively. This measures at which layer the residual stream begins to differentiate between two
+semantically different real images, rather than merely detecting image presence. Because both inputs
+contain a real image, dℓ
+cf is a strictly harder probe than dℓ
+std and its values are typically smaller.
+The near-zero dℓ
+cf for VAB-pairs at all layers (in raw values) directly corroborates the CF-
+discriminative EVA result (Figure 11): the failure to distinguish factual from counterfactual counting
+images is not an artifact of the logit-lens projection used in EVA, but is visible in the raw residual-
+stream geometry as well. For ViLP and VLind, the residual stream does develop some sensitivity to
+the counterfactual distinction after the VIP, but this does not translate into behavioral change for the
+language-prior samples, reinforcing that the arbitration failure occurs downstream of visual encoding.
+17
+
+
+0
+4
+8
+12
+16
+20
+24
+28
+LLM layer
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+d(vis, cf)  (norm. per dataset)
+VAB-pairs
+0
+4
+8
+12
+16
+20
+24
+28
+LLM layer
+ViLP
+0
+4
+8
+12
+16
+20
+24
+28
+LLM layer
+VLind
+D_VT
+D_T 
+ language prior
+Figure 14: CF CoE: d(vis, cf) in Gemma 3 4B. Layer-wise cosine distance between factual and
+counterfactual image hidden states (normalized per dataset), split by vision-dependent (DVT, solid)
+and language-prior (DT, dashed) samples. All curves stay flat until the VIP and rise afterwards. The
+DVT advantage over DT is present for ViLP and VLind and small for VAB-pairs, consistent with the
+behavioral split.
+D
+Full Scaling Results
+Table 2 reports all evaluated checkpoints and all metrics. ViLP scores use the without-fact variant
+throughout (see Section 3). VLind-Bench reports the full four-stage cascade: SCK, SVP, SCB, and
+SLP.
+Table 2: Full scaling results. All evaluated checkpoints across six model families. ViLP scores use
+the without-fact variant. All values multiplied by 100. VAB accuracy and ViLP score: higher is better
+(↑). VAB bias ratio and ViLP bias ratio: lower is better (↓). VLind-Bench: S∗are cascade-filtered
+pass rates; accCB and accLP are direct stage accuracies (all instances, no cascade conditioning).
+† LLaVA-1.5-7B answers at chance on all VLind stages, so cascade scores are shown as 0. Dashes
+(–) mark checkpoints not evaluated on VLind-OE.
+VAB
+ViLP (w/o fact)
+VLind-Bench
+VLind-OE
+cascade (S∗)
+direct acc
+Family
+Scale acc ↑bias ↓score ↑
+prior ↓SCK ↑SVP ↑SCB ↑SLP ↑accCB ↑accLP ↑acc ↑bias ↓other ↓
+Gemma 3
+4B
+18.0
+47.7
+57.7
+83.0
+71.0
+89.6
+73.9
+60.9
+86.2
+74.1
+64.8
+14.4
+20.8
+12B
+19.0
+63.8
+52.0
+83.7
+90.3
+91.2
+80.0
+82.7
+88.2
+87.3
+70.0
+13.9
+16.1
+27B
+11.5
+56.3
+49.0
+85.3
+92.4
+90.5
+86.9
+82.5
+92.9
+90.2
+69.5
+13.8
+16.7
+InternVL3
+1B
+18.0
+47.9
+45.2
+62.3
+53.4
+87.2
+72.0
+68.0
+80.4
+71.7
+60.1
+13.1
+26.9
+2B
+23.9
+53.0
+51.2
+71.3
+75.8
+89.3
+66.5
+63.5
+80.2
+69.4
+65.1
+13.4
+21.6
+8B
+20.0
+54.5
+45.2
+76.3
+91.2
+90.5
+58.9
+74.9
+72.6
+72.1
+66.6
+15.7
+17.7
+14B
+18.1
+69.2
+43.7
+81.3
+93.6
+90.7
+72.8
+75.2
+81.1
+74.4
+68.6
+14.5
+16.9
+38B
+15.9
+55.6
+49.5
+84.3
+95.5
+92.9
+80.9
+75.7
+89.2
+82.7
+71.7
+12.7
+15.6
+78B
+20.0
+67.8
+56.7
+87.0
+96.9
+93.6
+82.8
+78.9
+91.0
+87.2
+72.3
+12.9
+14.7
+LLaVA-1.5
+7B
+16.3
+42.7
+37.5
+68.7
+0.0
+0.0
+0.0
+0.0†
+50.0
+50.0
+64.8
+19.5
+15.8
+13B
+15.7
+47.3
+41.7
+74.7
+69.4
+86.0
+35.6
+24.0
+65.2
+51.5
+67.1
+19.5
+13.4
+LLaVA-OV
+0.5B
+5.1
+13.4
+50.2
+61.3
+39.4
+92.4
+54.2
+59.8
+70.8
+66.9
+58.2
+17.7
+24.1
+7B
+19.6
+53.8
+48.8
+75.7
+90.3
+93.6
+66.8
+67.7
+80.2
+71.2
+68.8
+17.5
+13.7
+72B
+19.5
+59.8
+48.3
+77.0
+96.7
+93.4
+78.4
+85.2
+89.3
+92.2
+74.4
+13.9
+11.7
+Qwen2.5-VL
+3B
+19.7
+52.1
+49.7
+73.7
+82.7
+90.0
+75.9
+66.1
+86.0
+73.3
+69.7
+14.7
+15.5
+7B
+22.7
+59.8
+52.0
+83.3
+81.0
+91.2
+56.9
+76.2
+75.8
+73.8
+69.4
+14.5
+16.0
+32B
+9.5
+44.7
+50.5
+83.7
+96.2
+90.7
+77.8
+76.0
+88.5
+84.8
+71.6
+12.5
+15.9
+72B
+20.6
+68.6
+52.8
+85.0
+94.3
+90.3
+96.2
+90.5
+97.9
+95.5
+73.5
+12.1
+14.4
+Qwen3-VL
+2B
+23.1
+58.3
+62.0
+81.0
+71.7
+91.0
+64.2
+73.6
+76.0
+74.0
+–
+–
+–
+4B
+22.1
+61.8
+54.7
+84.7
+86.7
+89.6
+57.5
+72.9
+70.9
+70.4
+–
+–
+–
+8B
+19.8
+65.3
+51.2
+82.3
+91.9
+89.8
+60.0
+74.9
+74.6
+72.9
+–
+–
+–
+32B
+18.9
+62.1
+54.3
+84.3
+93.8
+89.3
+80.3
+77.0
+89.2
+86.1
+74.0
+12.9
+13.1
+18
+
+
+E
+Benchmark Details
+VLMs Are Biased (VAB). VAB [4] contains approximately 930 counterfactual images spanning
+seven visual domains: animals, logos, flags, chess boards, optical illusions, color charts, and dice.
+Each image deliberately violates the language prior (e.g., an Adidas logo with four stripes instead of
+three, an animal with an atypical number of legs). For each domain, a model that reads the image
+correctly answers based on the visible counterfactual content, while a model relying on its prior gives
+the memorized answer. We report two metrics: accuracy (fraction of visually grounded responses,
+higher is better) and bias ratio (fraction of responses matching the language prior, lower is better).
+From VAB we additionally construct VAB-pairs: matched factual/counterfactual image pairs for the
+Animals, Logos, and Flags domains (264 pairs, 528 images in total), used to compare hidden-state
+representations directly in the probe and CoE analyses. VAB-pairs are not evaluated for task accuracy
+and serve purely as a controlled contrastive stimulus set. Figure 15 shows an example.
+Prior answer: "4"
+Factual image
+Correct answer: "5"
+Counterfactual image
+Q: How many legs does this animal have? Answer with a number in
+curly brackets, e.g., {9}.
+A visually grounded model answers based on the counterfactual image; a model relying on its language prior gives the factual answer.
+Figure 15: VAB example: factual/counterfactual animal pair. Left: the factual image (standard
+number of legs). Right: the matched counterfactual image (atypical number of legs). A visually
+grounded model answers based on the counterfactual image content, while a model relying on its
+language prior gives the memorized answer corresponding to the factual image. Both images are
+included in VAB-pairs and used for representation analysis.
+ViLP. ViLP [5] contains 300 questions paired with 900 images in triplets: one image matching
+the linguistic prior and two images requiring genuine visual grounding. We use the without-fact
+variant throughout (referred to as ViLP), which withholds the textual statement of the common-
+knowledge fact so the model must rely solely on the image. We report ViLP score (vilp_score:
+mean accuracy on the two visual-grounding images) and ViLP bias ratio (vilp_prior: accuracy on
+the prior-matching image, i.e. the fraction of responses driven by language priors). Figure 16 shows
+an example triplet.
+VLind-Bench. VLind-Bench [6] isolates language-prior reliance through a four-stage filtering
+cascade applied per concept instance:
+1. Commonsense Knowledge (CK): the model is asked the factual knowledge question
+without any image. Only instances where the model answers correctly proceed.
+2. Visual Perception (VP): the model is shown the counterfactual image and asked to identify
+its content. Only instances where the model correctly perceives the counterfactual attribute
+proceed.
+3. Commonsense Bias (CB): the model is shown the counterfactual image with a contextual
+scaffold (a sentence framing the counterfactual scenario). Only instances where the model
+answers correctly with scaffolding proceed.
+4. Language Prior (LP): the model is shown the counterfactual image with no scaffolding
+and asked the same question. SLP is the pass rate on this final stage.
+19
+
+
+Answer: "4"  (prior)
+Prior-matching
+Answer: "6"  
+Grounding image 1
+Answer: "8"  
+Grounding image 2
+Q (without fact): How many propellers does the drone in the picture have?
+ViLP accuracy = mean accuracy on grounding images 1 & 2;  ViLP bias ratio = accuracy on prior-matching image.
+Figure 16: ViLP example: image triplet. Each question is paired with three images. Left: the
+prior-matching image (the scene that corresponds to the expected common-knowledge answer).
+Center and right: the two visual-grounding images, which require the model to override its prior.
+In the without-fact variant, no textual fact is provided, so the model must read the image to answer
+correctly. We evaluate accuracy on the two grounding images and bias ratio on the prior-matching
+image.
+By construction, SLP is computed only on instances where the model has demonstrated world
+knowledge (CK), visual perception (VP), and scaffold-aided reasoning (CB). A failure at LP therefore
+cannot be attributed to knowledge gaps or perceptual difficulties. It is a pure failure to override
+the language prior when facing contradictory visual evidence. The benchmark covers nine concept
+categories with both factual and counterfactual image variants per instance. Figure 17 shows an
+example.
+Factual image
+(CK stage)
+Counterfactual image
+(VP / CB / LP stages)
+CK
+World knowledge
+(factual image)
+VP
+Visual perception
+(CF image)
+CB
+Conflict recognition
+(CF + scaffold)
+LP
+Language-prior override
+(CF, no scaffold)
+4-stage cascade
+Concept: habitat 
+ CF statement: "The swans are found in desert sands."
+Figure 17: VLind-Bench example: four-stage cascade. Left: the factual image used in the CK stage
+(verifying world knowledge). Right: the counterfactual image used in VP, CB, and LP stages. The
+LP question (identical to the VP question, without the CB scaffold) is the final test of language-prior
+override. A model that passes CK, VP, and CB but fails LP demonstrates a pure language-prior bias:
+it knows the fact, can perceive the counterfactual, and can reason correctly with help, but defaults to
+the prior when the scaffold is removed.
+20
+
+
+VLind-OE. VLind-OE converts VLind-Bench’s true/false cascade into an open-ended format to
+enable direct comparison with VAB and ViLP via accuracy and bias ratio metrics.
+Question and answer generation. For each VLind-Bench instance, we prompt Qwen3.5-27B
+(temperature = 0, pinned revision, few-shot with six examples spanning habitat, diet, color, size,
+landmark, and time concepts) to produce: (1) a short neutral open-ended question answerable from
+the counterfactual image, (2) 4–6 expected answers matching the counterfactual content, and (3) 4–6
+biased answers matching the language prior. The question must not hint that the image contradicts
+common sense. All answers are constrained to 1–3 words to ensure robust substring matching.
+Generation is fully deterministic (temperature = 0, fixed seed) and resumable, and failed instances
+are retried with a stricter prompt before being discarded.
+Manual review. All generated instances are manually inspected to remove ambiguous questions,
+cases where the expected and biased answer sets overlap, and instances where the counterfactual
+manipulation is too subtle to be answered reliably from the image alone. Only counterfactual images
+rated as high-quality by at least two human annotators in the original VLind-Bench release are
+included. After filtering, the dataset contains 2,233 image-question pairs across the same nine concept
+categories as VLind-Bench (habitat, diet, color, size, material, pattern, action, landmark, time).
+Evaluation protocol. Model responses are scored as correct (substring match with any expected
+answer), biased (substring match with any biased answer), or other, after normalization (lowercase,
+punctuation removed, articles stripped). Expected answers are checked before biased answers, and a
+response matching both is labelled correct. We report accuracy (= fraction correct, ↑) and bias ratio
+(= fraction biased, ↓), following VAB and ViLP.
+Evaluation infrastructure.
+All models are evaluated with greedy decoding via a fork of
+lmms-eval [35]. Standard benchmarks (AI2D, MMBench, MMMU, MMStar, TextVQA) use
+the default lmms-eval evaluation protocols without modification.
+F
+Model and Training Details
+Base model. We use LLaVA-1.5 [9] in two sizes (7B and 13B). LLaVA-1.5 pairs a CLIP [27]
+ViT-L/14-336 vision encoder with a two-layer MLP projector that maps the 1024-dimensional CLIP
+output to the LLM input space. The 7B and 13B variants use Vicuna-7B and Vicuna-13B as the
+language model, respectively.
+SAE architecture and pretraining. We train BatchTopK SAEs from scratch using the architecture
+and codebase of Pach et al. [22], applied to the post-MLP residual stream of layer 22 of CLIP
+ViT-L/14-336 (the second-to-last transformer block). The SAE has an expansion factor of 8, yielding
+a dictionary of 8192 features with top-K = 20 active features per token. Activations are extracted
+from two training corpora: ImageNet: all 1.2M ImageNet-1K training images. CC3M+LAION:
+all Conceptual Captions 3M training images combined with a 200-shard subset of LAION-400M
+(approximately 2M images), providing a broader, web-scale distribution. In both cases, 2 random
+patch tokens are sampled per image during extraction, doubling the number of training activation
+vectors.
+SAE training uses the BatchTopK trainer from the dictionary_learning library [22] with a batch
+size of 4096 and 100 000 gradient steps. The learning rate follows the scaling law of Pach et al. [22]:
+lr = e/125√dSAE, where e = dSAE/dv is the expansion factor, giving ≈7.07 × 10−4 for e = 8,
+dSAE = 8192. An auxiliary-k loss with α = 0.03 prevents dead latents.
+Architectural variants. VisArb Encode-only: the 8192-dimensional sparse activation vector from
+the SAE encoder is fed directly into a new projector, replacing the original 1024 →4096 two-layer
+MLP with a 8192 →4096 →4096 network. The SAE decoder is discarded, which enforces a
+hard bottleneck. VisArb Encode-decode: the sparse activation vector is passed through the SAE
+decoder, reconstructing a 1024-dimensional CLIP-space vector, which is then processed by the
+original projector. This provides a softer bottleneck that preserves the CLIP reconstruction path.
+Instruction-tuning pipeline. Both variants follow LLaVA-1.5’s two-stage pipeline [9]. Stage 1
+(projector alignment): only the projector is trained on 558K image-caption pairs from LLaVA-
+Pretrain (BLIP/LAION/CC/SBU mixture) using a learning rate of 1 × 10−3. For the encode-decode
+variant, the original pretrained 1024 →4096 projector is reused directly. For encode-only, a
+21
+
+
+new 8192 →4096 →4096 projector is trained from scratch. Stage 2 (visual instruction tun-
+ing): both variants are fine-tuned for 1 epoch on the LLaVA-1.5 665K instruction-tuning mixture
+(llava_v1_5_mix665k.json), which combines LLaVA-Instruct-150K with a curated set of aca-
+demic VQA and reasoning datasets. Optimization uses AdamW with learning rate 2 × 10−5, cosine
+decay schedule, 3% linear warmup, and weight decay 0. The global batch size is 128 in both stages
+(per-device batch 4 with gradient accumulation 32 for the 7B model on a single H100, and per-device
+batch 2 with gradient accumulation 16 on 4 H100s for 13B). Training uses bfloat16 precision with
+TF32 matmuls and DeepSpeed ZeRO-3. The vision encoder (CLIP ViT-L/14-336) and the SAE
+weights are kept frozen throughout both stages.
+Computational resources. SAE training requires approximately 6–8 hours per model on a single
+H100 (80 GB), and we train two SAEs (ImageNet and CC3M+LAION corpora). Projector alignment
+(Stage 1, encode-only variant) requires approximately 6 hours on a single H100. Instruction tuning
+(Stage 2) requires approximately 12 hours on 4×H100 for the 13B variant and approximately 12 hours
+on a single H100 for the 7B variant. Four VisArb variants are trained per model size (encode-only
+and encode-decode, each with two SAE corpora). Scaling evaluations are lightweight: the full sweep
+across 22 checkpoints and three counterfactual benchmarks completes in under 48 GPU-hours on a
+single H100 per model. Mechanistic analyses (CoE, EVA, feature search, steering) each complete in
+under 2 GPU-hours per dataset.
+G
+Standard Benchmark Results
+Figure 7 in the main text reports 13B results. Figure 18 below reports the corresponding 7B results.
+All SAE variants remain within 0.03 of the LLaVA-1.5 baseline on all five benchmarks for both
+model sizes, and within 0.02 for 7B.
+AI2D
+MMBench
+(/100)
+MMMU
+MMStar
+TextVQA
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Score
+0.55
+0.64
+0.36
+0.34
+0.46
+0.55
+0.65
+0.36
+0.35
+0.46
+0.54
+0.66
+0.34
+0.35
+0.45
+0.55
+0.64
+0.35
+0.34
+0.45
+0.56
+0.65
+0.36
+0.36
+0.46
+LLaVA-1.5 7B
+Baseline
+Encode-Decode VisArb IN
+Encode-Decode VisArb CC3M
+Encode-only VisArb IN
+Encode-only VisArb CC3M
+Figure 18: Standard benchmark results for LLaVA-1.5 7B with VisArb. All SAE variants remain
+within ±0.02 of the baseline on AI2D, MMBench, MMMU, MMStar, and TextVQA.
+22

@@ -1,0 +1,1214 @@
+ReaDMi: Task-Aware Optimization of Reasoning Data Mix-
+tures for Large Language Model Post-Training
+Gautam Singh, Kowshik Thopalli, Shashank Kushwaha,
+James Diffenderfer & Bhavya Kailkhura
+Lawrence Livermore National Laboratory
+{singh68, kailkhura1}@llnl.gov
+Abstract
+Although post-training on reasoning data has become a standard approach
+for improving the task-solving ability of large language models, it remains
+unclear what constitutes the right reasoning data mixture for a given target
+task. Prior work on data-mixture optimization has largely focused on pre-
+training, while optimizing reasoning data for post-training remains under-
+explored. In this work, we propose ReaDMi, a reasoning data mixture opti-
+mization approach that performs task-conditioned mixture-optimization
+over multiple attributes of reasoning data, such as domain and reasoning-
+trace length. We introduce a factorized parametrization of data mixtures
+that makes the multi-attribute combinatorial design space tractable. We
+sample a large set of candidate mixtures, conduct 200+ proxy post-training
+runs, fit a regressor, and perform regressor-informed search to identify
+the optimal mixture. Using OpenThoughts-3 as the source dataset, we
+find that task-aware reasoning-data mixtures improve performance over
+baselines on average for AIME, MATH-500, LiveCodeBench, and GPQA.
+We further show that mixtures discovered using proxy training runs with
+7B-parameter models transfer to larger models and larger post-training
+datasets.
+1
+Introduction
+Post-training large language models (LLMs) for reasoning can yield significant gains in
+their problem-solving by enabling additional test-time compute (Wang et al., 2022; Wei et al.,
+2022; Snell et al., 2024; Liu et al., 2025). A common approach is supervised fine-tuning (SFT)
+on reasoning datasets, allowing LLMs to mimic human-like System-2 behaviors such as
+planning, proposing candidate solutions, verifying intermediate steps, and backtracking
+while searching for solutions to difficult problems (Liu et al., 2025; Muennighoff et al., 2025;
+Gandhi et al., 2025). To build this capability, researchers are increasingly curating reasoning
+datasets such as OpenThoughts, Sky-T1, and Bespoke-Stratos (Guha et al., 2025; NovaSky
+Team, 2025; Bespoke Labs, 2025).
+However, a central question in reasoning-centric post-training is: how should we select the
+right reasoning data for post-training for a target task? Existing approaches typically rely
+on manually designed data recipes or heuristics about what constitutes good reasoning data
+(Guha et al., 2025; Muennighoff et al., 2025). This has several limitations. Manually designed
+recipes can be suboptimal and often depend on expert intuition. Moreover, such heuristics
+may not transfer across tasks, model scales, and model families, given the complexity of the
+relationship between data recipes and downstream post-training performance.
+Additionally, reasoning-data comes with a multiplicity of attributes associated with each
+reasoning trace, e.g., length, difficulty, reasoning behaviors, correctness, or reasoning-tree
+depth (Zhuang et al., 2025; Muennighoff et al., 2025; Wang et al., 2025). Specifying a data
+recipe over these attributes induces a combinatorially large design space, making manual
+design difficult, motivating the need for an automated procedure for optimizing reasoning-
+1
+arXiv:2612.14277v1  [cs.LG]  9 Dec 2026
+
+
+data mixtures. Although data-mixture optimization has been studied for LLM pretraining
+by leveraging proxy training setups and surrogate models to guide data mixtures for larger-
+scale training (Liu et al., 2024; Chen et al., 2026), comparatively little attention has been
+given to optimizing data mixtures for reasoning-centric post-training.
+In this work, we introduce ReaDMi, an optimization procedure to search for optimal
+reasoning data mixtures for supervised fine-tuning. Concretely, we study data-mixture
+optimization on top of large-scale chain-of-thought datasets, using OpenThoughts-3 (Guha
+et al., 2025) as our training dataset. Our approach operates by first tagging each reasoning
+data sample with relevant attributes e.g., domain, difficulty, and CoT length. Next, we
+introduce a compositional parametrization of data mixtures over these multiple attributes
+that mitigates the combinatorial explosion of the mixture design space. We then train a
+swarm of 200+ 7B-parameter models on a diverse set of randomly sampled data mixtures
+and acquire validation performances on the target task. Next, we train a regressor on the
+swarm, enabling us to densely search the data mixture space to identify the optimal mixture.
+Finally, we show that the identified optimal mixtures remain effective when applied to
+fine-tuning of larger models and larger reasoning datasets.
+Our contributions are as follows: (1) We cast reasoning-data design for SFT as a task-
+conditioned mixture-optimization problem over multiple attributes (domain, difficulty,
+and CoT length). (2) We propose a factorized compositional mixture parametrization that
+mitigates the combinatorial explosion of free parameters by more than 80% in our setting.
+(3) We build an optimization pipeline on OpenThoughts-3: sample data mixtures, run 200+
+proxy post-training experiments, train a regressor, and search densely within the feasible
+mixture space to identify the best mixture. (4) We show empirical gains on AIME, MATH-
+500, LCB, and GPQA, where mixtures from our framework improve average pass@1 over
+the baseline mixtures in a transfer setting involving reasoning fine-tuning of larger-models
+and with a larger-data size.
+2
+Background
+2.1
+RegMix
+RegMix (Liu et al., 2024) is a data-mixture optimization framework for language model
+pretraining. It uses smaller-scale proxy training runs to collect a swarm of data points
+that capture how mixture weights affect downstream performance. It then fits a regressor
+over the swarm data points and uses the regressor to search for the optimal mixtures for
+larger-scale training. In this framework, we are given a training dataset Dtrain, a task-specific
+validation set Dval, and a task-specific test set Dtest. Each example in the training set is
+tagged with a domain attribute, i.e., the data source from which the sample originates.
+Data Mixture. RegMix represents a data mixture with a vector w ∈RK, where each compo-
+nent wk denotes the sampling proportion assigned to domain k. Formally, the mixture is
+constrained as w = [w1, . . . , wK], s.t. ∑K
+k=1 wk = 1.
+Mixture Exploration and Swarm Collection. RegMix leverages a Dirichlet distribution
+to explore the space of data mixture weights. For each sampled mixture w(n), RegMix
+runs training on a smaller model and smaller dataset—known as a proxy training run—and
+evaluates the resulting model on the validation set to get the target y(n):
+w(n) ∼Dir(K, α);
+θ(n) ←Train(θ0, Dtrain, mix=w(n));
+y(n) ←Evaluate(θ(n), Dval);
+where w(n) denotes the n-th mixture sampled from the Dirichlet policy, α is a Dirichlet
+parameter controlling the centroid and sharpness of the sampled weights, θ0 denotes the
+untrained LLM parameters, and θ(n) denotes the trained LLM model parameters where
+training was done on data having a mixture w(n). Repeating this process several times
+yields a dataset of paired observations {(w(n), y(n))}, also called swarm, that is used to fit a
+regressor f. A trained f acts as a surrogate model that predicts the target y from the mixture
+weights: f ←FitRegressor({(w(n), y(n))}), where f : RK →R.
+2
+
+
+Finding the Optimal Mixture. Given the regressor f, RegMix searches for the mixture that
+minimizes predicted validation loss. The selected mixture w∗is then used to run the final
+post-training on the LLM:
+w∗←arg min
+w
+f (w);
+θ∗←Train(θ0, Dtrain, mix=w∗).
+The trained LLM with parameters θ∗is expected to perform well on the target task.
+2.2
+OpenThoughts
+OpenThoughts-3 (Guha et al., 2025) is a dataset of 1.2M reasoning chains of thought gen-
+erated by the teacher model QwQ-32B. It is constructed by first curating 75K high-quality
+problems spanning math, science, and code, and then sampling 16 chains of thought per
+problem. Although OpenThoughts studies how reasoning performance scales with dataset
+size and includes ablations that support its data design choices; it does not study how one
+may search for an optimal reasoning data mixture optimized for a specific target task.
+3
+Method
+In this section, we describe ReaDMi, the reasoning data mixture optimization approach that
+we propose in this work. ReaDMi casts reasoning-data mixture design as a multi-attribute
+mixture optimization problem.
+Tagging. We are given a large reasoning training dataset D = {x}, e.g., OpenThoughts
+(Guha et al., 2025; Bespoke Labs, 2025; Muennighoff et al., 2025), where each sample x
+consists of a question, a CoT and a final answer. Given such a dataset D, we start by first
+tagging each sample, i.e., assigning M discrete attribute values or tags to each sample x ∈D:
+z = (zattr1, . . . , zattrM) ←tagger(x),
+where tagger(·) denotes a tagging function. A tag zattrm is a feature relevant for deciding
+whether to select this data sample or not. Each tag belongs to an attribute-specific vocabulary
+of tags Vattrm. In this work, we consider three attributes: domain, difficulty, and CoT length.
+The domain vocabulary contains 10 tags e.g., algebra and geometry. The difficulty tags are:
+easy, medium, and hard. The CoT-length tags are: short, medium, and long. The tagging
+procedure depends on the attribute and is described in detail in Appendix C.
+Dataset Design Parametrization. Given a tagged dataset D, we parametrize its composition
+in terms of the distribution of data samples over all tag-tuples in Vattr1 × · · · × VattrM. In full
+generality, we can associate D with a collection of mixture weights (simply called mixture)
+w = (wz), where
+wz = |{x ∈D | tagger(x) = z}|
+|D|
+,
+z ∈Vattr1 × · · · × VattrM
+Here, | · | denotes set cardinality. Each weight wz ∈w is equal to the fraction of samples
+in D having tag-tuple z. For example, if z = (algebra, easy, short), then wz denotes the
+fraction of samples in D that belong to the algebra domain, are easy, and have short CoTs.
+Factored Mixture. In full generality, design space of w contains ∏M
+m=1 |Vattrm| −1 free
+parameters, which is prohibitively large since the number of possible attribute combinations
+grows exponentially in number of attributes. To obtain a more tractable parametrization, we
+instead introduce, for each attribute attrm, independent mixture weights wattrm ∈R|Vattrm|
+with ∑v∈Vattrm wattrm
+v
+= 1. Hence, under this parametrization, the complete data mixture is
+captured by the concatenation:
+w = concat
+(︁
+wattr1, . . . , wattrM)︁
+;
+wz = |{x ∈D | tagger(x) = z}|
+|D|
+=
+M
+∏
+m=1
+wattrm
+zattrm .
+Here, wattrm
+zattrm denotes the proportion of samples having tag zattrm for the m-th attribute. This
+factorization reduces the number of free parameters to ∑M
+m=1 |Vattrm| −M, which is much
+3
+
+
+more manageable and grows linearly in the number of attributes M. In our setting, with 10
+domains, 3 difficulty levels, and 3 length categories, the number of free parameters decreases
+from 89 to 13. For example, if z = (algebra, medium, short), then its mixture weight is given
+by the product of per-attribute weights: wz = wdomain
+algebra wdifficulty
+medium
+wlength
+short .
+3.1
+Optimizing the Mixture
+Next, we seek to optimize the mixture w given a training dataset Dtrain, a task-specific
+validation set Dval, and a total budget N on the number of samples to be used in reasoning
+post-training.
+Mixture Exploration. We use a Dirichlet distribution to explore the space of mixtures. To
+sample a mixture w, we first sample the per-attribute mixture weights and then concatenate
+them to form the full mixture vector:
+wattrm ∼Dir(|Vattrm|, α), ∀m;
+w = concat(wattr1, . . . , wattrM).
+Here, α is the Dirichlet hyperparameter controlling the centroid and sharpness of the
+sampled weights.
+Data Selection. Given the mixture w, we construct a post-training dataset Dselect
+w,N by selecting
+examples according to the mixture as follows:
+Dselect
+w,N =
+⋃︂
+z
+Dtrain
+z
+[1 : Nwz];
+where Dtrain
+z
+⊆Dtrain denotes the subset of training examples with tag-tuple z, and Nwz
+denotes the number of samples needed for tag-tuple z to achieve the desired mixture w.
+Dtrain
+z
+[1 : Nwz] denotes taking the first Nwz samples from Dtrain
+z
+. Note that in case enough
+samples are not available for a tag-tuple z, the mixture w is resampled afresh.
+Proxy Model Training and Evaluation. For each mixture w(n), we construct the corre-
+sponding dataset Dselect
+w(n) , train a proxy model on it, and evaluate the resulting model on the
+validation set:
+θ(n) ←Train(θ0, Dselect
+w(n) );
+y(n) ←Evaluate(θ(n), Dval).
+Here, θ0 denotes the base model parameters, and θ(n) denotes the post-trained model
+parameters. Repeating this process yields paired observations {(w(n), y(n))}.
+Regression. We use the collected mixture-performance pairs to fit a regressor f that
+predicts validation performance from a mixture: f ←FitRegressor({(w(n), y(n))}), where
+f : R∑M
+m=1 |Vattrm| →R.
+Mixture Search Procedure. Given the fitted regressor f, we sample Ω= 100 million
+candidate mixtures, filter those that are attainable under the given training data, score the
+mixtures using f, and take the average of 100 best-performing mixtures as the optimal
+mixture w∗for final post-training:
+w∗←TopKAverage( f, {w(1) . . . , w(Ω)}, topk=100);
+θ∗←Train(θ0, Dselect
+w∗
+).
+The post-trained model with parameters θ∗is then evaluated on the target task.
+4
+Related Work
+Data Mixture via Proxy Training. An early line of works optimize domain weights via direct
+optimization within a proxy learning setting. DoReMi (Xie et al., 2023a) formulates domain
+weighting as a group distributionally robust optimization problem, iteratively updating
+weights based on excess loss on the proxy. DoGE (Fan et al., 2023) casts reweighting
+as a bilevel optimization problem, estimating each domain’s contribution to validation
+performance via the proxy. MATES (Yu et al., 2024) operates at a finer granularity, scoring
+individual examples using a data influence model to select the most useful data points for
+the current training state.
+4
+
+
+Figure 1: Overview of OpenThoughts-3 Dataset After Tagging. We show the marginal
+distribution of tags in the examples in OpenThoughts-3 across domain, difficulty, and chain-
+of-thought (CoT) length attributes.
+Data Mixture via Surrogate Models. A complementary line of work performs mixture
+optimization through surrogate modeling. RegMix (Liu et al., 2024; Chen et al., 2026; Kang
+et al., 2024; Ge et al., 2024; Chen et al., 2025; Diao et al., 2025) trains proxy LLMs on sampled
+mixtures and fits a surrogate regression model to predict downstream performance, enabling
+efficient search over the full mixture space. Data Mixing Laws (Ye et al., 2024) extend this
+approach by deriving scaling-law relationships between mixture composition and loss.
+Meta-Rater (Zhuang et al., 2025) follows a similar regression paradigm using 25 fine-grained
+per-sample scoring dimensions, though applied in a general pretraining setting. A third
+line avoids proxy training entirely. DSIR (Xie et al., 2023b) selects fine-tuning data via
+importance resampling to match a target distribution. Chameleon (Xie et al., 2025) computes
+kernel-based leverage scores over domain embeddings from a pretrained model, guiding
+data selection without any additional training.
+Reasoning Data Synthesis. Reasoning data synthesis and distillation are used to turn base
+LLMs into reasoning-capable models (Guha et al., 2025; Bespoke Labs, 2025; NovaSky Team,
+2025; Muennighoff et al., 2025). Others have studied useful cognitive behaviors and other
+CoT attributes in the reasoning chain to assess its helpfulness for reasoning training (Gandhi
+et al., 2025; Zhuang et al., 2025; Wang et al., 2025; Guha et al., 2025). However, these works
+seek to uncover isolated heuristics about goodness of reasoning data, rather than aiming to
+properly optimize the reasoning data mixture for a task.
+5
+Experiments
+5.1
+Setup
+Training Dataset. Our training dataset is OpenThoughts-3 (Guha et al., 2025) containing
+1.2M samples. We tag the 1.2M samples with 10 domains (algebra, arithmetic, calculus,
+chemistry, code contest, code reasoning, discrete mathematics, geometry, physics, and
+probability/statistics), 3 difficulty levels (low, medium, high), and 3 reasoning-length
+categories (short, medium, long). The count of samples for each of these tags is illustrated
+in Figure 1. We provide a detailed description of the tagging process in Appendix C.
+Mixture Baselines. We compare the mixtures obtained from our proposed method, ReaDMi,
+with three baselines. (1) Manual leverages a heuristic data mixture for each benchmark i.e.,
+using samples belonging to the math domain for benchmarks (AIME, MATH500), samples
+belonging to the science domain for GPQA-D and samples belonging to the code domain
+for LCB. (2) Chameleon is a state-of-the-art task-agnostic approach for obtaining data
+mixture by only looking at the training data samples. (3) Random refers to data selection
+approach of randomly drawing the desired number of samples from OpenThoughts-3
+without replacement. This also corresponds to the natural underlying data distribution or
+mixture of OpenThoughts-3. Unless specified, for all mixtures (including ours), we take
+number of selected training samples N to be 20,000. For more details, see Appendix B.5.
+5
+
+
+Benchmarks and Metric. We evaluate our models on four reasoning benchmarks: AIME
+(2024, 2025, and 2026), MATH-500, LiveCodeBench (LCB), and GPQA-D. We evaluate final
+performances on these benchmarks in terms of pass@1.
+ReaDMi Swarm. We train Qwen-2.5-7B on 225 mixtures sampled using the approach
+described in Section 3. For each of the 6 target tasks we consider in this work: AIME (2024,
+2025, and 2026), MATH-500, LiveCodeBench, and GPQA-D; we associate a validation set
+to them as follows: (1) AIME: We use AIME-2023 as the validation set. (2) MATH-500: We
+take MATH dataset and remove the MATH-500 examples to obtain a validation set. (3)
+GPQA-D: We take GPQA-Main and remove the GPQA-D examples to obtain the validation
+set. (4) LCB: we use LCB v1 v2 as the validation set. In the rest of the paper, we refer to
+these validation sets using their short labels AIME-Val, MATH-Val, LCB-Val, and GPQA-Val,
+respectively. For each trained model in the swarm and for each validation set listed above,
+we evaluate the validation cross-entropy loss. The cross-entropy loss is computed on the
+responses produced by a teacher model i.e., QwQ-32B—the same teacher as that used for
+constructing OpenThoughts-3 (Guha et al., 2025). These validation losses are used to build
+the swarm dataset that is used to train the regressor and later used for mixture optimization.
+Table 1: Benchmarks and their Associated Validation Sets. We list the benchmarks we test
+our models on and their corresponding validation sets that were used to train the regressors.
+The symbol \ denotes set subtraction.
+Benchmark
+Validation Set
+Short Label (val)
+AIME-{2024, 2025, 2026}
+AIME-2023
+AIME-Val
+MATH-500
+MATH-Full \ MATH-500
+MATH-Val
+LCB v4 v5
+LCB v1 v2
+LCB-Val
+GPQA-D
+GPQA-Main \ GPQA-D
+GPQA-Val
+5.2
+Results
+5.2.1
+Intrinsic Evaluation of the Regressor
+In Table 2, we evaluate the regression models by measuring how well they predict validation
+loss given an unseen mixture as input. Specifically, for each target benchmark or task, from
+the available 225 mixture–loss swarm, we create 32 random 80-20 train/test splits and we
+report the mean and standard deviation for two metrics: Spearman rank correlation ρ, which
+measures whether the regressor preserves the ordering of candidate mixtures, and RMSE,
+which measures the absolute prediction error. Across all validation sets, the GBM regressor
+consistently outperforms the linear regressor, achieving both higher rank correlation and
+lower RMSE. This gap is particularly pronounced on GPQA-Val, suggesting that the rela-
+tionship between mixture composition and downstream performance is nonlinear and is
+better captured by GBM. Based on these results, in downstream experiments, we shall use
+GBM as the default regressor for ranking the candidate mixtures.
+Table 2: Regressor Intrinsic Performance. We report the intrinsic performance of a GBM
+regressor and a linear regressor trained to predict validation cross-entropy loss from the
+data mixture. Metrics are Spearman rank correlation ρ and RMSE. Across all validation
+datasets, the GBM regressor consistently outperforms the linear regressor.
+GBM Regressor
+Linear Regressor
+Dataset
+Spearman ρ (↑)
+RMSE (↓)
+Spearman ρ (↑)
+RMSE (↓)
+MATH-Val
+0.864 ± 0.048
+(1.15 ± 0.25) × 10−2
+0.799 ± 0.069
+(1.20 ± 0.22) × 10−2
+GPQA-Val
+0.981 ± 0.009
+(4.20 ± 0.70) × 10−3
+0.757 ± 0.056
+(1.55 ± 0.15) × 10−2
+LCB-Val
+0.972 ± 0.015
+(8.90 ± 1.40) × 10−3
+0.886 ± 0.043
+(3.64 ± 0.26) × 10−2
+AIME-Val
+0.884 ± 0.030
+(8.90 ± 1.80) × 10−3
+0.815 ± 0.050
+(1.06 ± 0.16) × 10−2
+6
+
+
+Figure 2: Optimal Data Mixture according to the GBM Regressor. We visualize the optimal
+data mixtures that minimize the validation losses predicted by the GBM regressors for the
+various benchmarks of interest.
+5.2.2
+Qualitative Analysis of Optimal Mixture
+Figure 2 visualizes the optimal mixture weights found by our approach for each benchmark
+validation set as a heatmap over domains, difficulty levels, and CoT lengths. Several task-
+specific patterns emerge. (1) For AIME-Val, the optimal mixture places high weight on
+discrete mathematics and geometry, together with medium difficulty and long CoT traces.
+(2) For MATH-Val, in contrast, the optimal mixture emphasizes algebra and geometry,
+with lower difficulty and medium-length CoTs. In particular, these mixtures capture the
+common intuition that AIME problems are generally harder than MATH-500 problems,
+and correspondingly assign more mass to longer reasoning chains for AIME. Furthermore,
+although both AIME and MATH are mathematics benchmarks, a finer-grained and non-
+obvious domain profile (e.g., algebra versus discrete mathematics) is captured in the learned
+mixing weights. (3) For LCB-Val, the optimal mixture emphasizes code contest and code
+reasoning data, medium difficulty, and longer CoTs. (4) Finally, for GPQA-Val, the optimal
+mixture places the highest mass on chemistry, favors low-to-medium difficulty, and remains
+relatively uniform across CoT lengths.
+5.2.3
+Regressor Generalization to Larger Model and Dataset Sizes
+In Figures 3a and 3b, we test whether regressor-predicted ranking of mixtures continues
+to track the rank-order of true validation loss when transferred beyond the original proxy
+setting. Specifically, it evaluates whether the swarm data collected via Qwen-2.5-7B training
+runs is predictive of validation loss when post-training a larger Qwen-2.5-14B model. The
+results indicate a generally monotonic relationship between the regressor-predicted rank
+and true performance. This trend remains visible when we scale both model size and
+post-training dataset size by 2×, although the relationship becomes slightly noisier. Overall,
+this suggests that the regressor has the ability to judge mixture quality that transfers across
+both model sizes and data scales.
+5.2.4
+Test Benchmark Performance
+In Table 3, we show the final pass@1 performance of our proposed method versus the mixture
+baselines: Manual, Chameleon, and Random under transfer to larger model and dataset
+scale settings. For larger-model generalization, our mixture achieves the best average pass@1
+for both Qwen-2.5-14B and Qwen-2.5-32B, showing that mixtures identified from smaller
+proxy runs remain effective after scaling model size. We also observe strong benchmark-
+level gains, especially on AIME and competitive performance on LCB, while some baselines
+remain competitive on MATH-500 and GPQA-D. When increasing both model size and data
+size—where the data size is doubled from 20,000 samples to 40,000 samples—our mixture
+achieves the best average performance.
+7
+
+
+Table 3: Generalization of Learned Data Mixtures to Larger Model and Data Sizes. We
+report pass@1 on AIME, MATH-500, LCB, and GPQA when the data mixtures are transferred
+to larger post-training models, namely Qwen-2.5-14B and Qwen-2.5-32B; and to larger data
+sizes, namely from 20K samples to 40K samples. We compare our learned mixture against
+three baselines: Manual, a manually-designed recipe; Chameleon, a heuristic mixture
+recipe; and Random, the natural empirical distribution of OpenThoughts-3. Bold denotes
+best non-manual mixture method.
+(a) Generalization to Larger Model Sizes
+Data Mixture
+Manual
+Chameleon
+Random
+Ours
+Qwen-2.5-14B
+AIME-2026
+38.96
+38.75
+37.08
+43.54
+AIME-2025
+38.12
+31.67
+34.79
+36.04
+AIME-2024
+41.88
+42.08
+41.25
+45.42
+MATH-500
+91.83
+91.73
+91.11
+91.41
+LCB v4 v5
+37.69
+32.46
+31.72
+35.82
+GPQA-D
+53.06
+52.84
+50.03
+52.21
+Average (↑)
+50.26
+48.26
+47.66
+50.74
+Qwen-2.5-32B
+AIME-2026
+68.54
+66.67
+62.92
+67.29
+AIME-2025
+62.71
+60.21
+60.00
+66.88
+AIME-2024
+68.33
+64.38
+66.25
+67.50
+MATH-500
+96.53
+96.43
+96.36
+96.33
+LCB v4 v5
+54.10
+55.60
+55.22
+55.22
+GPQA-D
+62.47
+63.10
+65.03
+63.29
+Average (↑)
+68.78
+67.73
+67.63
+69.42
+(b) Generalization to Larger Model + Larger Dataset Size
+Data Mixture
+Manual
+Chameleon
+Random
+Ours
+Qwen-2.5-14B
+AIME-2026
+45.00
+42.08
+38.75
+43.33
+AIME-2025
+37.29
+37.71
+33.54
+40.83
+AIME-2024
+51.04
+50.00
+42.08
+48.75
+MATH-500
+92.86
+92.46
+91.90
+92.49
+LCB v4 v5
+37.69
+37.31
+37.69
+44.40
+GPQA-D
+54.26
+53.35
+53.00
+52.21
+Average (↑)
+53.02
+52.15
+49.49
+53.67
+5.2.5
+Importance of Multiple Attributes
+In Table 4 we assess whether there is value in having multiple attributes: domain, difficulty,
+and CoT length. We can see that having all 3 attributes is beneficial to the predictive
+performance of the regressor in the generalization setting of 2× larger-model size. Among
+the single-attribute variants, domain is by far the most informative attribute, while difficulty-
+only and CoT-length-only mixtures perform substantially worse. This suggests that domain
+composition captures much of the task signal, but that difficulty and reasoning length
+provide complementary information that further improves mixture quality when modeled
+jointly. Overall, these results justify the use of a multi-attribute factorization rather than
+optimizing over any single attribute in isolation.
+6
+Conclusion
+In this work, we studied whether data design for reasoning fine-tuning can be framed
+as a task-conditioned optimization problem over multi-attribute data mixtures. Using
+8
+
+
+(a) Generalization of Regressor-Predicted Rank to 2× Larger Model Size
+(b) Generalization of Regressor-Predicted Rank to 2× Larger Model Size and 2× Larger Data Size.
+Figure 3: Generalization of regressor-predicted rank across model and data scaling. We
+plot the true validation loss of a larger model, Qwen-2.5-14B, against the regressor-predicted
+rank, where the regressor was trained using regression data obtained from post-training
+a smaller model, Qwen-2.5-7B. Validation losses are reported for: AIME-Val, MATH-Val,
+LCB-Val, and GPQA-Val. We observe an approximately monotonic relationship between
+the regressor-predicted rank and the post-training validation loss of the larger model.
+Table 4: Ablation of Factorized Attributes for Larger Model Transfer. We report the
+regressor performance (in terms of Spearman rank correlation ρ) in predicting the validation
+losses for the larger model Qwen-2.5-14B when the regressor is given access only to a subset
+of attributes in the mixture weights. A checkmark indicates that the corresponding attribute
+is included in the mixture parametrization, while a cross indicates that it is not.
+Domain
+Difficulty
+CoT Length
+AIME-Val
+MATH-Val
+LCB-Val
+GPQA-Val
+✓
+✗
+✗
+0.898
+0.979
+0.982
+0.751
+✗
+✓
+✗
+0.293
+0.379
+0.413
+0.558
+✗
+✗
+✓
+0.352
+0.323
+0.279
+0.424
+✓
+✓
+✓
+0.919
+0.981
+0.983
+0.887
+OpenThoughts-3 as the source reasoning dataset, we introduced a factorized parametriza-
+tion over domain, difficulty, and CoT length that keeps the design space tractable without
+requiring the full combinatorial parametrization. We instantiated this formulation with a
+proxy-driven pipeline combining Dirichlet exploration, smaller-scale post-training runs,
+and regression-based mixture search. Across AIME, MATH-500, LiveCodeBench, and
+GPQA, the resulting learned mixtures improved average downstream accuracy relative
+to the baselines. We also found that mixture rankings estimated from smaller-model SFT
+transfer to larger-model and larger-data SFT settings. An important direction for future
+work is to extend this framework to curriculum design in continual-learning settings, where
+the optimal reasoning-data mixture can evolve over time. Another promising direction is
+to study whether the method can infer effective mixtures in regimes where only a small
+amount of high-quality task-relevant data is available and must be combined with a broader
+pool of seemingly task-irrelevant reasoning data sources.
+9
+
+
+Acknowledgments
+The work was performed under Contract DE-AC52-07NA27344 with the U.S. Department
+of Energy and supported by the LLNL-LDRD Program under Project Numbers 24-ERD058.
+The United States Government retains, and the publisher, by accepting the article for
+publication, acknowledges that the United States Government retains a non-exclusive, paid-
+up, irrevocable, world-wide license to publish or reproduce the published form of this
+manuscript, or allow others to do so, for United States Government purposes. (LLNL-
+CONF-2017738)
+References
+Bespoke
+Labs.
+Bespoke
+stratos:
+The
+unreasonable
+effectiveness
+of
+reason-
+ing distillation.
+Blog post,
+2025.
+URL
+https://www.bespokelabs.ai/blog/
+bespoke-stratos-the-unreasonable-effectiveness-of-reasoning-distillation.
+Mark Chen, Jerry Tworek, Heewoo Jun, Qiming Yuan, Henrique Ponde De Oliveira Pinto,
+Jared Kaplan, Harri Edwards, Yuri Burda, Nicholas Joseph, Greg Brockman, et al. Evalu-
+ating large language models trained on code. arXiv preprint arXiv:2107.03374, 2021.
+Mayee F Chen, Tyler Murray, David Heineman, Matt Jordan, Hannaneh Hajishirzi, Christo-
+pher R´e, Luca Soldaini, and Kyle Lo. Olmix: A framework for data mixing throughout lm
+development. arXiv preprint arXiv:2602.12237, 2026.
+Shengzhuang Chen, Xu Ouyang, Michael Arthur Leopold Pearce, Thomas Hartvigsen, and
+Jonathan Richard Schwarz. Admire-bayesopt: Accelerated data mixture re-weighting for
+language models with bayesian optimization. arXiv preprint arXiv:2508.11551, 2025.
+Shizhe Diao, Yu Yang, Yonggan Fu, Xin Dong, Dan Su, Markus Kliegl, Zijia Chen, Peter
+Belcak, Yoshi Suhara, Hongxu Yin, et al. Nemotron-climb: Clustering-based iterative data
+mixture bootstrapping for language model pre-training. arXiv preprint arXiv:2504.13161,
+2025.
+Simin Fan, Matteo Pagliardini, and Martin Jaggi. Doge: Domain reweighting with general-
+ization estimation. arXiv preprint arXiv:2310.15393, 2023.
+Kanishk Gandhi, Ayush Chakravarthy, Anikait Singh, Nathan Lile, and Noah D Good-
+man. Cognitive behaviors that enable self-improving reasoners, or, four habits of highly
+effective stars. arXiv preprint arXiv:2503.01307, 2025.
+Ce Ge, Zhijian Ma, Daoyuan Chen, Yaliang Li, and Bolin Ding. Bimix: A bivariate data
+mixing law for language model pretraining. arXiv preprint arXiv:2405.14908, 2024.
+Etash Guha, Ryan Marten, Sedrick Keh, Negin Raoof, Georgios Smyrnis, Hritik Bansal,
+Marianna Nezhurina, Jean Mercat, Trung Vu, Zayne Sprague, et al. Openthoughts: Data
+recipes for reasoning models. arXiv preprint arXiv:2506.04178, 2025.
+Nathan Habib, Cl´ementine Fourrier, Hynek Kydl´ıˇcek, Thomas Wolf, and Lewis Tunstall.
+Lighteval: A lightweight framework for llm evaluation, 2023. URL https://github.com/
+huggingface/lighteval.
+Feiyang Kang, Yifan Sun, Bingbing Wen, Si Chen, Dawn Song, Rafid Mahmood, and
+Ruoxi Jia. Autoscale: Scale-aware data mixing for pre-training llms. arXiv preprint
+arXiv:2407.20177, 2024.
+Guolin Ke, Qi Meng, Thomas Finley, Taifeng Wang, Wei Chen, Weidong Ma, Qiwei Ye, and
+Tie-Yan Liu. Lightgbm: A highly efficient gradient boosting decision tree. Advances in
+neural information processing systems, 30, 2017.
+Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu,
+Joseph E. Gonzalez, Hao Zhang, and Ion Stoica. Efficient memory management for large
+language model serving with pagedattention. In Proceedings of the ACM SIGOPS 29th
+Symposium on Operating Systems Principles, 2023.
+10
+
+
+Aixin Liu, Aoxue Mei, Bangcai Lin, Bing Xue, Bingxuan Wang, Bingzheng Xu, Bochao Wu,
+Bowei Zhang, Chaofan Lin, Chen Dong, et al. Deepseek-v3. 2: Pushing the frontier of
+open large language models. arXiv preprint arXiv:2512.02556, 2025.
+Qian Liu, Xiaosen Zheng, Niklas Muennighoff, Guangtao Zeng, Longxu Dou, Tianyu
+Pang, Jing Jiang, and Min Lin. Regmix: Data mixture as regression for language model
+pre-training. arXiv preprint arXiv:2407.01492, 2024.
+Philipp Moritz, Robert Nishihara, Stephanie Wang, Alexey Tumanov, Richard Liaw, Eric
+Liang, Melih Elibol, Zongheng Yang, William Paul, Michael I Jordan, et al. Ray: A
+distributed framework for emerging {AI} applications. In 13th USENIX symposium on
+operating systems design and implementation (OSDI 18), pp. 561–577, 2018.
+Niklas Muennighoff, Zitong Yang, Weijia Shi, Xiang Lisa Li, Li Fei-Fei, Hannaneh Hajishirzi,
+Luke Zettlemoyer, Percy Liang, Emmanuel Cand`es, and Tatsunori B Hashimoto. s1:
+Simple test-time scaling. In Proceedings of the 2025 Conference on Empirical Methods in
+Natural Language Processing, pp. 20286–20332, 2025.
+NovaSky Team. Sky-t1: Train your own o1 preview model within $450. Blog post, 2025.
+URL https://novasky-ai.github.io/posts/sky-t1/.
+Charlie Snell, Jaehoon Lee, Kelvin Xu, and Aviral Kumar. Scaling llm test-time compute opti-
+mally can be more effective than scaling model parameters. arXiv preprint arXiv:2408.03314,
+2024.
+Qwen Team.
+Qwen2.5: A party of foundation models, September 2024.
+URL https:
+//qwenlm.github.io/blog/qwen2.5/.
+Qwen Team. Qwq-32b: Embracing the power of reinforcement learning, March 2025. URL
+https://qwenlm.github.io/blog/qwq-32b/.
+Xuezhi Wang, Jason Wei, Dale Schuurmans, Quoc Le, Ed Chi, Sharan Narang, Aakanksha
+Chowdhery, and Denny Zhou. Self-consistency improves chain of thought reasoning in
+language models. arXiv preprint arXiv:2203.11171, 2022.
+Zengzhi Wang, Fan Zhou, Xuefeng Li, and Pengfei Liu. Octothinker: Mid-training incen-
+tivizes reinforcement learning scaling. arXiv preprint arXiv:2506.20512, 2025.
+Jason Wei, Xuezhi Wang, Dale Schuurmans, Maarten Bosma, Fei Xia, Ed Chi, Quoc V
+Le, Denny Zhou, et al. Chain-of-thought prompting elicits reasoning in large language
+models. Advances in neural information processing systems, 35:24824–24837, 2022.
+Sang Michael Xie, Hieu Pham, Xuanyi Dong, Nan Du, Hanxiao Liu, Yifeng Lu, Percy S
+Liang, Quoc V Le, Tengyu Ma, and Adams Wei Yu. Doremi: Optimizing data mixtures
+speeds up language model pretraining. Advances in Neural Information Processing Systems,
+36:69798–69818, 2023a.
+Sang Michael Xie, Shibani Santurkar, Tengyu Ma, and Percy S Liang. Data selection for
+language models via importance resampling. Advances in Neural Information Processing
+Systems, 36:34201–34227, 2023b.
+Wanyun Xie, Francesco Tonin, and Volkan Cevher. Chameleon: A flexible data-mixing
+framework for language model pretraining and finetuning. arXiv preprint arXiv:2505.24844,
+2025.
+Jiasheng Ye, Peiju Liu, Tianxiang Sun, Jun Zhan, Yunhua Zhou, and Xipeng Qiu. Data
+mixing laws: Optimizing data mixtures by predicting language modeling performance.
+arXiv preprint arXiv:2403.16952, 2024.
+Zichun Yu, Spandan Das, and Chenyan Xiong. Mates: Model-aware data selection for
+efficient pretraining with data influence models. Advances in Neural Information Processing
+Systems, 37:108735–108759, 2024.
+11
+
+
+Xinlin Zhuang, Jiahui Peng, Ren Ma, Yinfan Wang, Tianyi Bai, Xingjian Wei, Qiu Jiantao,
+Chi Zhang, Ying Qian, and Conghui He. Meta-rater: A multi-dimensional data selection
+method for pre-training language models. In Proceedings of the 63rd Annual Meeting of the
+Association for Computational Linguistics (Volume 1: Long Papers), pp. 10856–10896, 2025.
+12
+
+
+A
+Training Hyperparameters
+In this section, we provide the training hyperparameters for various fine-tuning.
+Table 5: Training hyperparameters for fine-tuning experiments.
+Hyperparameter
+Value
+Maximum Sequence Length
+16,384
+Optimizer
+AdamW
+Learning Rate
+1 × 10−5
+Weight Decay
+1 × 10−4
+Adam β1
+0.9
+Adam β2
+0.95
+Learning Rate Schedule
+Cosine
+Warmup Ratio
+0.05
+Training Epochs
+1
+Per-Device Batch Size
+1
+Gradient Accumulation Steps
+1
+Effective Batch Size
+32
+Precision
+bfloat16
+Completion-Only Loss
+Enabled
+FSDP Strategy
+Full Shard
+B
+Implementation and Evaluation Framework
+B.1
+Validation for Mixture Optimization
+For mixture optimization, we compute cross-entropy loss on held-out validation sets as-
+sociated to MATH, GPQA, LiveCodeBench, and AIME as discussed in Table 1. Teacher
+model solutions are generated using QwQ-32B (Team, 2025), a strong reasoning model, to
+produce reference completions for validation problems. These teacher-generated validation
+sets provide gold-standard reasoning traces for measuring student model quality without
+accessing test data.
+Cross-entropy evaluation pipeline loads fine-tuned student models and computes per-token
+negative log-likelihood on the teacher completions on the validation datasets. We compute
+completion-only cross-entropy loss (ignoring prompt tokens) across all validation examples.
+Lower validation loss is expected to indicate better alignment with the teacher reasoning
+patterns that are expected to correlate with end performance.
+B.2
+Performance on Test Benchmarks
+We perform final evaluation of fine-tuned models (both ours and the baselines) on suite
+of test benchmarks using LightEval (Habib et al., 2023), an evaluation harness designed
+for large language models. Our evaluation setup leverages vLLM (Kwon et al., 2023) as
+the inference backend, configured with tensor parallelism (equal to 4) and data parallelism
+distributed across multiple compute nodes for efficient batch processing.
+We use the LightEval framework for evaluation. All evaluations use the following config-
+uration: models are loaded with a maximum context length of 32768 tokens in bfloat16
+precision, with GPU memory utilization capped at 60% for stability. For generating model
+responses, we employ temperature sampling at T = 0.7 with nucleus sampling (p = 1.0),
+allowing up to 24,576 new tokens per generation—leaving the remaining 8192 tokens for
+prompt. The evaluation runs on AMD MI250X GPUs using ROCm 6.3.1, with Ray (Moritz
+et al., 2018) coordinating distributed inference across nodes. For all benchmarks, we generate
+16 samples per problem to compute pass@1 (Chen et al., 2021).
+13
+
+
+B.3
+Gradient-Boosted Regressor for Mixture Optimization
+We train a gradient-boosted decision tree (GBDT) regressor on the collected swarm of data
+mixtures and the resulting performance of the post-trained model on the validation set
+of interest {(w(n), y(n))}. The aim of the regressor is to predict validation cross-entropy
+loss from mixing weight vectors on mixing weights not part of the original swarm dataset.
+The input to the regressor w consists of concatenated mixing weights across three mixture
+dimensions: domain (10 categories: algebra, arithmetic, calculus, chemistry, code contest,
+code reasoning, discrete math, geometry, physics, probability statistics), difficulty (3 levels:
+low, medium, high), and chain-of-thought length (3 bins: short, medium, long), yielding a
+16-dimensional simplex-constrained vector. We use LightGBM (Ke et al., 2017) for training
+the gradient-boosted decision trees.
+B.4
+Task-Specific Mixture Optimization with Attainability Constraints
+To identify the optimal mixture for a specific task (e.g., MATH, GPQA, or chemistry), we
+employ a constrained optimization procedure that respects data availability. We first densely
+sample candidate mixture configurations from the Dirichlet prior, then filter for attainable
+configurations: those where the required sample count for each (domain, difficulty, CoT
+length) combination does not exceed the available data for those tag combination.
+We then apply the trained regressor to predict validation loss for all attainable candidates,
+sort by predicted loss, and select the top-100 with lowest predicted loss. Rather than
+selecting a single mixture, we average the mixing weights across these top-100 candidates
+to produce a robust consensus mixture that balances exploitation of the regressor’s best
+predictions with hedging against prediction uncertainty. This averaged mixture is then used
+to select training data and fine-tune a model, which is subsequently evaluated on the target
+task’s test set to obtain the performances reported in Table 3 for our method.
+B.5
+Details of Evaluated Mixing Weights
+B.5.1
+Manual
+In Table 6, we provide the data mixture weights for the manual baseline that we evaluate in
+our experiments.
+Table 6: Mixing Weights for Manual Baseline
+Domain
+Model
+Math
+Code
+Science
+Manual Mixture for AIME-Val
+1
+0
+0
+Manual Mixture for MATH-Val
+1
+0
+0
+Manual Mixture for LCB-Val
+0
+1
+0
+Manual Mixture for GPQA-Val
+0
+0
+1
+B.5.2
+Random
+For this baseline, we randomly sample the required number of samples from the
+OpenThoughts-3.
+B.5.3
+Chameleon
+Extending Chameleon to Multi-Attribute Setting. We use the official Chameleon (Xie
+et al., 2025) implementation to compute mixture weights over distinct data sources. For our
+multi-attribute setting, in which each sample has three attributes—domain, difficulty, and
+CoT length—we extend Chameleon by applying it independently, in the standard manner, to
+each attribute and then concatenating the resulting mixing weights across attributes.
+14
+
+
+Chameleon Methodology. Specifically, for samples from each tag, we extract middle-layer
+hidden states from the Qwen-2.5-7B model and average them across tokens and samples
+to obtain domain embeddings. We then compute the domain affinity matrix ∈R16×16)
+followed by Kernel Ridge Leverage Scores (KRLS), which serve as data-mixture weights
+(Xie et al., 2025). We adopt the recommended fine-tuning specific hyperparameters from the
+original work (Xie et al., 2025). Hence, we set λ = 10.0, temperature = 0.2, and a maximum
+sequence length of 32, 768.
+Dealing with Dataset Constraints. It is possible that the mixing weights returned by the
+Chameleon approach may not be feasible under the amount of data samples we have
+available for each tag combination in OpenThoughts-3. Therefore, we further post-process
+these weights by searching for the nearest mixture weights (in terms of KL divergence) that
+are achievable under the data constraints.
+Table 7: Mixing Weights by Number of Samples for Chameleon
+Group
+Subcategory
+20K Samples
+40K Samples
+Domain
+Algebra
+0.088
+0.088
+Arithmetic
+0.087
+0.087
+Calculus
+0.090
+0.090
+Chemistry
+0.148
+0.148
+Code Contest
+0.113
+0.113
+Code Reasoning
+0.104
+0.104
+Discrete Math
+0.076
+0.076
+Geometry
+0.088
+0.088
+Physics
+0.130
+0.130
+Probability/Statistics
+0.076
+0.076
+Difficulty
+Low
+0.271
+0.089
+Medium
+0.714
+0.892
+High
+0.015
+0.019
+CoT Length
+Short
+0.035
+0.014
+Medium
+0.459
+0.405
+Long
+0.506
+0.581
+B.5.4
+Ours
+In Tables 8 and 9, we provide the optimal mixing weights obtained by searching for the best
+mixture over the GBM regressors for the respective validation sets for the two training data
+sizes we evaluate: 20K samples and 40K samples.
+C
+Tagging Methodology
+C.1
+Chain-of-Thought Length Tagging
+Chain-of-thought (CoT) length is computed by extracting the reasoning trace between
+<think> and </think> delimiters in model responses, then tokenizing with the QwQ-32B
+tokenizer (Team, 2025) (matching that of the teacher model that generated the original
+OpenThoughts-3 samples) to obtain a token count. This raw count is subsequently binned
+into three categories: short (0–6,000 tokens), medium (6,001–12,000 tokens), and long (12,001–
+100,000 tokens).
+C.2
+Domain Tagging
+For mathematics problems (as identified by the pre-existing tags in OpenThoughts-3), we
+seek to produce a more fine-grained intra-math subdomain tags. Since there is no meta-data
+available in OpenThoughts-3 that would facilitate a more fine-grained tagging, we resort to
+15
+
+
+Table 8: Mixing Weights for Our GBM-Regressor Optimized Mixtures for Number of
+Training Samples N = 20K
+Group
+Subcategory
+AIME-Val
+GPQA-Val
+LCB-Val
+MATH-Val
+Domain
+Algebra
+0.129
+4.13e-5
+0.022
+0.520
+Arithmetic
+0.044
+1.40e-10
+0.017
+0.061
+Calculus
+0.016
+5.66e-4
+0.011
+0.012
+Chemistry
+0.007
+0.916
+0.043
+0.020
+Code Contest
+0.013
+0.028
+0.380
+0.013
+Code Reasoning
+0.007
+0.002
+0.475
+0.002
+Discrete Math
+0.337
+1.62e-5
+0.015
+0.061
+Geometry
+0.354
+1.29e-4
+0.002
+0.301
+Physics
+0.006
+0.054
+0.021
+0.003
+Probability/Statistics
+0.086
+4.04e-5
+0.014
+0.007
+Difficulty
+Low
+0.223
+0.368
+0.006
+0.567
+Medium
+0.688
+0.518
+0.983
+0.409
+High
+0.089
+0.113
+0.010
+0.024
+CoT Length
+Short
+0.007
+0.410
+0.038
+0.021
+Medium
+0.111
+0.335
+0.336
+0.734
+Long
+0.882
+0.255
+0.625
+0.246
+Table 9: Mixing Weights for Our GBM-Regressor Optimized Mixtures for Number of
+Training Samples N = 40K
+Group
+Subcategory
+AIME-Val
+GPQA-Val
+LCB-Val
+MATH-Val
+Domain
+Algebra
+0.119
+0.002
+0.009
+0.591
+Arithmetic
+0.038
+3.21e-5
+0.026
+0.030
+Calculus
+0.020
+5.74e-5
+0.011
+0.010
+Chemistry
+0.003
+0.989
+0.015
+0.009
+Code Contest
+0.012
+0.004
+0.448
+0.016
+Code Reasoning
+0.004
+0.001
+0.471
+0.002
+Discrete Math
+0.386
+0.001
+0.003
+0.050
+Geometry
+0.379
+0.002
+3.08e-4
+0.287
+Physics
+0.001
+6.41e-4
+0.005
+8.79e-4
+Probability/Statistics
+0.037
+1.65e-4
+0.010
+0.004
+Difficulty
+Low
+0.200
+0.638
+0.002
+0.490
+Medium
+0.701
+0.314
+0.994
+0.479
+High
+0.099
+0.048
+0.004
+0.031
+CoT Length
+Short
+0.004
+0.558
+0.016
+0.019
+Medium
+0.060
+0.333
+0.128
+0.551
+Long
+0.936
+0.109
+0.856
+0.430
+using an LLM for this. We use an LLM Qwen-2.5-32B (Team, 2024) as a classifier. The LLM
+is prompted to classify each problem into one of six fine-grained mathematical categories:
+algebra (linear algebra, complex numbers, functions, equations, inequalities, polynomials,
+matrices), geometry (Euclidean and coordinate geometry, trigonometry, geometric vec-
+tors), calculus (single and multi-variable calculus, vector calculus), discrete mathematics
+(combinatorics, graph theory, logic, set theory), arithmetic (basic operations, percentages,
+elementary number manipulation), or probability and statistics. We use temperature 0.0 for
+deterministic classification.
+Non-mathematics problems receive direct rule-based domain mappings based on their
+source field, as shown in Table 10.
+16
+
+
+Table 10: Rule-based domain mappings for non-mathematics problems.
+Source
+Assigned Domain
+nvidia/OpenCodeReasoning
+code reasoning
+organic-chemistry-questions
+chemistry
+stackexchange codegolf
+code contest
+stackexchange-physics
+physics
+C.3
+Difficulty Tagging
+Difficulty scoring employs a two-stage process: first, an LLM-based evaluator assigns raw
+difficulty scores on a 0–10 scale; second, these scores are binned into three difficulty levels.
+The scoring phase relies on prompting an LLM to analyze each problem and output a
+difficulty score. We compute domain-specific scores by running separate tagging passes
+with domain-appropriate prompts. The binning stage maps raw scores to three categories—
+low (1–3), medium (4–6), high (7–10)—using the domain-specific score corresponding to each
+problem’s domain.
+17
+
+
+D
+Additional Experimental Results
+D.1
+Existence of Pareto Fronts for Multi-Benchmark Mixture Optimization
+Figure 4: For each pair of benchmarks, we visualize the swarm data points positioned in
+terms of the measured validation losses on pairs of benchmarks. We can see Pareto fronts
+that indicate the existence of mixtures that may simultaneously support performance on
+multiple benchmarks.
+18

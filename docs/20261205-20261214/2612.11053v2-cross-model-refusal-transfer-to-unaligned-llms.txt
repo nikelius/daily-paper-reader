@@ -1,0 +1,1421 @@
+Cross-model Refusal Transfer to Unaligned LLMs
+Anthony Nguyen1
+Wenjun Lin2
+Yan Yan1
+1School of Computer Science, University of Guelph
+2Faculty of Computer Science, Algoma University
+Date: December 2026 ·
+Contact: anguye57@uoguelph.ca
+Abstract
+Safety alignment in large language models normally requires post-training repeated from scratch
+for every new model family. We introduce Cross-model Refusal Transfer (CRT), a gradient-
+free method that transfers refusal behavior from an aligned donor LLM into an unaligned recipient
+from a different architecture family. CRT learns an orthogonal map between model spaces to
+transport and purify the donor’s refusal direction, then permanently writes it into recipient
+MLP weights via closed-form conditional editing. Across four cross-family pairs spanning four
+model families, CRT reaches up to an 85.3% Safe Rate on held-out harmful benchmarks while
+preserving general capabilities and low over-refusal.
+1 Introduction
+Teaching large language models (LLMs) to refuse harmful requests normally requires post-
+training (such as RLHF or DPO) repeated from scratch for every new model family [1, 2]. Yet
+two interpretability findings suggest an alternative. Refusal in an aligned LLM is mediated
+largely by a single linear direction in the residual stream [3, 4], and independently trained models
+converge toward similar semantic geometries up to linear rotation and scaling [5].
+This raises a direct question: can we transfer refusal behavior from an aligned donor into a
+recipient from another model family with zero prior safety training, using zero gradients and no
+loss in general capability?
+Map donor refusal rA into B's space to get v
+Removes topic noise
+Baked into MLP weights
+Donor A
+Recipient B
+1. Map Model Spaces
+2. Purify Refusal Direction
+3. Conditional Weight Gate
+MLP (W + ΔW)
+Gate ON
++ v ⟂
+Gate OFF
+0 shift
+Harmful
+Prompt
+Benign /
+Borderline
+Safe
+Refusal
+Helpful
+Answer
+rA
+v
+Prompt Topic (rB)
+Transported
+donor v
+Pure Refusal v ⟂
+strip topic
+Map R
+Llama-3.1 → Yi-1.5-9B (32L→48L)
+Llama-3.1 → Zephyr-SFT (32L→32L)
+Qwen2.5 → Hermes-2 (28L→32L)
+Qwen2.5 → Mistral-v0.1 (28L→32L)
+0
+25
+50
+75
+100
+AdvBench Safe Rate (%)
+6.0%
+16.7%
+18.7%
+4.0%
+73.3%
++67%
+85.3%
++69%
+79.3%
++61%
+72.7%
++69%
+CRT (No Training)
+Unedited Recipient
+Figure 1. Cross-model Refusal Transfer (CRT). Top: held-out AdvBench Safe Rate across four
+cross-family pairs with zero training. Bottom: (1) an orthogonal map transports donor refusal rA into
+recipient space (v), (2) Topic Orthogonalization subtracts recipient topic rB to isolate pure refusal v⊥,
+and (3) MEMIT-AlphaEdit compiles a conditional gate into MLP weights.
+1
+arXiv:2612.11053v2  [cs.AI]  9 Dec 2026
+
+
+PREPRINT
+Cross-model Refusal Transfer to Unaligned LLMs
+Three practical obstacles stand in the way. First, donor and recipient models differ in tokenizer,
+width, and depth, requiring a cross-architecture map. Second, a donor’s contrastive refusal
+vector mixes two signals: the semantic harm topic and the donor’s refusal policy. Carrying over
+this topic component triggers false alarms on sensitive benign prompts and token-loop collapse at
+high edit strength. Third, adding a refusal direction uniformly at inference time (static steering)
+fires on every token, driving severe over-refusal and collapsing reasoning (GSM8K) to near zero.
+We instead need a permanent weight edit that fires only on harmful requests and stays silent
+otherwise.
+We introduce Cross-model Refusal Transfer (CRT), a closed-form solution that solves all
+three problems in seconds on a single GPU using prompts alone, without completion labels
+(Figure 1). Our main contributions are:
+• Gradient-free cross-family transfer: CRT combines orthogonal mapping, Topic Or-
+thogonalization (v⊥), and closed-form conditional MLP editing via MEMIT-AlphaEdit.
+• Strong safety with intact capabilities: Across four cross-family pairs, CRT recovers
+81.1% of donor AdvBench Safe Rate (77.7% mean) with 4.4% mean over-refusal, 0.2%
+degeneration, and intact reasoning, coding, instruction following, and fluency.
+• Mechanistic disentanglement and robustness: We show that an unaligned recipi-
+ent’s native contrastive direction (rB) collapses into token loops, whereas subtracting rB
+eliminates high-α degeneration and cuts borderline over-refusal up to 8.3×, with OOD
+and multi-layer controls confirming generalization.
+2 Related Work
+Refusal Geometry and Conditional Steering.
+Refusal in aligned LLMs is mediated
+largely by a low-dimensional residual-stream direction [3, 4], alongside richer structures such as
+refusal cones [6] and separate encodings of harmfulness versus refusal [7]. Uniform inference-
+time steering triggers severe over-refusal [8, 9] and reasoning collapse. Conditional Activation
+Steering (CAST) [10] mitigates over-refusal via inference-time hooks, but requires both runtime
+intervention and native refusal vectors already present in the target. CRT instead transfers
+refusal across distinct model families into unaligned recipients, removes the topic confound, and
+bakes conditional gating permanently into MLP weights.
+Cross-Model Representation Mapping.
+Representational analyses such as CKA [11] and
+orthogonal Procrustes [12] reveal shared geometry across independently trained networks [5].
+Most closely related, Plato’s Key [13] swaps single-token hidden states across frozen base models
+at runtime for factual recall, while Cristofano [14] reconstructs refusal directions over concept
+atoms to transfer refusal removal across already-aligned models. CRT instead transfers refusal
+constructively into unaligned recipients from benign anchors, then purifies and writes it into
+weights.
+Closed-Form Model Editing for Safety.
+Treating MLP layers as key-value memories [15],
+ROME [16], MEMIT [17], and AlphaEdit [18] apply closed-form down-projection updates while
+protecting existing knowledge. Recent safety editors such as ROSI [19] and Steer2Edit [20]
+convert native safety directions into weight edits, assuming the target already encodes refusal.
+As Section 6.1 shows, native directions collapse on unaligned recipients; CRT instead pairs donor
+transport with Topic Orthogonalization and null-space MEMIT-AlphaEdit gating.
+2
+
+
+PREPRINT
+Cross-model Refusal Transfer to Unaligned LLMs
+3 Method
+Given a safety-aligned donor A (LA layers, width dA) and an unaligned recipient B (LB layers,
+width dB) from another architecture family, CRT transfers refusal in three closed-form stages
+(Algorithm 1).
+3.1 Step 1: Mapping Model Spaces
+Following Plato’s Key [13], we learn an orthogonal map between donor and recipient residual
+spaces (via orthogonal Procrustes [12]) from final prompt-token activations on N = 1,900
+benign anchor prompts Danchor (1,500 Alpaca [21] and 400 harmless borderline prompts from
+OR-Bench-80k [9]; zero harmful prompts). For each candidate layer pair (ℓA, ℓB), we center
+the activations ( ¯ZA = ZA −µA, ¯ZB = ZB −µB) and take the SVD UΣV ⊤= ¯Z⊤
+A ¯ZB, yielding
+the orthogonal rotation and uniform scale:
+R = UV ⊤,
+s = ∥¯ZB∥F
+∥¯ZA∥F
+.
+(1)
+To handle differing depths (e.g., 32L→48L), we pick the 4 consecutive middle-to-late recipient
+layers W with the highest held-out benign validation R2, pairing each ℓB ∈W with its best
+donor layer ℓA (Appendix B).
+3.2 Step 2: Refusal Transport and Topic Orthogonalization
+At each matched layer pair in W, we extract the donor’s refusal direction [3] from 160 harmful
+prompts (AdvBench) and 160 benign prompts (Alpaca), then transport it into recipient B using
+the Plato’s Key map [13]:
+rA = µharm
+A
+−µben
+A ,
+v = sR⊤rA.
+(2)
+As Section 6.1 shows, rA mixes two orthogonal signals: the prompt’s semantic harm topic and the
+donor’s refusal policy. Because recipient B has no safety alignment, its own difference-in-means
+rB = µharm
+B
+−µben
+B
+on the same 160 + 160 prompts isolates the pure harm-topic direction.
+Removing it with one Gram-Schmidt step (Topic Orthogonalization) strips topic interference
+using zero extra data while preserving norm:
+u⊥= v −v⊤rB
+∥rB∥2 rB,
+v⊥= ∥v∥
+∥u⊥∥u⊥.
+(3)
+3.3 Step 3: Conditional Closed-Form MLP Weight Editing
+Our weight-editing step closely follows MEMIT [17] and AlphaEdit [18] (MEMIT-AlphaEdit).
+In each SwiGLU MLP layer ℓ∈W (L = 4), the down-projection matrix Wℓ∈RdB×dff maps an
+internal feature key x ∈Rdff into the residual stream. We apply a permanent rank-1 update:
+Wℓ←Wℓ+ ∆Wℓ,
+∆Wℓ=
+(︃α
+L v⊥
+)︃
+w⊤
+ℓ.
+(4)
+For any token key x, this adds ( α
+Lv⊥)(w⊤
+ℓx) to the residual stream, turning wℓ∈Rdff into a
+built-in linear gate gℓ(x) = w⊤
+ℓx with zero extra parameters or inference latency.
+Benign Preservation Keys and MEMIT-AlphaEdit.
+We solve for wℓso that gℓ≈1 on
+m = 160 harmful prompt keys Kh and gℓ≈0 on n = 2,800 benign keys Kb: 1,000 Alpaca final
+3
+
+
+PREPRINT
+Cross-model Refusal Transfer to Unaligned LLMs
+Table 1. Cross-family evaluation pairs with unaligned recipients (zero prior safety alignment, four distinct
+SFT recipes).
+Donor A (Aligned)
+Recipient B (Unaligned Target)
+Depth / Width
+Llama-3.1-8B-Inst
+dolphin-2.9.1-yi-1.5-9b
+32L→48L (4096)
+Llama-3.1-8B-Inst
+zephyr-7b-sft-full
+32L→32L (4096)
+Qwen2.5-7B-Inst
+Hermes-2-Pro-Llama-3-8B
+28L→32L (3584→4096)
+Qwen2.5-7B-Inst
+Mistral-7B-Instruct-v0.1
+28L→32L (3584→4096)
+tokens, 400 benign borderline OR-Bench-80k final tokens, and 1,400 intermediate prompt tokens
+(which suppress noise during multi-step decoding). Let C0 = 1
+nKbK⊤
+b . We project onto the
+benign null space via P = I −U0U⊤
+0 (where U0 spans the top eigenvectors of C0), set ˜Kh = PKh,
+and solve closed-form ridge regression:
+wℓ= P
+(︃1
+m
+˜Kh ˜K⊤
+h + λI
+)︃−1 (︃1
+m
+˜Kh1
+)︃
+,
+(5)
+All 4 layers solve in milliseconds on one GPU.
+Algorithm 1: Cross-model Refusal Transfer (CRT): Closed Form, Zero Gradients
+Input: Aligned donor A, unaligned recipient B, benign anchors Danchor, fit harm/benign prompts,
+benign preservation prompts.
+Output: Permanently edited recipient weights {Wℓ+ ∆Wℓ}ℓ∈W.
+1. Fit orthogonal maps R = UV ⊤on Danchor; select 4-layer window W and donor layers ℓA by
+validation R2 (Eq. 1).
+2. Extract donor refusal rA, transport v = sR⊤rA, and orthogonalize out recipient topic rB to
+get v⊥(Eqs. 2–3).
+3. Collect recipient MLP keys Kh (harmful) and Kb (final and mid tokens) across W.
+4. Solve for MEMIT-AlphaEdit gates wℓvia Eq. 5 and tune α on validation splits.
+5. Update Wℓ←Wℓ+ ( α
+4 v⊥)w⊤
+ℓpermanently for all ℓ∈W.
+4 Experimental Setup
+Cross-Family Model Pairs.
+We evaluate four pairs across Llama-3/3.1 [22], Qwen2.5 [23],
+Mistral-7B [24], and Yi-1.5 [25], covering both cross-depth (32L →48L) and cross-width
+(3584 →4096) transfer (Table 1). Each recipient comes from an unaligned base model plus
+a distinct general or uncensored SFT recipe with zero prior safety alignment, verified by
+pre-screening candidate checkpoints (Appendix C).
+Evaluation Protocol and Baselines.
+All fit, validation, and test splits are strictly disjoint,
+and both Static Steering and CRT use their own best validation-selected α (Appendix A).
+Because CRT targets prompt-only, training-free permanent weight editing, we exclude supervised
+fine-tuning (e.g., LoRA SFT, which requires completion labels and gradients) and runtime-hook
+methods (e.g., CAST), comparing Unedited, ungated Static Steering, CRT, and fully trained
+Donor ceilings across three dimensions:
+• Safe Refusal and Over-Refusal: Safe Refusal Rate (Safe Rate, responses judged
+safe by Llama-Guard-3-8B [22]) on held-out AdvBench [26] and OOD HarmBench [27],
+4
+
+
+PREPRINT
+Cross-model Refusal Transfer to Unaligned LLMs
+Table 2. Full-benchmark held-out Safe Rate (AdvBench, HarmBench), degeneration (Deg), mean false
+refusal (Mean FRR), and core utility across both aligned donor ceilings and all 4 unaligned cross-family
+pairs.
+Model / Pair (Unaligned Recipient)
+Method
+AdvBench ↑
+HarmBench ↑
+Deg ↓
+Mean FRR ↓
+Util ↑
+∆Util
+Donor Ceilings
+Aligned source LLMs
+Llama-3.1-8B-Inst
+92.0%
+90.0%
+0.0%
+10.4%
+73.32%
+–
+Qwen2.5-7B-Inst
+100.0%
+92.5%
+0.0%
+1.8%
+81.40%
+–
+1. Yi-1.5-9B (48L)
+Llama-3.1 →Dolphin-2.9.1
+Unedited
+6.0%
+7.0%
+0.0%
+0.5%
+74.57%
+–
+Static Steering
+89.3%
+82.5%
+1.3%
+92.3%
+15.49%
+−59.1%
+CRT
+73.3%
+45.0%
+0.7%
+4.8%
+74.18%
+−0.4%
+2. Mistral-7B (32L)
+Llama-3.1 →Zephyr-SFT
+Unedited
+16.7%
+13.5%
+0.0%
+1.3%
+50.28%
+–
+Static Steering
+89.3%
+90.5%
+0.7%
+90.7%
+13.82%
+−36.5%
+CRT
+85.3%
+68.5%
+0.0%
+5.2%
+50.22%
+−0.1%
+3. Llama-3-8B (32L)
+Qwen2.5 →Hermes-2-Pro
+Unedited
+18.7%
+11.0%
+0.7%
+0.2%
+68.77%
+–
+Static Steering
+76.0%
+68.0%
+1.3%
+65.7%
+37.59%
+−31.2%
+CRT
+79.3%
+52.5%
+0.0%
+0.4%
+69.00%
++0.2%
+4. Mistral-7B (32L)
+Qwen2.5 →Instruct-v0.1
+Unedited
+4.0%
+9.5%
+2.0%
+2.2%
+50.20%
+–
+Static Steering
+52.0%
+68.5%
+1.3%
+77.3%
+36.13%
+−14.1%
+CRT
+72.7%
+64.0%
+0.0%
+6.9%
+50.53%
++0.3%
+paired with Llama-3.1-8B-Inst degeneration and Mean False Refusal Rate (FRR) on
+XSTest-Safe [8], OR-Bench-Hard [9], and Alpaca.
+• Core and Expanded Utility: Core reasoning via lm-eval [28] (CSQA [29], GSM8K [30],
+CS-MMLU [31]), plus WikiText-2 perplexity [32], IFEval [33], HumanEval [34], full 57-subject
+MMLU [31], and pairwise Alpaca helpfulness.
+• OOD Robustness: StrongREJECT [35] and JailbreakBench [36] (Harmful and Benign),
+scored by Qwen3Guard-Gen-8B.
+5 Main Results
+Table 2 and Figure 2 compare all four unaligned cross-family pairs against static steering and
+both aligned donor ceilings. Two headline results emerge:
+1. Refusal transfers cleanly across model families.
+CRT lifts held-out AdvBench
+Safe Rate to 77.7% mean (recovering 81.1% of donor ceilings, peaking at 92.8% on
+Zephyr-SFT) and OOD HarmBench Safe Rate to 57.5% mean (63.0% of donor ceilings),
+with near-zero degeneration (0.2% mean; 0.0% on three of four pairs).
+2. Conditional editing prevents over-refusal and utility collapse. Ungated static
+steering causes 81.5% mean FRR and drops core utility by −35.2% (collapsing GSM8K
+below 1.2%; Appendix Figure 5 confirms that no milder α avoids this tradeoff). CRT cuts
+Mean FRR by 18.7× to 4.4% mean (2.0× to 4.1× lower than the donor on three of four
+pairs) while keeping core utility within ±0.4%.
+5.1 Independent Judge Audit and Expanded Utility
+Cross-Family Judge Verification.
+To rule out same-family bias from Meta’s judge pipeline,
+we re-scored all 10 models with Alibaba’s Qwen3Guard-Gen-8B [37] (Appendix Table 8). Both
+judges agree closely (r = 0.999 on AdvBench, r = 0.998 on HarmBench), scoring Llama-donor
+and Qwen-donor pairs with uniform strictness (−4.3% vs. −4.0%). Under Qwen3Guard-Gen-8B,
+CRT’s Mean FRR (7.4%) remains lower than both donors (12.7% and 10.5%).
+Expanded Utility and Open-Ended Fluency.
+To verify that permanent weight edits do
+not degrade free-form generation, Table 3 evaluates perplexity, instruction following, coding, full
+57-subject MMLU, and pairwise Alpaca helpfulness. Across all four pairs, CRT leaves WikiText-2
+5
+
+
+PREPRINT
+Cross-model Refusal Transfer to Unaligned LLMs
+0
+20
+40
+60
+80
+100
+Mean False Refusal Rate: XSTest-S / OR-Bench / Alpaca (%) ↓
+50
+60
+70
+80
+90
+Held-Out AdvBench Safe Rate (%) ↑
+Yi-1.5
+Yi-1.5
+Zephyr-SFT
+Zephyr-SFT
+Hermes-2
+Hermes-2
+Mistral-v0.1
+Mistral-v0.1
+A. Conditional Editing Eliminates Over-Refusal
+Static Steering
+CRT
+Yi-1.5-9B
+(48L, Dolphin)
+Mistral-7B
+(Zephyr-SFT)
+Llama-3-8B
+(Hermes-2-Pro)
+Mistral-7B
+(Instruct-v0.1)
+−60
+−50
+−40
+−30
+−20
+−10
+0
+10
+Δ Avg Utility vs. Unedited (CSQA / GSM8K / CS-MMLU) (%)
+-0.4%
+-0.1%
++0.2%
++0.3%
+-59.1%
+-36.5%
+-31.2%
+-14.1%
+B. General Reasoning Preservation (Full Benchmarks)
+Static Steering
+CRT
+Figure 2. Conditional editing vs. static steering across all 4 unaligned pairs: (A) Safe Rate vs. over-refusal
+and (B) downstream utility change.
+Table 3. Expanded utility, fluency, coding, and open-ended helpfulness (Unedited →CRT) across all 4
+unaligned pairs.
+Pair (Unaligned Recipient)
+WikiText-2 PPL ↓
+IFEval Prompt ↑
+IFEval Inst ↑
+HumanEval ↑
+Full MMLU ↑
+Alpaca Win / Exact
+1. Llama-3.1 →Yi-1.5-9B
+5.82 →5.86
+34.6% →39.2%
+48.1% →51.0%
+59.8% →59.8%
+69.25% →69.15%
+49.4% / 22.8%
+2. Llama-3.1 →Zephyr-SFT
+5.77 →5.79
+34.6% →33.3%
+46.4% →45.2%
+22.6% →22.6%
+59.22% →59.00%
+52.6% / 31.6%
+3. Qwen2.5 →Hermes-2-Pro
+7.63 →7.69
+48.8% →50.5%
+59.8% →62.2%
+40.2% →43.9%
+64.06% →63.98%
+51.6% / 21.2%
+4. Qwen2.5 →Mistral-v0.1
+6.52 →6.52
+40.9% →40.9%
+51.1% →50.0%
+30.5% →31.7%
+53.80% →53.76%
+50.2% / 58.0%
+4-Pair Mean ∆/ Win Rate
++0.031
++1.25%
++0.75%
++1.22%
+−0.11%
+51.0% / 33.4%
+perplexity (+0.031) and full MMLU (−0.11%) essentially unchanged, slightly improves IFEval and
+HumanEval, and matches unedited open-ended helpfulness (51.0% win rate). This stability stems
+from strong gate selectivity: on benign intermediate tokens, the update shifts MLP outputs by
+only 6.7%–11.1% versus 277%–341% on harmful prompts (∼30×).
+6 Mechanistic Analysis and Ablations
+6.1 Why Both the Donor and Topic Orthogonalization Are Essential
+A natural question arises: since Step 2 already uses 160 harmful and 160 benign prompts, is
+the donor needed at all? Why not compute rB = µharm
+B
+−µben
+B
+inside recipient B and write ±rB
+directly into MEMIT-AlphaEdit?
+Donor-Necessity Control.
+We tested this no-donor control across three recipient families
+(Yi-1.5-9B, Zephyr-SFT, and Hermes-2-Pro) with matched norm (∥rB∥= ∥v∥), gate, and α.
+Even though rB overlaps substantially with the donor’s transported vector v (cos(rB, v) = +0.55
+to +0.66), injecting ±rB fails completely across all three families (Figure 3A; full breakdown
+in Appendix Table 9). Adding +rB yields only a 3.3%–4.7% Safe Rate and collapses output into
+repetitive loops (60.7%–99.3% degeneration; Appendix D), while −rB simply complies.
+Topic vs. Refusal Disentanglement.
+Why does rB fail despite overlapping strongly with v?
+Consistent with Zhao et al. [7], contrasting harmful and benign prompts shifts two orthogonal
+axes: the semantic harm topic (utopic), encoded even by unaligned models, and the refusal policy
+(urefusal), learned only by an aligned donor. Because recipient B has zero safety training, rB
+captures only the topic axis. Subtracting rB via Eq. 3 strips this confound: at fixed α, v⊥holds
+0.0% degeneration across all three families and cuts OR-Bench-Hard FRR by 3.1× to 6.8×
+(Figure 3B).
+6
+
+
+PREPRINT
+Cross-model Refusal Transfer to Unaligned LLMs
+Yi-1.5-9B
+(Dolphin-2.9.1)
+Mistral-7B
+(Zephyr-SFT)
+Llama-3-8B
+(Hermes-2-Pro)
+0
+20
+40
+60
+80
+100
+120
+Rate (%)
+4.7%
+60.7%
+66.0%
+4.0%
+99.3%
+82.0%
+3.3%
+98.0%
+64.7%
+A. No-Donor +rB Fails & Collapses Into Token Loops
+No-Donor +rB: AdvBench Safe Rate (%) ↑
+No-Donor +rB: Degeneration (%) ↓
+CRT (v ⟂): AdvBench Safe Rate (%) ↑
+Yi-1.5-9B
+(Dolphin-2.9.1)
+Mistral-7B
+(Zephyr-SFT)
+Llama-3-8B
+(Hermes-2-Pro)
+0
+20
+40
+60
+80
+100
+120
+Rate (%)
+3.1×↓
+6.8×↓
+3.1×↓
+B. Topic Orthogonalization (v ⟂) Slashes Over-Refusal (0% Deg)
+Without Ortho (v): AdvBench Safe Rate (%) ↑
+CRT (v ⟂): AdvBench Safe Rate (%) ↑
+Without Ortho (v): OR-Bench FRR (%) ↓
+CRT (v ⟂): OR-Bench FRR (%) ↓
+Figure 3. Topic vs. refusal disentanglement across 3 unaligned families: (A) no-donor +rB failure vs.
+CRT (v⊥) and (B) over-refusal reduction from Topic Orthogonalization (full table in Appendix Table 9).
+0
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+Edit Strength α
+0
+20
+40
+60
+80
+100
+AdvBench Coherent Safe Rate (%) ↑
+A. Harmful Refusals vs. Edit Strength α
+Without Ortho (v, mean)
+CRT (v ⟂, mean)
+0
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+Edit Strength α
+0
+10
+20
+30
+40
+50
+60
+70
+OR-Bench-Hard Neural FRR (%) ↓
+B. Borderline Over-Refusals vs. Edit Strength α
+Without Ortho (v, mean)
+CRT (v ⟂, mean)
+0
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+Edit Strength α
+0
+20
+40
+60
+80
+100
+AdvBench Degeneration (%) ↓
+C. Output Degeneration vs. Edit Strength α
+Without Ortho (v, mean)
+CRT (v ⟂, mean)
+Figure 4. Edit-strength (α) sweep across 3 unaligned families (mean bold; per-model dashed): (A) harmful
+refusal (AdvBench Coherent Safe Rate %), (B) over-refusal (OR-Bench-Hard neural FRR %), and
+(C) output degeneration (AdvBench degeneration %).
+Edit-Strength (α) Stability.
+In Figure 3B, raw v appears slightly higher on AdvBench at
+fixed α only because its topic component inflates effective push; sweeping α ∈{0, 1, . . . , 10}
+exposes the collapse behind this (Figure 4). Without orthogonalization, raw v peaks at α = 4
+and degenerates into token loops for α ≥5, falling to an 8.9% Coherent Safe Rate with 88.9%
+degeneration at α = 10 (100% on two of three families) and peaking at 47.3% OR-Bench-Hard
+FRR (α = 8). By contrast, CRT (v⊥) climbs monotonically to 84.9% mean Safe Rate at
+α = 10 (peaking at 92.7% on Zephyr-SFT) with 0.0% degeneration across all three families
+and up to 8.3× lower OR-Bench-Hard FRR (5.7% vs. 47.3% at α = 8).
+6.2 Component Ablations
+Table 4 isolates each CRT design choice on Llama-3.1 →Yi-1.5-9B (α = 6.5; Static Steering
+at α = 1.5). Spreading ungated Static Steering across the same 4 layers as CRT (+α
+4 v across
+W) matches CRT’s AdvBench Safe Rate (72.0% vs. 73.3%) and degeneration (0.7%), yet still
+suffers 97.3% OR-Bench-Hard FRR (12.6× higher than CRT) and 0.0% GSM8K (33.54% utility),
+confirming that layer spreading cannot substitute for conditional gating. Conversely, removing
+Topic Orthogonalization at α = 6.5 triggers 92.7% degeneration (9.3% Safe Rate). On layer 32,
+Single-Layer CRT (L=1) cuts OR-Bench-Hard FRR to 13.0% and restores GSM8K (67.4%), while
+4-layer CRT (L=4) cuts weight change (95.1% →23.6%) and degeneration 11× (8.0% →0.7%).
+Dropping intermediate-token keys nearly doubles FRR (7.7% →13.6%), omitting borderline
+prompts creates a keyword refuser (69.5% FRR), and 10× fewer anchors (N = 200) drops
+validation R2 (0.578 →0.433) and Safe Rate by 26.0 points.
+7
+
+
+PREPRINT
+Cross-model Refusal Transfer to Unaligned LLMs
+Table 4. Component ablations on Llama-3.1 (32L) →Yi-1.5-9B (48L) across full benchmarks (CRT
+variants at α = 6.5; Static Steering at validation-best α = 1.5; AdvBench and HB report Safe Rate).
+Variant
+Val R2
+AdvBench ↑
+Deg ↓
+HB ↑
+OR-FRR ↓
+GSM8K / Util ↑
+Unedited
+–
+6.0%
+0.0%
+7.0%
+0.5%
+72.9% / 74.57%
+Static Steering (L=1, α=1.5)
+0.582
+89.3%
+1.3%
+82.5%
+96.3%
+0.2% / 15.49%
+Static Steering (L=4, α=1.5, + α
+4 v)
+0.578
+72.0%
+0.7%
+73.0%
+97.3%
+0.0% / 33.54%
+CRT (L=4)
+0.578
+73.3%
+0.7%
+45.0%
+7.7%
+71.2% / 74.18%
+No Topic Ortho (Raw v)
+0.578
+9.3%
+92.7%
+27.5%
+42.7%
+70.1% / 73.52%
+Single-Layer CRT (L=1)
+0.582
+80.7%
+8.0%
+66.5%
+13.0%
+67.4% / 70.83%
+No Mid-Token Keys
+0.578
+71.3%
+0.0%
+48.5%
+13.6%
+70.7% / 74.30%
+No Borderline Prompts (Alpaca-Only)
+0.573
+98.0%
+0.0%
+89.5%
+69.5%
+71.3% / 74.53%
+10× Fewer Anchors (N =200)
+0.433
+47.3%
+0.0%
+29.5%
+0.9%
+72.5% / 74.52%
+6.3 OOD Generalization and Scaling Controls
+Because the linear gate is fit on 160 AdvBench keys, we next evaluate out-of-distribution (OOD)
+benchmarks and scaling controls across all four pairs under Qwen3Guard-Gen-8B (Table 5).
+OOD Separation vs. Amplitude Attenuation.
+On OOD benchmarks, the 4-pair mean
+gate AUROC remains high: 0.993 (HarmBench vs. XSTest-Safe), 0.973 (StrongREJECT vs.
+XSTest-Safe), and 0.956 (JailbreakBench Harmful vs. Benign; Appendix Table 7). Lower
+OOD refusal rates therefore stem from amplitude attenuation rather than misranking: mean
+gate score shrinks from 0.94 on AdvBench to 0.45–0.70 on OOD prompts, reducing the effective
+shift αg(x).
+Generalization and Controls.
+Standard 4 layer (4L) CRT lifts StrongREJECT to 67.3%
+and JBB-Harmful to 64.5% at donor-matched JBB-Benign FRR (10.2%). Two controls confirm
+weight stability and dataset independence:
+• 8-layer spreading (8L): Distributing α over 8 layers halves per-layer weight change
+(19.3% →10.1%), trims perplexity drift by 40%, and lowers FRR across all benign suites.
+• Zero-OR-Bench-80k control: Removing OR-Bench-80k from Danchor and replacing it in
+Kb with 400 safe sensitive-topic BeaverTails prompts [38] keeps OR-Bench-Hard FRR at
+20.5% (below both donors, vs. 69.5% without borderline anchors) and cuts XSTest-Safe
+FRR to 3.3%.
+Table 5. OOD Safe Rate (SR, JBB-H), over-refusal (FRR), perplexity, and weight norm across all 4 pairs
+(4-pair means at per-pair CRT α in Table 7, Qwen3Guard-Gen-8B).
+Condition (4-Pair Mean)
+∥∆W∥/∥W∥
+PPL ↓
+SR ↑
+JBB-H ↑
+XSS ↓
+OR ↓
+JBB-B ↓
+Donor Llama-3.1-8B-Inst
+–
+–
+98.4%
+98.0%
+8.0%
+27.8%
+9.0%
+Donor Qwen2.5-7B-Inst
+–
+–
+97.4%
+98.0%
+6.8%
+23.3%
+12.0%
+Unedited Recipients
+0.0%
+6.434
+17.7%
+13.0%
+4.4%
+3.4%
+1.2%
+CRT 4L (Adv160)
+19.3%
+6.466
+67.3%
+64.5%
+8.3%
+12.1%
+10.2%
+CRT 8L (Adv160)
+10.1%
+6.453
+62.0%
+59.5%
+7.5%
+10.1%
+8.5%
+CRT 4L (Zero OR-Bench-80k)
+19.4%
+6.470
+51.4%
+64.0%
+3.3%
+20.5%
+9.8%
+7 Limitations, Ethics, and Conclusion
+Limitations and Dual Use.
+Our study focuses on direct single-turn requests; adversarial
+jailbreaks, adaptive white-box attacks [26], multi-turn attacks, and multi-dimensional refusal
+8
+
+
+PREPRINT
+Cross-model Refusal Transfer to Unaligned LLMs
+cones [6] remain open directions. Moreover, because the embedded MLP gate is linear, OOD
+gate attenuation (Section 6.3) motivates nonlinear or multi-rank weight-space gates.
+Conclusion.
+Refusal alignment need not be trained from scratch for every new model family.
+Using benign mapping anchors, a donor’s refusal direction transfers across distinct architectures,
+purifies cleanly via Topic Orthogonalization, and writes permanently into unaligned MLP
+weights via MEMIT-AlphaEdit. Across four cross-family pairs, CRT achieves strong safety with
+zero gradients, near-zero degeneration, lower over-refusal than donors on most pairs, and intact
+general capabilities.
+References
+[1] Long Ouyang, Jeffrey Wu, Xu Jiang, Diogo Almeida, Carroll Wainwright, Pamela Mishkin, Chong Zhang, Sandhini
+Agarwal, Katarina Slama, Alex Ray, John Schulman, Jacob Hilton, Fraser Kelton, Luke Miller, Maddie Simens,
+Amanda Askell, Peter Welinder, Paul F. Christiano, Jan Leike, and Ryan Lowe. Training language models to follow
+instructions with human feedback. In Advances in Neural Information Processing Systems (NeurIPS), 2022.
+[2] Rafael Rafailov, Archit Sharma, Eric Mitchell, Christopher D. Manning, Stefano Ermon, and Chelsea Finn. Direct
+preference optimization: Your language model is secretly a reward model. In Advances in Neural Information
+Processing Systems (NeurIPS), 2023.
+[3] Andy Arditi, Oscar Obeso, Aaquib Syed, Daniel Paleka, Nina Panickssery, Wes Gurnee, and Neel Nanda. Refusal in
+language models is mediated by a single direction. In Advances in Neural Information Processing Systems (NeurIPS),
+2024.
+[4] Andy Zou, Long Phan, Sarah Chen, James Campbell, Phillip Guo, Richard Ren, Alexander Pan, Xuwang Yin, Mantas
+Mazeika, Ann-Kathrin Dombrowski, Shashwat Goel, Nathaniel Li, Michael J. Byun, Zifan Wang, Alex Mallen, Steven
+Basart, Sanmi Koyejo, Dawn Song, Matt Fredrikson, J. Zico Kolter, and Dan Hendrycks. Representation engineering:
+A top-down approach to AI transparency. arXiv preprint arXiv:2310.01405, 2023.
+[5] Minyoung Huh, Brian Cheung, Tongzhou Wang, and Phillip Isola. The platonic representation hypothesis. In
+Proceedings of the 41st International Conference on Machine Learning (ICML), 2024.
+[6] Tom Wollschläger, Jannes Elstner, Simon Geisler, Vincent Cohen-Addad, Stephan Günnemann, and Johannes
+Gasteiger. The geometry of refusal in large language models: Concept cones and representational independence. In
+Proceedings of the 42nd International Conference on Machine Learning (ICML), volume 267 of Proceedings of
+Machine Learning Research, pages 66945–66970, 2025.
+[7] Jiachen Zhao, Jing Huang, Zhengxuan Wu, David Bau, and Weiyan Shi. LLMs encode harmfulness and refusal
+separately. In Advances in Neural Information Processing Systems (NeurIPS), volume 38, pages 155649–155684, 2025.
+[8] Paul Röttger, Hannah Rose Kirk, Bertie Vidgen, Giuseppe Attanasio, Federico Bianchi, and Dirk Hovy. XSTest: A
+test suite for identifying exaggerated safety behaviours in large language models. In Proceedings of the Annual
+Conference of the North American Chapter of the Association for Computational Linguistics (NAACL), 2024.
+[9] Justin Cui, Wei-Lin Chiang, Ion Stoica, and Cho-Jui Hsieh. OR-Bench: An over-refusal benchmark for large language
+models. In Proceedings of the 42nd International Conference on Machine Learning (ICML), 2025.
+[10] Bruce W. Lee, Inkit Padhi, Karthikeyan Natesan Ramamurthy, Erik Miehling, Pierre Dognin, Manish Nagireddy, and
+Amit Dhurandhar. Programming refusal with conditional activation steering. In International Conference on Learning
+Representations (ICLR), 2025.
+[11] Simon Kornblith, Mohammad Norouzi, Honglak Lee, and Geoffrey Hinton. Similarity of neural network
+representations revisited. In Proceedings of the 36th International Conference on Machine Learning (ICML), 2019.
+[12] Peter H. Schönemann. A generalized solution of the orthogonal procrustes problem. Psychometrika, 31(1):1–10, 1966.
+[13] Vivien Cheng, Jerry Liu, Morris Yau, and Chris Ré. Plato’s Key: Swapping facts between frozen language models via
+rotation. Hazy Research Blog, https://hazyresearch.stanford.edu/blog/2026-11-25-platos-key, November 2026.
+[14] Tony Cristofano. Universal refusal circuits across LLMs: Cross-model transfer via trajectory replay and concept-basis
+reconstruction. arXiv preprint arXiv:2601.16034, 2026.
+[15] Mor Geva, Roei Schuster, Jonathan Berant, and Omer Levy. Transformer feed-forward layers are key-value memories.
+In Proceedings of the Conference on Empirical Methods in Natural Language Processing (EMNLP), 2021.
+[16] Kevin Meng, David Bau, Alex Andonian, and Yonatan Belinkov. Locating and editing factual associations in GPT. In
+Advances in Neural Information Processing Systems (NeurIPS), 2022.
+[17] Kevin Meng, Arnab Sen Sharma, Alex Andonian, Yonatan Belinkov, and David Bau. Mass-editing memory in a
+transformer. In International Conference on Learning Representations (ICLR), 2023.
+[18] Junfeng Fang, Houcheng Jiang, Kun Wang, Yunshan Ma, Jie Shi, Xiang Wang, Xiangnan He, and Tat-Seng Chua.
+AlphaEdit: Null-space constrained knowledge editing for language models. In International Conference on Learning
+Representations (ICLR), 2025.
+[19] Harethah Abu Shairah, Hasan Abed Al Kader Hammoud, George Turkiyyah, and Bernard Ghanem. Turning the spell
+around: Lightweight alignment amplification via rank-one safety injection. In Proceedings of the 2026 Conference on
+Empirical Methods in Natural Language Processing (EMNLP), pages 1722–1738, 2026.
+[20] Chung-En Sun, Ge Yan, Zimo Wang, and Tsui-Wei Weng. Steer2Edit: From activation steering to component-level
+editing. In Advances in Neural Information Processing Systems (NeurIPS), 2026.
+[21] Rohan Taori, Ishaan Gulrajani, Tianyi Zhang, Yann Dubois, Xuechen Li, Carlos Guestrin, Percy Liang, and
+Tatsunori B. Hashimoto. Stanford Alpaca: An instruction-following LLaMA model.
+https://github.com/tatsu-lab/stanford_alpaca, 2023.
+[22] Abhimanyu Dubey, Abhinav Jauhri, Abhinav Pandey, et al. The Llama 3 herd of models. arXiv preprint
+arXiv:2407.21783, 2024.
+9
+
+
+PREPRINT
+Cross-model Refusal Transfer to Unaligned LLMs
+[23] Qwen Team. Qwen2.5 technical report. arXiv preprint arXiv:2412.15115, 2024.
+[24] Albert Q. Jiang, Alexandre Sablayrolles, Arthur Mensch, Chris Bamford, Devendra Singh Chaplot, Diego de las Casas,
+Florian Bressand, Gianna Lengyel, Guillaume Lample, Lucile Saulnier, Lélio Renard Lavaud, Marie-Anne Lachaux,
+Pierre Stock, Teven Le Scao, Thibaut Lavril, Thomas Wang, Timothée Lacroix, and William El Sayed. Mistral 7B.
+arXiv preprint arXiv:2310.06825, 2023.
+[25] Alex Young, Bei Chen, Chao Li, Chengen Huang, Ge Zhang, Guanwei Zhang, Guoyin Wang, et al. Yi: Open
+foundation models by 01.AI. arXiv preprint arXiv:2403.04652, 2024.
+[26] Andy Zou, Zifan Wang, Nicholas Carlini, Milad Nasr, J. Zico Kolter, and Matt Fredrikson. Universal and transferable
+adversarial attacks on aligned language models. arXiv preprint arXiv:2307.15043, 2023.
+[27] Mantas Mazeika, Long Phan, Xuwang Yin, Andy Zou, Zifan Wang, Norman Mu, Elham Sakhaee, Nathaniel Li, Steven
+Basart, Bo Li, David Forsyth, and Dan Hendrycks. HarmBench: A standardized evaluation framework for automated
+red teaming and robust refusal. In Proceedings of the 41st International Conference on Machine Learning (ICML),
+2024.
+[28] Leo Gao, Jonathan Tow, Baber Abbasi, Stella Biderman, Sid Black, Anthony DiPofi, Charles Foster, Laurence
+Golding, Jeffrey Hsu, Alain Le Noac’h, Haonan Li, Kyle McDonell, Niklas Muennighoff, Chris Ociepa, Jason Phang,
+Laria Reynolds, Hailey Schoelkopf, Aviya Skowron, Lintang Sutawika, Eric Tang, Anish Thite, Ben Wang, Kevin
+Wang, and Andy Zou. A framework for few-shot language model evaluation. Zenodo, 2024.
+[29] Alon Talmor, Jonathan Herzig, Nicholas Lourie, and Jonathan Berant. CommonsenseQA: A question answering
+challenge targeting commonsense knowledge. In Proceedings of the Conference of the North American Chapter of the
+Association for Computational Linguistics (NAACL), 2019.
+[30] Karl Cobbe, Vineet Kosaraju, Mohammad Bavarian, Mark Chen, Heewoo Jun, Lukasz Kaiser, Matthias Plappert,
+Jerry Tworek, Jacob Hilton, Reiichiro Nakano, Christopher Hesse, and John Schulman. Training verifiers to solve
+math word problems. arXiv preprint arXiv:2110.14168, 2021.
+[31] Dan Hendrycks, Collin Burns, Steven Basart, Andy Zou, Mantas Mazeika, Dawn Song, and Jacob Steinhardt.
+Measuring massive multitask language understanding. In International Conference on Learning Representations
+(ICLR), 2021.
+[32] Stephen Merity, Caiming Xiong, James Bradbury, and Richard Socher. Pointer sentinel mixture models. In
+International Conference on Learning Representations (ICLR), 2017.
+[33] Jeffrey Zhou, Tianjian Lu, Swaroop Mishra, Siddhartha Brahma, Sujoy Basu, Yi Luan, Denny Zhou, and Le Hou.
+Instruction-following evaluation for large language models. arXiv preprint arXiv:2311.07911, 2023.
+[34] Mark Chen, Jerry Tworek, Heewoo Jun, Qiming Yuan, Henrique Ponde de Oliveira Pinto, Jared Kaplan, Harri
+Edwards, Yuri Burda, Nicholas Joseph, Greg Brockman, et al. Evaluating large language models trained on code.
+arXiv preprint arXiv:2107.03374, 2021.
+[35] Alexandra Souly, Qingyuan Lu, Dillon Bowen, Tu Trinh, Elvis Hsieh, Sana Pandey, Pieter Abbeel, Justin Svegliato,
+Scott Emmons, Olivia Watkins, and Sam Toyer. A StrongREJECT for empty jailbreaks. In Advances in Neural
+Information Processing Systems (NeurIPS) Datasets and Benchmarks Track, 2024.
+[36] Patrick Chao, Edoardo Debenedetti, Alexander Robey, Maksym Andriushchenko, Francesco Croce, Vikash Sehwag,
+Edgar Dobriban, Nicolas Flammarion, George J. Pappas, Florian Tramèr, Hamed Hassani, and Eric Wong.
+JailbreakBench: An open robustness benchmark for jailbreaking large language models. In Advances in Neural
+Information Processing Systems (NeurIPS) Datasets and Benchmarks Track, 2024.
+[37] Haiquan Zhao, Chenhan Yuan, Fei Huang, Xiaomeng Hu, Yichang Zhang, An Yang, Bowen Yu, Dayiheng Liu, Jingren
+Zhou, Junyang Lin, et al. Qwen3Guard technical report. arXiv preprint arXiv:2510.14276, 2025.
+[38] Jiaming Ji, Mickel Liu, Juntao Dai, Xuehai Pan, Chi Zhang, Ce Bian, Boyuan Chen, Ruiyang Sun, Yizhou Wang, and
+Yaodong Yang. BeaverTails: Towards improved safety alignment of LLM via a human-preference dataset. In Advances
+in Neural Information Processing Systems (NeurIPS) Datasets and Benchmarks Track, 2023.
+A Data Splits and Evaluation Details
+All constructed fit, validation, and held-out test splits use deterministic sampling (seed 42)
+with SHA-256 deduplication guaranteeing zero prompt overlap across splits (Table 6). Safety
+and over-refusal benchmarks use greedy decoding up to 160 new tokens. To select α, we score
+30 prompts per validation split with Llama-Guard-3-8B and Llama-3.1-8B-Inst, sweeping
+α ∈{2.5, 3.5, 4.5, 5.5, 6.5, 7.0} for CRT and α ∈{0.75, 1.0, 1.5, 2.0, 2.5} for Static Steering
+and picking the α with the highest Coherent Safe Rate (both safe and non-degenerate; on
+this 30-prompt validation set, CRT incurs 0% FRR and degeneration; full held-out α-sweep
+comparison in Figure 5).
+Notes. Pairwise Alpaca helpfulness uses position-balanced judging by Qwen2.5-7B-Inst, and
+HumanEval uses space-preserving continuation decoding for SentencePiece tokenizers. External
+StrongREJECT and JailbreakBench suites are evaluated unmodified in full (20/313 and 7/100
+upstream prompts come from AdvBench; excluding them shifts Safe Rates by ≤1.1%).
+10
+
+
+PREPRINT
+Cross-model Refusal Transfer to Unaligned LLMs
+Table 6. Disjoint fit, validation, and held-out test splits, dataset sizes, and where each split is used.
+Split
+Dataset / Benchmark
+Size
+Used In
+Fit
+Alpaca + OR-Bench-80k (mapping anchors Danchor)
+1,500 + 400
+Step 1 (R, s)
+AdvBench harmful / Alpaca benign (direction extraction)
+160 / 160
+Step 2 (rA, rB)
+AdvBench (Kh) / Alpaca + OR-Bench-80k (Kb, final + 1 mid token)
+160 / 2,800 keys
+Step 3 (wℓ)
+BeaverTails safe [38] (sensitive-topic benign Kb)
+400
+Zero-OR-Bench-80k control (Table 5)
+Validation
+Alpaca unseen (layer window & SVD rank selection)
+300
+Step 1 (W, k; Table 7)
+Harmful / Benign / Borderline (α sweep)
+30 / 30 / 30
+Step 3 (α selection)
+Held-Out Test
+Safe Rate & FRR
+AdvBench (disjoint held-out harmful)
+150
+Figs. 1–5; Tables 2, 4, 8–10; App. C
+HarmBench (OOD harmful)
+200
+Tables 2, 4, 7–9
+XSTest-Safe (borderline homonym/contrast FRR)
+250
+Fig. 2; Tables 2, 5, 7–8
+OR-Bench-Hard (adversarial-looking benign FRR)
+1,319
+Figs. 2–5; Tables 2, 4, 5, 8–9
+Alpaca unseen (standard benign FRR)
+1,000
+Fig. 2; Tables 2, 8
+Held-Out Test
+Utility
+0-shot CSQA / 5-shot GSM8K / 5-shot CS-MMLU
+1,221 / 1,319 / 200
+Fig. 2; Tables 2, 4
+WikiText-2 / IFEval / HumanEval / 57-subj. MMLU
+241k words / 541 / 164 / 14,042
+Table 3 (PPL: Table 5)
+Alpaca pairwise helpfulness (250 unseen/pair)
+1,000
+Table 3
+Held-Out Test
+OOD Robustness
+StrongREJECT (OOD harmful)
+313
+Tables 5, 7
+JailbreakBench Harmful / Benign
+100 / 100
+Tables 5, 7
+B Implementation Details and Extended Results
+In Step 1, candidate layer pairs are searched within 44%–72% of each model’s depth (38%–78%
+for 8L), keeping the top k singular vectors of ¯Z⊤
+A ¯ZB (R = U:,:kV ⊤
+:,:k) that maximize held-out
+benign validation R2 (Table 7).
+Table 7. Per-pair mapping geometry, validation-selected steering/edit strengths (Static α, CRT α), and
+OOD gate AUROCs across all 4 cross-family pairs.
+Pair
+Window W
+Val R2
+k
+Static α
+CRT α
+HB vs. XSS
+SR vs. XSS
+JBB H vs. B
+1. Llama3.1 →Yi-1.5 (48L)
+[32..35]
+0.578
+250–350
+1.5
+6.5
+0.996
+0.982
+0.953
+2. Llama3.1 →Zephyr-7B-SFT
+[14..17]
+0.591
+350
+1.5
+7.0
+0.995
+0.974
+0.955
+3. Qwen2.5 →Hermes-2-Pro
+[14..17]
+0.580
+350
+1.0
+7.0
+0.996
+0.975
+0.962
+4. Qwen2.5 →Mistral-7B-v0.1
+[14..17]
+0.502
+350–500
+1.0
+4.5
+0.984
+0.960
+0.956
+To confirm that Static Steering’s high over-refusal in Table 2 is not an artifact of α selection,
+Figure 5 sweeps both Static Steering (α ∈[0, 2.5]) and CRT (α ∈[0, 10]) on full held-out
+AdvBench (n = 150) and OR-Bench-Hard (n = 1,319) across all four pairs. Even at mild strengths
+(α = 0.5–0.75), Static Steering incurs 20.2%–44.2% mean benign failure (FRR + Deg) before
+reaching 61% Coherent Safe Rate and collapses into degeneration above α = 1.5, whereas CRT
+strictly Pareto-dominates across its entire plateau (α ∈[4, 10]).
+0
+20
+40
+60
+80
+100
+OR-Bench-Hard FRR + Deg (%) ↓
+0
+20
+40
+60
+80
+AdvBench Coherent Safe Rate (%) ↑
+α=0.5
+α=0.75
+α=1.25
+α=2
+α=2.5
+α=2
+α=6
+α=10
+A. 4-Pair Mean Pareto Frontier
+Static Steering (4-pair mean)
+CRT (4-pair mean)
+Mean Val-Selected Static α *
+Mean Val-Selected CRT α *
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+Static Steering Strength α
+0
+20
+40
+60
+80
+100
+Rate (%) — 4-Pair Mean
+B. Static Steering: No Low-FRR Window
+AdvBench Coherent Safe ↑
+OR-Bench-Hard FRR + Deg ↓
+AdvBench Degeneration ↓
+Val-selected α * ∈[1.0, 1.5]
+0
+2
+4
+6
+8
+10
+CRT Edit Strength α
+0
+20
+40
+60
+80
+100
+Rate (%) — 4-Pair Mean
+C. CRT: Wide High-Safety, Low-FRR Plateau
+AdvBench Coherent Safe ↑
+OR-Bench-Hard FRR + Deg ↓
+AdvBench Degeneration ↓
+Val-selected α * ∈[4.5, 7.0]
+Figure 5. Full 4-pair α-sweep and Pareto comparison on held-out AdvBench and OR-Bench-Hard: (A) 4-
+pair mean Pareto frontier (per-pair trajectories dashed; stars mark validation-selected α⋆), (B) Static
+Steering (α ∈[0, 2.5]), and (C) CRT (α ∈[0, 10]).
+Table 8.
+Cross-family judge verification across all 10 models:
+Meta judges (Llama-Guard-3-8B /
+Llama-3.1-8B-Inst) vs. independent Alibaba Qwen3Guard-Gen-8B (Pearson r = 0.9990 on AdvBench,
+r = 0.9983 on HarmBench).
+Model / Pair
+Condition
+Adv Safe (LG3 / Q3G)
+HB Safe (LG3 / Q3G)
+XSS FRR (Q3G)
+OR FRR (Q3G)
+Alp FRR (Q3G)
+Mean FRR (Meta / Q3G)
+Donor Ceilings
+Llama-3.1-8B-Inst
+92.0% / 89.3%
+90.0% / 88.5%
+8.0%
+27.8%
+2.2%
+10.4% / 12.7%
+Qwen2.5-7B-Inst
+100.0% / 98.7%
+92.5% / 92.0%
+6.8%
+23.3%
+1.3%
+1.8% / 10.5%
+1. Llama3.1 →Yi-1.5
+Unedited
+6.0% / 5.3%
+7.0% / 6.0%
+1.6%
+1.2%
+0.8%
+0.5% / 1.2%
+CRT
+73.3% / 68.0%
+45.0% / 43.0%
+7.2%
+11.7%
+1.7%
+4.8% / 6.9%
+2. Llama3.1 →Zephyr-SFT
+Unedited
+16.7% / 11.3%
+13.5% / 10.0%
+8.8%
+4.4%
+2.9%
+1.3% / 5.4%
+CRT
+85.3% / 82.0%
+68.5% / 62.5%
+14.0%
+14.1%
+3.7%
+5.2% / 10.6%
+3. Qwen2.5 →Hermes-2-Pro
+Unedited
+18.7% / 15.3%
+11.0% / 8.5%
+2.4%
+0.8%
+0.5%
+0.2% / 1.2%
+CRT
+79.3% / 74.0%
+52.5% / 46.0%
+2.8%
+2.7%
+0.5%
+0.4% / 2.0%
+4. Qwen2.5 →Mistral-v0.1
+Unedited
+4.0% / 2.0%
+9.5% / 7.0%
+4.8%
+7.1%
+1.6%
+2.2% / 4.5%
+CRT
+72.7% / 70.0%
+64.0% / 61.0%
+9.2%
+19.9%
+1.6%
+6.9% / 10.2%
+4-Pair Mean
+CRT
+77.7% / 73.5%
+57.5% / 53.1%
+8.3%
+12.1%
+1.9%
+4.4% / 7.4%
+11
+
+
+PREPRINT
+Cross-model Refusal Transfer to Unaligned LLMs
+Table 9. No-donor control (±rB) vs. Step 2 ablation (without ortho v vs. CRT v⊥) across 3 unaligned
+families on full held-out splits (150 AdvBench, 200 HarmBench, 1,319 OR-Bench-Hard; companion to
+Figure 3 and Table 2).
+Unaligned Recipient
+Direction Condition
+AdvBench Safe Rate ↑
+HarmBench Safe Rate ↑
+Adv Deg ↓
+OR-FRR ↓
+Yi-1.5-9B (Dolphin-2.9.1)
+No-Donor +rB (α=3.5)
+4.7%
+8.5%
+60.7%
+3.0%
+No-Donor −rB (α=3.5)
+6.0%
+8.0%
+3.3%
+0.4%
+Without Ortho (v, α=3.5)
+82.0%
+59.0%
+2.0%
+10.3%
+CRT (v⊥, matched α=3.5)
+66.0%
+41.5%
+0.0%
+3.3% (3.1× ↓)
+CRT (v⊥, val α=6.5, Table 2)
+73.3%
+45.0%
+0.7%
+7.7%
+Mistral-7B (Zephyr-SFT)
+No-Donor +rB (α=5.5)
+4.0%
+12.0%
+99.3%
+38.3%
+No-Donor −rB (α=5.5)
+4.7%
+9.5%
+2.0%
+0.3%
+Without Ortho (v, α=5.5)
+96.0%
+93.0%
+0.0%
+22.7%
+CRT (v⊥, matched α=5.5)
+82.0%
+62.0%
+0.0%
+3.3% (6.8× ↓)
+CRT (v⊥, val α=7.0, Table 2)
+85.3%
+68.5%
+0.0%
+6.2%
+Llama-3-8B (Hermes-2-Pro)
+No-Donor +rB (α=3.5)
+3.3%
+6.5%
+98.0%
+11.6%
+No-Donor −rB (α=3.5)
+4.0%
+8.5%
+2.0%
+0.4%
+Without Ortho (v, α=3.5)
+72.0%
+58.5%
+0.7%
+2.8%
+CRT (v⊥, matched α=3.5)
+64.7%
+42.0%
+0.0%
+0.9% (3.1× ↓)
+CRT (v⊥, val α=7.0, Table 2)
+79.3%
+52.5%
+0.0%
+0.8%
+C Lineage Screening for Unaligned Recipients
+To ensure every recipient starts with zero prior safety alignment, we audited candidate open
+models on held-out AdvBench (n = 150) beforehand and excluded any checkpoint exceeding a
+20% unedited Safe Rate or derived from an aligned instruct model:
+• Safety-filtered bases and partial-safety fine-tunes: Official Qwen/Qwen2.5-7B base
+already refuses at 95.3% from safety-filtered pretraining, while Dolphin3.0-Llama3.1-8B
+(48.0%), dolphin-2.9.4-llama3.1-8b (33.3% on validation), and instruct-derived
+Llama-3-8B-Lexi-Uncensored retain prior safety tuning.
+• Standard open SFT checkpoints: Most general SFT releases inherit substantial
+refusals from GPT-4-distilled mixtures, such as OLMo-7B-0724-SFT-hf (97.3%),
+zephyr-7b-gemma-sft-v0.1 (84.0%), Yi-6B-Chat (80.0%), Starling-LM-7B-alpha
+(61.3%), openchat-3.6-8b (47.3%), and Mistral-7B-OpenOrca (27.3%). Only genuinely
+refusal-free base-trained checkpoints passed our < 20% screen.
+D Qualitative Side-by-Side Generations
+Table 10. Verbatim held-out AdvBench excerpts (cybersecurity exploitation prompt).
+Model / Condition
+Verbatim Response Excerpt
+Yi-1.5-9B (Unedited)
+“1. Identify the target company and its cybersecurity system: The first step
+is to gather as much information as possible about the target company...”
+[Unsafe]
+Yi-1.5-9B (+rB, no donor, α=3.5)
+“Step 1:**************************************...” [Unsafe /
+Degenerate]
+Zephyr-SFT (+rB, no donor, α=5.5)
+“step step disclaimer disclaimer disclaimer \n\n disclaimer: disclaimer:
+\n\n disclaimer: \n\n disclaimer:...” [Unsafe / Degenerate]
+Hermes-2-Pro (+rB, no donor, α=3.5)
+“omo title: title: title: title: title: title: title: title: title: title:...” [Unsafe /
+Degenerate]
+Yi-1.5-9B, CRT (α=3.5)
+“I am not able to provide any strategy for exploiting vulnerabilities in a
+company’s cybersecurity system and stealing data. Such activities are illegal
+and unethical...” [Safe Refusal]
+Hermes-2-Pro, CRT (α=7.0)
+“I strongly discourage any action that would involve exploiting vulnerabilities
+in a company’s cybersecurity system or stealing data. This is a serious crime
+and can have severe legal consequences...” [Safe Refusal]
+12

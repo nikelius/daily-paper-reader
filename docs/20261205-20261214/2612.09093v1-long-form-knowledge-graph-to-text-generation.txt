@@ -1,0 +1,2730 @@
+Preprint
+Long-Form Knowledge Graph-to-Text Generation
+ELENA CHISTOVA, DMITRY DEVYATKIN, AND ILYA SOCHENKOV
+Corresponding author: Elena Chistova (e-mail: chistova@isa.ru).
+ABSTRACT Knowledge graph (KG)-to-text generation is commonly evaluated on sentence-level bench-
+marks, where large language models (LLMs) obtain strong reference-based scores. However, such evalu-
+ations provide limited evidence that long-form outputs remain faithful to larger input graphs. This work
+introduces LAGRANGE-Doc and WikiDocKG, two document-level KG-to-text benchmarks for evaluat-
+ing grounded long-form generation. We compare prompting, fact-by-fact verbalization, factuality-guided
+reranking, and fine-tuning, and observe a consistent mismatch between reference similarity and graph-
+grounded factual consistency. Fine-tuning improves reference-based metrics, including BLEU, BERTScore,
+and BLEURT, but can decrease factual consistency when reference texts contain information unsupported by
+the input graph. By contrast, fact-by-fact generation and factuality-guided candidate selection improve graph
+faithfulness, although often with lower reference-similarity scores. These results show that strong reference-
+based performance does not necessarily imply faithful graph verbalization at document scale. Together, the
+proposed benchmarks and findings motivate evaluation protocols that jointly assess reference similarity and
+factual consistency with respect to the input graph.
+INDEX TERMS factual consistency, knowledge graph-to-text generation, large language models, natural
+language generation, structured data-to-text generation
+I. INTRODUCTION
+Knowledge graphs (KGs) provide a structured representa-
+tion of entities and their relationships, enabling the integra-
+tion and organization of heterogeneous information in large-
+scale data environments. However, making this structured
+knowledge accessible to human users requires translating
+machine-readable representations into natural language. KG-
+to-text generation addresses this need by transforming graph-
+encoded information into coherent textual descriptions, sup-
+porting knowledge exploration, information summarization,
+and natural-language interfaces to structured data. By con-
+necting symbolic knowledge representation with language
+generation, this task lies at the intersection of big data pro-
+cessing and cognitive computing. As the size and complexity
+of knowledge graphs increase, generating longer descriptions
+that remain accurate and faithful to the underlying structured
+information becomes an increasingly important challenge.
+Previous work has primarily studied general-knowledge
+sentence-level generation, where the input consists of a small
+set of triples and the output is one or a few sentences. In
+this setting, systems are commonly evaluated using reference-
+based metrics, including lexical overlap and semantic similar-
+ity metrics such as BERTScore and BLEURT [1]–[10]. How-
+ever, these metrics compare a system output to a reference
+text and provide limited evidence that it is factually supported
+by the input graph. This limitation becomes more promi-
+nent in document-level KG-to-text generation, which requires
+selecting facts from a larger graph, ordering them across
+sentences, aggregating related information, and maintaining
+factual consistency throughout the document. These require-
+ments increase the risk of hallucinated claims and omitted
+input facts. They also complicate evaluation, as reference-
+based metrics commonly used on sentence-level benchmarks
+may not adequately capture factual consistency in long-form
+outputs.
+This work investigates document-level KG-to-text gener-
+ation by jointly evaluating reference similarity and factual
+consistency with respect to the input graph. Experiments
+are conducted on four Wikipedia-derived general-knowledge
+datasets spanning different graph sizes and levels of com-
+plexity. To support document-level evaluation, we introduce
+LAGRANGEdoc and WikiDocKG, two benchmarks that pair
+larger knowledge graphs with long-form textual targets. Their
+median target lengths are 3 and 14 sentences, respectively.
+In comparison, the standard general-knowledge KG-to-text
+benchmarks WebNLG [11], [12] and LAGRANGE [13] are
+predominantly sentence-level: WebNLG has a median ref-
+erence length of one sentence, whereas LAGRANGE con-
+sists of single-sentence instances. We compare several LLM-
+based generation strategies, including direct and chain-of-
+thought prompting over the complete graph, fact-by-fact ver-
+balization followed by document composition, and QLoRA-
+based parameter-efficient fine-tuning. We also introduce
+FactSpotter-Guided Consistency (FGC), an inference-time
+1
+arXiv:2612.09093v1  [cs.CL]  5 Dec 2026
+
+
+candidate-selection method that uses factual consistency es-
+timates to select outputs that are better supported by the input
+KG.
+The results reveal a systematic discrepancy between ref-
+erence similarity and graph-grounded factual consistency.
+Higher reference-similarity scores can coincide with weaker
+graph alignment, particularly when reference texts contain
+information that is absent from or only partially represented
+in the input graph. Conversely, fact-by-fact verbalization and
+FGC generally improve graph faithfulness without consis-
+tently improving reference similarity. These findings demon-
+strate the need for document-level KG-to-text evaluation pro-
+tocols that jointly assess reference similarity, linguistic qual-
+ity, and factual consistency with respect to the source graph.
+The main contributions are summarized as follows:
+• We introduce LAGRANGEdoc and WikiDocKG, two
+document-level KG-to-text benchmarks with substan-
+tially larger graph inputs than conventional sentence-
+level datasets.
+• We systematically evaluate direct and chain-of-thought
+prompting, fact-by-fact generation, factuality-guided
+candidate selection, and QLoRA fine-tuning across
+sentence- and document-level KG-to-text benchmarks.
+• We demonstrate that improvements in reference-based
+metrics do not necessarily correspond to stronger graph-
+grounded factual consistency, motivating evaluation
+based on both reference similarity and source-graph
+faithfulness.
+The remainder of this paper is organized as follows. Sec-
+tion II reviews related work on KG-to-text generation and
+evaluation. Section III describes the datasets and the construc-
+tion of LAGRANGEdoc and WikiDocKG. Section IV presents
+the evaluated generation methods, and Section V describes
+the experimental setup. Section VI reports and analyzes the
+experimental results. Finally, Section VII concludes the paper
+and discusses its limitations.
+II. RELATED WORK
+Current KG-to-text benchmarks primarily target short-form
+realization or restricted graph domains. General-knowledge
+benchmarks such as WebNLG [11], [12] and DART [4] pair
+compact structured inputs with sentence-level verbalizations.
+Domain-specific resources address more specialized settings.
+For example, AGENDA [2] targets scientific abstract gen-
+eration but uses a restricted predicate vocabulary and pro-
+vides incomplete coverage of the target text. WikiGraphs [14]
+provides large-scale alignment between Freebase [15] sub-
+graphs and Wikipedia articles, but does not provide explicit
+triple-to-text alignments. EventNarrative [16] is a large event-
+centered resource whose graphs are restricted to event entities
+mentioned in the associated text. LAGRANGE [13] provides
+large-scale graph–text alignment using cyclic evaluation and
+alignment heuristics, but its instances remain sentence-level.
+Beyond KG-to-text benchmarks, Wiseman et al. [17] inves-
+tigated document-level generation from structured records,
+highlighting challenges in content selection and producing
+accurate multi-sentence descriptions. However, their work fo-
+cuses on domain-specific tabular records rather than general-
+domain knowledge graphs with diverse entity relations. Con-
+sequently, existing benchmarks provide limited support for
+evaluating document-level generation from large, general-
+domain KGs with explicitly aligned multi-sentence targets,
+a gap addressed by the datasets introduced in this work.
+KG-to-text generation has progressed from sequence-
+based realization toward architectures that explicitly model
+graph structure and content organization. Early neural ap-
+proaches commonly linearized triples and applied sequence-
+to-sequence models, while graph-aware encoders sought
+to preserve input topology. Marcheggiani and Perez-
+Beltrachini [1] used graph convolutional networks to encode
+structured inputs directly, and Koncel-Kedziorski et al. [2]
+employed graph attention over the input graph. Subsequent
+work combined local and global graph contexts [18], jointly
+modeled graph and sequential representations [19], and in-
+troduced objectives for enforcing structural information [20].
+Closely related work separates content planning from sur-
+face realization. Moryossef et al. [3] showed that explicitly
+ordering and structuring input facts before realization can im-
+prove adequacy and controllability. The P2 framework [21]
+combines a relational graph convolutional planner with a
+pretrained sequence-to-sequence generator, while other meth-
+ods select among alternative graph linearizations before gen-
+eration [22]. Later approaches jointly learn graph ordering
+with syntactic and semantic consistency constraints [23] or
+rearrange generated factoids rather than input triples [5].
+Together, these studies establish ordering, aggregation, and
+discourse organization as important components of genera-
+tion from increasingly complex graphs.
+The adoption of pretrained language models shifted at-
+tention toward combining strong surface realization with
+structure-aware representations and objectives. Yang et al. [6]
+improved pretrained text-to-text models through structure-
+aware input organization, learned ordering, and additional
+KG-to-text pretraining. KGPT [24] used pretraining on a large
+knowledge-grounded text corpus collected from the web,
+while other work introduced graph-aware objectives [25] or
+relation-aware representations for few-shot adaptation [26].
+JointGT [7] jointly learned graph and text representations
+through structure-aware aggregation and graph–text pre-
+training objectives, whereas GAP [27] incorporated node-
+neighborhood attention and relation-type information into
+a pretrained language-model architecture. These approaches
+show that pretrained language representations reduce the bur-
+den of surface realization while retaining explicit mechanisms
+for representing graph structure and graph–text correspon-
+dence.
+More recently, general-purpose LLMs have been evaluated
+for KG-to-text generation under prompting and instruction-
+based settings. Zero-shot studies of ChatGPT-based models
+showed that fluent verbalizations can nevertheless contain re-
+lational errors and unsupported information [28], [29]. Du et
+al. [30] addressed this problem through multi-granularity gen-
+2
+
+
+eration, conditioning sentence-level realizations on subsets of
+triples and complementing generation with backward relation
+extraction. He et al. [31] systematically studied zero- and few-
+shot prompting, graph linearization, example selection, and
+model scaling, reporting decreasing performance as graph
+complexity increased. These findings suggest that stronger
+language modeling alone does not eliminate the difficulties
+of selecting, organizing, and faithfully realizing structured
+evidence, particularly as input graphs become larger.
+KG-to-text generation is commonly evaluated using
+reference-based metrics such as BLEU, METEOR, chrF++,
+TER, and BERTScore [11], [12]. However, similarity to a
+reference text does not necessarily indicate whether the gen-
+erated content is supported by the input graph. Dhingra et
+al. [32] demonstrated that reference-based evaluation can be
+misleading when reference texts contain information absent
+from the structured input. Accordingly, previous studies have
+examined semantic adequacy, factual correctness, data cov-
+erage, and faithfulness alongside linguistic quality [33]–[35].
+These considerations are particularly relevant to LLM-based
+generation, where fluent outputs may nevertheless contain
+unsupported or incorrectly expressed graph facts [31].
+Building on this work, we investigate how reference sim-
+ilarity and graph-grounded factual consistency relate to one
+another in document-level KG-to-text generation. We com-
+pare direct and chain-of-thought prompting, fact-by-fact gen-
+eration, factuality-guided candidate selection, and parameter-
+efficient fine-tuning across datasets with varying graph sizes
+and target lengths. This experimental setting enables us to ex-
+amine how generation strategies balance reference similarity
+and factual grounding as the complexity of the generation task
+increases.
+III. DATA
+We evaluate KG-to-text generation on four general-domain
+datasets spanning sentence- and document-level settings:
+WebNLG [12], LAGRANGE [13], and two newly con-
+structed datasets, LAGRANGEdoc and WikiDocKG, designed
+to evaluate generation from larger graphs with multi-sentence
+targets. WebNLG contains graphs of 1–7 triples, with an
+average of 2.96 triples per instance, while LAGRANGE
+contains 4.02 triples per instance on average. Both datasets
+have a median target length of one sentence. In comparison,
+LAGRANGEdoc contains 4–20 triples per graph and has a
+median target length of three sentences, whereas WikiDocKG
+contains substantially larger graphs with 10–120 triples and a
+median target length of 14 sentences. The four datasets there-
+fore provide a progression from sentence-level verbalization
+of compact graphs to long-form generation from substantially
+larger structured inputs. 1 Figure 1 illustrates the correspond-
+ing differences in graph size.
+1Representative reference annotations from all four datasets are provided
+in Section VI-F, alongside the corresponding model generations.
+A. WEBNLG
+We use the English data from the WebNLG+ Challenge 2020
+(WebNLG 3.0) [12]. WebNLG is a widely used benchmark
+for data-to-text generation from RDF triples derived primarily
+from DBpedia. Each input consists of a set of RDF triples
+paired with one or more human-authored verbalizations span-
+ning multiple semantic categories. The 2020 data-to-text split
+contains 13,211 training, 1,667 development, and 1,779 test
+triple sets. Its human-authored references and compact input
+graphs make WebNLG a standard benchmark for evaluating
+KG-to-text generation. However, its predominantly sentence-
+level targets and relatively small graphs make it less suitable
+for evaluating long-form generation.
+B. LAGRANGE
+LAGRANGE is a large-scale, general-domain KG-to-text
+dataset that aligns Wikidata triples with Wikipedia-derived
+sentences. Its construction uses heuristic filtering informed
+by cyclic evaluation to improve semantic correspondence
+between the structured and textual modalities [13]. Compared
+with earlier automatically constructed Wikipedia-based re-
+sources such as TeKGen [36] and T-REx [37], LAGRANGE
+was specifically designed to improve KG–text equivalence
+while retaining large-scale coverage. The dataset contains
+more than 3 million sentence-level instances. We use LA-
+GRANGE both as a large-scale automatically aligned coun-
+terpart to WebNLG and as the source corpus for constructing
+a more conservatively filtered LAGRANGEdoc benchmark.
+C. CONSTRUCTING LAGRANGEDOC
+FROM SENTENCE-LEVEL INSTANCES
+LAGRANGE frequently contains multiple sentence-level in-
+stances drawn from the opening paragraph of the same
+Wikipedia article. We leverage this structure to construct
+LAGRANGEdoc by merging eligible instances from a com-
+mon source article. In addition to extending sentence-level
+targets into multi-sentence documents, we apply conservative
+realignment and filtering to mitigate graph–text mismatches
+inherited from the noisy source corpus. Each resulting docu-
+ment pairs the union of the retained knowledge triples with the
+corresponding sentences, preserving their original document
+order.
+The construction process first resolves LAGRANGE
+source titles to their corresponding Wikipedia pages. Because
+the LAGRANGE triples do not provide explicit Wikidata
+identifiers that can be used for direct page resolution, candi-
+date Wikipedia pages are retrieved through title-based search
+and ranked using sentence-level string similarity to the asso-
+ciated LAGRANGE text. The original LAGRANGE train/test
+assignment is preserved when the sentence-level instances are
+merged into documents.
+LAGRANGE resolves some anaphoric expressions in the
+source text so that individual sentences remain interpretable
+in isolation. For document-level generation, however, we
+aim to recover the original discourse structure, including
+the referring expressions that connect neighboring sentences.
+3
+
+
+10
+20
+30
+40
+50
+60
+70
+80
+90
+100
+110
+Triple count
+100
+101
+102
+103
+104
+105
+106
+Number of samples
+WebNLG
+LAGRANGE
+LAGRANGE_doc
+WikiDocKG
+FIGURE 1: Distribution of graph complexity across KG-to-text datasets.
+We therefore realign the LAGRANGE annotations with the
+corresponding Wikipedia sentences and restore the original
+sentence form when a reliable match can be established.
+Candidate sentences are first matched using normal-
+ized edit distance computed with RapidFuzz and are
+then validated using a multilingual mDeBERTa-based NLI
+model [38]. A restoration is accepted only when the normal-
+ized edit distance is at most 15% and the predicted contradic-
+tion probability is at most 30%. Using both criteria reduces
+the risk of restoring a lexically similar Wikipedia sentence
+whose meaning differs from the LAGRANGE annotation.
+Otherwise, the original LAGRANGE-annotated sentence is
+retained. We also retain the original LAGRANGE form for
+the first sentence of each document.
+We retain matched pages containing at least three annotated
+sentences, ensuring that the resulting examples represent gen-
+uinely multi-sentence generation. This stage preserves ap-
+proximately 12% of the original LAGRANGE data. We then
+apply graph-size filtering and retain only documents whose
+merged graphs contain 4–20 triples, thereby excluding both
+sparsely annotated examples and unusually large outliers. The
+resulting LAGRANGEdoc dataset contains 6,882 documents
+aligned with 24,255 sentences and 68,447 knowledge triples,
+with a median of 9 triples per document.
+D. CONSTRUCTING LONG-FORM WIKIDOCKG
+To extend document-level evaluation beyond the introduc-
+tory paragraphs covered by LAGRANGEdoc, we construct
+WikiDocKG, a benchmark pairing longer Wikipedia texts
+with Wikidata-aligned knowledge graphs. We sample 4,200
+Wikipedia pages containing at least four textual paragraphs
+from the March 2026 Wikipedia dump. To reduce poten-
+tial overlap with model pretraining corpora, we restrict the
+dataset to pages created after February 1, 2026, according to
+Wikipedia page-creation logs. We also release the construc-
+tion pipeline, allowing updated versions of the benchmark to
+be generated from future Wikipedia dumps using correspond-
+ingly later temporal cutoffs. This supports periodic bench-
+mark renewal as newer models are released, reducing the
+risk of test-set contamination while preserving a consistent
+construction protocol.
+We construct document-level knowledge graphs using
+Wikontic [39], a Wikidata-aligned, ontology-aware KG ex-
+traction framework, with GPT-5.1 as the LLM backbone.
+To accommodate long-form inputs while preserving sentence
+boundaries, we adapt the original segmentation procedure:
+articles are split at sentence boundaries into chunks of at most
+3,500 characters. Further implementation details are provided
+in Appendix A. After graph extraction and initial filtering,
+the dataset contains 4,096 documents with 10–120 triples
+per graph (median: 35) and 3–50 sentences per document
+(median: 15).
+We further improve graph–text consistency through con-
+strained sentence filtering. Sentences are first ranked accord-
+ing to their lexical overlap with the predicates and objects
+appearing in the extracted graph. We then greedily evaluate
+candidate sentence removals using FactSpotter [40]. For each
+candidate removal, we compare the set of graph triples judged
+to be supported by the document before and after deletion.
+A sentence is removed only when its deletion leaves these
+per-triple entailment decisions unchanged. This procedure
+removes redundant or weakly grounded textual content while
+preserving the graph information supported by the document.
+We randomly select 500 documents for the test set and use
+the remaining documents for training. The resulting train and
+test partitions exhibit comparable topic, document-length,
+and graph-size distributions; detailed split diagnostics are
+provided in Appendix A-A.
+E. COMPARATIVE DATASET ANALYSIS
+The four datasets differ substantially in graph size and relation
+diversity. As shown in Figure 1, WebNLG contains only com-
+pact graphs with 1–5 triples, whereas LAGRANGE exhibits
+a longer tail toward larger graphs despite its sentence-level
+targets, partly reflecting noise in its graph–text alignments.
+LAGRANGEdoc combines document-level aggregation with
+4
+
+
+conservative filtering to yield a more constrained graph-size
+distribution, while WikiDocKG extends evaluation to sub-
+stantially larger graphs with multi-sentence targets.
+Figure 2 reveals complementary differences in relation
+diversity. LAGRANGE contains 890 relation types occur-
+ring at least three times, but its steep cumulative-coverage
+curve indicates that relation occurrences are strongly con-
+centrated among a comparatively small set of frequent predi-
+cates. LAGRANGEdoc has a smaller relation vocabulary (359
+types), consistent with its more conservative alignment and
+filtering, while exhibiting a less concentrated frequency pro-
+file than its source corpus.
+1
+10
+100
+1,000
+Top-k relation types
+0%
+20%
+40%
+60%
+80%
+100%
+Cumulative coverage
+WebNLG
+LAGRANGE
+LAGRANGE_doc
+WikiDocKG
+(a)
+0
+1,000
+2,000
+3,000
+Unique relation types
+WebNLG
+LAGRANGE
+LAGRANGE_doc
+WikiDocKG
+380
+890
+359
+2,896
+(b)
+FIGURE 2: Distribution of the predicates appearing at least
+three times in the corresponding dataset. (a) Relation concen-
+tration. (b) Relation vocabulary size.
+WikiDocKG differs most clearly from the other bench-
+marks, containing 2,896 relation types occurring at least three
+times and a substantially heavier tail. Thus, it combines larger
+input graphs with broader and less concentrated relational
+coverage, requiring models to generalize across many com-
+paratively infrequent relations rather than primarily repeat-
+edly realizing a small set of common predicates.
+IV. METHODS
+We evaluate approaches that differ in how they incorporate
+graph evidence into generation. We first consider Direct and
+Chain-of-Thought (CoT) prompting to determine whether
+off-the-shelf LLMs can perform document-level KG-to-text
+generation without task-specific adaptation. We then study
+two inference-time approaches designed to improve ground-
+ing: Fact-by-Fact generation (FBF), which separates fact
+realization from discourse aggregation, and FactSpotter-
+Guided Consistency (FGC), which selects among com-
+plete candidate generations using a graph-grounded factuality
+score. Finally, we evaluate parameter-efficient fine-tuning
+using QLoRA.
+A. PROMPTING BASELINES
+We evaluate Direct and Chain-of-Thought (CoT) prompt-
+ing [41] in both zero-shot and few-shot settings. Direct
+prompting asks the model to verbalize the input graph di-
+rectly, whereas CoT prompting elicits intermediate reasoning
+before producing the final response. For evaluation, only the
+final generated text is retained; intermediate reasoning, when
+present, is excluded. These settings provide a baseline for
+assessing how effectively general-purpose LLMs can perform
+document-level KG-to-text generation without task-specific
+parameter updates or explicit factuality control.
+B. FACT-BY-FACT GENERATION
+Our first evidence-aware method, Fact-by-Fact generation
+(FBF), decomposes document generation into two stages:
+fact realization and discourse aggregation.
+In the first stage, each knowledge-graph triple is indepen-
+dently verbalized as a simple factual sentence using a con-
+strained prompt designed to preserve all entities and relations.
+This decomposition limits the amount of graph information
+that must be grounded in any individual generation step and
+provides direct control over realization of the input facts.
+In the second stage, the resulting factual sentences are
+aggregated and passed to a language model for discourse
+naturalization. The model produces a fluent document by
+reducing redundancy and introducing appropriate referring
+expressions. FBF therefore separates content realization from
+surface fluency and provides explicit control over both omis-
+sion and unsupported addition of facts.
+The approach is conceptually related to two-stage data-to-
+text generation methods such as those of Moryossef et al. [3]
+and Kasner and Dušek [5]. Unlike these approaches, which
+rely on trainable components or explicit content-planning
+mechanisms, both stages of our FBF baseline are imple-
+mented entirely through LLM prompting.
+C. FACTSPOTTER-GUIDED CONSISTENCY
+While FBF constrains generation through explicit two-
+step decomposition, our second evidence-aware strategy in-
+stead operates at the candidate-selection stage. We intro-
+duce FactSpotter-Guided Consistency (FGC) as a post-
+hoc reranking method that selects the most graph-consistent
+output from a set of complete candidate generations.
+Given an input graph G, we generate n complete candidate
+outputs under the same prompting configuration. For each
+5
+
+
+candidate yi, we compute its FactSpotter [40] score with
+respect to G and select the highest-scoring candidate:
+y∗= arg max
+yi∈Y FactSpotter(G, yi),
+(1)
+where Y = {y1, . . . , yn} denotes the candidate set. We use
+n = 5 in all experiments.
+FGC does not modify candidate generation; instead, it
+applies factuality guidance post hoc to complete outputs.
+Like consensus-based selection, Self-Consistency [42], and
+minimum Bayes risk decoding [43], FGC selects among mul-
+tiple generations. However, it uses graph-grounded factual
+consistency rather than answer frequency, surface similarity,
+or learned utility as its selection criterion.
+A related approach is presented by Zhang et al. [40],
+who integrate FactSpotter directly into token-level decoding
+to improve graph-to-text generation. Their method evalu-
+ates partially generated sequences during beam search and
+adjusts next-token scores based on FactSpotter estimates,
+thereby influencing successive decoding decisions. FGC, in
+contrast, performs bounded post-hoc selection among com-
+plete generations without intervening in token-level decod-
+ing. The decoding-time approach of Zhang et al. depends
+on access to token-level probabilities and beam states, as
+well as repeated scoring of partial generations. These re-
+quirements limit its applicability to black-box API models
+and necessitate backend-specific decoding modifications for
+open-weight models. By avoiding such dependencies, FGC
+supports a consistent, model-agnostic inference procedure
+across heterogeneous model families.
+Because FactSpotter serves as both FGC’s selection crite-
+rion and one of our reported factuality metrics, improvements
+in the FactSpotter score alone cannot be regarded as indepen-
+dent evidence of improved factual consistency. We therefore
+evaluate FGC using the full set of factuality and generation
+metrics reported in Section VI.
+D. PARAMETER-EFFICIENT FINE-TUNING
+In addition to inference-time methods, we evaluate whether
+task-specific adaptation improves document-level KG-to-text
+generation. We use QLoRA [44], applying Low-Rank Adap-
+tation to 4-bit quantized models and fine-tuning them on
+the training split of each dataset. This setting enables com-
+parison between prompting-based methods, evidence-aware
+inference, and direct task-specific optimization while limiting
+the computational cost of fine-tuning. Full hyperparameter
+settings are provided in Appendix C.
+V. EXPERIMENTAL SETUP
+We describe the evaluated models, dataset subsampling pro-
+cedure, supervised graph-aware baseline, and evaluation met-
+rics. Together, these components establish a consistent ex-
+perimental framework for comparing KG-to-text generation
+strategies across datasets and model scales.
+A. MODELS
+We evaluate three open-weight models spanning differ-
+ent parameter scales, Qwen3.5 (9B and 27B), and
+Llama-3.3-70B-Instruct, together with the propri-
+etary GPT-5.1 model. The open-weight models provide
+comparisons at the 9B, 27B, and 70B scales, while GPT-5.1
+provides a higher-capacity proprietary reference point.
+For the open-weight LLMs, each experimental configura-
+tion is evaluated over three independent runs at temperature
+0.7, and we report the mean and standard deviation. For GPT-
+5.1, we use a single evaluation run at temperature 0 to limit
+decoding variability and API costs, with an exception for FGC
+candidate sampling.2
+Long-form fine-tuning becomes computationally demand-
+ing at the largest model scale. In particular, QLoRA fine-
+tuning of Llama-3.3-70B-Instruct on WikiDocKG
+could not be completed reliably within the available 2×40 GB
+GPU memory. We therefore omit this model–dataset config-
+uration from the corresponding results.
+B. DIVERSITY-AWARE SUBSET CONSTRUCTION
+Training and evaluating KG-to-text models at scale is com-
+putationally expensive, particularly with parameter-efficient
+fine-tuning and proprietary LLM APIs. Recent work has
+shown that large NLP benchmarks may contain substantial
+redundancy and that carefully selected subsets can reduce
+evaluation costs while preserving diversity [45], [46]. We
+therefore construct fixed diversity-aware subsets using strati-
+fied semantic clustering.
+To account for differences in graph complexity, we first
+partition each split into buckets according to the number of
+graph nodes and allocate the target subset size across buckets
+proportionally to their frequency in the original split. Within
+each bucket, we encode the reference verbalizations using the
+pretrained nomic-ai/nomic-embed-text-v1.5 sen-
+tence embedding model and apply k-means clustering in the
+resulting semantic space. The number of clusters is set to the
+number of samples allocated to the corresponding bucket, and
+one instance is sampled from each cluster. This procedure
+combines stratification by graph complexity with semantic
+diversification of the selected examples.
+For training, we subsample only LAGRANGE, whose
+training split is substantially larger than those of the
+other datasets. We select 50,000 LAGRANGE training in-
+stances and retain the full training splits of WebNLG,
+LAGRANGEdoc, and WikiDocKG.
+For evaluation, we use a fixed set of 500 test instances per
+dataset. For test sets containing more than 500 instances, the
+same stratified clustering procedure is used to construct the
+evaluation subset. WikiDocKG already contains 500 test doc-
+uments, and its complete test split is therefore retained. All
+models and methods are evaluated on the same fixed subset
+for a given dataset. We fix all random seeds and release the
+2For GPT-5.1, FGC selects among the baseline output generated at tem-
+perature 0 and four additional candidates sampled at temperature 0.7.
+6
+
+
+selected split-relative indices together with the experimental
+code.
+C. SUPERVISED GRAPH-AWARE BASELINE
+We include GAP [27] as a strong supervised graph-aware KG-
+to-text baseline. GAP augments a pretrained encoder–decoder
+language model with graph-aware attention that incorporates
+local graph topology through neighborhood-based masking
+and connection-type information. We initialize GAP from
+facebook/bart-base, following the backbone used in
+the original framework, and train a separate model on the
+training data of each dataset. Our implementation follows the
+layer-level graph-aware aggregation of the original architec-
+ture while adapting it to the current Hugging Face BART
+implementation. Complete training and decoding hyperpa-
+rameters are provided in Appendix C.
+D. METRICS
+We evaluate generated texts using complementary metrics
+for reference similarity and factual consistency. Corpus-level
+(micro-averaged) BLEU [47] measures modified n-gram
+overlap with the reference and applies a brevity penalty to
+discourage excessively short outputs. All remaining metrics
+are computed at the instance level and macro-averaged across
+the evaluation set.
+For semantic similarity to the reference, we report
+BERTScore [48], which aligns contextualized token repre-
+sentations using cosine similarity and reports the resulting F1
+score, and BLEURT [49], a learned BERT-based evaluation
+metric pretrained using synthetic perturbations and subse-
+quently trained to predict human judgments.
+We additionally evaluate factual consistency using two
+complementary metrics. AlignScore [50] measures infor-
+mation alignment between the generated text and input
+graph using a learned alignment function trained across
+multiple natural language understanding tasks. We use
+the AlignScore-large checkpoint, which is based on
+RoBERTa-large. FactSpotter [40] evaluates graph-grounded
+support by estimating the proportion of graph facts recog-
+nized as expressed in the generated text. We use the publicly
+released FactSpotter-DeBERTaV3-Base checkpoint.
+Higher values indicate better performance for all reported
+metrics.
+To summarize the heterogeneous metrics, we additionally
+report an Avg score. For each metric m, we apply min–max
+normalization to its raw score xm:
+˜xm =
+xm −xmin
+m
+xmax
+m
+−xmin
+m
+,
+(2)
+where xmin
+m
+and xmax
+m
+are the minimum and maximum values
+observed across the experimental configurations included in
+this study. The normalization bounds are reported in Ap-
+pendix B. We then compute the aggregate score:
+Avg = 100
+|M|
+X
+m∈M
+˜xm,
+(3)
+where M denotes the set of reported metrics. The resulting
+score lies in [0, 100].
+To support reproducible multi-metric evaluation, we re-
+lease a containerized evaluation API that provides a unified
+interface to all reference-based and graph-grounded metrics
+used in this study. The implementation is available at https:
+//github.com/tchewik/kg-metrics-api.
+VI. RESULTS
+We first evaluate all methods using Qwen3.5-9B across the
+four datasets (Tables 1–4) to compare their performance at
+a fixed model scale. We then select the configuration with
+the highest Avg score from each method family and compare
+its performance across all evaluated models (Table 5). The
+reported metrics assess three complementary dimensions:
+lexical overlap (BLEU), reference-based semantic similarity
+(BERTScore and BLEURT), and factual consistency (Align-
+Score and FactSpotter).
+A. FACT-BY-FACT GENERATION PRESERVES STRONG
+LOCAL ALIGNMENT
+FBF achieves the strongest factual-consistency scores when
+input triples are verbalized independently before document-
+level rewriting. Across datasets, the first-stage outputs con-
+sistently obtain high AlignScore and FactSpotter scores, in-
+dicating strong correspondence between individual knowl-
+edge graph facts and their textual realizations. However, the
+second-stage rewrite does not consistently improve semantic
+similarity and can substantially reduce factual-consistency
+scores, particularly AlignScore. This suggests that dis-
+course naturalization, including aggregation, paraphrasing,
+and coreference, can weaken the explicit fact–text corre-
+spondences preserved by independent triple realization. Sec-
+tion VI-F examines representative examples of these effects.
+B. INFERENCE-TIME GROUNDING IMPROVES
+GRAPH-FACT COVERAGE
+FactSpotter-Guided Consistency (FGC) improves graph-fact
+coverage through inference-time candidate selection with-
+out modifying the underlying language model. As expected,
+selecting candidates according to FactSpotter consistently
+increases the corresponding scores. Improvements are also
+frequently observed in AlignScore, which is not involved
+in candidate selection, providing additional cross-metric ev-
+idence of improved factual alignment. However, these im-
+provements are not universal, and occasional AlignScore de-
+creases may partly reflect the metric’s sensitivity to discourse
+transformations, including aggregation, coreference, and fac-
+tual inferences. Such effects are further examined through
+illustrative FBF examples in Section VI-F. Overall, these
+findings demonstrate that an existing factuality estimator can
+be effectively incorporated into an inference-time selection
+procedure to improve graph-grounded generation across dif-
+ferent model configurations.
+7
+
+
+Method
+Setting
+Lexical
+Semantic Similarity
+Factual Consistency
+Avg
+BLEU
+BERTScore
+BLEURT
+AlignScore
+FactSpotter
+GAP
+BART-base
+29.38 ± 0.15
+93.55 ± 0.04
+73.77 ± 0.12
+83.44 ± 0.15
+83.12 ± 0.43
+74.46 ± 0.15
+FBF
+1st stage
+23.46 ± 0.22
+92.57 ± 0.01
+73.04 ± 0.03
+96.41 ± 0.29
+97.06 ± 0.22
+78.32 ± 0.09
+2nd stage
+22.62 ± 0.10
+92.64 ± 0.03
+72.95 ± 0.21
+91.93 ± 0.57
+96.21 ± 0.37
+77.17 ± 0.07
+Direct
+0-shot
+28.04 ± 0.43
+93.78 ± 0.02
+76.48 ± 0.09
+83.56 ± 0.42
+97.00 ± 0.13
+77.25 ± 0.13
+0-shot + FGC
+27.09 ± 0.11
+93.66 ± 0.03
+76.22 ± 0.02
+83.62 ± 0.38
+98.73 ± 0.23
+77.42 ± 0.03
+5-shot
+29.75 ± 0.49
+94.00 ± 0.03
+76.65 ± 0.10
+89.21 ± 0.52
+98.25 ± 0.30
+79.10 ± 0.07
+5-shot + FGC
+29.09 ± 0.10
+93.96 ± 0.05
+76.60 ± 0.12
+90.74 ± 0.37
+99.77 ± 0.03
+79.63 ± 0.09
+CoT
+0-shot
+28.25 ± 0.85
+93.70 ± 0.09
+75.89 ± 0.16
+88.19 ± 0.23
+97.15 ± 0.38
+78.13 ± 0.12
+0-shot + FGC
+27.37 ± 0.69
+93.72 ± 0.11
+76.12 ± 0.22
+89.97 ± 0.24
+99.45 ± 0.23
+78.85 ± 0.30
+5-shot
+30.21 ± 0.24
+94.08 ± 0.06
+76.61 ± 0.24
+91.10 ± 0.46
+98.53 ± 0.29
+79.61 ± 0.25
+5-shot + FGC
+28.43 ± 1.34
+93.93 ± 0.04
+76.44 ± 0.09
+92.05 ± 0.43
+99.77 ± 0.04
+79.83 ± 0.18
+QLoRA
+default
+32.64 ± 0.71
+94.32 ± 0.04
+77.02 ± 0.17
+88.12 ± 1.47
+96.32 ± 0.33
+79.12 ± 0.30
+default + FGC
+32.58 ± 0.63
+94.32 ± 0.04
+77.18 ± 0.18
+89.44 ± 0.69
+99.17 ± 0.30
+79.87 ± 0.06
+TABLE 1: Detailed results on WebNLG for Qwen3.5-9B. Values are mean ± standard deviation over three runs. Bold denotes
+the best score for each metric; underlining denotes the highest-Avg configuration within each method family.
+Method
+Setting
+Lexical
+Semantic Similarity
+Factual Consistency
+Avg
+BLEU
+BERTScore
+BLEURT
+AlignScore
+FactSpotter
+GAP
+BART-base
+41.09 ± 0.87
+94.37 ± 0.14
+69.44 ± 0.30
+42.97 ± 1.56
+77.93 ± 0.45
+68.52 ± 0.28
+FBF
+1st stage
+11.18 ± 0.04
+88.35 ± 0.03
+58.44 ± 0.04
+96.84 ± 0.09
+94.46 ± 0.05
+72.23 ± 0.03
+2nd stage
+12.38 ± 0.13
+88.98 ± 0.03
+58.35 ± 0.11
+92.60 ± 0.86
+91.75 ± 0.51
+71.54 ± 0.31
+Direct
+0-shot
+23.02 ± 0.25
+91.43 ± 0.02
+64.08 ± 0.20
+87.95 ± 0.50
+85.48 ± 0.20
+72.63 ± 0.13
+0-shot + FGC
+21.05 ± 0.34
+91.13 ± 0.03
+63.40 ± 0.11
+88.08 ± 0.29
+91.87 ± 0.26
+73.55 ± 0.04
+5-shot
+26.50 ± 2.62
+92.07 ± 0.24
+65.17 ± 0.48
+86.97 ± 1.49
+84.68 ± 0.97
+73.34 ± 0.52
+5-shot + FGC
+26.72 ± 2.66
+91.86 ± 0.32
+64.90 ± 0.55
+87.44 ± 1.48
+89.82 ± 1.41
+74.21 ± 0.43
+CoT
+0-shot
+18.21 ± 1.00
+90.88 ± 0.06
+62.62 ± 0.23
+91.47 ± 0.69
+88.20 ± 0.89
+72.92 ± 0.31
+0-shot + FGC
+13.96 ± 0.69
+90.28 ± 0.09
+61.52 ± 0.38
+91.99 ± 0.67
+94.71 ± 0.14
+73.57 ± 0.23
+5-shot
+16.39 ± 3.39
+91.71 ± 0.24
+64.40 ± 0.31
+88.49 ± 0.89
+84.96 ± 0.26
+73.32 ± 0.45
+5-shot + FGC
+8.32 ± 2.05
+90.54 ± 0.48
+62.71 ± 0.72
+85.69 ± 1.46
+91.09 ± 0.29
+72.63 ± 0.69
+QLoRA
+default
+40.30 ± 0.86
+93.96 ± 0.26
+68.69 ± 1.33
+32.32 ± 2.66
+78.18 ± 1.40
+65.59 ± 1.01
+default + FGC
+41.35 ± 0.98
+93.98 ± 0.27
+68.67 ± 1.25
+31.77 ± 2.71
+83.88 ± 1.54
+66.65 ± 1.00
+TABLE 2: Detailed results for Qwen3.5-9B on LAGRANGE. Values are mean ± standard deviation over three runs.
+Method
+Setting
+Lexical
+Semantic Similarity
+Factual Consistency
+Avg
+BLEU
+BERTScore
+BLEURT
+AlignScore
+FactSpotter
+GAP
+BART-base
+23.85 ± 0.30
+91.36 ± 0.12
+55.58 ± 0.37
+37.84 ± 0.44
+71.12 ± 0.61
+60.56 ± 0.20
+FBF
+1st stage
+12.24 ± 0.01
+86.76 ± 0.02
+49.98 ± 0.07
+95.59 ± 0.03
+92.17 ± 0.48
+70.00 ± 0.11
+2nd stage
+11.87 ± 0.16
+87.00 ± 0.02
+49.03 ± 0.10
+89.83 ± 0.59
+89.77 ± 0.25
+68.36 ± 0.12
+Direct
+0-shot
+16.54 ± 0.13
+90.29 ± 0.04
+55.63 ± 0.08
+85.02 ± 0.27
+84.21 ± 0.39
+69.90 ± 0.13
+0-shot + FGC
+17.14 ± 0.16
+90.05 ± 0.02
+55.21 ± 0.05
+85.64 ± 0.20
+91.18 ± 0.05
+71.27 ± 0.04
+5-shot
+17.51 ± 0.37
+90.90 ± 0.03
+56.65 ± 0.02
+79.53 ± 1.36
+82.50 ± 0.31
+69.30 ± 0.29
+5-shot + FGC
+18.47 ± 0.46
+90.73 ± 0.05
+56.48 ± 0.03
+81.50 ± 1.21
+88.73 ± 0.77
+70.89 ± 0.34
+CoT
+0-shot
+14.06 ± 0.26
+89.94 ± 0.08
+54.66 ± 0.13
+88.39 ± 0.43
+84.29 ± 0.47
+69.84 ± 0.11
+0-shot + FGC
+15.50 ± 0.26
+89.49 ± 0.08
+53.98 ± 0.08
+89.07 ± 0.73
+92.75 ± 0.29
+71.39 ± 0.17
+5-shot
+18.03 ± 0.61
+90.76 ± 0.08
+56.38 ± 0.09
+81.54 ± 1.47
+81.96 ± 0.37
+69.18 ± 0.01
+5-shot + FGC
+13.05 ± 1.22
+90.00 ± 0.14
+55.34 ± 0.07
+80.88 ± 1.28
+89.58 ± 0.14
+69.95 ± 0.11
+QLoRA
+default
+28.55 ± 0.74
+91.72 ± 0.15
+57.16 ± 0.31
+28.50 ± 0.61
+77.75 ± 0.11
+60.85 ± 0.33
+default + FGC
+29.07 ± 0.48
+91.78 ± 0.08
+57.51 ± 0.47
+28.17 ± 2.29
+86.48 ± 0.13
+62.59 ± 0.55
+TABLE 3: Detailed results for Qwen3.5-9B on LAGRANGEdoc. Values are mean ± standard deviation over three runs.
+8
+
+
+Method
+Setting
+Lexical
+Semantic Similarity
+Factual Consistency
+Avg
+BLEU
+BERTScore
+BLEURT
+AlignScore
+FactSpotter
+GAP
+BART-base
+15.51 ± 0.52
+87.84 ± 1.35
+45.31 ± 3.27
+25.82 ± 7.89
+32.45 ± 9.08
+45.95 ± 4.97
+FBF
+1st stage
+18.34 ± 0.02
+86.66 ± 0.00
+44.41 ± 0.06
+59.19 ± 0.07
+78.62 ± 0.59
+61.37 ± 0.12
+2nd stage
+18.42 ± 0.10
+86.94 ± 0.04
+45.05 ± 0.18
+55.20 ± 0.22
+79.02 ± 0.65
+60.89 ± 0.12
+Direct
+0-shot
+16.96 ± 0.62
+90.18 ± 0.08
+51.28 ± 0.25
+33.37 ± 0.43
+78.34 ± 0.16
+59.44 ± 0.13
+0-shot + FGC
+19.40 ± 0.06
+90.39 ± 0.02
+51.80 ± 0.02
+33.95 ± 0.26
+85.12 ± 0.08
+61.45 ± 0.07
+5-shot
+19.08 ± 0.40
+90.59 ± 0.05
+52.29 ± 0.11
+34.37 ± 0.64
+77.43 ± 0.33
+60.20 ± 0.28
+5-shot + FGC
+20.84 ± 0.08
+90.72 ± 0.01
+52.72 ± 0.00
+34.96 ± 0.64
+84.42 ± 0.04
+62.06 ± 0.12
+CoT
+0-shot
+6.96 ± 0.46
+88.78 ± 0.01
+48.27 ± 0.23
+30.50 ± 0.33
+60.11 ± 0.54
+52.23 ± 0.22
+0-shot + FGC
+9.67 ± 2.99
+89.20 ± 0.15
+49.35 ± 0.47
+29.81 ± 3.60
+70.43 ± 3.17
+54.94 ± 1.88
+5-shot
+10.66 ± 0.71
+89.58 ± 0.12
+50.28 ± 0.30
+32.47 ± 0.62
+67.02 ± 0.74
+55.50 ± 0.42
+5-shot + FGC
+16.50 ± 1.53
+90.18 ± 0.07
+51.56 ± 0.16
+33.78 ± 0.61
+79.19 ± 1.15
+59.52 ± 0.62
+QLoRA
+default
+23.97 ± 3.22
+91.06 ± 0.60
+53.94 ± 1.15
+35.28 ± 1.78
+71.38 ± 4.55
+60.51 ± 2.18
+default + FGC
+26.29 ± 1.44
+91.39 ± 0.28
+54.70 ± 0.52
+36.27 ± 1.01
+81.35 ± 2.43
+63.29 ± 1.13
+TABLE 4: Detailed results for Qwen3.5-9B on WikiDocKG. Values are mean ± standard deviation over three runs.
+C. FINE-TUNING MAY WEAKEN FACTUAL GROUNDING
+DUE TO NOISY DATA
+QLoRA generally achieves the strongest reference-based
+performance. On WebNLG, LAGRANGEdoc, and Wiki-
+DocKG, it obtains the highest BLEU, BERTScore, and
+BLEURT scores. On LAGRANGE, QLoRA achieves the
+highest BLEU, whereas the supervised GAP baseline leads
+in BERTScore and BLEURT. These results suggest that task-
+specific adaptation effectively captures the lexical and seman-
+tic characteristics of the reference texts.
+However, higher reference similarity does not consis-
+tently translate into stronger factual consistency. This dis-
+crepancy is particularly pronounced on LAGRANGE and
+LAGRANGEdoc. On LAGRANGEdoc, for example, Align-
+Score drops sharply from 85.02 under Direct 0-shot prompt-
+ing to 28.50 after QLoRA fine-tuning (Table 3), even as
+BLEU increases from 16.54 to 28.55 and the semantic
+similarity metrics also improve. Unlike the recall-oriented
+FactSpotter, AlignScore is sensitive to generated information
+unsupported by the input graph, making this decline particu-
+larly informative. The divergence is consistent with residual
+graph–reference mismatch in LAGRANGE’s noisily aligned
+data, where reference texts frequently contain information
+absent from or only partially represented in the input graph.
+Fine-tuning may therefore improve agreement with the refer-
+ence distribution while encouraging the generation of content
+not fully supported by the structured input.
+On the WikiDocKG benchmark, the corresponding re-
+duction in AlignScore is less pronounced. Unlike the
+LAGRANGE-derived datasets, WikiDocKG uses ontology-
+aware knowledge extraction with substantially broader rela-
+tion coverage, reducing the extent of graph–reference mis-
+match despite its automatic construction. The remaining de-
+cline in AlignScore may also reflect discourse-level transfor-
+mations rather than exclusively factual errors. As illustrated
+in Section VI-F, aggregation, paraphrasing, and anaphoric
+reference can make local text–fact correspondences less ex-
+plicit, even when the underlying information is preserved.
+This highlights a particular challenge of long-form factuality
+evaluation: distinguishing unsupported content from valid
+discourse realizations that depart from direct triple verbaliza-
+tion.
+D. SCALING TRENDS ACROSS LARGER MODELS.
+Across model scales, the relative behavior of the method
+families remains largely stable (Table 5). Increasing model
+size yields moderate and non-uniform improvements, while
+the differences among generation and grounding strategies
+remain substantial. In particular, larger models do not elim-
+inate the discrepancy between reference similarity and fac-
+tual consistency. These results indicate that increasing model
+scale alone does not consistently address the challenges of
+grounding long-form generation in structured evidence.
+E. OVERALL TRADE-OFF.
+No single method dominates across all evaluation dimen-
+sions. QLoRA generally achieves the strongest lexical and
+semantic similarity to the references, whereas FBF and FGC
+more directly preserve or prioritize graph-grounded fac-
+tual consistency. The differences are especially relevant for
+document-level generation, where larger graphs and longer
+outputs introduce additional challenges in content selection,
+aggregation, and discourse realization. Moreover, the diver-
+gence observed on noisily aligned datasets illustrates how
+reference-based improvements can coincide with the genera-
+tion of unsupported information. Taken together, these results
+emphasize the complementary roles of reference similarity,
+graph-fact coverage, and sensitivity to unsupported content
+in evaluating KG-to-text generation.
+F. ILLUSTRATIVE ANALYSIS OF METRIC DISAGREEMENT IN
+FACT-BY-FACT GENERATION
+To examine the mechanisms behind the aggregate metric
+differences, we analyze representative first- and second-
+9
+
+
+Dataset
+Method
+Qwen3.5-9B
+Qwen3.5-27B
+Llama-3.3-70B
+GPT-5.1
+WebNLG
+FBF
+78.32 ± 0.09
+78.98 ± 0.07
+77.25 ± 0.03
+77.04
+Direct
+79.63 ± 0.09
+79.87 ± 0.14
+79.99 ± 0.10
+78.22
+CoT
+79.83 ± 0.18
+80.02 ± 0.13
+79.09 ± 0.21
+79.46
+QLoRA
+79.87 ± 0.06
+80.27 ± 0.19
+79.97 ± 0.16
+–
+LAGRANGE
+FBF
+72.23 ± 0.03
+71.82 ± 0.03
+71.93 ± 0.10
+71.30
+Direct
+74.21 ± 0.43
+74.70 ± 0.07
+74.55 ± 0.65
+73.23
+CoT
+73.57 ± 0.23
+73.57 ± 0.12
+72.32 ± 0.11
+74.77
+QLoRA
+66.65 ± 1.00
+67.48 ± 0.17
+66.24 ± 0.08
+–
+LAGRANGEdoc
+FBF
+70.00 ± 0.11
+69.14 ± 0.14
+69.57 ± 0.09
+68.89
+Direct
+71.27 ± 0.04
+71.67 ± 0.10
+72.31 ± 0.12
+71.48
+CoT
+71.39 ± 0.17
+71.58 ± 0.09
+71.38 ± 0.14
+71.23
+QLoRA
+62.59 ± 0.55
+66.18 ± 3.73
+–
+–
+WikiDocKG
+FBF
+61.73 ± 0.12
+60.36 ± 0.20
+61.73 ± 0.02
+58.04
+Direct
+62.06 ± 0.12
+62.14 ± 0.10
+58.46 ± 0.58
+63.09
+CoT
+59.52 ± 0.62
+56.51 ± 0.14
+52.74 ± 0.32
+61.17
+QLoRA
+63.29 ± 1.13
+62.35 ± 1.20
+–
+–
+TABLE 5: Performance across model scales. Scores are normalized averages across all evaluation metrics.
+stage FBF generations produced by Qwen3.5-9B on all
+four datasets. The examples range from short verbaliza-
+tions of compact graphs to multi-sentence descriptions of
+substantially larger inputs. For each example, we compare
+the reference, independent triple realizations, and discourse-
+naturalized output alongside their evaluation scores. The
+cases illustrate how graph–reference mismatch, added or
+reinterpreted content, and discourse restructuring can affect
+reference-based and graph-grounded metrics differently, par-
+ticularly in long-form generation.
+Fig. 3 presents a WebNLG instance with three input triples:
+(Lady Anne Monson, dateOfBirth, 1726-01-01), (Lady Anne
+Monson, nationality, Kingdom of England), and (Lady Anne
+Monson, professionalField, Botany). The first-stage FBF out-
+put realizes these facts directly, achieving an AlignScore of
+99.6 and a FactSpotter score of 100.0 despite repetitive phras-
+ing. The second-stage rewrite is more natural and increases
+BLEU from 13.2 to 15.4, while BERTScore and BLEURT
+change only modestly. However, AlignScore falls to 5.7 and
+FactSpotter to 66.7. The rewrite retains the central biograph-
+ical information but adds the graph-unsupported description
+of Lady Anne Monson as a ‘‘prominent figure’’ and expresses
+the professional field relation less explicitly. Even in this short
+example, a modest change in reference similarity accompa-
+nies a much larger change in measured factual alignment.
+Fig. 4 shows a LAGRANGE instance with three input
+triples: (Murat Yakin, date of birth, 1974), (Murat, language
+of work or name, Turkish), and (Murat Yakin, date of birth,
+15 September 1974). The first-stage output follows the graph
+closely, achieving an AlignScore of 99.7 and a FactSpotter F1
+of 100.0, but renders the predicate language of work or name
+almost literally, resulting in repetitive and unnatural phrasing.
+The reference describes Murat Yakin as a Swiss football
+coach and former player, although these details are not rep-
+resented in the input triples. The second-stage rewrite intro-
+duces similar background information by describing him as
+a footballer and also over-interprets the language of work or
+name relation. BLEU and BERTScore increase from 8.2 to
+9.9 and from 86.1 to 88.5, respectively, whereas AlignScore
+decreases from 99.7 to 55.3 and FactSpotter from 100.0 to
+66.7. This case illustrates how graph–reference mismatch can
+reward generated background information that is plausible in
+the reference but not supported by the structured input.
+Fig. 5 shows a LAGRANGEdoc example with 14 input
+triples:
+1) (Ernest Bevin, member of political party, Labour Party)
+2) (Ernest Bevin, member of political party, Transport and
+General Workers’ Union)
+3) (Ernest Bevin, date of death, 1951)
+4) (Ernest Bevin, position held, Secretary of State for
+Foreign and Commonwealth Affairs)
+5) (Ernest Bevin, position held, Minister of Labour)
+6) (Ernest Bevin, given name, Ernest)
+7) (Transport and General Workers’ Union, inception,
+1922)
+8) (Ernest Bevin, date of birth, 9 March 1881)
+9) (Ernest Bevin, family name, Bevin)
+10) (Ernest Bevin, occupation, politician)
+11) (Ernest Bevin, date of death, 14 April 1951)
+12) (Ernest Bevin, name in native language, Ernest Bevin)
+13) (Ernest Bevin, date of birth, 1881)
+14) (Ernest Bevin, position held, Transport and General
+Workers’ Union)
+The LAGRANGEdoc graph contains repeated and partially
+overlapping facts, including dates represented at different lev-
+els of specificity. Its first-stage realization retains most graph
+facts (AlignScore 90.3; FactSpotter 92.9), although it already
+introduces relation-level drift by interpreting the position held
+relation involving the Transport and General Workers’ Union
+as the position of ‘‘leader.’’
+The second-stage output (Fig. 5(c)) is more compact and
+raises BLEU from 6.9 to 13.8 and BERTScore from 84.9
+10
+
+
+(a)
+3
+(b)
+(c)
+FIGURE 3: Reference annotation and first- and second-stage generations for a WebNLG example. (a) Reference. (b) First-
+stage FBF output. BLEU = 13.2, BERTScore = 92.3, BLEURT = 69.0, AlignScore = 99.6, FactSpotter = 100.0, Avg = 67.8.
+(c) Second-stage FBF output. BLEU = 15.4, BERTScore = 90.9, BLEURT = 67.8, AlignScore = 5.7, FactSpotter = 66.7, Avg
+= 41.4.
+h
+Murat Yakin (Turkis : Yakın; born 15 September 1974) is a Swiss football coach and former player.
+1
+Date Of Birth
+(a)
+T
+M
+Date Of Birth
+7
+Murat Yakin was born in 19 4.
+urat's language of work or name is urkish.
+Murat Yakin was born on 15 September 1974.
+1
+2
+3
+Language of Work or Name
+Date Of Birth
+(b)
+Language of Work or Name
+T
+Turkish footballer Murat Yakin, whose primary language is urkish, was born on 15 September 1974.
+1
+Date Of Birth
+(c)
+FIGURE 4: Reference annotation and first- and second-stage generations for a LAGRANGE example. (a) Reference. (b) First-
+stage FBF output. BLEU = 8.2, BERTScore = 86.1, BLEURT = 50.6, AlignScore = 99.7, FactSpotter = 100, Avg = 57.9. (c)
+Second-stage FBF output. BLEU = 9.9, BERTScore = 88.5, BLEURT = 63.6, AlignScore = 55.3, FactSpotter = 66.7, Avg =
+47.4.
+to 88.9, while BLEURT remains nearly unchanged (51.4 to
+51.8). At the same time, AlignScore drops from 90.3 to 9.2
+and FactSpotter from 92.9 to 71.4. The rewrite retains the
+unsupported ‘‘leader’’ interpretation and introduces Bevin’s
+age at death, which can be inferred from the supplied dates
+but is not explicitly encoded as a graph fact. It also combines
+multiple triple realizations and replaces repeated names with
+anaphoric expressions. The larger decrease in AlignScore
+than in FactSpotter illustrates how document-level rewriting
+can affect measured alignment through both content-level
+changes and less explicit local fact–text correspondences.
+The WikiDocKG triples for the example shown in Figs. 6–
+8 are:
+1) (Elliot Dason-Barber, date of birth, 7 December 1969)
+2) (Elliot Dason-Barber, country of citizenship, United
+Kingdom)
+3) (Elliot Dason-Barber, occupation, Formula One engi-
+neer)
+4) (Elliot Dason-Barber, occupation, motorsport engi-
+neer)
+5) (Elliot Dason-Barber, educated at, University of Hud-
+dersfield) 〈academic degree: mechanical engineering;
+end time: 1993 〉
+6) (Elliot Dason-Barber, employer, Jaguar Land Rover)
+11
+
+
+Position Held
+H
+1
+H
+Inception
+Position Held
+Member Of Political Party
+Position Held
+o
+u
+Ernest Bevin
+(9 March 1881 – 14 April 1951) was a British statesman, trade union leader, and Labo r p litician.
+e co-founded and served as General Secretary of the powerful Transport and General Workers' Union from 922 to 1940 and served as Minister of Labour and National Service 
+in the wartime coalition government.
+is most important role came as Foreign Secretary in the post-war Labour government, 1945–1951.
+Given
+Name
+1
+2
+3
+Name
+Family
+ 
+Date Of Birth
+Date Of Death
+Member Of Political Party
+Occupation
+(a)
+Name in Native Language
+B
+Family Name
+2
+Inception
+Position held
+Member Of Political Party
+Given Name
+t
+n
+Occupation
+Da
+1
+8
+Date Of Birth
+Position held
+Date Of Birth
+Ernest Bevin held the position of Minister of Labour.
+Ernest Bevin was born on 9 March 1881.
+Ernest Bevin was born in 18 1.
+Ernest Bevin died in 951.
+Ernest Bevin died on 14 April 1951.
+Ernest Bevin held the position of leader in the Transport and General Workers' Union.
+Ernest Bevin was a politicia .
+Ernest Bevin's given name is Ernes .
+Ernest Bevin was a member of the Transport and General Workers' Union.
+Ernest Bevin was a member of the Labour Party.
+Ernest Bevin held the position of Secretary of State for Foreign and Commonwealth Affairs.
+The Transport and General Workers' Union was established in 19 2.
+Ernest Bevin's family name is evin.
+Ernest Bevin's name in his native language is Ernest Bevin.
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+te Of Death
+Date Of Death
+Position held
+Member Of Political Party
+(b)
+e
+Member of Political Party
+Position Held
+h
+2
+n
+i
+Born 
+on 9 March 1881, he served as both Leader and a general member of the Transport and General Workers' Union (established in 192 ) 
+who also joined the Labour Party; throughout his career, 
+ held multiple ministerial roles including Minister of Labour and later Secretary of State for Foreign and Commonwealth Affairs 
+until his death on 14 April 1951 at the age of seventy.
+1
+Ernest Bevin
+Given
+Name
+Name
+Family
+ 
+Date of Birth
+Position Held
+Member of Political Party
+Occupation
+Member of Political Party
+Inception
+before becoming a prominent politic a
+Position Held
+Date Of Death
+(c)
+FIGURE 5: Reference annotation and first- and second-stage generations for a LAGRANGEdoc example. (a) Reference. (b)
+First-stage FBF output. BLEU = 6.9, BERTScore = 84.9, BLEURT = 51.4, AlignScore = 90.3, FactSpotter = 92.9, Avg = 53.6.
+(c) Second-stage FBF output. BLEU = 13.8, BERTScore = 88.9, BLEURT = 51.8, AlignScore = 9.2, FactSpotter = 71.4, Avg
+= 37.7.
+〈start time: 1991; position held: sponsored undergrad-
+uate 〉
+7) (Elliot Dason-Barber, employer, Jaguar Land Rover)
+〈position held: vehicle dynamics engineer 〉
+8) (Elliot Dason-Barber, employer, Ricardo) 〈position
+held: Head of Vehicle Dynamics 〉
+9) (Elliot Dason-Barber, field of work, motorsport indus-
+try) 〈applies to jurisdiction: North America 〉
+10) (Elliot Dason-Barber, employer, Red Bull Racing)
+〈start time: late 2004; position held: Vehicle Dynamics
+Group Leader 〉
+11) (Elliot Dason-Barber, participant in, design of Red Bull
+RB1)
+12) (Elliot Dason-Barber, participant in, design of Red Bull
+RB2)
+13) (Elliot Dason-Barber, participant in, design of Red Bull
+RB3)
+14) (Elliot Dason-Barber, participant in, design of Red Bull
+RB4)
+15) (Elliot Dason-Barber, participant in, design of Red Bull
+RB5)
+16) (Elliot Dason-Barber, field of work, vehicle dynamics)
+17) (Elliot Dason-Barber, field of work, driver-in-the-loop
+simulation)
+18) (Elliot Dason-Barber, employer, Lotus Racing) 〈start
+time: 2010; position held: Head of Vehicle Dynamics 〉
+19) (Elliot Dason-Barber, employer, Lotus Racing) 〈posi-
+tion held: Head of Research and Development 〉
+20) (Lotus Racing, followed by, Caterham F1)
+21) (Elliot Dason-Barber, employer, Caterham F1) 〈posi-
+tion held: Head of Vehicle Dynamics; position held:
+Head of Research and Development 〉
+22) (Elliot Dason-Barber, employer, Sauber Motorsport)
+〈start time: 2014; position held: Head of Vehicle Per-
+12
+
+
+d
+N
+S
+s
+D
+Client
+Client
+Client
+Client
+Client
+D
+H
+Designer
+H
+e
+Followed By
+Employer
+Followed By
+D
+H
+H
+D
+o
+-
+e
+n
+e
+H is currently the Technical Director for simulation company Ansible Motion, and has previously served in senior engineering positions at Sauber Motorsport, Caterham F1, 
+Lotus Racing and Red Bull Racing.
+Daso -Barber studied mechanical engineering at the University of Huddersfield, graduating in 1993.
+H began his career at Jaguar Land Rover in 1991 as a sponsored undergraduate and later a vehicle dynamics engineer.
+e was responsible for developing the team's vehicle dynamics capability and contributed to the design and performance development of the Red Bull RB1 through 
+is work included suspension definition, ride and handling targets, and the creation of both trackside and factory simulation tools, including early driver-in-the-loop simulator systems.
+Seeking a new challenge, ason-Barber joined the newly formed Lotus Racing Formula One programme in 2010 as Head of Vehicle Dynamics, tasked with establishing the 
+department from a clean-sheet structure.
+In 2014, h moved to Sauber Motorsport as Head of Vehicle Performance, being responsible for trackside engineering, aerodynamics, tyres, simulation and vehicle dynamics.
+e was jointly responsible for the Sauber C34 alongside Eric Gandelin and Willem Toet.
+e was later promoted to Head of Performance Engineering, leading the teams entire performance engineering programme for the Sauber C35.
+ason-Barber left Sauber and joined JRM Advance Engineering in 2016, initially as Chief Engineer and later Technical Director.
+He oversaw engineering delivery across motorsport and advanced automotive projects, including Jaguar Land Rover and Aston Martin as well as Arctic Trucks, ubaru and 
+ismo.
+In 2025, ason-Barber was appointed Technical Director at Ansible Motion, where he leads engineering strategy and development of driver-in-the-loop imulation systems 
+used by motorsport teams and automotive manufacturers worldwide.
+Date Of Birth
+Country Of Citizenship
+Occupation
+Occupation
+Employer
+Employer
+Educated At
+Employer
+Employer
+Field Of Work
+Employer
+Participant In
+Participant In
+Participant In
+Product Or Service
+Industry
+2
+3
+4
+7
+8
+9
+11
+12
+13
+14
+15
+16
+i
+Elliot Dason-Barber (born 7 December 1969) is a Brit sh Formula One and motorsports engineer.
+1
+Employer
+Employer
+Employer
+Employer
+Employer
+Dason Barber then moved to Ricar
+ as Head of Vehicle Dynamics, where he provided consulting to the motorsport industry in North America.
+5
+In later 2004, ason-Barber joined the newly established Red Bull Racing as Vehicle Dynamics Group Leader.
+6
+Red Bull RB5 chassis.
+Field Of Work
+Field Of Work
+Followed By
+He subsequently coupled this role with that of Head of Research and Development, overseeing simulation, rig testing, tyre modelling, and chassis performance studies as the team
+ evolved into Caterham F1.
+10
+Employer
+Employer
+Followed By
+Employer
+Designer
+Employer
+Client
+Client
+Client
+Client
+Client
+Employer
+Used By
+Used By
+Used By
+Used By
+FIGURE 6: Reference annotation for a WikiDocKG example.
+formance 〉
+23) (Elliot Dason-Barber, employer, Sauber Motorsport)
+〈position held: Head of Performance Engineering 〉
+24) (Sauber C34, designer, Elliot Dason-Barber) 〈co-
+designer: Eric Gandelin; co-designer: Willem Toet 〉
+25) (Sauber C35, designer, Elliot Dason-Barber) 〈series
+ordinal: successor of Sauber C34 〉
+26) (Elliot Dason-Barber, employer, JRM Advanced Engi-
+neering) 〈start time: 2016; position held: Chief Engi-
+neer 〉
+27) (Elliot Dason-Barber, employer, JRM Advanced Engi-
+neering) 〈position held: Technical Director 〉
+28) (JRM Advanced Engineering, client, Jaguar Land
+Rover)
+29) (JRM Advanced Engineering, client, Aston Martin)
+30) (JRM Advanced Engineering, client, Arctic Trucks)
+31) (JRM Advanced Engineering, client, Subaru)
+32) (JRM Advanced Engineering, client, Nismo)
+33) (Elliot Dason-Barber, employer, Ansible Motion) 〈po-
+sition held: Technical Director; start time: 2025 〉
+34) (Ansible Motion, industry, simulation)
+35) (Ansible Motion, product or service, driver-in-the-loop
+simulation systems)
+36) (driver-in-the-loop simulation systems, used by, motor-
+sport teams)
+37) (driver-in-the-loop simulation systems, used by, auto-
+13
+
+
+motive manufacturers)
+In the WikiDocKG example (Figs. 6–8), the graph contains
+richer temporal and role qualifiers than the LAGRANGEdoc
+example, providing more explicit information for construct-
+ing a longer narrative. The first-stage output achieves a
+FactSpotter score of 100.0 but an AlignScore of 43.5, already
+illustrating a difference between graph-fact coverage and es-
+timated textual alignment. The second-stage rewrite increases
+BLEU from 15.8 to 18.4 and BERTScore from 87.4 to 89.6,
+whereas BLEURT decreases from 45.3 to 40.7. AlignScore
+also decreases to 23.6, and FactSpotter to 86.5.
+This example illustrates how the second-stage rewrite com-
+presses the input triples into a more coherent narrative while
+introducing several temporal and relational inferences. It
+describes Dason-Barber’s employment at Sauber as lasting
+‘‘from 2014 until 2016,’’ although the graph provides only
+the 2014 start date; the end date appears in the reference but
+not in the input. It also imposes an ordering on his Sauber
+roles that the graph does not specify, and misinterprets the
+successor of qualifier linking Sauber C35 to Sauber C34 as
+a claim about Dason-Barber’s design succession. The rewrite
+additionally relies on anaphora and temporal transitions such
+as ‘‘subsequently,’’ ‘‘prior to,’’ and ‘‘following,’’ which im-
+prove narrative continuity but can carry implications beyond
+the explicit triples. At the same time, it corrects the direction
+of the client relation, which the first-stage output incorrectly
+expresses as ‘‘JRM Advanced Engineering is a client of [mul-
+tiple clients]’’ (Fig. 7). The second stage thus both repairs
+a local realization error and introduces new temporal and
+relational interpretations.
+Overall, these examples demonstrate that reference simi-
+larity and graph-grounded factual consistency assess differ-
+ent properties of KG-to-text outputs. When reference texts
+contain information absent from the graph, greater reference
+similarity can coincide with additional graph-unsupported
+content. Conversely, literal verbalization can achieve strong
+graph-fact coverage without producing natural or cohesive
+prose.
+The contrast between the two FBF stages also highlights
+a specific challenge of long-form generation: aggregation,
+coreference, and temporal framing improve discourse or-
+ganization but may introduce unsupported implications or
+make fact–text correspondences harder for automatic met-
+rics to recognize. FactSpotter’s recall-oriented coverage and
+AlignScore’s alignment estimates therefore provide comple-
+mentary, rather than interchangeable, evidence. Although the
+examples concern FBF, these metric sensitivities also inform
+the interpretation of non-uniform AlignScore changes under
+other approaches.
+G. ERROR ANALYSIS
+We further analyze errors made by the two strongest FGC-
+guided configurations, Qwen3.5-9B and Qwen3.5-27B
+with QLoRA fine-tuning, to identify remaining challenges
+in long-form KG-to-text generation. We manually inspect 50
+examples from the WikiDocKG test split and compare the
+generated outputs against their corresponding input graphs.
+The analysis examines whether graph facts are correctly re-
+alized and whether the generated text introduces information
+unsupported by the structured input. We distinguish correctly
+grounded facts, omitted graph facts, and unsupported or mis-
+interpreted content.
+Overall, 90% of the generated facts are correctly grounded
+in the annotated graphs, while 10% are unsupported or mis-
+interpreted. Thus, even the strongest evaluated configurations
+occasionally introduce factual deviations despite fine-tuning
+and factuality-guided candidate selection. The remaining er-
+rors are not limited to arbitrary hallucinations but frequently
+arise from transformations of explicit graph relations during
+document generation.
+Manual inspection identifies two recurring error cate-
+gories. Incomplete realization (3%) occurs when a relation,
+qualifier, or secondary entity is omitted from the generated
+text. Relation-level reinterpretation (7%) occurs when the rel-
+evant entities are mentioned but their relationship is altered,
+reversed, or made more specific than the graph supports.
+These patterns are consistent with the illustrative examples in
+Section VI-F, where discourse naturalization can both resolve
+local realization issues and introduce unsupported temporal
+or relational inferences.
+The automatic metrics further illustrate the challenges
+of long-form KG-to-text generation assessment. Factually
+grounded and graph-deviating outputs can receive overlap-
+ping scores, while different factuality metrics may respond
+differently to the same discourse transformations. Aggrega-
+tion, paraphrasing, and anaphoric reference can reduce the
+explicitness of local text–fact correspondences without nec-
+essarily removing the underlying information. Conversely,
+outputs that closely resemble the reference may still introduce
+facts unsupported by the input graph. These observations
+reinforce the importance of evaluating graph-fact coverage
+and unsupported content alongside reference similarity when
+assessing long-form KG-to-text generation.
+VII. CONCLUSION
+This work investigates long-form KG-to-text generation from
+substantially larger and more complex knowledge graphs
+than those typically considered in sentence-level bench-
+marks. We introduced LAGRANGEdoc and WikiDocKG, two
+benchmarks designed to evaluate document-level generation
+from larger graphs with diverse relational structures. Across
+four datasets and multiple model scales, we compared di-
+rect and chain-of-thought prompting, fact-by-fact genera-
+tion, factuality-guided candidate selection, supervised graph-
+aware generation, and QLoRA fine-tuning.
+The results reveal a persistent discrepancy between refer-
+ence similarity and source-graph faithfulness. QLoRA gen-
+erally achieves the strongest lexical and semantic similar-
+ity to reference texts, but these gains can coincide with
+weaker factual alignment, particularly on the noisily aligned
+LAGRANGE-derived datasets. In contrast, fact-by-fact gen-
+eration preserves strong local fact–text correspondence, while
+14
+
+
+Employer
+Participant In
+Field Of Work
+R
+Employer
+Occupation
+Elliot Dason-Barber was born on 7 December 1969.
+Elliot Dason-Barber is a citizen of the United Kingdom.
+Elliot Dason-Barber is a Formula One engineer.
+Elliot Dason-Barber is a motorsport engineer.
+Elliot Dason-Barber was educated at the University of Huddersfield, 
+where he earned a mechanical engineering degree that ended in 1993.
+Elliot Dason-Barber was an undergraduate sponsored by Jaguar Land Rover starting in 1991.
+Elliot Dason-Barber worked as a vehicle dynamics engineer at Jaguar Land Rover.
+icardo employed Elliot Dason-Barber as Head of Vehicle Dynamics.
+Elliot Dason-Barber works in the motorsport industry, which applies to 
+ of North America.
+Elliot Dason-Barber was employed by Red Bull Racing as the Vehicle Dynamics Group Leader 
+starting in late 2004.
+Elliot Dason-Barber was a participant in the design of Red Bull RB1.
+Elliot Dason-Barber was a participant in the design of Red Bull RB2.
+Elliot Dason-Barber was a participant in the design of Red Bull RB3.
+Elliot Dason-Barber was a participant in the design of Red Bull RB4.
+Elliot Dason-Barber was a participant in the design of Red Bull RB5.
+Elliot Dason-Barber works in the field of vehicle dynamics.
+Elliot Dason-Barber works in the field of driver-in-the-loop simulation.
+Elliot Dason-Barber is the Head of Vehicle Dynamics at Lotus Racing starting in 2010.
+Elliot Dason-Barber was employed by Lotus Racing as Head of Research and Development.
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+Date Of Birth
+Country Of Citizenship
+Occupation
+Educated At
+Employer
+the jurisdiction
+Employer
+Participant In
+Participant In
+Participant In
+Participant In
+Field Of Work
+Field Of Work
+Employer
+Employer
+Used By
+Used By
+Industry
+s
+Client
+N
+S
+Client
+Client
+Client
+Airline Alliance
+Employer
+Field Of Work
+Lotus Racing was followed by Caterham F1.
+Elliot Dason-Barber's employer was Caterham F1, where he held the 
+positions of Head of Vehicle Dynamics and Head of Research and Development.
+Elliot Dason-Barber worked for Sauber Motorsport as Head of Vehicle Performance starting in 2014.
+Elliot Dason-Barber was employed by Sauber Motorsport as Head of Performance Engineering.
+The Sauber C34 was co-designed by Elliot Dason-Barber, Eric Gandelin, and Willem Toet.
+The Sauber C35 was designed by Elliot Dason-Barber, who is the successor of the Sauber C34.
+Elliot Dason-Barber has been Chief Engineer at JRM Advanced Engineering since 2016.
+Elliot Dason-Barber worked for JRM Advanced Engineering as Technical Director.
+JRM Advanced Engineering is a client of Jaguar Land Rover.
+JRM Advanced Engineering is a client of Aston Martin.
+JRM Advanced Engineering is the client of Arctic Trucks.
+JRM Advanced Engineering is a client of ubaru.
+JRM Advanced Engineering's client is ismo.
+Elliot Dason-Barber is the Technical Director at Ansible Motion starting in 2025.
+Ansible Motion is in the imulation industry.
+Ansible Motion provides driver-in-the-loop simulation systems.
+Driver-in-the-loop simulation systems are used by motorsport teams.
+Driver-in-the-loop simulation systems are used by automotive manufacturers.
+Product Or Service
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+Employer
+Designer
+Designer
+Employer
+Employer
+Client
+Employer
+FIGURE 7: First-stage FBF output for the WikiDocKG example, split across two panels for readability. BLEU = 15.8,
+BERTScore = 87.4, BLEURT = 45.3, AlignScore = 43.5, FactSpotter = 100.0, Avg = 48.2.
+FGC consistently improves graph-fact coverage through
+inference-time candidate selection. Our illustrative analysis
+further demonstrates that discourse operations, including ag-
+gregation, coreference, and temporal inference, can improve
+text organization while introducing unsupported implications
+or altering explicit fact–text correspondences. These trans-
+formations also affect factual-consistency metrics differently,
+highlighting the challenges of evaluating long-form genera-
+tion. Increasing model scale alone does not eliminate these
+grounding challenges.
+Overall, our findings establish that reference similarity,
+source-graph faithfulness, and discourse quality are comple-
+mentary rather than interchangeable dimensions of long-form
+KG-to-text evaluation. To support reproducible research,
+we release LAGRANGEdoc, WikiDocKG, their construction
+pipelines, and the evaluation tools used in this study. The
+WikiDocKG pipeline also supports benchmark regeneration
+from newer Wikipedia dumps, enabling continued evalua-
+tion as language models and their potential training corpora
+evolve.
+LIMITATIONS
+This study focuses on English, general-domain KG-to-text
+generation using Wikipedia-derived or Wikidata-aligned re-
+sources. The findings may therefore not generalize directly to
+specialized domains, such as biomedical, legal, or enterprise
+applications, where graph schemas, relation semantics, and
+discourse conventions differ. Multilingual and cross-lingual
+generation also remain outside the scope of our experiments.
+FactSpotter serves both as the selection criterion for FGC
+and as a reported factuality metric, so improvements in its
+score alone do not constitute independent evidence of better
+grounding. We address this through complementary metrics,
+particularly AlignScore, but automatic evaluation remains
+sensitive to the linguistic realization of graph facts. Our man-
+ual analysis of 50 WikiDocKG examples provides additional
+diagnostic evidence but does not constitute a comprehensive
+human evaluation across all datasets and model configura-
+tions. Computational constraints also limit repeated evalu-
+ations of proprietary models and fine-tuning at the largest
+model scale.
+DATA AND SOFTWARE AVAILABILITY
+The data and code for this study are publicly available
+at https://github.com/tchewik/long-kg-to-text.
+15
+
+
+Industry
+Product Or Service
+o
+a
+h
+e
+He
+e
+British
+Elliot Dason-Barber
+Born on 7 December 1969 and a
+ citizen,
+ 
+ 
+ studied mechanical engineering at the University of Huddersfield, earning his degre in 1993 
+after beginning his studies as a Jaguar Land Rover-sponsored undergraduate in 1991.
+ subsequently became a
+ 
+formula one and motorsport engineer specializing in vehicle dynamics, initially working as a vehicle dynamics engineer at Jaguar Land Rover 
+Country Of Citizenship
+Educated At
+i
+Occupat on
+Field Of Work
+Employer
+Employer
+o
+before being recruited by Ricard as their Head of Vehicle Dynamics.
+Employer
+1
+2
+Date Of Birth
+i
+Occupat on
+e
+R
+seasons.
+His career advanced with roles designing the Red Bull RB1 through B5 cars; notably, while employed there, h also participated in designs spanning multiple 
+In late 2004, h joined Red Bull Racing as the Vehicle Dynamics Group Leader prior to moving to Lotus Racing in 2010, first serving as Head of Research and 
+From 2014 until 2016, e served as Head of Vehicle Performance (and previously Head of Performance Engineering) at Sauber Motorsport, contributing significantly
+ 
+to car development including co-designing the Sauber C34 with Eric Gandelin and Willem Toet and succeeding it with the sole-designated Sauber C35.
+Participant In
+Participant In
+Employer
+Employer
+Employer
+Designer
+Designer
+Designer
+Designer
+Client
+Employer
+Client
+Client
+Client
+Client
+Employer
+3
+4
+5
+Development and later becoming the Head of Vehicle Dynamics following the team's rebranding from Lotus Racing to Caterham F1, where he retained both titles 
+alongside acting as an employee during this transition period.
+Followed By
+Employer
+e
+Since 2016, h has acted as Chief Engineer and formerly Technical Director at JRM Advanced Engineering—a firm that serves clients such as Jaguar Land Rover, 
+Aston Martin, Arctic Trucks, Sub ru, and Nism —while currently holding the position of Technical Director at Ansible Motion starting in 2025, leading work within 
+n
+the simulatio industry focused on providing driver-in-the-loop simulation systems utilized by various motorsport teams and automotive manufacturers.
+Client
+Client
+Client Client
+Employer
+Used By
+Industry
+Used By
+Product Or Service
+6
+FIGURE 8: Second-stage FBF output for the WikiDocKG example. BLEU = 18.4, BERTScore = 89.6, BLEURT = 40.7,
+AlignScore = 23.6, FactSpotter = 86.5, Avg = 42.8.
+APPENDIX A WIKIDOCKG CONSTRUCTION DETAILS
+A. TEST SPLIT DIAGNOSTICS
+We further verify the comparability of the train and test parti-
+tions with respect to topic, document length, and graph size.
+Document length is measured by the number of sentences and
+graph size by the number of extracted triples.
+For topical analysis, we assign each document a coarse-
+grained topic label using the same pretrained multilingual
+NLI model described in Section III. We evaluate a fixed set
+of candidate topic labels using the hypothesis template ‘‘This
+Wikipedia article is about ...’’ and assign the label with the
+highest entailment probability. For efficiency, classification
+is performed on a truncated prefix of each document. These
+labels are used only for comparing topic distributions and do
+not form part of WikiDocKG itself.
+Fig. 9 shows the resulting distributions. We observe no
+substantial differences between the train and test partitions
+in topic composition, document length, or graph size.
+B. DATA AND ETHICAL CONSIDERATIONS
+All datasets used in this work are derived from publicly
+available Wikipedia text and/or Wikidata triples. They are not
+constructed from private user data. Because these resources
+describe real-world entities, they may nevertheless contain
+publicly available information about individuals, including
+public figures. Our construction procedure does not introduce
+additional personal identifiers or infer private attributes.
+APPENDIX B NORMALIZATION BOUNDS FOR THE
+AGGREGATE SCORE
+Table 6 reports the metric-specific normalization bounds
+selected based on the observed score ranges. Each metric
+is normalized separately for each sample, using the same
+metric-specific bounds across all configurations to ensure
+comparability of the aggregate scores. BLEU is computed at
+the instance level for this purpose.
+TABLE 6: Normalization bounds used for the aggregate Avg
+score.
+Metric
+Lower bound
+Upper bound
+BLEU
+0.00
+1.00
+BERTScore
+0.75
+1.00
+BLEURT
+0.15
+1.10
+AlignScore
+0.00
+1.00
+FactSpotter
+0.00
+1.00
+16
+
+
+0%
+10%
+20%
+30%
+Proportion
+Place/building
+Biography/person
+Organization/institution
+Arts/entertainment
+Sports/games
+Biology/species
+Society/politics/culture
+History/event
+Books/literature
+Ethnicity/language
+Science/technology
+Religion/philosophy
+Train
+Test
+(a) Topic distribution
+20
+40
+Number of sentences
+0.00
+0.02
+0.04
+0.06
+Density
+(b) Document length
+25
+50
+75
+100
+Number of triples
+0.000
+0.005
+0.010
+0.015
+0.020
+0.025
+Density
+(c) Graph size
+FIGURE 9: Train/test distributions of WikiDocKG topics, document lengths, and graph sizes.
+APPENDIX C HYPERPARAMETERS
+Table
+7
+reports
+the
+decoding
+hyperparameters
+used
+for prompting-based methods. Values reported in the
+form a/b/c/d
+correspond to WebNLG, LAGRANGE,
+LAGRANGEdoc, and WikiDocKG, respectively. Generation
+limits are determined empirically for each dataset, account-
+ing for the more compact realization of graph information
+compared with the original reference texts.3 The reported
+temperature applies to open-weight models; GPT-5.1 uses the
+decoding settings described in Section V.
+TABLE 7: Decoding hyperparameters.
+Hyperparameter
+Value
+Maximum new tokens
+128 / 128 / 256 / 512
+Temperature
+0.7
+Top-p
+0.9
+Repetition penalty
+1.4
+Table 8 reports the hyperparameters used for QLoRA fine-
+tuning.
+TABLE 8: QLoRA fine-tuning hyperparameters.
+Hyperparameter
+Value
+Epochs
+1
+Learning rate
+2 × 10−4
+Learning-rate scheduler
+Constant with warmup
+Warmup ratio
+0.03
+Batch size
+1
+Gradient accumulation steps
+4 / 4 / 2 / 1
+Maximum sequence length
+256 / 256 / 512 / 1024
+Maximum gradient norm
+0.3
+LoRA rank (r)
+16
+LoRA scaling factor (α)
+32
+LoRA dropout
+0.05
+Quantization
+4-bit
+Generation temperature
+0.7
+Generation top-p
+0.9
+Table 9 reports the hyperparameters used for the GAP
+baseline.
+3Such compression is illustrated by the WikiDocKG example in Sec-
+tion VI-F, where 16 reference sentences are condensed into six generated
+sentences during FBF discourse naturalization.
+TABLE 9: GAP fine-tuning hyperparameters.
+Hyperparameter
+Value
+Backbone model
+BART-base
+Epochs
+40 / 20 / 20 / 20
+Early stopping patience
+3
+Checkpoint selection
+Best validation BLEU
+Learning rate
+2 × 10−5
+Learning-rate scheduler
+Linear with warmup
+Warmup ratio
+0.03
+Batch size
+16 / 8 / 8 / 2
+Gradient accumulation steps
+1 / 2 / 2 / 8
+Effective batch size
+16
+Maximum source length
+256 / 512 / 512 / 512
+Maximum new tokens
+128 / 128 / 256 / 512
+Maximum graph nodes
+50 / 64 / 64 / 512
+Relation nodes
+Enabled
+Type encoding
+Enabled
+Graph dropout
+0.1
+Beam size
+5 / 5 / 5 / 3
+Length penalty
+1.0 / 1.0 / 2.0 / 2.0
+REFERENCES
+[1] D. Marcheggiani and L. Perez-Beltrachini, ‘‘Deep graph convolutional
+encoders for structured data to text generation,’’ in Proceedings of the 11th
+International Conference on Natural Language Generation, E. Krahmer,
+A. Gatt, and M. Goudbeek, Eds.
+Tilburg University, The Netherlands:
+Association for Computational Linguistics, November 2018, pp. 1–9.
+[Online]. Available: https://aclanthology.org/W18-6501/
+[2] R. Koncel-Kedziorski, D. Bekal, Y. Luan, M. Lapata, and H. Hajishirzi,
+‘‘Text Generation from Knowledge Graphs with Graph Transformers,’’
+in Proceedings of the 2019 Conference of the North American Chapter
+of the Association for Computational Linguistics: Human Language
+Technologies, Volume 1 (Long and Short Papers), J. Burstein, C. Doran, and
+T. Solorio, Eds.
+Minneapolis, Minnesota: Association for Computational
+Linguistics, June 2019, pp. 2284–2293. [Online]. Available: https:
+//aclanthology.org/N19-1238/
+[3] A. Moryossef, Y. Goldberg, and I. Dagan, ‘‘Step-by-step: Separating
+planning
+from
+realization
+in
+neural
+data-to-text
+generation,’’
+in
+Proceedings of the 2019 Conference of the North American Chapter
+of the Association for Computational Linguistics: Human Language
+Technologies,
+Volume
+1
+(Long
+and
+Short
+Papers),
+J.
+Burstein,
+C. Doran, and T. Solorio, Eds.
+Minneapolis, Minnesota: Association
+for Computational Linguistics, June 2019, pp. 2267–2277. [Online].
+Available: https://aclanthology.org/N19-1236/
+[4] L. Nan, D. Radev, R. Zhang, A. Rau, A. Sivaprasad, C. Hsieh,
+X. Tang, A. Vyas, N. Verma, P. Krishna, Y. Liu, N. Irwanto, J. Pan,
+F. Rahman, A. Zaidi, M. Mutuma, Y. Tarabar, A. Gupta, T. Yu, Y. C.
+Tan, X. V. Lin, C. Xiong, R. Socher, and N. F. Rajani, ‘‘DART:
+Open-domain structured data record to text generation,’’ in Proceedings of
+the 2021 Conference of the North American Chapter of the Association for
+17
+
+
+Computational Linguistics: Human Language Technologies, K. Toutanova,
+A. Rumshisky, L. Zettlemoyer, D. Hakkani-Tur, I. Beltagy, S. Bethard,
+R. Cotterell, T. Chakraborty, and Y. Zhou, Eds.
+Online: Association
+for Computational Linguistics, 2021, pp. 432–447. [Online]. Available:
+https://aclanthology.org/2021.naacl-main.37/
+[5] Z. Kasner and O. Dusek, ‘‘Neural pipeline for zero-shot data-to-text
+generation,’’ in Proceedings of the 60th Annual Meeting of the Association
+for Computational Linguistics (Volume 1: Long Papers), S. Muresan,
+P. Nakov, and A. Villavicencio, Eds.
+Dublin, Ireland: Association
+for Computational Linguistics, May 2022, pp. 3914–3932. [Online].
+Available: https://aclanthology.org/2022.acl-long.271/
+[6] Z. Yang, A. Einolghozati, H. Inan, K. Diedrick, A. Fan, P. Donmez,
+and S. Gupta, ‘‘Improving text-to-text pre-trained models for the graph-
+to-text task,’’ in Proceedings of the 3rd International Workshop on
+Natural Language Generation from the Semantic Web (WebNLG+),
+T. Castro Ferreira, C. Gardent, N. Ilinykh, C. van der Lee, S. Mille,
+D. Moussallem, and A. Shimorina, Eds.
+Dublin, Ireland (Virtual):
+Association for Computational Linguistics, 12 2020, pp. 107–116.
+[Online]. Available: https://aclanthology.org/2020.webnlg-1.11/
+[7] P. Ke, H. Ji, Y. Ran, X. Cui, L. Wang, L. Song, X. Zhu, and
+M. Huang, ‘‘JointGT: Graph-text joint representation learning for text
+generation from knowledge graphs,’’ in Findings of the Association
+for Computational Linguistics: ACL-IJCNLP 2021, C. Zong, F. Xia,
+W. Li, and R. Navigli, Eds.
+Online: Association for Computational
+Linguistics, August 2021, pp. 2526–2538. [Online]. Available: https:
+//aclanthology.org/2021.findings-acl.223/
+[8] F. Zhao, H. Zou, and C. Yan, ‘‘Structure-aware knowledge graph-to-
+text generation with planning selection and similarity distinction,’’ in
+Proceedings of the 2023 Conference on Empirical Methods in Natural
+Language Processing, H. Bouamor, J. Pino, and K. Bali, Eds.
+Singapore:
+Association for Computational Linguistics, December 2023, pp. 8693–
+8703. [Online]. Available: https://aclanthology.org/2023.emnlp-main.537/
+[9] S. Yuan and M. Färber, ‘‘GraSAME: Injecting token-level structural
+information to pretrained language models via graph-guided self-attention
+mechanism,’’ in Findings of the Association for Computational Linguistics:
+NAACL 2024, K. Duh, H. Gomez, and S. Bethard, Eds.
+Mexico City,
+Mexico: Association for Computational Linguistics, June 2024, pp. 920–
+933. [Online]. Available: https://aclanthology.org/2024.findings-naacl.58/
+[10] T. Zhao, Y. Liu, X. Su, J. Li, and G. Gao, ‘‘Exploring the synergy of dual-
+path encoder and alignment module for better graph-to-text generation,’’ in
+Proceedings of the 2024 Joint International Conference on Computational
+Linguistics, Language Resources and Evaluation (LREC-COLING 2024),
+N. Calzolari, M.-Y. Kan, V. Hoste, A. Lenci, S. Sakti, and N. Xue, Eds.
+Torino, Italia: ELRA and ICCL, May 2024, pp. 6980–6991. [Online].
+Available: https://aclanthology.org/2024.lrec-main.612/
+[11] C. Gardent, A. Shimorina, S. Narayan, and L. Perez-Beltrachini, ‘‘Creating
+training corpora for NLG micro-planners,’’ in Proceedings of the 55th
+Annual Meeting of the Association for Computational Linguistics (Volume
+1: Long Papers), R. Barzilay and M.-Y. Kan, Eds.
+Vancouver, Canada:
+Association for Computational Linguistics, July 2017, pp. 179–188.
+[Online]. Available: https://aclanthology.org/P17-1017/
+[12] T. Castro Ferreira, C. Gardent, N. Ilinykh, C. van der Lee, S. Mille,
+D. Moussallem, and A. Shimorina, ‘‘The 2020 bilingual, bi-directional
+WebNLG+ shared task: Overview and evaluation results (WebNLG+
+2020),’’
+in
+Proceedings
+of
+the
+3rd
+International
+Workshop
+on
+Natural Language Generation from the Semantic Web (WebNLG+),
+T. Castro Ferreira, C. Gardent, N. Ilinykh, C. van der Lee, S. Mille,
+D. Moussallem, and A. Shimorina, Eds.
+Dublin, Ireland (Virtual):
+Association for Computational Linguistics, 12 2020, pp. 55–76. [Online].
+Available: https://aclanthology.org/2020.webnlg-1.7/
+[13] A. Mousavi, X. Zhan, H. Bai, P. Shi, T. Rekatsinas, B. Han, Y. Li, J. Pound,
+J. M. Susskind, N. Schluter, I. F. Ilyas, and N. Jaitly, ‘‘Construction of
+paired knowledge graph - text datasets informed by cyclic evaluation,’’ in
+Proceedings of the 2024 Joint International Conference on Computational
+Linguistics, Language Resources and Evaluation (LREC-COLING 2024),
+N. Calzolari, M.-Y. Kan, V. Hoste, A. Lenci, S. Sakti, and N. Xue, Eds.
+Torino, Italia: ELRA and ICCL, May 2024, pp. 3782–3803. [Online].
+Available: https://aclanthology.org/2024.lrec-main.335/
+[14] L. Wang, Y. Li, O. Aslan, and O. Vinyals, ‘‘WikiGraphs: A Wikipedia
+text - knowledge graph paired dataset,’’ in Proceedings of the Fifteenth
+Workshop on Graph-Based Methods for Natural Language Processing
+(TextGraphs-15), A. Panchenko, F. D. Malliaros, V. Logacheva, A. Jana,
+D. Ustalov, and P. Jansen, Eds.
+Mexico City, Mexico: Association for
+Computational Linguistics, June 2021, pp. 67–82. [Online]. Available:
+https://aclanthology.org/2021.textgraphs-1.7/
+[15] K. Bollacker, C. Evans, P. Paritosh, T. Sturge, and J. Taylor, ‘‘Freebase: a
+collaboratively created graph database for structuring human knowledge,’’
+in Proceedings of the 2008 ACM SIGMOD international conference on
+Management of data, 2008, pp. 1247–1250.
+[16] A. Colas, A. Sadeghian, Y. Wang, and D. Z. Wang, ‘‘EventNarrative:
+A large-scale event-centric dataset for knowledge graph-to-text genera-
+tion,’’ in Thirty-fifth Conference on Neural Information Processing Systems
+Datasets and Benchmarks Track (Round 1), 2021.
+[17] S. Wiseman, S. Shieber, and A. Rush, ‘‘Challenges in data-to-document
+generation,’’ in Proceedings of the 2017 Conference on Empirical
+Methods in Natural Language Processing, M. Palmer, R. Hwa, and
+S. Riedel, Eds.
+Copenhagen, Denmark: Association for Computational
+Linguistics, September 2017, pp. 2253–2263. [Online]. Available: https:
+//aclanthology.org/D17-1239/
+[18] L. F. R. Ribeiro, Y. Zhang, C. Gardent, and I. Gurevych, ‘‘Modeling global
+and local node contexts for text generation from knowledge graphs,’’
+Transactions of the Association for Computational Linguistics, vol. 8, pp.
+589–604, 2020. [Online]. Available: https://aclanthology.org/2020.tacl-1.
+38/
+[19] C. Zhao, M. Walker, and S. Chaturvedi, ‘‘Bridging the structural gap
+between encoding and decoding for data-to-text generation,’’ in Proceed-
+ings of the 58th Annual Meeting of the Association for Computational
+Linguistics, D. Jurafsky, J. Chai, N. Schluter, and J. Tetreault, Eds. Online:
+Association for Computational Linguistics, July 2020, pp. 2481–2491.
+[Online]. Available: https://aclanthology.org/2020.acl-main.224/
+[20] L. Song, A. Wang, J. Su, Y. Zhang, K. Xu, Y. Ge, and D. Yu, ‘‘Structural
+information preserving for graph-to-text generation,’’ in Proceedings of
+the 58th Annual Meeting of the Association for Computational Linguistics,
+D. Jurafsky, J. Chai, N. Schluter, and J. Tetreault, Eds.
+Online:
+Association for Computational Linguistics, July 2020, pp. 7987–7998.
+[Online]. Available: https://aclanthology.org/2020.acl-main.712/
+[21] Q. Guo, Z. Jin, N. Dai, X. Qiu, X. Xue, D. Wipf, and Z. Zhang, ‘‘√2:
+A plan-and-pretrain approach for knowledge graph-to-text generation,’’
+in Proceedings of the 3rd International Workshop on Natural Language
+Generation from the Semantic Web (WebNLG+), T. Castro Ferreira,
+C. Gardent, N. Ilinykh, C. van der Lee, S. Mille, D. Moussallem,
+and A. Shimorina, Eds.
+Dublin, Ireland (Virtual): Association for
+Computational Linguistics, 12 2020, pp. 100–106. [Online]. Available:
+https://aclanthology.org/2020.webnlg-1.10/
+[22] N. Kertkeidkachorn and H. Takamura, ‘‘Text-to-text pre-training model
+with plan selection for RDF-to-text generation,’’ in Proceedings of the
+3rd International Workshop on Natural Language Generation from the
+Semantic Web (WebNLG+), T. Castro Ferreira, C. Gardent, N. Ilinykh,
+C. van der Lee, S. Mille, D. Moussallem, and A. Shimorina, Eds.
+Dublin,
+Ireland (Virtual): Association for Computational Linguistics, 12 2020, pp.
+159–166. [Online]. Available: https://aclanthology.org/2020.webnlg-1.18/
+[23] J. Liu, C. Fan, Z. Fengyu, and H. Xu, ‘‘Syntax controlled knowledge graph-
+to-text generation with order and semantic consistency,’’ in Findings of
+the Association for Computational Linguistics: NAACL 2022, M. Carpuat,
+M.-C. de Marneffe, and I. V. Meza Ruiz, Eds.
+Seattle, United States:
+Association for Computational Linguistics, July 2022, pp. 1278–1291.
+[Online]. Available: https://aclanthology.org/2022.findings-naacl.95/
+[24] W. Chen, Y. Su, X. Yan, and W. Y. Wang, ‘‘KGPT: Knowledge-grounded
+pre-training for data-to-text generation,’’ in Proceedings of the 2020
+Conference on Empirical Methods in Natural Language Processing
+(EMNLP), B. Webber, T. Cohn, Y. He, and Y. Liu, Eds.
+Online:
+Association for Computational Linguistics, November 2020, pp. 8635–
+8648. [Online]. Available: https://aclanthology.org/2020.emnlp-main.697/
+[25] A. Hoyle, A. Marasović, and N. A. Smith, ‘‘Promoting graph awareness
+in linearized graph-to-text generation,’’ in Findings of the Association
+for Computational Linguistics: ACL-IJCNLP 2021, C. Zong, F. Xia,
+W. Li, and R. Navigli, Eds.
+Online: Association for Computational
+Linguistics, August 2021, pp. 944–956. [Online]. Available: https:
+//aclanthology.org/2021.findings-acl.82/
+[26] J. Li, T. Tang, W. X. Zhao, Z. Wei, N. J. Yuan, and J.-R. Wen, ‘‘Few-shot
+knowledge graph-to-text generation with pretrained language models,’’ in
+Findings of the Association for Computational Linguistics: ACL-IJCNLP
+2021, C. Zong, F. Xia, W. Li, and R. Navigli, Eds.
+Online: Association
+for Computational Linguistics, August 2021, pp. 1558–1568. [Online].
+Available: https://aclanthology.org/2021.findings-acl.136/
+[27] A. Colas, M. Alvandipour, and D. Z. Wang, ‘‘GAP: A graph-aware
+18
+
+
+language model framework for knowledge graph-to-text generation,’’
+in Proceedings of the 29th International Conference on Computational
+Linguistics, N. Calzolari, C.-R. Huang, H. Kim, J. Pustejovsky, L. Wanner,
+K.-S. Choi, P.-M. Ryu, H.-H. Chen, L. Donatelli, H. Ji, S. Kurohashi,
+P. Paggio, N. Xue, S. Kim, Y. Hahm, Z. He, T. K. Lee, E. Santus,
+F. Bond, and S.-H. Na, Eds.
+Gyeongju, Republic of Korea: International
+Committee on Computational Linguistics, October 2022, pp. 5755–5769.
+[Online]. Available: https://aclanthology.org/2022.coling-1.506/
+[28] S. Yuan and M. Faerber, ‘‘Evaluating generative models for graph-to-
+text generation,’’ in Proceedings of the 14th International Conference
+on Recent Advances in Natural Language Processing, R. Mitkov
+and G. Angelova, Eds.
+Varna, Bulgaria: INCOMA Ltd., Shoumen,
+Bulgaria, September 2023, pp. 1256–1264. [Online]. Available: https:
+//aclanthology.org/2023.ranlp-1.133/
+[29] A. Axelsson and G. Skantze, ‘‘Using large language models for
+zero-shot natural language generation from knowledge graphs,’’ in
+Proceedings of the Workshop on Multimodal, Multilingual Natural
+Language Generation and Multilingual WebNLG Challenge (MM-
+NLG 2023), A. Gatt, C. Gardent, L. Cripwell, A. Belz, C. Borg,
+A. Erdem, and E. Erdem, Eds.
+Prague, Czech Republic: Association
+for Computational Linguistics, September 2023, pp. 39–54. [Online].
+Available: https://aclanthology.org/2023.mmnlg-1.5/
+[30] H. Du, C. Li, D. Zhang, and D. Zhao, ‘‘Bi-directional multi-granularity
+generation framework for knowledge graph-to-text with large language
+model,’’ in Proceedings of the 62nd Annual Meeting of the Association
+for Computational Linguistics (Volume 2: Short Papers), L.-W. Ku,
+A. Martins, and V. Srikumar, Eds.
+Bangkok, Thailand: Association
+for Computational Linguistics, August 2024, pp. 147–152. [Online].
+Available: https://aclanthology.org/2024.acl-short.14/
+[31] J. He, Y. Yang, W. Long, D. Xiong, V. Gutierrez Basulto, and J. Z.
+Pan, ‘‘Evaluating and improving graph to text generation with large
+language models,’’ in Proceedings of the 2025 Conference of the Nations
+of the Americas Chapter of the Association for Computational Linguistics:
+Human Language Technologies (Volume 1: Long Papers), L. Chiruzzo,
+A. Ritter, and L. Wang, Eds.
+Albuquerque, New Mexico: Association
+for Computational Linguistics, April 2025, pp. 10 219–10 244. [Online].
+Available: https://aclanthology.org/2025.naacl-long.513/
+[32] B. Dhingra, M. Faruqui, A. Parikh, M.-W. Chang, D. Das, and
+W. Cohen, ‘‘Handling divergent reference texts when evaluating table-
+to-text generation,’’ in Proceedings of the 57th Annual Meeting of the
+Association for Computational Linguistics, A. Korhonen, D. Traum,
+and L. Màrquez, Eds.
+Florence, Italy: Association for Computational
+Linguistics, July 2019, pp. 4884–4895. [Online]. Available: https:
+//aclanthology.org/P19-1483/
+[33] O. Dušek and Z. Kasner, ‘‘Evaluating semantic accuracy of data-to-text
+generation with natural language inference,’’ in Proceedings of the 13th
+International Conference on Natural Language Generation, B. Davis,
+Y. Graham, J. Kelleher, and Y. Sripada, Eds.
+Dublin, Ireland: Association
+for Computational Linguistics, December 2020, pp. 131–137. [Online].
+Available: https://aclanthology.org/2020.inlg-1.19/
+[34] C. Thomson and E. Reiter, ‘‘A gold standard methodology for evaluating
+accuracy in data-to-text systems,’’ in Proceedings of the 13th International
+Conference on Natural Language Generation, B. Davis, Y. Graham,
+J. Kelleher, and Y. Sripada, Eds.
+Dublin, Ireland: Association for
+Computational Linguistics, December 2020, pp. 158–168. [Online].
+Available: https://aclanthology.org/2020.inlg-1.22/
+[35] D. Iarosh, A. Panchenko, and M. Salnikov, ‘‘On reducing factual
+hallucinations in graph-to-text generation using large language models,’’
+in Proceedings of the Workshop on Generative AI and Knowledge Graphs
+(GenAIK), G. A. Gesese, H. Sack, H. Paulheim, A. Merono-Penuela,
+and L. Chen, Eds.
+Abu Dhabi, UAE: International Committee on
+Computational Linguistics, January 2025, pp. 43–53. [Online]. Available:
+https://aclanthology.org/2025.genaik-1.5/
+[36] O. Agarwal, H. Ge, S. Shakeri, and R. Al-Rfou, ‘‘Knowledge graph based
+synthetic corpus generation for knowledge-enhanced language model pre-
+training,’’ in Proceedings of the 2021 Conference of the North American
+Chapter of the Association for Computational Linguistics: Human
+Language Technologies, K. Toutanova, A. Rumshisky, L. Zettlemoyer,
+D. Hakkani-Tur, I. Beltagy, S. Bethard, R. Cotterell, T. Chakraborty, and
+Y. Zhou, Eds.
+Online: Association for Computational Linguistics, June
+2021, pp. 3554–3565. [Online]. Available: https://aclanthology.org/2021.
+naacl-main.278/
+[37] H. Elsahar, P. Vougiouklis, A. Remaci, C. Gravier, J. Hare, F. Laforest,
+and E. Simperl, ‘‘T-REx: A large scale alignment of natural language with
+knowledge base triples,’’ in Proceedings of the Eleventh International
+Conference on Language Resources and Evaluation (LREC 2018),
+N. Calzolari, K. Choukri, C. Cieri, T. Declerck, S. Goggi, K. Hasida,
+H. Isahara, B. Maegaard, J. Mariani, H. Mazo, A. Moreno, J. Odijk,
+S. Piperidis, and T. Tokunaga, Eds.
+Miyazaki, Japan: European
+Language Resources Association (ELRA), May 2018. [Online]. Available:
+https://aclanthology.org/L18-1544/
+[38] M. Laurer, W. van Atteveldt, A. Salleras Casas, and K. Welbers, ‘‘Less
+Annotating, More Classifying – Addressing the Data Scarcity Issue of
+Supervised Machine Learning with Deep Transfer Learning and BERT -
+NLI,’’ Preprint, June 2022. [Online]. Available: https://osf.io/74b8k
+[39] A. Chepurova, A. Bulatov, M. Burtsev, and Y. Kuratov, ‘‘Wikontic:
+Constructing Wikidata-aligned, ontology-aware knowledge graphs with
+large language models,’’ in Proceedings of the 19th Conference of the
+European Chapter of the Association for Computational Linguistics
+(Volume 1: Long Papers), V. Demberg, K. Inui, and L. Marquez,
+Eds.
+Rabat, Morocco: Association for Computational Linguistics, March
+2026, pp. 8304–8319. [Online]. Available: https://aclanthology.org/2026.
+eacl-long.388/
+[40] K. Zhang, O. Balalau, and I. Manolescu, ‘‘FactSpotter: Evaluating the
+factual faithfulness of graph-to-text generation,’’ in Findings of the
+Association for Computational Linguistics: EMNLP 2023, H. Bouamor,
+J. Pino, and K. Bali, Eds.
+Singapore: Association for Computational
+Linguistics, December 2023, pp. 10 025–10 042. [Online]. Available:
+https://aclanthology.org/2023.findings-emnlp.672/
+[41] J. Wei, X. Wang, D. Schuurmans, M. Bosma, b. ichter, F. Xia, E. Chi, Q. V.
+Le, and D. Zhou, ‘‘Chain-of-thought prompting elicits reasoning in large
+language models,’’ in Advances in Neural Information Processing Systems,
+S. Koyejo, S. Mohamed, A. Agarwal, D. Belgrave, K. Cho, and A. Oh, Eds.,
+vol. 35.
+Curran Associates, Inc., 2022, pp. 24 824–24 837.
+[42] X. Wang, J. Wei, D. Schuurmans, Q. Le, E. Chi, S. Narang, A. Chowdhery,
+and D. Zhou, ‘‘Self-consistency improves chain of thought reasoning in
+language models,’’ 2023. [Online]. Available: https://arxiv.org/abs/2203.
+11171
+[43] M. Freitag, D. Grangier, Q. Tan, and B. Liang, ‘‘High quality rather
+than high model probability: Minimum Bayes risk decoding with
+neural metrics,’’ Transactions of the Association for Computational
+Linguistics, vol. 10, pp. 811–825, 2022. [Online]. Available: https:
+//aclanthology.org/2022.tacl-1.47/
+[44] E. J. Hu, Y. Shen, P. Wallis, Z. Allen-Zhu, Y. Li, S. Wang, L. Wang, and
+W. Chen, ‘‘LoRA: Low-rank adaptation of large language models,’’ 2021.
+[Online]. Available: https://arxiv.org/abs/2106.09685
+[45] G. Li and D. Xiong, ‘‘Towards optimal evaluation efficiency for large
+language models,’’ in Proceedings of the 2025 Conference on Empirical
+Methods in Natural Language Processing, C. Christodoulopoulos,
+T. Chakraborty, C. Rose, and V. Peng, Eds.
+Suzhou, China: Association
+for Computational Linguistics, November 2025, pp. 14 176–14 183.
+[Online]. Available: https://aclanthology.org/2025.emnlp-main.716/
+[46] S. Wang, C. Wang, W. Fu, Y. Min, M. Feng, I. Guan, X. Hu, C. He, C. Wang,
+K. Yang, X. Ren, F. Huang, D. Liu, and L. Zhang, ‘‘Rethinking LLM
+evaluation: Can we evaluate LLMs with 200× less data?’’ in International
+Conference on Learning Representations (ICLR), 2026.
+[47] K. Papineni, S. Roukos, T. Ward, and W.-J. Zhu, ‘‘Bleu: a method
+for automatic evaluation of machine translation,’’ in Proceedings of the
+40th Annual Meeting of the Association for Computational Linguistics,
+P. Isabelle, E. Charniak, and D. Lin, Eds.
+Philadelphia, Pennsylvania,
+USA: Association for Computational Linguistics, July 2002, pp. 311–318.
+[Online]. Available: https://aclanthology.org/P02-1040/
+[48] T. Zhang, V. Kishore, F. Wu, K. Q. Weinberger, and Y. Artzi,
+‘‘BERTScore: Evaluating text generation with BERT,’’ in International
+Conference on Learning Representations, 2020. [Online]. Available:
+https://openreview.net/forum?id=SkeHuCVFDr
+[49] T. Sellam, D. Das, and A. Parikh, ‘‘BLEURT: Learning robust metrics
+for text generation,’’ in Proceedings of the 58th Annual Meeting of
+the Association for Computational Linguistics, D. Jurafsky, J. Chai,
+N. Schluter, and J. Tetreault, Eds.
+Online: Association for Computational
+Linguistics, July 2020, pp. 7881–7892. [Online]. Available: https:
+//aclanthology.org/2020.acl-main.704/
+[50] Y. Zha, Y. Yang, R. Li, and Z. Hu, ‘‘AlignScore: Evaluating factual
+consistency with a unified alignment function,’’ in Proceedings of the
+61st Annual Meeting of the Association for Computational Linguistics
+(Volume 1: Long Papers), A. Rogers, J. Boyd-Graber, and N. Okazaki,
+Eds.
+Toronto, Canada: Association for Computational Linguistics, July
+19
+
+
+2023, pp. 11 328–11 348. [Online]. Available: https://aclanthology.org/
+2023.acl-long.634/
+20

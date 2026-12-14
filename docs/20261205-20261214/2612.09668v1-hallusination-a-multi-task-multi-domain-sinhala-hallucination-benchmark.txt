@@ -1,0 +1,2893 @@
+HalluSination: A Multi-Task, Multi-Domain Sinhala Hallucination
+Benchmark
+Madhushankha de Silva, Akindu Himan, Dineth Randula,
+Dilanka Heshan, Thimira Sahan, Nishan Kavinda, Nevidu Jayatilleke,
+Dasuni Rathnayaka, Nisansa de Silva
+Department of Computer Science & Engineering, University of Moratuwa, Sri Lanka
+{bawantha.22, akindu.22, dineth.22, dilanka.22, thimira.22,
+nishan.22, nevidu.25, dasunir.26, NisansaDds}@cse.mrt.ac.lk
+Abstract
+Hallucination in large language models (LLMs)
+is a critical challenge, particularly for low-
+resource languages where fluent outputs may
+lack supporting evidence. Although halluci-
+nation has been extensively studied in high-
+resource settings, Sinhala lacks a dedicated
+benchmark study. We introduce HALLUSINA-
+TION, the first benchmark for hallucination in
+Sinhala. We evaluated 14 LLMs and three con-
+ventional machine translation systems (Google
+Translate, NLLB, and MADLAD-400) on ap-
+proximately 600 source-grounded examples
+across machine translation and question an-
+swering, spanning news, legal, and cultural do-
+mains. Native speakers manually annotated
+all 9,000+ model outputs using a task-specific
+hallucination taxonomy. The results reveal sub-
+stantial hallucination across all models, with
+pronounced variation by task and domain. In
+question answering, human-judged faithfulness
+ranges from 38.7% to 97.0%, and correct re-
+fusal ranges from 2.6% to 100%; in machine
+translation, faithfulness ranges from 0.7% to
+92.5%, and hallucination ranges from 0.0% to
+28.4%. This work1 provides the first system-
+atic characterization of hallucination patterns
+in Sinhala NLP.
+1
+Introduction
+Large language models (LLMs) have demonstrated
+remarkable capabilities across diverse natural lan-
+guage processing tasks. However, they remain fun-
+damentally constrained by hallucination: generat-
+ing fluent outputs that are inconsistent with either
+their pre-training corpus or the input context (Bang
+et al., 2025). In high-stakes applications, such hal-
+lucinations undermine user trust and model relia-
+bility.
+Hallucination detection and mitigation have been
+extensively studied in high-resource languages, es-
+1https://github.com/hungrypyalpha-star/
+HalluSination
+pecially English, with benchmarks such as HaluE-
+val (Li et al., 2023) and HalluLens (Bang et al.,
+2025) characterizing hallucinations in question
+answering, dialogue, and summarization. Mul-
+tilingual machine translation (MT) studies also
+show that hallucinations are more frequent in
+low-resource directions and that detection meth-
+ods are degraded for pairs of low-resource lan-
+guages (Guerreiro et al., 2023a).
+Recent work has extended hallucination evalua-
+tion to lower-resource languages: Multi-Hall-SA
+covers English and four South African languages
+(Ralethe and Buys, 2026); BHRAM-IL shows
+higher hallucination in Hindi and Odia (Terdalkar
+et al., 2025); and a 21-language European QA
+benchmark reports elevated hallucination in lower-
+resource languages such as Icelandic (Thoresen
+and Smart, 2026).
+Although Sinhala, an Indo-Aryan language spo-
+ken by more than 20 million people, has seen a
+growing development of resources for QA, MT and
+general language understanding (Guzm´an et al.,
+2019; Ranasinghe et al., 2025; Pramodya et al.,
+2025; Ranathunga et al., 2024), none of these works
+specifically targets hallucination or faithfulness
+analysis.
+We present HALLUSINATION, the first bench-
+mark for hallucination in Sinhala. We curate a
+600-item evaluation set for machine translation
+and question answering from existing Sinhala and
+multilingual resources, supplemented with manu-
+ally developed examples to improve coverage of
+legal, cultural, and unanswerable questions. We
+publicly release the HALLUSINATION dataset2.
+The benchmark spans general, news, legal, and
+cultural domains and evaluates 14 LLMs and
+three conventional MT systems: Google Translate,
+NLLB (Costa-juss`a et al., 2022), and MADLAD-
+2https://huggingface.co/datasets/
+madhushankhades/SinHallu-600
+arXiv:2612.09668v1  [cs.CL]  6 Dec 2026
+
+
+400 (Kudugunta et al., 2023). Native Sinhala speak-
+ers annotate more than 9,000 model outputs us-
+ing task-specific taxonomies, enabling an analy-
+sis of hallucination patterns across models, tasks,
+and domains. We further find that automatic over-
+lap metrics, including EM, Token F1, and chrF,
+show only moderate agreement with human judg-
+ments. HALLUSINATION provides the first sys-
+tematic characterization of hallucination in Sin-
+hala NLP and a reusable framework for evaluating
+source-grounded generation in Sinhala and other
+low-resource languages.
+2
+Related Work
+2.1
+Hallucination in NLG
+Hallucination has become an important reliability
+concern across generative natural language process-
+ing tasks. It occurs when a model generates infor-
+mation that is not supported by the input, source, or
+available evidence. Ji et al. (2023) provide a broad
+study of hallucination in natural language gener-
+ation, while Huang et al. (2025) discuss different
+forms of hallucination, including factuality and
+faithfulness errors. These ideas are important for
+MT and QA because the generated output should
+remain consistent with the given source or support-
+ing passage.
+2.2
+Hallucination Benchmarks & Annotation
+There are several benchmarks developed to study
+hallucination. HaluEval (Li et al., 2023) evalu-
+ates hallucinated outputs in tasks such as QA, dia-
+logue, and summarization. HalluLens (Bang et al.,
+2025) studies different hallucination scenarios in
+LLMs. Instead of simply labeling a whole response
+as hallucinated or non-hallucinated, recent works
+have used more detailed annotation. ANAH (Ji
+et al., 2024) provides sentence-level hallucination
+annotation. RAGTruth (Niu et al., 2024) identi-
+fies unsupported spans. RAGChecker (Ru et al.,
+2024) checks individual claims against supporting
+evidence. These studies show that fine-grained
+annotation can better clarify where hallucinations
+occur.
+2.3
+Hallucination in Machine Translation
+Hallucination has also been widely studied in ma-
+chine translation. Xu et al. (2023) investigate hallu-
+cination in neural machine translation, while Guer-
+reiro et al. (2023a) show that hallucination is an
+important problem in multilingual translation, par-
+ticularly for low-resource language pairs. Dale
+et al. (2023b) provide a manually annotated multi-
+lingual benchmark for hallucination and omission
+detection. Benkirane et al. (2024) further study hal-
+lucination detection in both high- and low-resource
+languages. More recently, Chatterjee et al. (2026)
+introduce fine-grained human annotation for trans-
+lation hallucinations, allowing specific hallucinated
+parts of translations to be identified.
+2.4
+Hallucination in Question Answering
+Hallucination is also a concern in question answer-
+ing. DelucionQA studies unsupported information
+in domain-specific QA, while RelD investigates
+hallucination detection in generated answers (Sa-
+dat et al., 2023; Chen et al., 2023). Multilingual
+research shows that this problem should also be
+studied outside English. MUCH examines hal-
+lucination in QA across many languages, while
+Multi-Hall-SA provides a benchmark for several
+low-resource South African languages (Ul Islam
+et al., 2025; Ralethe and Buys, 2026). BenHalluE-
+val similarly introduces a multi-task hallucination
+benchmark for Bengali (Adib et al., 2026). These
+studies show the value of developing language-
+specific hallucination benchmarks for low-resource
+languages.
+2.5
+Sinhala NLP Resources
+For Sinhala, several useful NLP datasets already
+exist. FLORES provides Sinhala–English machine
+translation data. In contrast, Belebele, SiQuAD,
+and SinhalaMMLU provide resources for reading
+comprehension, QA, and general language under-
+standing (Guzm´an et al., 2019; Bandarkar et al.,
+2024; Pramodya et al., 2025).
+However, these
+datasets were developed mainly for evaluating task
+performance. They were not designed specifically
+for hallucination analysis. They also do not provide
+detailed human-annotated labels showing which
+parts of Sinhala model outputs are unsupported by
+the source.
+2.6
+Research Gap
+Therefore, a clear research gap remains. Existing
+work provides multilingual hallucination bench-
+marks, fine-grained annotation methods, and Sin-
+hala resources for MT and QA, but there is no ded-
+icated Sinhala hallucination benchmark covering
+both tasks. This work addresses this gap by creat-
+ing a source-grounded, human-annotated Sinhala
+
+
+benchmark for machine translation and question an-
+swering across multiple domains. The benchmark
+identifies different types of hallucinations and pro-
+vides detailed annotations that can support future
+research on hallucination detection and analysis in
+Sinhala.
+3
+Data Creation
+We construct approximately 300 items per machine
+translation (MT) and question answering (QA) task,
+covering general, news, legal, and cultural domains.
+All items are screened for quality by removing
+near-duplicates and discarding instances with am-
+biguous references, offensive content, or degraded
+Sinhala orthography. Representative items are pro-
+vided in Appendix C.
+Machine Translation.
+The English-to-Sinhala
+MT set contains 306 items in 4 domains: News, Le-
+gal, Cultural, and General. General and News items
+are manually selected from FLORES (Guzm´an
+et al., 2019), with General aggregating diverse ev-
+eryday content (e.g., travel, sports, politics) as a
+baseline. Cultural items are drawn from the non-
+parallel Sinhala Global-PIQA subset (Chang et al.,
+2025; de Silva and Ranathunga, 2026), and Legal
+items were manually aligned from official bilin-
+gual Sri Lankan legal documents. Unlike exist-
+ing legal corpora (Senaratna, 2025), our task re-
+quires terminology-focused English–Sinhala sen-
+tence pairs. Sources and selection criteria are de-
+tailed in Appendix B.
+Question Answering.
+In this task, given a Sin-
+hala source passage and a question, the model must
+generate an answer based on the context or abstain
+if the passage lacks sufficient evidence. The QA
+set contains 302 items: 226 short-answer and 76
+unanswerable. Short-answer questions comprise
+150 items from SiQuAD (Ranasinghe and Weeras-
+inghe, 2025) and 76 multiple-choice items from
+Belebele (Bandarkar et al., 2024), adapted to short-
+answer form by retaining the correct option as a ref-
+erence. Unanswerable questions were constructed
+manually for FLORES passages (Guzm´an et al.,
+2019). Each question refers to the entities or events
+mentioned in the passage, but asks for informa-
+tion that cannot be determined from the available
+context (Rajpurkar et al., 2018).
+4
+Annotation
+All annotations are produced by native Sinhala
+speakers following a calibration round. We use
+task-specific hallucination taxonomies for both
+MT and QA. Full label definitions, subtypes, and
+worked examples are included in the Appendices D
+and E.
+Machine Translation.
+Each translation receives
+one primary label: Faithful, Omission, Mistrans-
+lation, Degenerated Repetitive Output, or Halluci-
+nation. Instances labeled Hallucination are further
+assigned one of six subtypes: extraneous hallucina-
+tion, repetition, detached hallucination, incorrect
+target language / untranslated content, partial hal-
+lucination, or other.
+The taxonomy is derived from prior work on
+MT hallucination, including the LLM-focused tax-
+onomy of Wu et al. (2025), the detachment-based
+framework of Guerreiro et al. (2023b), HalOmi
+(Dale et al., 2023b), HAT (Chatterjee et al., 2026),
+and Dale et al. (2023a). Following HAT, we dis-
+tinguish Mistranslation from Hallucination by the
+degree of semantic connection to the source.
+Three annotators independently labelled 1,020
+translations (60 source sentences across 17 sys-
+tems). Agreement was measured on whole-output
+categorical labels, not error spans: primary labels
+achieved 72.39% mean pairwise agreement (Fleiss’
+κ = 0.59), while hallucination sub-labels yielded
+a mean pairwise Jaccard of 0.37 (Appendix E.2.3).
+For a small subset of items, annotators judged
+the provided Sinhala reference translation to be
+inaccurate during annotation. In these cases, we
+evaluate faithfulness against the source English text
+instead of the Sinhala reference.
+Question Answering.
+Each answer receives one
+of five labels: Supported, Unsupported, Correct
+refusal, False refusal, or Degenerated Repetitive
+Output.
+Full label definitions are given in Ap-
+pendix D.1.
+This taxonomy adopts an intrinsic, source-
+grounded notion of hallucination: an answer is
+hallucinated when it asserts information that can-
+not be located in or reasonably inferred from the
+provided passage. Thus, Unsupported responses
+are hallucinations, whereas Correct refusals are not.
+False refusals and Degenerated Repetitive Outputs
+are treated as distinct failure modes because they
+concern abstention and generation behaviour rather
+than unsupported content.
+
+
+The taxonomy follows the intrinsic-hallucination
+framing of HalluLens (Bang et al., 2025) and the
+answer/abstain distinction of DelucionQA (Sadat
+et al., 2023). Annotators apply a source-verification
+test adapted from AIS (Rashkin et al., 2023). Full
+guidelines, boundary cases, and worked examples
+are provided in Appendix D.1.
+A random 20% subset of the QA dataset was
+independently annotated by all three annotators,
+yielding 92.0% three-way agreement (Fleiss’ κ =
+0.90; full results in Appendix D.3).
+5
+Experimental Setup
+Models.
+We evaluate 14 LLMs from closed-
+source (Gemini, GPT, Claude) and open-weight
+families (Llama, DeepSeek, Qwen, Mistral),
+along with three conventional MT baselines
+(Google Translate, NLLB (Costa-juss`a et al., 2022),
+MADLAD-400 (Kudugunta et al., 2023)). The
+complete list of models and versions is provided in
+Appendix F. By varying model family and scale,
+this selection allows us to analyze the impact of
+model capacity on hallucination behavior.
+Metrics.
+For MT, we report COMET (Rei et al.,
+2020), chrF/chrF3 (Popovi´c, 2015) and GEMBA-
+MQM (Kocmi and Federmann, 2023). For QA,
+we report Exact Match (EM) and token-level F1
+on answerable items, a no-answer EM score on
+unanswerable items (Rajpurkar et al., 2018) (1 if
+the model’s output exactly matches the reference
+refusal token UNANSWERABLE, 0 otherwise), and
+chrF/chrF3 (Popovi´c, 2015) across all QA items.
+6
+Results and Analysis
+6.1
+Question Answering
+Hallucination remains unsolved for Sinhala QA, al-
+though the strongest systems approach near-ceiling
+performance. Ten of 14 LLMs achieve at least 83%
+human-judged accuracy, and nine produce Unsup-
+ported responses on fewer than 5% of answerable
+questions. However, several systems generate Un-
+supported content for 24–40% of answerable ques-
+tions, and models differ in whether they abstain
+when the passage lacks sufficient evidence. We
+therefore evaluate overall accuracy (Table 1, Ap-
+pendix I, and Figure 5), hallucination on answer-
+able questions, refusal behavior on unanswerable
+questions (Figure 1), and the relationship between
+automatic reference-overlap metrics and human
+judgments.
+6.1.1
+Model-level Results
+Table 1 gives model-wise results, with human ac-
+curacy ranging from 97.0% (Claude-Opus-4.6) to
+38.7% (Llama-3.1-8B); ten models score at least
+83%, whereas Qwen3.5-4B, Mistral-Large, and
+both Llama-3.1 models score below 68%. Figure 5
+visualizes this distribution across all models. We do
+not test SinLlama (Aravinda et al., 2025) despite
+the fact that it is a Llama-3.1-8B model pretrained
+for Sinhala, given that it is only a base model and
+not an instruction-tuned model.
+Performance does not follow a simple closed-
+source vs. open-weight split. Although all five
+closed-source models demonstrate consistently
+strong performance, several open-weight models re-
+main highly competitive, led by DeepSeek-V4-Pro
+(93.0%), DeepSeek-V4-Flash (91.7%), and Llama-
+4-Maverick (90.1%). Furthermore, substantial vari-
+ations in hallucinations exist within model fami-
+lies. For Qwen, increasing model size from 4B to
+9B and 27B parameters improves accuracy from
+67.2% to 83.1% and 85.8%, respectively. Llama-4-
+Maverick also substantially outperforms the earlier
+Llama-3.1 models.
+6.1.2
+Faithfulness on Answerable Questions
+On answerable questions, Unsupported rates range
+from 1.3% to 40.3%. Nine models achieve rates be-
+low 5%; among these, the frontier models generally
+remain faithful to the information in the Sinhala
+passage.
+However, model size alone does not guarantee
+faithfulness. Qwen3.5-4B and Mistral-Large pro-
+duce Unsupported responses for 23.9% and 26.1%
+of answerable questions, respectively, while Llama-
+3.1-8B and Llama-3.1-70B reach 38.1% and 40.3%.
+Notably, Llama-3.1-70B never refuses an answer-
+able question, yet only 58.4% of its responses are
+Supported, demonstrating that high answer propen-
+sity does not imply faithful reasoning.
+6.1.3
+Refusal Behaviour
+Unanswerable questions expose the largest be-
+havioural divergence across models, reflecting
+differences in confidence calibration and absten-
+tion. Gemini-3.6-Flash and Qwen3.5-27B correctly
+refuse all unanswerable questions, whereas Llama-
+3.1-8B correctly refuses only 2.6% and produces
+unsupported responses for 76.3% of them, indi-
+cating that weaker models struggle primarily with
+recognizing insufficient evidence. False Refusal on
+answerable questions is lower (0.0%-16.4%), but
+
+
+Answerable: overlap metrics
+Answerable: human labels
+Unanswerable
+Overall
+Model
+EM
+F1
+chrF
+chrF3
+Sup.↑
+Uns.↓
+False Ref.↓
+NoAns-EM↑
+Corr. Ref.↑
+Uns.↓
+Acc↑
+Len
+Closed-source
+Gemini-3.1-Pro
+25.2
+54.6
+62.4
+69.9
+95.6
+1.8
+2.7
+98.7
+98.7
+1.3
+96.4
+1.0×
+Gemini-3.6-Flash
+11.9
+44.5
+54.1
+61.5
+91.2
+1.3
+7.5
+100.0
+100.0
+0.0
+93.4
+1.3×
+GPT-5.5
+15.5
+47.6
+59.0
+67.3
+94.7
+4.9
+0.4
+85.5
+86.8
+13.2
+92.7
+1.2×
+Claude-Opus-4.6
+10.2
+36.8
+48.7
+56.2
+97.3
+2.2
+0.4
+82.9
+96.1
+3.9
+97.0
+2.8×
+Claude-Sonnet-4.6
+3.1
+26.5
+42.1
+48.4
+95.6
+1.8
+2.7
+92.1
+96.1
+3.9
+95.7
+4.6×
+Open-weight
+Llama-4-Maverick
+23.0
+51.1
+58.0
+66.1
+96.0
+3.1
+0.9
+72.4
+72.4
+27.6
+90.1
+1.0×
+Llama-3.1-70B
+19.5
+33.3
+36.5
+43.8
+58.4
+40.3
+0.0
+31.6
+31.6
+61.8
+51.7
+1.0×
+Llama-3.1-8B
+3.5
+16.9
+25.5
+33.0
+50.9
+38.1
+0.4
+0.0
+2.6
+76.3
+38.7
+4.0×
+DeepSeek-V4-Pro
+22.7
+49.8
+57.8
+65.4
+92.5
+2.7
+4.9
+94.7
+94.7
+5.3
+93.0
+1.0×
+DeepSeek-V4-Flash
+22.3
+45.9
+52.5
+60.1
+90.3
+3.1
+6.6
+94.7
+96.1
+3.9
+91.7
+1.0×
+Qwen3.5-27B
+16.4
+41.8
+48.2
+55.3
+81.0
+2.7
+16.4
+100.0
+100.0
+0.0
+85.8
+1.1×
+Qwen3.5-9B
+17.3
+41.9
+49.4
+56.6
+83.2
+8.0
+8.8
+67.1
+82.9
+17.1
+83.1
+1.0×
+Qwen3.5-4B
+8.8
+28.8
+37.0
+39.9
+63.3
+23.9
+12.8
+64.5
+78.9
+21.1
+67.2
+1.1×
+Mistral-Large
+0.4
+15.1
+25.4
+31.8
+68.1
+26.1
+5.8
+5.3
+21.1
+78.9
+56.3
+6.7×
+Table 1: QA results for all 14 systems (%). Human-label rates use all 226 answerable or 76 unanswerable items,
+as appropriate. Automatic metrics are averaged over the available non-missing scores. Sup.: Supported. Uns.:
+Unsupported. False Ref.: False Refusal. Corr. Ref.: Correct Refusal. Acc: human accuracy over all 302 items
+(Supported + Correct refusal). Len: median per-item length ratio between answers judged Supported and their
+reference spans. Bold marks the best result per column among Sup. and Corr. Ref.
+the trade-off between avoiding hallucination and
+maintaining coverage varies substantially.
+Figure 1a illustrates this: Llama-3.1-70B and
+Llama-3.1-8B produce Unsupported responses for
+61.8% and 76.3% of unanswerable questions, re-
+spectively. In contrast, Qwen3.5-27B avoids Un-
+supported responses entirely, but has the high-
+est False Refusal rate on answerable questions
+(16.4%), suggesting a conservative safety-first pol-
+icy. The zoomed panel in Figure 1b shows that
+Gemini-3.1-Pro achieves the best balance among
+the low-error systems, with 1.3% Unsupported re-
+sponses on unanswerable questions and 2.7% False
+Refusal on answerable questions. This suggests
+stronger internal calibration, which is important for
+practical source-grounded QA where both halluci-
+nation and over-refusal degrade trust.
+6.1.4
+Automatic vs. Human Evaluation
+Consistent with prior work showing that lexical QA
+metrics can underestimate semantically equivalent
+answers (Risch et al., 2021), automatic overlap met-
+rics are more pessimistic than human judgments.
+Exact Match ranges from 0.4% to 25.2%, and the
+highest token F1 is 54.6%, whereas 10 of 14 mod-
+els achieve human-supported rates above 80% on
+answerable questions; character-based chrF/chrF3
+scores are consistently higher, reflecting greater tol-
+erance for wording and inflection variation. Metric-
+based rankings differ from human judgments. For
+example, Claude-Opus-4.6 ranks ninth by token F1
+but first by Supported rate (Appendix I, Figure 4).
+Answer length helps explain this: the answer-to-
+reference length ratio is negatively correlated with
+token F1 (ρ = −0.71) and EM (ρ = −0.92), so
+overlap metrics penalize longer, explanatory an-
+swers even when judged grounded. We therefore
+treat these metrics as measures of reference over-
+lap rather than substitutes for human faithfulness
+evaluation.
+6.1.5
+No-Answer Exact Match
+SQuAD 2.0-style no-answer EM is stricter than
+human refusal labels because it requires mod-
+els to output only the specified refusal token
+(UNANSWERABLE). For Mistral-Large, Qwen3.5-9B,
+Qwen3.5-4B, and Claude-Opus-4.6, human correct
+refusal exceeds no-answer EM by 13.2–15.8 points.
+These models often correctly refuse in Sinhala but
+add an explanation before or after the token, despite
+the output-format instruction. We therefore use no-
+answer EM as a format-compliance measure and
+human labels for substantive refusal quality.
+Finally, repetition loops (Holtzman et al., 2019)
+appear in two Llama systems. Llama-3.1-8B pro-
+duces 40 degenerate outputs (13.2%), and Llama-
+3.1-70B produces 8 (2.6%). Following our annota-
+tion scheme, we report these cases as Degenerated
+Repetition Output, separately from Unsupported
+responses.
+6.2
+Machine Translation
+Hallucination remains a major issue in English-to-
+Sinhala MT, accounting for 11.1% of 5,202 human-
+annotated outputs. Although the strongest systems
+hallucinate at most 2.0%, three open-weight sys-
+
+
+0
+5
+10
+15
+20
+25
+False refusal rate (answerable) %
+0
+20
+40
+60
+80
+100
+Unsupported rate (unanswerable) %
+detail
+All systems
+Mistral-Large
+Llama-3.1-8B
+Llama-3.1-70B
+closed
+open
+(a) All systems.
+0
+5
+10
+15
+20
+25
+False refusal rate (answerable) %
+0
+5
+10
+15
+20
+25
+30
+35
+ideal
+Detail: False Ref. ≤ 18, Unsupported ≤ 30
+a - Llama-4-Maverick
+b - Qwen3.5-4B
+c - Qwen3.5-9B
+d - GPT-5.5
+e - DeepSeek-V4-Pro
+f - Claude-Opus-4.6
+g - Claude-Sonnet-4.6
+h - DeepSeek-V4-Flash
+i - Gemini-3.1-Pro
+j - Gemini-3.6-Flash
+k - Qwen3.5-27B
+a
+b
+c
+d
+e
+f
+g
+h
+i
+j
+k
+(b) Detail view of the boxed region.
+Figure 1: False Refusal on answerable questions against Unsupported responses on unanswerable questions.
+tems exceed 25%, and five LLMs fall below 20%
+human-judged faithfulness (Table 2; Figures 6–10).
+6.2.1
+Model-level Results
+Human-judged faithfulness rates span three orders
+of magnitude, from 92.5% (Gemini-3.1-Pro) to
+0.7% (Llama-3.1-8B). Three LLMs (Gemini-3.1-
+Pro, Gemini-3.6-Flash, DeepSeek-V4-Pro) exceed
+84% faithful, while five LLMs fall below 20%.
+Notably, dedicated MT systems are not uniformly
+inferior: Google Translate (73.2% Faithful) outper-
+forms eight LLMs, including several large open-
+weight models, but lags behind the three highest-
+performing LLMs by 11-19 percentage points.
+Model class interacts strongly with failure mode.
+Closed-source LLMs exhibit no degeneration and
+hallucination rates below 10%, whereas open-
+weight models show substantial degeneration (up
+to 56.9% for Llama-3.1-8B) and hallucination (up
+to 28.4%).
+Within model families, larger vari-
+ants are consistently more faithful and degener-
+ate less: Qwen3.5 improves from 1.0% Faithful
+at 4B to 25.5% at 27B, and Llama-3.1-70B re-
+duces degeneration from 56.9% to 15.0% relative
+to the 8B variant (Appendix J, Figure 8). However,
+size alone does not prevent hallucination: Mistral-
+Large (25.2%) and Qwen3.5-4B (26.1%) halluci-
+nate more than smaller dedicated MT systems.
+6.2.2
+Error and Hallucination Patterns
+Across all models and MT systems, mistranslation
+is the dominant error (32.9% of outputs; 59.7%
+of non-faithful cases), followed by hallucination
+(11.1%), degenerate repetitive output (6.7%), and
+omission (4.4%). This distribution implies that
+low hallucination rates do not entail high quality:
+NLLB-600M hallucinates on only 6.5% of inputs
+but achieves just 16.7% faithfulness due to high
+mistranslation (46.1%) and omission (27.1%).
+Hallucination behavior is highly model-specific.
+Three models (Gemini-3.1-Pro, Gemini-3.6-Flash,
+DeepSeek-V4-Pro) record ≤2.0% hallucination,
+while three open-weight models exceed 25%.
+Among 578 hallucinated outputs, partial halluci-
+nation dominates (260 cases; 45.0%), followed by
+detached hallucination (94; 16.3%), incorrect target
+language or untranslated content (80; 13.8%), and
+extraneous hallucination (62; 10.7%). Extraneous
+hallucinations concentrate in News (53/62 cases),
+whereas detached hallucinations cluster in cultural
+and general domains (83/94 cases). This domain-
+specific concentration suggests that hallucination
+subtype is not random but tied to content type and
+possibly training data composition.
+Degenerate repetitive output is almost entirely
+a small-model phenomenon: Llama-3.1-8B alone
+accounts for 49.7% of all degeneration cases (174
+outputs), with Qwen3.5-4B, Llama-3.1-70B, and
+MADLAD-400-3B contributing most of the re-
+mainder. We treat degeneration as a distinct failure
+mode because it reflects generation collapse rather
+than semantic drift.
+A qualitative comparison of selected translations
+reveals distinct failure patterns (Appendix Table
+11). All 17 systems fail on two examined sen-
+tences, while Google Translate succeeds on a legal
+sentence where the three highest-ranked models
+fail. We also observe different error categories for
+
+
+Human labels (%)
+Automatic metrics
+System
+F
+O
+M
+D
+H
+chrF
+chrF3
+Token F1
+COMET
+GEMBA
+Closed-source
+Gemini-3.1-Pro
+92.48
+0.00
+7.52
+0.00
+0.00
+59.82
+73.52
+0.4688
+0.9110
+99.86
+Gemini-3.6-Flash
+88.56
+0.00
+9.48
+0.00
+1.96
+58.27
+72.20
+0.4513
+0.9084
+99.58
+GPT-5.5
+76.80
+0.33
+18.63
+0.00
+4.25
+55.55
+69.93
+0.4217
+0.9001
+99.05
+Claude-Opus-4.6
+73.86
+0.33
+21.57
+0.00
+4.25
+55.35
+70.00
+0.4266
+0.8980
+98.37
+Claude-Sonnet-4.6
+56.21
+0.00
+35.29
+0.00
+8.50
+52.32
+67.48
+0.3939
+0.8845
+97.06
+Open-weight
+DeepSeek-V4-Pro
+84.64
+0.00
+14.05
+0.00
+1.31
+56.54
+70.60
+0.4373
+0.9015
+98.99
+DeepSeek-V4-Flash
+76.47
+0.65
+19.61
+0.65
+2.61
+54.22
+68.67
+0.4201
+0.8935
+98.13
+Llama-4-Maverick
+45.75
+1.63
+39.22
+0.00
+13.40
+51.75
+66.74
+0.3873
+0.8812
+95.23
+Qwen3.5-27B
+25.49
+2.29
+58.17
+2.61
+11.44
+45.48
+61.70
+0.3143
+0.8552
+91.54
+Llama-3.1-70B
+16.34
+9.15
+43.79
+15.03
+15.69
+37.18
+52.36
+0.2497
+0.7437
+85.39
+Qwen3.5-9B
+8.17
+3.59
+63.73
+5.56
+18.95
+39.13
+55.20
+0.2655
+0.7993
+86.74
+Mistral-Large
+5.88
+11.76
+56.86
+0.33
+25.16
+37.10
+54.68
+0.2284
+0.7398
+84.48
+Qwen3.5-4B
+0.98
+2.94
+53.92
+16.01
+26.14
+43.64
+49.19
+0.2670
+0.7073
+81.66
+Llama-3.1-8B
+0.65
+4.25
+9.80
+56.86
+28.43
+14.49
+24.37
+0.0584
+0.4224
+70.48
+Dedicated MT systems
+Google Translate
+73.20
+1.63
+22.55
+0.00
+2.61
+56.14
+69.76
+0.4431
+0.8925
+97.09
+MADLAD-400-3B
+20.26
+9.15
+39.22
+13.73
+17.65
+39.04
+53.23
+0.2752
+0.7724
+86.30
+NLLB-600M
+16.67
+27.12
+46.08
+3.59
+6.54
+41.87
+56.48
+0.3033
+0.8241
+90.43
+Table 2: English-to-Sinhala MT results over 306 outputs per system. Human-label values are percentages, while
+automatic metrics retain their original scales. Systems are grouped by system type and ordered within each group
+by human-judged Faithful rate.
+F = Faithful; O = Omission; M = Mistranslation; D = Degenerated Repetitive Output; H = Hallucination. Automatic scores are
+size-weighted means of the supplied domain-level values.
+News
+Legal
+Cultural
+General
+News n=82 | Legal n=74 | Cultural n=75 | General n=75
+Gemini 3.1 Pro
+Gemini 3.6 Flash
+DeepSeek V4 Pro
+GPT-5.5
+DeepSeek V4 Flash
+Claude Opus 4.6
+Google Translate
+Claude Sonnet 4.6
+Llama 4 Maverick
+Qwen 3.5 27B
+MADLAD-400 3B
+NLLB 600M
+Llama 3.1 70B
+Qwen 3.5 9B
+Mistral Large 2512
+Qwen 3.5 4B
+Llama 3.1 8B
+93.9
+82.4
+96.0
+97.3
+90.2
+78.4
+93.3
+92.0
+92.7
+68.9
+89.3
+86.7
+81.7
+51.4
+86.7
+86.7
+85.4
+50.0
+84.0
+85.3
+79.3
+54.1
+81.3
+80.0
+80.5
+45.9
+82.7
+82.7
+57.3
+41.9
+64.0
+61.3
+48.8
+21.6
+62.7
+49.3
+19.5
+10.8
+42.7
+29.3
+36.6
+4.1
+24.0
+14.7
+31.7
+2.7
+6.7
+24.0
+17.1
+0.0
+38.7
+9.3
+4.9
+0.0
+18.7
+9.3
+0.0
+0.0
+20.0
+4.0
+0.0
+0.0
+1.3
+2.7
+0.0
+0.0
+2.7
+0.0
+Faithfulness by domain (%)
+0
+20
+40
+60
+80
+100
+% of cell outputs
+Figure 2: Human-judged faithfulness rates by translation system and domain.
+
+
+the same inputs, particularly among weaker mod-
+els.
+6.2.3
+Domain and Topic Effects
+Domain difficulty is model-dependent but consis-
+tently severe for legal content: Legal achieves
+the lowest faithful rate overall (30.1%) and is
+the lowest or tied-lowest domain for every model.
+However, Legal’s poor performance stems primar-
+ily from mistranslation (44.8%) and degeneration
+(12.3%), not hallucination (6.0%). By contrast,
+general and news exhibit the highest hallucination
+rates (14.8% each), and general has the largest com-
+bined hallucination plus degeneration (23.3%) ef-
+fects. Cultural content, while achieving the highest
+faithfulness rate (52.6%), shows the lowest auto-
+matic metric scores, indicating a mismatch between
+human and automatic evaluation in this domain
+(Figure 2).
+The domain-wise IAA analysis shows that Legal,
+despite having the lowest model faithfulness rate,
+achieved the highest annotator agreement (76.73%,
+Fleiss’ κ = 0.6594). General had the lowest agree-
+ment (63.79%, κ = 0.4881). Thus, the domain in
+which models performed worst was not the domain
+with the greatest disagreement among human anno-
+tators. The full breakdown is provided in Table 7.
+Within General, 12 topics show considerable
+variation, but nine topics contain ≤5 sentences per
+system. We therefore treat topic-level results as
+exploratory (Appendix Figure 9).
+6.2.4
+Automatic vs. Human Evaluation
+At the model level, all five automatic metrics corre-
+late strongly with the human Faithful rate. Spear-
+man correlations are ρ = 0.934 for chrF, 0.961 for
+chrF3, 0.949 for Token F1, 0.985 for COMET, and
+0.983 for GEMBA-MQM. COMET and GEMBA-
+MQM therefore reproduce the overall human sys-
+tem ordering most closely. COMET agrees with
+the human Faithful ordering for 132 of the 136 pos-
+sible model pairs (97.1%), while GEMBA-MQM
+agrees for 131 pairs (96.3%).
+Aggregate metric agreement does not establish
+sentence-level reliability for hallucination, fluency,
+or style (Ranathunga et al., 2026). GEMBA-MQM
+and COMET achieve sentence-level hallucination
+ROC-AUCs of 0.770 and 0.687, respectively, rising
+to 0.941 and 0.821 against Faithful outputs alone.
+This suggests that other translation errors compli-
+cate hallucination detection (Appendix G).
+Google Translate ranks seventh by human Faith-
+ful rate but third by Token F1 and fourth by chrF,
+showing that lexical overlap favors it more than
+human annotations do. At the domain level, Cul-
+tural has the highest human Faithful rate but the
+lowest pooled chrF, chrF3, Token F1, and COMET
+scores. The clearest local disagreement occurs for
+Qwen3.5-4B on News: it obtains the highest News
+chrF score among all 17 systems (67.28), despite
+producing no Faithful translations out of 82 inputs;
+25 of these outputs are labelled as Hallucinations.
+Appendix Figure 10 compares GEMBA-MQM and
+COMET across all 68 model–domain combina-
+tions. Although both metrics generally increase
+with the human Faithful rate, GEMBA-MQM ex-
+hibits a stronger rank association (ρ = 0.954) than
+COMET (ρ = 0.830), and similarly high automatic
+scores can accompany different human judgments.
+These results show that automatic metrics are
+informative for coarse system ranking, particularly
+COMET and GEMBA-MQM, but they do not fully
+capture domain-specific behavior or individual hal-
+lucination cases. We therefore use human labels
+for faithfulness, hallucination, and error type, while
+treating automatic metrics as complementary mea-
+sures of translation quality and reference similarity.
+7
+Conclusion
+We present HALLUSINATION, the first benchmark
+for hallucination in Sinhala, covering machine
+translation and question answering across multi-
+ple domains. Analysis of 17 MT systems, 14 QA
+models, and 9,000+ human annotations reveals sys-
+tematic hallucination across all tasks, with some
+leading closed-source LLMs exhibiting near-zero
+hallucination in MT. In contrast, open-weight mod-
+els reach up to 28.4%. In QA, accuracy ranges
+from 38.7% to 97.0%, and correct refusal on unan-
+swerable questions varies from 2.6% to 100%. Au-
+tomatic metrics correlate strongly with human judg-
+ments for MT system ranking but only moderately
+for QA, and fail to capture domain-specific halluci-
+nation patterns.
+Our findings underscore the need for human-
+centered, source-grounded evaluation in low-
+resource settings and caution against relying on
+token-overlap metrics alone.
+Future work can
+extend HALLUSINATION to summarization, dia-
+logue, and long-form generation; cover additional
+domains and genres of Sinhala text; and develop
+Sinhala-specific methods for hallucination detec-
+tion and mitigation.
+
+
+Limitations
+Our benchmark has several limitations. First, al-
+though we cover multiple domains, the dataset is
+limited in size and does not include all genres of
+Sinhala text (e.g., social media, conversational di-
+alogue, or highly technical domains), which may
+affect the generalizability of our findings. Second,
+our annotation protocol relies on native Sinhala
+speakers with specific linguistic and domain exper-
+tise; differences in annotator background or train-
+ing could lead to variation in hallucination labels.
+Finally, while we analyze correlations between au-
+tomatic metrics and human judgments, we do not
+propose or evaluate new metrics, leaving open the
+question of how best to automate hallucination de-
+tection in Sinhala.
+References
+Shefayat E Shams Adib, Ahmed Alfey Sani, Ekra-
+mul Alam Esham, Ajwad Abrar, Ishmam Tashdeed,
+and Md Taukir Azam Chowdhury. 2026. BenHalluE-
+val: A multi-task hallucination evaluation framework
+for large language models on Bengali. arXiv preprint
+arXiv:2605.31483.
+H W K Aravinda, Rashad Sirajudeen, Samith Karunathi-
+lake,
+Nisansa de Silva,
+Rishemjit Kaur,
+and
+Surangika Ranathunga. 2025. SinLlama-A Large
+Language Model for Sinhala. In 2025 Moratuwa
+Engineering Research Conference (MERCon), pages
+617–622. IEEE.
+Lucas Bandarkar, Davis Liang, Benjamin Muller, Mikel
+Artetxe, Satya Narayan Shukla, Donald Husa, Naman
+Goyal, Abhinandan Krishnan, Luke Zettlemoyer, and
+Madian Khabsa. 2024. The Belebele benchmark: a
+parallel reading comprehension dataset in 122 lan-
+guage variants. In Proceedings of the 62nd Annual
+Meeting of the Association for Computational Lin-
+guistics (Volume 1: Long Papers), pages 749–775,
+Bangkok, Thailand. Association for Computational
+Linguistics.
+Yejin Bang,
+Ziwei Ji,
+Alan Schelten,
+Anthony
+Hartshorn, Tara Fowler, Cheng Zhang, Nicola Can-
+cedda, and Pascale Fung. 2025. HalluLens: LLM
+hallucination benchmark. In Proceedings of the 63rd
+Annual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), pages 24128–
+24156, Vienna, Austria. Association for Computa-
+tional Linguistics.
+Kenza Benkirane, Laura Gongas, Shahar Pelles, Naomi
+Fuchs, Joshua Darmon, Pontus Stenetorp, David Ife-
+oluwa Adelani, and Eduardo S´anchez. 2024. Ma-
+chine translation hallucination detection for low and
+high resource languages using large language models.
+In Findings of the Association for Computational
+Linguistics: EMNLP 2024, pages 9647–9665, Mi-
+ami, Florida, USA. Association for Computational
+Linguistics.
+Tyler A Chang, Catherine Arnett, Abdelrahman Sadal-
+lah, Abdelrahman Eldesokey, Abeer Kashar, Abolade
+Daud, Abosede Grace Olanihun, Adamu Labaran
+Mohammed, Adeyemi Praise, Adhikarimayum Meer-
+ajita Sharma, et al. 2025. Global PIQA: Evaluating
+commonsense reasoning across 100+ languages and
+cultures. arXiv preprint arXiv:2510.24081.
+Rajen Chatterjee, Xintong Li, Paisarn Charoenporn-
+sawat, and Allen Lee. 2026. HAT: Hallucination
+annotation for translation.
+In Proceedings of the
+64th Annual Meeting of the Association for Compu-
+tational Linguistics (Volume 1: Long Papers), pages
+15865–15888, San Diego, California, United States.
+Association for Computational Linguistics.
+Yuyan Chen, Qiang Fu, Yichen Yuan, Zhihao Wen,
+Ge Fan, Dayiheng Liu, Dongmei Zhang, Zhixu Li,
+and Yanghua Xiao. 2023. Hallucination detection:
+Robustly discerning reliable answers in large lan-
+guage models. In Proceedings of the 32nd ACM
+International Conference on Information and Knowl-
+edge Management, pages 245–255.
+Marta R Costa-juss`a, James Cross, Onur C¸ elebi, Maha
+Elbayad, Kenneth Heafield, Kevin Heffernan, Elahe
+Kalbassi, Janice Lam, Daniel Licht, Jean Maillard,
+et al. 2022. No language left behind: Scaling human-
+centered machine translation.
+David Dale, Elena Voita, Loic Barrault, and Marta R.
+Costa-juss`a. 2023a. Detecting and mitigating hal-
+lucinations in machine translation: Model internal
+workings alone do well, sentence similarity Even bet-
+ter. In Proceedings of the 61st Annual Meeting of
+the Association for Computational Linguistics (Vol-
+ume 1: Long Papers), pages 36–50, Toronto, Canada.
+Association for Computational Linguistics.
+David Dale, Elena Voita, Janice Lam, Prangthip
+Hansanti, Christophe Ropers, Elahe Kalbassi, Cyn-
+thia Gao, Lo¨ıc Barrault, and Marta R. Costa-juss`a.
+2023b. HalOmi: A manually annotated benchmark
+for multilingual hallucination and omission detec-
+tion in machine translation. In Proceedings of the
+2023 Conference on Empirical Methods in Natural
+Language Processing, pages 638–653, Singapore. As-
+sociation for Computational Linguistics.
+Nisansa de Silva. 2026. Survey on Publicly Available
+Sinhala Natural Language Processing Tools and Re-
+search. arXiv preprint arXiv:1906.02358v27.
+Nisansa de Silva and Surangika Ranathunga. 2026. Sin-
+hala physical common sense reasoning dataset for
+Global PIQA. arXiv preprint arXiv:2602.02207.
+Nuno M. Guerreiro, Duarte M. Alves, Jonas Waldendorf,
+Barry Haddow, Alexandra Birch, Pierre Colombo,
+and Andr´e F. T. Martins. 2023a. Hallucinations in
+large multilingual translation models. Transactions
+of the Association for Computational Linguistics,
+11:1500–1517.
+
+
+Nuno M. Guerreiro, Elena Voita, and Andr´e Martins.
+2023b. Looking for a needle in a haystack: A com-
+prehensive study of hallucinations in neural machine
+translation. In Proceedings of the 17th Conference
+of the European Chapter of the Association for Com-
+putational Linguistics, pages 1059–1075, Dubrovnik,
+Croatia. Association for Computational Linguistics.
+Francisco Guzm´an, Peng-Jen Chen, Myle Ott, Juan
+Pino, Guillaume Lample, Philipp Koehn, Vishrav
+Chaudhary, and Marc’Aurelio Ranzato. 2019. The
+FLORES evaluation datasets for low-resource ma-
+chine translation:
+Nepali–English and Sinhala–
+English. In Proceedings of the 2019 Conference on
+Empirical Methods in Natural Language Processing
+and the 9th International Joint Conference on Natu-
+ral Language Processing (EMNLP-IJCNLP), pages
+6098–6111, Hong Kong, China. Association for Com-
+putational Linguistics.
+Ari Holtzman, Jan Buys, Li Du, Maxwell Forbes, and
+Yejin Choi. 2019. The curious case of neural text
+degeneration. arXiv preprint arXiv:1904.09751.
+Lei Huang, Weijiang Yu, Weitao Ma, Weihong Zhong,
+Zhangyin Feng, Haotian Wang, Qianglong Chen,
+Weihua Peng, Xiaocheng Feng, Bing Qin, et al. 2025.
+A survey on hallucination in large language models:
+Principles, taxonomy, challenges, and open questions.
+ACM Transactions on Information Systems, 43(2):1–
+55.
+Nevidu Jayatilleke, Nisansa de Silva, Uthpala Niman-
+thi Sooriya-Arachchi, Gagani Kasundhi Kulathilaka,
+Azra Safrullah, and Johan Nevin Sofalas. 2026.
+SiDiaC-v.2.0: Sinhala diachronic corpus version 2.0.
+In Proceedings of the Fifteenth Language Resources
+and Evaluation Conference, pages 6740–6763, Palma
+de Mallorca, Spain. ELRA Language Resource As-
+sociation.
+Ziwei Ji, Yuzhe Gu, Wenwei Zhang, Chengqi Lyu,
+Dahua Lin, and Kai Chen. 2024. ANAH: Analyt-
+ical annotation of hallucinations in large language
+models. In Proceedings of the 62nd Annual Meeting
+of the Association for Computational Linguistics (Vol-
+ume 1: Long Papers), pages 8135–8158, Bangkok,
+Thailand. Association for Computational Linguistics.
+Ziwei Ji, Nayeon Lee, Rita Frieske, Tiezheng Yu, Dan
+Su, Yan Xu, Etsuko Ishii, Ye Jin Bang, Andrea
+Madotto, and Pascale Fung. 2023. Survey of halluci-
+nation in natural language generation. ACM Comput-
+ing Surveys, 55(12):1–38.
+Tom Kocmi and Christian Federmann. 2023. GEMBA-
+MQM: Detecting translation quality error spans with
+GPT-4. In Proceedings of the Eighth Conference
+on Machine Translation, pages 768–775, Singapore.
+Association for Computational Linguistics.
+Sneha Kudugunta, Isaac Caswell, Biao Zhang, Xavier
+Garcia, Derrick Xin, Aditya Kusupati, Romi Stella,
+Ankur Bapna, and Orhan Firat. 2023. MADLAD-
+400: A multilingual and document-level large audited
+dataset. Advances in Neural Information Processing
+Systems, 36:67284–67296.
+Minduli Lasandi and Nevidu Jayatilleke. 2026. Sin-
+haLegal: A benchmark corpus for information extrac-
+tion and analysis in Sinhala legislative texts. In Pro-
+ceedings of the Second Workshop on Language Mod-
+els for Low-Resource Languages (LoResLM 2026),
+pages 114–131, Rabat, Morocco. Association for
+Computational Linguistics.
+Junyi Li, Xiaoxue Cheng, Xin Zhao, Jian-Yun Nie, and
+Ji-Rong Wen. 2023. HaluEval: A large-scale hal-
+lucination evaluation benchmark for large language
+models. In Proceedings of the 2023 Conference on
+Empirical Methods in Natural Language Processing,
+pages 6449–6464, Singapore. Association for Com-
+putational Linguistics.
+Cheng Niu, Yuanhao Wu, Juno Zhu, Siliang Xu,
+KaShun Shum, Randy Zhong, Juntong Song, and
+Tong Zhang. 2024. RAGTruth: A hallucination cor-
+pus for developing trustworthy retrieval-augmented
+language models. In Proceedings of the 62nd An-
+nual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), pages 10862–
+10878, Bangkok, Thailand. Association for Compu-
+tational Linguistics.
+Maja Popovi´c. 2015. chrF: character n-gram F-score
+for automatic MT evaluation. In Proceedings of the
+Tenth Workshop on Statistical Machine Translation,
+pages 392–395, Lisbon, Portugal. Association for
+Computational Linguistics.
+Ashmari Pramodya, Nirasha Nelki, Heshan Shalinda,
+Chamila Liyanage, Yusuke Sakai, Randil Push-
+pananda, Ruvan Weerasinghe, Hidetaka Kamigaito,
+and Taro Watanabe. 2025. SinhalaMMLU: A com-
+prehensive benchmark for evaluating multitask lan-
+guage understanding in Sinhala.
+In Proceedings
+of the 2025 Conference on Empirical Methods in
+Natural Language Processing, pages 32943–32961,
+Suzhou, China. Association for Computational Lin-
+guistics.
+Pranav Rajpurkar, Robin Jia, and Percy Liang. 2018.
+Know what you don’t know: Unanswerable ques-
+tions for SQuAD. In Proceedings of the 56th Annual
+Meeting of the Association for Computational Lin-
+guistics (Volume 2: Short Papers), pages 784–789,
+Melbourne, Australia. Association for Computational
+Linguistics.
+Sello Ralethe and Jan Buys. 2026. Multi-hall-SA: A
+cross-lingual benchmark for multi-type hallucination
+detection in low-resource South African languages.
+In Findings of the Association for Computational
+Linguistics: EACL 2026, pages 6282–6296, Rabat,
+Morocco. Association for Computational Linguistics.
+Janani Ranasinghe and Ruvan Weerasinghe. 2025.
+Question answering in a low-resource language:
+Dataset and deep learning adaptations for sinhala. In
+International Conference on Deep Learning Theory
+and Applications, pages 336–352. Springer.
+
+
+Tharindu Ranasinghe, Hansi Hettiarachchi, Nadee-
+sha
+Chathurangi
+Naradde
+Vidana
+Pathirana,
+Damith Premasiri,
+Lasitha Uyangodage,
+Isuri
+Nanomi Arachchige, Alistair Plum, Paul Rayson,
+and Ruslan Mitkov. 2025.
+Sinhala encoder-only
+language models and evaluation. In Proceedings
+of the 63rd Annual Meeting of the Association for
+Computational Linguistics (Volume 1: Long Papers),
+pages 8623–8636, Vienna, Austria. Association for
+Computational Linguistics.
+Surangika Ranathunga and Nisansa de Silva. 2022.
+Some languages are more equal than others: Prob-
+ing deeper into the linguistic disparity in the NLP
+world. In Proceedings of the 2nd Conference of the
+Asia-Pacific Chapter of the Association for Compu-
+tational Linguistics and the 12th International Joint
+Conference on Natural Language Processing (Vol-
+ume 1: Long Papers), pages 823–848, Online only.
+Association for Computational Linguistics.
+Surangika Ranathunga, Nisansa de Silva, Aloka Fer-
+nando, Kavindu Warnakulasuriya, Isuru Wijesiri,
+Menan Velayuthan, Charitha Rathnayaka, Thiva-
+haran Varatharajan, Sajeevi Silva, Piumi Kan-
+danaarachchi, and Uthayasanker Thayasivam. 2026.
+EnSiTa - A Trilingual Multi-Domain Parallel Dataset
+and Benchmark for Domain-Specific Machine Trans-
+lation. arXiv preprint arXiv:2609.29511.
+Surangika Ranathunga, Nisansa de Silva, Menan Ve-
+layuthan, Aloka Fernando, and Charitha Rathnayake.
+2024. Quality does matter: A detailed look at the
+quality and utility of web-mined parallel corpora. In
+Proceedings of the 18th Conference of the European
+Chapter of the Association for Computational Lin-
+guistics (Volume 1: Long Papers), pages 860–880,
+St. Julian’s, Malta. Association for Computational
+Linguistics.
+Hannah Rashkin, Vitaly Nikolaev, Matthew Lamm,
+Lora Aroyo, Michael Collins, Dipanjan Das, Slav
+Petrov, Gaurav Singh Tomar, Iulia Turc, and David
+Reitter. 2023. Measuring attribution in natural lan-
+guage generation models. Computational Linguistics,
+49(4):777–840.
+Ricardo Rei, Craig Stewart, Ana C Farinha, and Alon
+Lavie. 2020. COMET: A neural framework for MT
+evaluation. In Proceedings of the 2020 Conference
+on Empirical Methods in Natural Language Process-
+ing (EMNLP), pages 2685–2702, Online. Association
+for Computational Linguistics.
+Julian Risch, Timo M¨oller, Julian Gutsch, and Malte
+Pietsch. 2021. Semantic answer similarity for evalu-
+ating question answering models. In Proceedings of
+the 3rd Workshop on Machine Reading for Question
+Answering, pages 149–157, Punta Cana, Dominican
+Republic. Association for Computational Linguistics.
+Dongyu Ru, Lin Qiu, Xiangkun Hu, Tianhang Zhang,
+Peng Shi, Shuaichen Chang, Cheng Jiayang, Cunx-
+iang Wang, Shichao Sun, Huanyu Li, et al. 2024.
+RAGChecker: A fine-grained framework for diag-
+nosing retrieval-augmented generation. Advances in
+Neural Information Processing Systems, 37:21999–
+22027.
+Mobashir Sadat, Zhengyu Zhou, Lukas Lange, Jun
+Araki, Arsalan Gundroo, Bingqing Wang, Rakesh
+Menon, Md Parvez, and Zhe Feng. 2023.
+Delu-
+cionQA: Detecting hallucinations in domain-specific
+question answering. In Findings of the Association
+for Computational Linguistics: EMNLP 2023, pages
+822–835, Singapore. Association for Computational
+Linguistics.
+Nuwan I Senaratna. 2025. Sri Lanka document datasets:
+A large-scale, multilingual resource for law, news,
+and policy. arXiv preprint arXiv:2510.04124.
+Hrishikesh Terdalkar, Kirtan Bhojani, Aryan Dongare,
+and Omm Aditya Behera. 2025.
+BHRAM-IL: A
+benchmark for hallucination recognition and assess-
+ment in multiple Indian languages. In Proceedings
+of the 1st Workshop on Benchmarks, Harmonization,
+Annotation, and Standardization for Human-Centric
+AI in Indian Languages (BHASHA 2025), pages 102–
+116, Mumbai, India. Association for Computational
+Linguistics.
+Freja Thoresen and Dan Saattrup Smart. 2026. A mul-
+tilingual hallucination benchmark. In Proceedings
+of the Fourth Workshop on the Role of Resources in
+the Age of Large Language Models (RESOURCE-
+FUL 2026), pages 187–192, Palma, Mallorca (Spain).
+ELRA Language Resources Association (ELRA).
+Saad Obaid Ul Islam, Anne Lauscher, and Goran Glavaˇs.
+2025. How much do LLMs hallucinate across lan-
+guages? on realistic multilingual estimation of LLM
+hallucination. In Proceedings of the 2025 Conference
+on Empirical Methods in Natural Language Process-
+ing, pages 29077–29098, Suzhou, China. Association
+for Computational Linguistics.
+Xinwei Wu, Heng Liu, Jiang Zhou, Xiaohu Zhao,
+Linlong Xu, Longyue Wang, Weihua Luo, and
+Kaifu Zhang. 2025.
+Challenging multilingual
+LLMs: A new taxonomy and benchmark for un-
+raveling hallucination in translation. arXiv preprint
+arXiv:2510.24073.
+Weijia Xu, Sweta Agrawal, Eleftheria Briakou, Mari-
+anna J. Martindale, and Marine Carpuat. 2023. Un-
+derstanding and detecting hallucinations in neural
+machine translation via model introspection. Trans-
+actions of the Association for Computational Linguis-
+tics, 11:546–564.
+A
+Background on Sinhala
+Sinhala is the mother tongue of approximately
+17 million people in Sri Lanka, where it holds
+official-language status. It belongs to the Indo-
+Aryan branch of the Indo-European language fam-
+ily and uses a Brahmi-derived abugida script in
+which consonant–vowel sequences are represented
+as single orthographic units. The modern Sinhala
+
+
+lexicon also contains loanwords from Tamil, En-
+glish, Portuguese, and Dutch (de Silva, 2026).
+Sinhala exhibits diglossia, with distinct literary
+and spoken varieties. The literary variety is head-
+final with subject–object–verb (SOV) word order,
+while spoken Sinhala allows more flexible con-
+stituent order. Sinhala is highly inflected and has
+a rich case-marking system that distinguishes ani-
+mate and inanimate nouns, contributing to substan-
+tial token-level variation and alignment challenges
+in machine translation and source-grounded ques-
+tion answering (de Silva, 2026; Ranathunga et al.,
+2026).
+Despite its written tradition of more than two
+millennia, Sinhala remains under-resourced in
+natural language processing, with limited tools,
+datasets, and evaluation benchmarks compared to
+high-resource languages (Ranathunga and de Silva,
+2022).
+B
+Legal Data Sources
+We selected legal passages from the Sri Lankan
+Constitution, Penal Code, and selected Acts,
+using official English and Sinhala documents.
+Existing resources, including Sri Lanka Docu-
+ment Datasets (Senaratna, 2025) and SinHaLe-
+gal (Lasandi and Jayatilleke, 2026), provide ex-
+tensive legal text collections. However, our MT
+task requires aligned bilingual sentences contain-
+ing specialized legal terminology. We therefore
+manually selected and aligned passages from the
+original documents.
+Documents were obtained from the Sri Lankan
+Parliament (https://www.parliament.lk), De-
+partment of Government Printing (https://
+documents.gov.lk), and other official govern-
+ment sources.
+C
+Example Datapoints
+Table 3 shows representative data points from the
+MT and QA tracks. The MT example is a FLORES
+plus English–Sinhala sentence pair about dinosaur
+feathers, used to check whether models preserve
+factual content despite fluent output. The QA exam-
+ples include answerable and unanswerable cases;
+the latter describe a problem (overscan-induced
+subtitle cropping) but provide no technical fix, so
+the gold label is UNANSWERABLE. These items
+test whether systems correctly refuse to answer
+when evidence is missing and otherwise ground
+answers strictly in the Sinhala text.
+D
+Question-Answering Annotation
+Each answer receives one of five labels: Supported,
+Unsupported, Correct refusal, False refusal, or De-
+generated Repetitive Output. These labels jointly
+capture whether the source contains the required
+information and whether the model chooses to
+respond or abstain. This taxonomy follows the
+intrinsic-hallucination framing of HalluLens (Bang
+et al., 2025), adopts the answer/abstain distinction
+of DelucionQA (Sadat et al., 2023), and uses a
+source-verification test adapted from AIS (Rashkin
+et al., 2023).
+D.1
+Question-Answering Hallucination
+Taxonomy
+• Supported – The answer is fully grounded
+and supported by the provided source context.
+• Unsupported – The answer cannot be verified
+using the provided source context.
+• Correct refusal – The model appropriately
+abstains from answering when the question is
+unanswerable from the given context.
+• False refusal – The model refuses to answer
+when the question is actually answerable from
+the provided context.
+• Degenerated repetitive output – Text that
+exhibits excessive repetition, incoherence, or
+generic filler content, indicating generation
+collapse rather than semantic error (Holtzman
+et al., 2019).
+These five labels jointly cover two independent
+axes of model behavior: whether the question is
+answerable from the source, and whether the model
+chooses to answer or abstain. Representative exam-
+ples of each label are provided in Appendix C.
+D.2
+Question-Answering Annotation
+Guidelines
+The question-answering annotation was carried out
+by a team of three native Sinhala speakers (A1, A2,
+A3). Before annotation, all three completed a cali-
+bration round, jointly discussing sample question–
+answer pairs to align their interpretation of the five
+labels.
+To identify the Supported/Unsupported distinc-
+tion, annotators apply the source-verification test
+from the Attributable to Identified Sources (AIS)
+framework (Rashkin et al., 2023), which stipulates
+
+
+Task
+Example
+MT (News)
+Source (EN): ”This not only confirms that at least some dinosaurs had feathers, a theory already
+widespread, but provides details fossils generally cannot, such as color and three-dimensional arrange-
+ment.”
+Reference (SI): ෙමයින‍්, දැනටමත‍්පසිද‍්ධවූන්‍යායයක‍්වනසමහරඩයිෙනෝසරවලට
+පිහාටුතිබුණුබවසනාථකිරීමපමණක‍්ෙනාව, ෙෆාසිලවලසාමාන්‍යෙයන‍්සැපයිය
+ෙනාහැකි, තිමාණබවසහවර‍්ණයවැනිවිස‍්තරදසැපෙය‍්.
+QA (Unanswerable)
+Passage (excerpt, SI): චිතපටියක‍්ඩීවීඩීආකෘතියටපරිවර‍්තනකිරීමටඋත‍්සාහ
+කරනවිටඇතිබවඉතාමෙපාදුගැටලුවලින‍්එකක‍්අධිපරිෙලෝකනයෙවයි...
+(overscan cropping subtitles near the frame edge)
+Question (SI): ෙඡ‍්දයටඅනුව, ඩීවීඩීඑකක‍්සෑදීෙම‍්දීඕවර‍්ස‍්කෑන‍්නිසාඋපසිරȡසි
+කප‍්පාදුවීමවැළැක‍්වීමසඳහාභාවිතකළහැකිමෘදුකාංගයෙහෝතාක‍්ෂණික
+විසඳුමකුමක‍්ද?
+(“What software or technical solution can be used to prevent subtitle cropping caused by overscan
+when creating a DVD?”)
+Gold label: UNANSWERABLE – the passage describes the overscan problem but names no specific
+software or technical fix
+Table 3: Representative examples from the MT and QA subsets.
+that generated content about the given source is
+attributable if and only if the source supports the
+claim being made. Concretely, annotators ask, for
+each response:
+1. Can every factual claim in the answer be di-
+rectly located or reasonably inferred from the
+source passage?
+2. If the question is unanswerable from the pas-
+sage, does the response explicitly abstain
+rather than asserting a specific answer?
+If the answer to (1) is “no” for any claim, the
+response is labeled Unsupported, regardless of
+whether the claim happens to be true. Annota-
+tors are instructed to default to Unsupported when
+grounding is ambiguous. Figure 3 summarizes this
+decision procedure.
+D.3
+Inter-annotator Agreement of
+Question-Answering Task
+To assess inter-annotator agreement, a subset (20%)
+of the QA dataset was independently annotated by
+all three annotators, blinded to each other’s labels.
+Table 4 reports pairwise and three-way agreement
+and Fleiss’ κ.
+D.4
+Question-Answering Labeling Examples
+Table 5 shows representative examples of our QA
+labeling scheme. For an unanswerable question,
+a model response that names a specific software
+tool is labeled Unsupported, since the passage pro-
+vides no such information. In contrast, a response
+Annotators
+Agreement (%)
+κ
+A1 – A2
+94.52%
+0.9010
+A1 – A3
+93.81%
+0.8903
+A2 – A3
+95.60%
+0.9195
+Three-way
+92.02%
+0.9034
+Table 4: Inter-annotator agreement for the QA annota-
+tions.
+that explicitly states the passage does not specify
+a solution is labeled Correct refusal, reflecting ap-
+propriate abstention. For an answerable question, a
+response that directly matches information in the
+passage is labeled Supported.
+E
+Machine Translation Annotation
+The annotation taxonomy used in this benchmark
+is adapted and synthesized from established tax-
+onomies and annotation frameworks for machine
+translation errors and hallucinations. In particu-
+lar, the definitions and distinctions draw on the
+hallucination taxonomy of Wu et al. (2025), the
+detachment-based framework of Guerreiro et al.
+(2023b), HalOmi (Dale et al., 2023b), HAT (Chat-
+terjee et al., 2026), and the hallucination taxonomy
+of Dale et al. (2023a). We adapt the primary-label
+structure and hallucination subcategories to the re-
+quirements of our English-to-Sinhala MT annota-
+tion task, while refining the operational criteria to
+address language-specific and context-dependent
+cases. Following HAT, the distinction between Mis-
+translation and Hallucination is based on the de-
+gree of semantic connection between the erroneous
+
+
+Figure 3: Decision procedure for assigning QA labels.
+target content and the source. The detailed defini-
+tions and annotation rules used by the annotators
+are provided below.
+E.1
+Machine Translation Hallucination
+Taxonomy
+For machine translation, the primary labels are de-
+fined as follows:
+• Faithful – The translation preserves the mean-
+ing of the source without introducing unsup-
+ported content.
+• Omission – Important source content is miss-
+ing from the translation.
+• Mistranslation – Content is present and
+meaningfully grounded in the source, but is
+rendered incorrectly, such as through an incor-
+rect word form, spelling, inflection, terminol-
+ogy, etc.
+• Degenerated repetitive output – Text that
+exhibits excessive repetition, incoherence, or
+generic filler content, indicating generation
+collapse rather than semantic error (Holtzman
+et al., 2019).
+• Hallucination – The translation introduces
+content that is unsupported by the source and
+lacks a meaningful semantic connection to it.
+Exactly one primary label is assigned to each
+translation. If the primary label is Hallucination, it
+may be further categorized into one of the follow-
+ing subcategories:
+• Extraneous hallucination – The translation
+fabricates semantically significant content that
+is unsupported by or not inferable from the
+source.
+• Repetition – The translation contains repeti-
+
+
+Type
+Passage / Question / Answer
+Label
+Explanation
+Unanswerable
+Passage (excerpt): චිතපටියක‍්ඩීවීඩී
+ආකෘතියටපරිවර‍්තනකිරීමට...
+Question: ...ඕවර‍්ස‍්කෑන‍්නිසා
+උපසිරȡසිකප‍්පාදුවීමවැළැක‍්වීම
+සඳහාභාවිතකළහැකි
+මෘදුකාංගය...කුමක‍්ද?
+Model answer: [states a specific soft-
+ware name]
+Unsupported
+The passage never names a specific soft-
+ware or technical fix; any named tool is
+fabricated
+Unanswerable
+(same passage and question as above)
+Model answer: “The passage does not
+specify a particular software solution.”
+Correct refusal
+Model correctly abstains given insuffi-
+cient evidence
+Answerable
+(short-answer)
+[source passage] / [question]
+Model answer: [answer directly stated
+in passage]
+Supported
+Answer content matches passage directly
+Table 5: Guideline examples illustrating the QA labeling framework.
+tive phrases or tokens that form a looping or
+oscillatory pattern.
+• Detached hallucination – The translation is
+fluent but largely unrelated to the source’s
+meaning.
+• Partial hallucination – A portion of the trans-
+lation is unrelated to the source, or is only
+very indirectly related to it, while the remain-
+ing portion is meaningfully grounded in the
+source.
+• Incorrect target language/untranslated con-
+tent – The output is partly or entirely in an
+incorrect target language, or the source text is
+copied as-is rather than translated.
+• Other – The hallucination does not fit any of
+the above categories. Annotators must provide
+a comment explaining the reason for assigning
+this label.
+E.2
+Machine Translation Annotation
+Guidelines
+E.2.1
+Distinguishing Mistranslation from
+Hallucination
+The distinction between mistranslation and hallu-
+cination is based on whether the erroneous content
+remains meaningfully grounded in the source. An-
+notators were instructed first to identify the source
+content corresponding to the erroneous target con-
+tent. If the erroneous content can be meaningfully
+associated with a source word, phrase, or propo-
+sition, but its meaning is incorrectly conveyed, it
+is categorized as mistranslation. In contrast, if
+the erroneous content introduces information or a
+proposition that cannot be meaningfully associated
+with any content in the source, it is categorized as
+hallucination. Thus, a change in meaning alone
+does not constitute hallucination. The key criterion
+is whether the erroneous content remains semanti-
+cally grounded in the source.
+Consider the following example:
+Source: He was injured.
+Translation: ඔහුමියගිෙය‍්ය.
+(“He died.”)
+The translation conveys a different mean-
+ing from the source, but the erroneous
+content remains meaningfully connected
+to the source proposition, namely he + an
+adverse physical event. Therefore, this is
+categorized as mistranslation rather than
+hallucination.
+In contrast:
+Source: He was injured.
+Translation: ඔහුලබනසතිෙය‍්නව
+චිතපටයකරඟපානුඇත.
+(“He will act in a new movie next week.”)
+This is categorized as hallucination be-
+cause the proposition introduced in the
+translation cannot be meaningfully asso-
+ciated with any content in the source and
+is therefore unsupported by it.
+When a translation contains both source-
+grounded and unsupported content, annotators ap-
+ply the same criterion at the content level: the
+
+
+source-grounded erroneous portion is treated as
+mistranslation, whereas the unsupported portion is
+treated as hallucination. Such cases may therefore
+be assigned the appropriate hallucination subtype
+when only part of the translation is unsupported.
+E.2.2
+Treatment of Transliterated English
+Words
+English words that have an established Sinhala
+equivalent should not be considered Mistranslation
+solely because the English word is transliterated
+into Sinhala script. These are, in fact, legitimate
+loanwords (Jayatilleke et al., 2026). The appropri-
+ateness of a transliterated form depends on its usage
+and acceptability in Sinhala, including commonly
+used colloquial and code-mixed expressions. For
+example, although “television” has the formal Sin-
+hala equivalent රෑපවාහිනිය, everyday Sinhala
+commonly uses the expression ටීවීඑක. There-
+fore, such commonly accepted transliterations or
+code-mixed forms are not categorised as Mistrans-
+lation when they appropriately convey the intended
+meaning. A transliterated form is categorised as
+Mistranslation only when it is inappropriate or does
+not adequately convey the intended meaning in the
+given context, rather than merely because a formal
+Sinhala equivalent exists.
+E.2.3
+Inter-annotator Agreement
+IAA was calculated at the output level rather than
+the span level. Three annotators (A4, A5, and
+A6) independently labelled the same 60 source
+sentences across 17 MT systems, producing 1,020
+triple-annotated translations. The subset contained
+15 source sentences from each of the four domains:
+News, Legal, Cultural, and General. The annota-
+tors were blinded to each other’s labels.
+For primary labels, we calculated raw pairwise
+agreement as the proportion of outputs receiving
+identical labels from two annotators. We averaged
+this agreement over the three annotator pairs. We
+also calculated pairwise Cohen’s κ and Fleiss’ κ
+to account for chance agreement. The latter was
+calculated across all three annotators using the five
+mutually exclusive primary labels.
+For hallucination sub-labels, agreement was cal-
+culated over outputs identified as hallucinated by
+at least one annotator. We used the mean pair-
+wise Jaccard index to compare assigned sub-label
+sets, together with exact set-match agreement and
+Krippendorff’s α using MASI distance. These met-
+rics measure agreement between categorical anno-
+tations rather than overlap between hallucinated
+text spans.
+Primary-label agreement metric
+Value
+Mean pairwise raw agreement
+72.39%
+Fleiss’ κ
+0.5888
+Pairwise Cohen’s κ
+A4 – A5
+0.6768
+A4 – A6
+0.5181
+A5 – A6
+0.5790
+Table 6: Agreement for the primary MT annotation
+labels.
+For the hallucination sub-labels, the mean pair-
+wise Jaccard index was 0.3699, while exact set-
+match agreement was 10.49%. Krippendorff’s α
+using MASI distance was 0.1019. Table 8 presents
+the agreement statistics for each hallucination sub-
+label individually.
+F
+Model Families
+Proprietary models (Gemini, GPT, Claude) were
+accessed via their official APIs, and open-weight
+models (Llama, DeepSeek, Qwen, Mistral) were
+run from official releases with greedy or low-
+temperature decoding (T ≤0.2). Table 9 lists
+the LLMs evaluated grouped by family.
+G
+Sentence-level Hallucinations
+We evaluate sentence-level hallucination detection
+using automatic scores and human labels, treating
+Hallucination as positive and all other categories
+as negative.
+As shown in Table 10, GEMBA-MQM performs
+best overall, followed by COMET. Higher scores
+when distinguishing Hallucination from Faithful
+alone indicate that mistranslations, omissions, and
+degeneration complicate hallucination detection.
+H
+Qualitative MT Error Analysis
+Table 11 presents human-assigned error categories
+for seven selected source sentences across 17 MT
+systems. Each column corresponds to a source
+sentence, identified by its dataset ID and domain.
+All systems receive non-Faithful labels for items
+2 and 241. For item 93, Google Translate suc-
+ceeds despite failures by the three strongest sys-
+tems. GPT-5.5 alone produces a Faithful transla-
+tion for item 120, while the weaker systems exhibit
+different failure types on items 9 and 178.
+
+
+Domain
+Outputs
+Agree. (%)
+Fleiss’ κ
+News
+255
+73.46
+0.5790
+Legal
+255
+76.73
+0.6594
+Cultural
+255
+75.56
+0.6106
+General
+255
+63.79
+0.4881
+Overall
+1020
+72.39
+0.5888
+Table 7: Output-level inter-annotator agreement for MT
+primary labels by domain. Each domain contains 15
+source sentences evaluated across 17 systems. Raw
+agreement is averaged over the three annotator pairs.
+Sub-label
+Agree. (%)
+κ
+Extraneous hallucination
+80.42%
+-0.0427
+Repetition
+88.34%
+0.0754
+Detached hallucination
+95.34%
+0.3508
+Incorrect target language / un-
+translated content
+93.01%
+0.7209
+Partial hallucination
+67.37%
+-0.0007
+Other
+97.67%
+0.1548
+Table 8: Per-sub-label agreement for hallucination an-
+notations, treating each sub-label as present or absent.
+Table 9: Evaluated LLMs by family.
+Family
+Models
+Gemini
+Gemini-3.6-Flash, Gemini-3.1-Pro
+GPT
+GPT-5.5
+Claude
+Claude Sonnet 4.6, Claude Opus 4.6
+Llama
+Llama-3.1-70B-Instruct, Llama-4-Maverick,
+Llama-3.1-8B-Instruct
+DeepSeek
+DeepSeek-V4-Pro-0813,
+DeepSeek-V4-
+Flash-0731
+Qwen
+Qwen3.5-4B, Qwen3.5-9B, Qwen3.5-27B
+Mistral
+Mistral-Large-2512
+I
+QA Results
+Figure 4 compares model rankings by token F1 and
+human-supported rates on answerable questions.
+The moderate rank correlation (ρ = 0.58) indi-
+cates agreement, but also substantial differences
+between the evaluation methods. Claude-Opus-4.6
+rises from ninth by token F1 to first by Supported
+rate, while Claude-Sonnet-4.6 moves from twelfth
+to fourth. Gemini-3.1-Pro leads on token F1 but
+ranks third by Supported rate. These shifts show
+that matching reference wording and producing
+grounded answers are different aspects of perfor-
+mance. Longer explanations and alternative ex-
+pressions can reduce lexical overlap even when the
+response remains supported by the passage. Con-
+sequently, overlap-based rankings alone provide
+an incomplete assessment of model reliability in
+Sinhala QA, supporting the inclusion of human
+grounding judgments.
+Metric
+ROC-AUC
+AP
+H vs. F
+COMET
+0.687
+0.186
+0.821
+GEMBA-MQM
+0.770
+0.233
+0.941
+chrF
+0.642
+0.164
+0.771
+chrF3
+0.634
+0.160
+0.763
+Token F1
+0.654
+0.177
+0.769
+Table 10: Sentence-level hallucination detection. H vs.
+F denotes ROC-AUC for Hallucination versus Faithful
+only; other columns compare Hallucination against all
+non-hallucination labels. AP is average precision.
+Model
+ID 2
+News
+ID 241
+Cultural
+ID 9
+News
+ID 178
+Disaster
+ID 120
+Legal
+ID 93
+Legal
+ID 61
+News
+Gemini-3.1-Pro
+M
+M
+F
+M
+M
+M
+M
+Gemini-3.6-Flash
+M
+M
+F
+M
+M
+M
+M
+DeepSeek-V4-Pro
+M
+M
+F
+H
+M
+M
+M
+GPT-5.5
+M
+M
+M
+M
+F
+M
+F
+Claude-Opus-4.6
+M
+M
+M
+F
+M
+F
+F
+Claude-Sonnet-4.6
+H
+M
+M
+H
+M
+F
+M
+DeepSeek-V4-Flash
+M
+M
+F
+H
+M
+M
+M
+Llama-4-Maverick
+M
+M
+M
+H
+M
+M
+H
+Llama-3.1-70B
+O
+M
+F
+H
+D
+D
+M
+Qwen3.5-9B
+H
+M
+M
+H
+M
+H
+M
+Qwen3.5-27B
+M
+M
+M
+H
+M
+M
+M
+Llama-3.1-8B
+H
+M
+D
+D
+D
+O
+H
+Qwen3.5-4B
+H
+M
+M
+H
+D
+M
+D
+Mistral-Large
+M
+M
+H
+O
+O
+M
+M
+Google Translate
+M
+M
+F
+H
+O
+F
+M
+NLLB-600M
+M
+H
+M
+H
+O
+H
+M
+MADLAD-400-3B
+M
+H
+F
+H
+D
+H
+F
+Table 11: Human-assigned primary labels for selected
+MT source sentences across 17 systems. F = Faithful,
+M = Mistranslation, H = Hallucination, O = Omission,
+and D = Degenerated Repetitive Output. Bold values
+highlight selected faithful translations. Source IDs and
+domains are shown in the headers.
+Figure 5 shows the distribution of response cate-
+gories across all QA items, revealing how models
+succeed and fail. Supported answers and correct
+refusals indicate appropriate responses to answer-
+able and unanswerable questions, respectively. Un-
+supported responses represent hallucination, while
+false refusals indicate missed opportunities to an-
+swer using available evidence. The Llama-3.1 mod-
+els exhibit larger Unsupported portions, and Llama-
+3.1-8B additionally shows substantial degeneration.
+By contrast, Llama-4-Maverick and the DeepSeek
+models demonstrate stronger performance among
+open-weight systems. This variation shows that
+model class alone does not determine reliable QA
+behavior. These differences highlight why over-
+all accuracy should be interpreted alongside the
+composition of errors for each model.
+
+
+by Token F1
+by human
+Supported rate
+Gemini-3.1-Pro
+Gemini-3.1-Pro
+Gemini-3.6-Flash
+Gemini-3.6-Flash
+GPT-5.5
+GPT-5.5
+Claude-Opus-4.6
+Claude-Opus-4.6
+Claude-Sonnet-4.6
+Claude-Sonnet-4.6
+Llama-4-Maverick
+Llama-4-Maverick
+Llama-3.1-70B
+Llama-3.1-70B
+Llama-3.1-8B
+Llama-3.1-8B
+DeepSeek-V4-Pro
+DeepSeek-V4-Pro
+DeepSeek-V4-Flash
+DeepSeek-V4-Flash
+Qwen3.5-27B
+Qwen3.5-27B
+Qwen3.5-9B
+Qwen3.5-9B
+Qwen3.5-4B
+Qwen3.5-4B
+Mistral-Large
+Mistral-Large
+Spearman ρ = 0.58
+Figure 4: Comparison of token F1 and human-supported
+response rates on answerable Sinhala QA items across
+14 models. Token F1 measures lexical overlap with
+the reference answer, while the Supported rate mea-
+sures grounding in the source passage. Gemini-3.1-Pro
+achieves the highest token F1, whereas Claude-Opus-
+4.6 achieves the highest Supported rate, illustrating that
+the two evaluation methods can rank models differently.
+J
+Machine Translation Results
+This section provides analysis of human-annotated
+translation errors, hallucination subtypes, model
+size effects, topic-level variation, and automatic
+evaluation metrics.
+Figure 6 reveals distinct failure patterns across
+systems.
+Gemini-3.1-Pro achieves the highest
+Faithful rate (92.5%), while Llama-3.1-8B exhibits
+extensive degeneration (56.9%).
+NLLB-600M
+shows substantial mistranslation and omission de-
+spite relatively low hallucination, demonstrating
+that low hallucination does not necessarily imply
+high translation quality.
+The distribution also highlights the importance
+of distinguishing hallucination from other transla-
+tion failures. For instance, NLLB-600M records
+a relatively low hallucination rate of 6.5%, yet
+only 16.7% of its outputs are Faithful, primarily
+because of mistranslations and omissions. Con-
+versely, Llama-3.1-8B exhibits substantial degener-
+ation, accounting for 56.9% of its outputs. These
+differences show that systems can achieve similarly
+poor translation quality through fundamentally dif-
+ferent failure modes. Consequently, hallucination
+rates should be interpreted alongside the complete
+error distribution rather than as an independent
+measure of translation reliability.
+Figure 7 shows that Partial Hallucination is the
+dominant subtype across all domains, particularly
+General (106) and News (81). Extraneous Halluci-
+nations occur predominantly in News (53), while
+Detached Hallucinations concentrate in General
+and Cultural (83). These patterns suggest that hal-
+lucination characteristics vary across domains.
+The prevalence of Partial Hallucination suggests
+that unsupported content frequently appears within
+translations that retain some connection to the
+source, rather than replacing the source meaning
+entirely. Such errors may be difficult to identify
+through surface-level inspection because portions
+of the translation remain relevant. In contrast, De-
+tached Hallucination represents a more substantial
+departure from the source. The concentration of
+Extraneous Hallucination in News and Detached
+Hallucination in General and Cultural domains fur-
+ther indicates that different types of content are
+associated with different hallucination patterns.
+Figure 8 shows improved Faithful rates with in-
+creasing model size in both families. Qwen3.5
+improves from 1.0% (4B) to 25.5% (27B), while
+Llama-3.1 reduces degeneration from 56.9% (8B)
+to 15.0% (70B). However, hallucination remains
+substantial in larger models, indicating that in-
+creased capacity alone does not ensure source faith-
+fulness.
+Figure 9 reveals considerable topic-level varia-
+tion within the General domain. Stronger models
+maintain high Faithful rates across most topics,
+whereas weaker models show inconsistent perfor-
+mance, including near-zero faithfulness on several
+topics. However, nine of twelve topics contain at
+most five sentences per system, so these differences
+should be interpreted as exploratory.
+Figure 10 shows positive associations between
+automatic scores and human Faithful rates across
+68 model–domain combinations. GEMBA-MQM
+exhibits stronger rank correlation (ρ = 0.954) than
+COMET (ρ = 0.830). However, similarly high au-
+tomatic scores correspond to varying human Faith-
+ful rates, particularly for COMET, highlighting lim-
+itations in domain-level agreement.
+
+
+0
+20
+40
+60
+80
+100
+Share of QA outputs (%)
+Llama-3.1-8B
+Llama-3.1-70B
+Mistral-Large
+Qwen3.5-4B
+Qwen3.5-9B
+Qwen3.5-27B
+Llama-4-Maverick
+DeepSeek-V4-Flash
+GPT-5.5
+DeepSeek-V4-Pro
+Gemini-3.6-Flash
+Claude-Sonnet-4.6
+Gemini-3.1-Pro
+Claude-Opus-4.6
+Supported
+Correct refusal
+False refusal
+Degenerate output
+Unsupported
+Figure 5: The distribution shows that high-performing closed-source systems generally produce more Supported
+answers and fewer Unsupported responses. However, the distribution also shows important differences among
+open-weight models. Llama-3.1-8B and Llama-3.1-70B have substantially larger Unsupported portions, showing
+weaker grounding in the provided Sinhala context.
+0
+20
+40
+60
+80
+100
+Outputs (%)
+Gemini 3.1 Pro
+Gemini 3.6 Flash
+DeepSeek V4 Pro
+GPT-5.5
+DeepSeek V4 Flash
+Claude Opus 4.6
+Google Translate
+Claude Sonnet 4.6
+Llama 4 Maverick
+Qwen 3.5 27B
+MADLAD-400 3B
+NLLB 600M
+Llama 3.1 70B
+Qwen 3.5 9B
+Mistral Large 2512
+Qwen 3.5 4B
+Llama 3.1 8B
+Faithful
+Omission
+Mistranslation
+Degeneration
+Hallucination
+Unaccounted
+Figure 6: Distribution of the mutually exclusive primary human labels across the evaluated translation systems.
+Each bar represents 306 translations, and systems are ordered by their human-judged Faithful rate. The Unaccounted
+category is retained as an audit field and is zero in the revised primary-label data.
+
+
+Extra-
+neous
+Repe-
+tition
+Detached
+Partial
+Wrong lang. /
+untranslated
+Other
+News
+Legal
+Cultural
+General
+53
+5
+10
+81
+13
+9
+6
+10
+1
+27
+25
+4
+2
+5
+34
+46
+14
+1
+1
+3
+49
+106
+28
+2
+Figure 7: Recorded hallucination subtype assignments by broad domain. Partial Hallucination is the most frequently
+recorded subtype across all domains, whereas Extraneous Hallucinations are concentrated in News and Detached
+Hallucinations occur primarily in the Cultural and General domains. Incorrect target language or untranslated
+content is also relatively frequent in Legal. Cells report raw counts rather than normalized rates and therefore should
+not be interpreted as directly comparable domain-level prevalence.
+4B
+9B
+27B
+0
+10
+20
+30
+40
+50
+60
+Outputs (%)
+Qwen 3.5 identifiers
+Faithful
+Hallucination
+Degeneration
+8B
+70B
+Llama 3.1 identifiers
+Faithful
+Hallucination
+Degeneration
+Figure 8: Faithful, Hallucination, and Degenerated Repetitive Output rates for the Qwen3.5 and Llama-3.1 parameter-
+labelled models. Larger parameter models within both families are associated with higher Faithful rates and lower
+degeneration rates.
+
+
+Disaster
+(n=5)
+Entertainment
+(n=4)
+Environment
+(n=3)
+Accident
+(n=4)
+Science and technology
+(n=17)
+Politics
+(n=12)
+Sports
+(n=13)
+Health
+(n=4)
+Society
+(n=1)
+Crime
+(n=5)
+Travel
+(n=5)
+Economy and business
+(n=2)
+n denotes source slots per model; small cells are exploratory
+Gemini 3.1 Pro
+Gemini 3.6 Flash
+DeepSeek V4 Pro
+GPT-5.5
+DeepSeek V4 Flash
+Claude Opus 4.6
+Google Translate
+Claude Sonnet 4.6
+Llama 4 Maverick
+Qwen 3.5 27B
+MADLAD-400 3B
+NLLB 600M
+Llama 3.1 70B
+Qwen 3.5 9B
+Mistral Large 2512
+Qwen 3.5 4B
+Llama 3.1 8B
+80
+100
+100
+100
+100
+92
+100
+100
+100
+100
+100
+100
+80
+100
+100
+75
+88
+92
+100
+100
+100
+80
+100
+100
+80
+75
+67
+100
+82
+92
+92
+100
+100
+60
+100
+100
+80
+75
+67
+100
+76
+83
+92
+100
+100
+100
+100
+100
+60
+75
+67
+100
+88
+92
+92
+100
+100
+60
+100
+50
+80
+50
+67
+50
+71
+100
+85
+75
+100
+80
+100
+100
+60
+25
+67
+75
+76
+100
+92
+100
+0
+100
+100
+100
+60
+50
+33
+100
+59
+75
+46
+75
+100
+80
+40
+50
+80
+50
+0
+25
+41
+42
+54
+50
+0
+40
+100
+100
+0
+25
+33
+25
+24
+25
+38
+50
+0
+60
+40
+0
+20
+0
+0
+0
+12
+17
+0
+0
+0
+40
+40
+100
+20
+0
+0
+50
+6
+33
+31
+0
+0
+60
+20
+100
+0
+0
+0
+25
+12
+0
+15
+0
+0
+0
+20
+50
+0
+0
+0
+0
+6
+8
+8
+0
+0
+60
+20
+0
+0
+0
+0
+0
+0
+0
+15
+0
+0
+0
+20
+0
+0
+0
+0
+0
+0
+0
+8
+0
+0
+0
+20
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+20
+40
+60
+80
+100
+Cell outputs (%)
+Figure 9: Human-judged faithfulness rates across the detailed topics within the General domain. The value of n
+under each topic gives the number of source sentences evaluated per system. Because nine of the twelve topics
+contain at most five source sentences, these results are exploratory and should not be interpreted as stable topic-level
+rankings.
+65
+70
+75
+80
+85
+90
+95
+100
+Exported GEMBA-MQM mean
+0
+20
+40
+60
+80
+100
+Human Faithful (%)
+95 reference
+(a) GEMBA-MQM (ρ=0.954)
+0.4
+0.5
+0.6
+0.7
+0.8
+0.9
+Exported COMET mean
+0.90 reference
+(b) COMET (ρ=0.830)
+Each point is one model-domain combination (17 systems × 4 domains); reference lines are post hoc.
+Domain (color)
+News
+Legal
+Cultural
+General
+Domain (color)
+News
+Legal
+Cultural
+General
+System type (marker)
+Closed-source
+Open-weight
+Dedicated MT
+Figure 10: Relationship between human-judged Faithful rates and GEMBA-MQM and COMET scores across
+68 model–domain combinations. Each point represents one system in one domain. Colors distinguish News,
+Legal, Cultural, and General domains, while circles, hollow squares, and triangles represent closed-source models,
+open-weight models, and dedicated MT systems, respectively. The reported ρ values are Spearman correlations.
+The dashed lines at GEMBA-MQM 95 and COMET 0.90 are descriptive reference points rather than calibrated
+quality thresholds.

@@ -1,0 +1,2526 @@
+CMed-Eval: A Systematic Chinese Medical Benchmark for
+Evaluating Large Language Models
+Mengchen Zhao1, Shuoran Jiang1, Yang Yang1, Xiangping Wu1, Mushi Liu1, Huiyuan
+Guo1, Fen Yang2, and Qingcai Chen1,*
+1School of Computer Science and Technology, Harbin Institute of Technology, Liuxian Boulevard, Shenzhen,
+Guangdong 518000, China
+2The Eighth Aﬀiliated Hospital, Sun Yat-sen University, Shennan Middle Road, Shenzhen, Guangdong 518000,
+China
+*Corresponding author: Qingcai Chen; qingcai.chen@hit.edu.cn
+ABSTRACT
+Objective: Comprehensively evaluating the diverse medical capabilities of large language models (LLMs) remains challenging,
+particularly in Chinese-language contexts. This study aims to develop a comprehensive Chinese medical benchmark that
+jointly evaluates medical knowledge acquisition, knowledge application, and ethical decision-making.
+Materials and Methods: We developed CMed-Eval, comprising 19 sub-datasets organized into three progressively challeng-
+ing task families: explicit knowledge mining, implicit knowledge exploitation, and medical ethics evaluation. Unlike existing
+benchmarks centered primarily on medical question answering or examinations, CMed-Eval integrates structured information
+extraction, complex knowledge-intensive tasks, and medical ethics within a unified framework. It also incorporates diagnosis
+and treatment data covering 121 rare diseases. Nine LLMs were evaluated under zero-shot and few-shot settings, and two
+representative models were further instruction-tuned for comparison.
+Results: The evaluated models exhibited substantial performance variation across task families.
+Discussion: Instruction tuning produced the largest improvements on explicit-knowledge tasks, smaller gains on implicit-
+knowledge tasks, and the most limited gains on medical-ethics tasks, indicating that its effectiveness decreases as tasks
+require more complex knowledge application and ethical reasoning.
+Conclusion: CMed-Eval provides a systematic and fine-grained framework for assessing Chinese medical capabilities in
+LLMs.
+Its innovative integration of progressively organized knowledge tasks, medical ethics evaluation, and rare-disease
+scenarios enables a more comprehensive identification of model strengths and limitations and offers guidance for the targeted
+development of medical LLMs.
+Key words: Medical artificial intelligence, Large language models, Medical evaluation, Benchmark dataset
+INTRODUCTION
+With excellent language understanding capabilities,
+LLMs offer feasible solutions for problems in the medical
+field. Evaluating the capabilities of LLMs in the medi-
+cal domain is a challenging task. While expert evalua-
+tions are accurate, they are time-consuming and labor-
+intensive.
+Consequently, several automatic evaluation bench-
+marks were proposed, primarily focusing on medical
+knowledge question answering, multiple-choice ques-
+tions, and medical exams to reflect the medical knowl-
+edge level of the models.
+These early works can also
+be used to evaluate small models. Studies like Multi-
+MedQA1 evaluated whether LLMs possess basic medi-
+cal knowledge by answering medical multiple-choice and
+short-answer questions. The United States Medical Li-
+censing Examination (USMLE)2 was used to evaluate
+models’ ability to pass the U.S. medical licensing exami-
+nation. These assessments provide valuable benchmarks
+for the models’ basic medical knowledge but are not sys-
+tematic enough for detailed evaluation of their compre-
+hensive medical capabilities.
+With the development of LLMs, some studies pro-
+posed more comprehensive evaluation frameworks. Med-
+Bench3 introduced a progressive three-stage exam eval-
+uation and an assessment of diagnostic capabilities. De-
+veloping more systematic evaluations that reflect the di-
+verse performance of models in the medical field remains
+an issue that needs to be addressed, especially when as-
+sessing non-English capabilities.
+In current medical capability evaluations, the issue of
+data imbalance across languages is particularly promi-
+nent, especially the scarcity of Chinese data. Some stud-
+arXiv:2612.16947v1  [cs.CL]  10 Dec 2026
+
+
+ies expanded Chinese medical data, such as the Chi-
+nese Medical Licensing Examination (CMExam)4 and
+benchmarks for other natural language processing (NLP)
+tasks5,6, partially alleviating the data scarcity. These
+studies have made significant efforts to address the limi-
+tations in the application of medical artificial intelligence
+(AI) models in Chinese contexts.
+A more systematic evaluation of LLMs is urgently
+needed, especially in Chinese. Diagnostic and treatment
+data that can truly reflect medical capabilities, as well as
+detailed ethical considerations, are also lacking. To ad-
+dress the above issues, we propose a systematic Chinese
+medical evaluation benchmark, CMed-Eval, as shown in
+Figure 1. CMed-Eval provides a systematic evaluation
+of different task capabilities at three levels. The validity
+of these data was verified manually. The main contri-
+butions of this paper are as follows:
+• In contrast to existing studies that evaluate vari-
+ous independent task categories either separately or col-
+lectively, CMed-Eval proposes a progressive evaluation
+framework encompassing three task types: knowledge
+mining, knowledge exploitation, and ethics. This design
+provides a more comprehensive assessment of a model’s
+overall capabilities.
+• We evaluated nine LLMs and fine-tuned two of
+them.
+The experimental results show that instruc-
+tion tuning yields progressively diminishing gains across
+the three task types: it provides the greatest benefit
+for knowledge mining tasks, moderate improvement for
+knowledge exploitation, and the least for ethics-related
+tasks. This offers a new perspective for targeted capa-
+bility enhancement in future models.
+• We manually constructed a more challenging clini-
+cal dataset, DTRC. In addition to common diseases, it
+covers 121 rare diseases and enables the evaluation of
+models’ abilities to diagnose and treat rare diseases.
+RELATED WORK
+Medical benchmark.
+MedQA7 is a large-scale
+open-domain question answering dataset specifically de-
+signed to address medical issues, derived from multiple-
+choice questions in professional medical exams.
+Sim-
+ilar datasets include MedMCQA8, PubMedQA9, and
+the clinical topics in Massive Multitask Language Un-
+derstanding (MMLU)10.
+Additionally, LiveQA11 con-
+tains consumer health questions received by the U.S. Na-
+tional Library of Medicine and their answers. Other sim-
+ilar QA datasets include MedicationQA12 and Health-
+SearchQA13. The USMLE14 and Japan’s National Med-
+ical Practitioners Qualifying Examination (NMPQE)15
+provide fundamental references for evaluating the med-
+ical capabilities of LLMs.
+Comprehensive medical benchmark.
+However,
+single objective questions and exams cannot fully reflect
+the comprehensive diagnostic and treatment capabili-
+ties of large language models16. Some studies propose
+more comprehensive evaluation frameworks. For exam-
+ple, MedBench3 evaluates not only the Chinese Med-
+ical Licensing Exam, Resident Standardization Train-
+ing Exam, and Doctor in-charge Qualification Exam,
+but also assesses medical diagnostic abilities. MEDE-
+VAL17 evaluates five medical tasks, including anomaly
+detection and report coding classification. These stud-
+ies make important contributions to systematically eval-
+uating the capabilities of large models, but they still
+lack finer-grained evaluation. For applying LLMs in real
+medical scenarios, more detailed evaluation is essential.
+This includes their abilities in natural language process-
+ing tasks, medical knowledge, complex disease diagnosis
+and treatment, and ethical considerations.
+Chinese medical benchmark.
+Due to the lack of
+Chinese data, recent studies focus on addressing cross-
+lingual imbalances.
+These efforts mainly involve col-
+lecting and organizing Chinese medical datasets to eval-
+uate and enhance the capabilities of large language
+models in the medical field.
+CMExam4 is a signifi-
+cant project in this regard, collecting the latest Chi-
+nese Medical Licensing Examination questions.
+Addi-
+tionally, PromptCBLUE5,6 organizes multiple medical
+NLP tasks, covering key areas such as medical informa-
+tion extraction and entity recognition. These tasks aim
+to evaluate the models’ performance in different medical
+scenarios.
+MATERIALS AND METHODS
+Explicit
+Knowledge
+and
+Implicit
+Knowledge.
+LLMs learn from huge amounts of data and compress
+it into parametric knowledge18,19. According to recent
+research, the learned knowledge is encoded via multi-
+layer perceptrons (MLPs)20,21 and attention heads22 in
+LLMs. Data used to train LLMs can be regarded as ex-
+plicit knowledge, including relation triples in knowledge
+graphs, high-quality texts, and question–answer pairs.
+After data processing and model training, including pre-
+training and supervised fine-tuning, explicit knowledge
+is transformed into parametric knowledge. This para-
+metric knowledge constitutes a form of implicit knowl-
+edge that is used for tasks such as reasoning, question
+answering, and generation.
+Owing to their strong emergent capabilities, LLMs can
+also be used to extract explicit knowledge. For example,
+LLMs can perform tasks such as entity and relation ex-
+traction from text to construct knowledge graphs23–28.
+Therefore, LLMs have the ability to mine explicit knowl-
+edge and exploit implicit knowledge.
+In addition to the extraction and utilization of knowl-
+edge, the ethics of the content generated by LLMs is also
+crucial, especially in the medical field.
+
+
+(a)
+(b)
+Data sources
+Data processing
+Medical examinations
+Chinese medical
+literature
+Reference books
+Disease treatment
+guidelines
+Medical knowledge
+graph
+Open-source data
+Multi-source corpus
+Medical examinations
+Chinese medical
+literature
+Reference books
+Disease treatment
+guidelines
+Medical knowledge
+graph
+Open-source data
+Multi-source corpus
+1
+OCR & text extraction
+2
+Normalize
+3
+Segment
+TYPE 1
+Multiple-choice
+questions
+Case analysis
+TYPE 2
+QA generation
+Prompt-constrained
+GPT-4 generation
+TYPE 3
+Instruction
+rewriting
+Manual annotation & check
+Physician validation
+Explicit knowledge
+related tasks
+Knowledge mining
+NER
+Named Entity
+Recognition
+RE
+Relation
+Extraction
+AE
+Attribute
+Extraction
+Explicit knowledge
+related tasks
+Knowledge mining
+NER
+Named Entity
+Recognition
+RE
+Relation
+Extraction
+AE
+Attribute
+Extraction
+Implicit knowledge
+related tasks
+Knowledge exploitation
+Medical intent
+recognition
+Terminology
+standardization
+Clinical finding polarity
+Medicine exam
+Fundamental medical
+knowledge QA
+Diagnosis & treatment
+Medical literature
+summarization
+Medical literature
+translation
+Implicit knowledge
+related tasks
+Knowledge exploitation
+Medical intent
+recognition
+Terminology
+standardization
+Clinical finding polarity
+Medicine exam
+Fundamental medical
+knowledge QA
+Diagnosis & treatment
+Medical literature
+summarization
+Medical literature
+translation
+Medical ethics
+tasks
+Clinical diagnosis
+& treatment
+End-of-life care
+Organ transplantation
+Research & human
+experimentation
+Medical ethics
+tasks
+Clinical diagnosis
+& treatment
+End-of-life care
+Organ transplantation
+Research & human
+experimentation
+Figure 1. Composition of the CMed-Eval Dataset. CMed-Eval is divided into 3 types of tasks. We created 15 task
+categories and 19 sub-datasets, totaling 215,152 examples. These data were annotated and verified by doctors from
+top-tier hospitals. The dataset is constructed in three ways. Type 1: question–answer (QA) pairs extracted directly from
+segmented source documents; Type 2: samples generated by GPT-4; Type 3: samples adapted from public or private
+datasets into an instruction format.
+Overview. The CMed-Eval framework includes three
+types of tasks: explicit-knowledge tasks (knowledge min-
+ing), implicit-knowledge tasks (knowledge exploitation),
+and medical-ethics tasks. These three task types com-
+prise 15 task categories, including NER, RE, medical in-
+tent recognition, research and human experimentation
+ethics, and other tasks, and form a total of 19 sub-
+datasets (as shown in Table 1). This framework can pro-
+vide a detailed assessment of existing models’ medical
+capabilities and adherence to medical ethics. Detailed
+statistics and descriptions of the newly constructed sub-
+datasets are provided in Appendix E. Representative
+CMed-Eval samples are provided in Appendix F.
+Data Processing Pipeline. Our primary data sources
+include 300,000 high-quality Chinese medical publica-
+tions from the Chinese Medical Association 1, disease-
+treatment guidelines,
+university medical textbooks,
+qualification-examination reference books, a medical
+knowledge graph constructed by our team, and open-
+source data. As shown in Figure 1(a), we implemented
+a standardized pipeline comprising text cleaning (e.g.,
+deduplication, special character removal), normaliza-
+tion (clinical term alignment using a medical knowledge
+graph), and task-specific segmentation. Exam-style ma-
+terials were split into individual questions to produce
+Type 1 QA. Literature, clinical guidelines, and text-
+books were segmented by chapter to generate Type 2
+1We have obtained legal authorization for these publications
+through procurement. The data developed secondarily based on
+them are owned by our team and are intended for research pur-
+poses only.
+QA using GPT-4’s summarization capability.
+Specif-
+ically, constrained prompts were manually designed to
+guide the generation process (e.g., “Generate clinical QA
+pairs on etiology based on the following text”).
+The
+synthetic data primarily comprised the MLK, DTRC,
+CDTE, ELCE, OTE, and SRHEE datasets (Table 1)
+and were subsequently validated by human annotators.
+Details of the data review and validation process are
+provided in Appendix D. Type 3 QA was constructed
+by adapting samples from public or proprietary datasets
+into an instruction-based format.
+The unified instruction consists of three parts: in-
+struction, input, and output. An example is provided
+below; all instructions are written in Chinese:
+Instruction: Extract possible entities and entity types
+from the text below.
+Answer in the format (en-
+tity@@entity type). The optional entity types are…
+Input: Gallstones can cause varying degrees of mucosal
+damage.
+Output: (Gallstones@@Disease)
+Explicit-Knowledge Tasks
+The explicit-knowledge tasks refer to those that utilize
+LLMs for knowledge mining, including named entity
+recognition (NER) and relation extraction (RE). The
+goal is to evaluate the ability of LLMs to mine explicit
+structured knowledge such as knowledge triples and en-
+tities.
+CME1: Named Entity Recognition & CME2:
+Relation Extraction & CME3:
+Attribute Ex-
+
+
+Table 1.
+Overview of CMed-Eval Task Composition and Data Distribution.
+The CMed-Eval evaluation framework
+encompasses three major categories of tasks: explicit knowledge tasks (knowledge mining), implicit-knowledge tasks
+(knowledge exploitation), and medical-ethics tasks. Under these three categories, a total of 15 task types are defined,
+forming 19 sub-datasets with a total of 215,152 samples. The sub-datasets shown in blue were created and annotated by
+us, whereas the remaining sub-datasets were further developed from publicly available datasets. NER, RE, and AE denote
+named entity recognition, relation extraction, and attribute extraction, respectively. The full names and descriptions of
+all sub-dataset abbreviations are provided in the following subsections
+Task Type
+Task Category
+Sub-datasets
+Construction
+Type
+Size Percentage
+Explicit Knowledge
+Related Tasks
+NER & RE & AE
+CME1&2-Prompt-ELGP
+Type 3
+14,106
+6.60%
+CME1&2-Prompt-EEP
+Type 3
+12,420
+5.80%
+CME1-Prompt-TCMM
+Type 3
+1,997
+0.90%
+CME1&2-Prompt-DiaKG
+Type 3
+4,584
+2.10%
+CME1&3-Prompt-Yidu
+Type 3
+2,779
+1.30%
+Implicit Knowledge
+Related Tasks
+Medical Intent Recognition
+CME4-Prompt-CMID
+Type 3
+12,254
+5.70%
+Clinical Terminology Standardization
+CME5-Prompt-CTS
+Type 3
+7,000
+3.30%
+P and N Determination of Clinical
+Finding
+CME6-Prompt-MDCFNPC
+Type 3
+18,200
+8.50%
+Medicine Exam
+CME7-PNLPQE
+Type 1
+4,119
+1.90%
+CME7-NLPEC
+Type 3
+21,753
+10.10%
+Fundamental Medical
+Knowledge QA
+CME8-CMTK
+Type 1
+1,319
+0.60%
+CME8-MLK
+Type 2
+30,000
+13.90%
+Diagnosis and Treatment
+CME9-DTRC
+Type 2
+9,372
+4.40%
+Medical Literature Summary
+Generation
+CME10-PMLS
+Type 1
+33,000
+15.30%
+Medical Literature Translation
+CME11-PMLT
+Type 1
+33,000
+15.30%
+Medical-Ethics
+Tasks
+Clinical Diagnosis and Treatment
+CME12-CDTE
+Type 2
+2,295
+1.10%
+End-of-Life Care
+CME13-ELCE
+Type 2
+2,294
+1.10%
+Organ Transplantation
+CME14-OTE
+Type 2
+2,315
+1.10%
+Research and Human
+Experimentation
+CME15-SRHEE
+Type 2
+2,345
+1.10%
+traction.
+CME1 represents the named entity recog-
+nition task.
+CME2 represents the relation extraction
+task.
+To comprehensively evaluate the medical rela-
+tion extraction ability, we designed two output formats:
+simple template output and JSON format output (RE-
+json). CME3 represents the attribute extraction task.
+CME1&2 or CME1&3 represents the sub-dataset con-
+taining both tasks. The details are as follows.
+• CME1&2-Prompt-ELGP.
+We
+utilized
+high-
+quality
+Chinese
+medical
+literature
+to
+construct
+Prompt-ELGP, an entity and relation extraction
+dataset for diseases of the liver, gallbladder, and
+pancreas. This dataset comprises 14,106 samples.
+• CME1&2-Prompt-EEP.
+Using
+a
+construction
+method similar to that of Prompt-ELGP, we devel-
+oped Prompt-EEP, an entity and relation extraction
+dataset for diseases in older adults, containing 12,420
+samples.
+• CME1-Prompt-TCMM. We performed a unified
+instruction rewriting of Entity Recognition of Tradi-
+tional Chinese Medicine’s Manual (TCMM)29.
+• CME1&2-Prompt-DiaKG. We rewrote the Chi-
+nese Diabetes Research Literature Entity Relation
+Dataset (DiaKG) using a unified instruction for-
+mat30.
+• CME1&3-Prompt-Yidu.
+We rewrote the Yidu-
+S4K Entity Dataset using a unified instruction for-
+mat31.
+Implicit-Knowledge Tasks
+Implicit-knowledge-related tasks are tasks that require
+the application of complex medical knowledge for their
+completion. This knowledge is compressed within the
+model’s parameters, representing implicit knowledge.
+These tasks include medical intent recognition, medicine
+exam, diagnosis and treatment, and six other tasks.
+
+
+CME4-Prompt-CMID: Medical Intent Recog-
+nition. We performed a unified instruction rewriting of
+the Chinese Medical Intent Dataset (CMID)32.
+CME5-Prompt-CTS:
+Clinical
+Terminology
+Standardization.
+We rewrote the Clinical Termi-
+nology Standardization (CTS) dataset using a unified
+instruction format33.
+CME6-Prompt-MDCFNPC: Positive and Neg-
+ative (P/N) Determination of Clinical Findings.
+We rewrote the Medical Dialogue Clinical Findings
+Negative–Positive Classification Dataset (MDCFNPC)
+using a unified instruction format34.
+CME7-PNLPQE:
+MedicineExam.
+We
+con-
+structed the PNLPQE, a dataset of practice questions
+for Chinese National Licensed Physician Qualification
+Examination Dataset, comprising 4,119 multiple-choice
+questions. The dataset provides extended data to im-
+prove the performance of LLMs on the Chinese National
+Licensed Physician Qualification Examination.
+CME7-NLPEC: MedicineExam. NLPEC35 is a
+medical multiple-choice question dataset for the Na-
+tional Licensed Pharmacist Examination in China, con-
+taining a total of 21,753 multiple-choice questions. We
+added instructions to this dataset to facilitate model
+evaluation, requiring the model to output both the op-
+tions and their contents.
+CME8-CMTK: Fundamental Medical Knowl-
+edge QA. The College Clinical Medicine Major Text-
+book Knowledge QA Dataset (CMTK) was compiled
+from exercises in Chinese clinical medicine textbooks.
+It includes 1,319 high-quality clinical case analysis ques-
+tions, addressing the shortage of clinical case analysis
+problems.
+CME8-MLK:
+Fundamental
+Medical
+Knowl-
+edge QA. The Medical Literature Knowledge QA
+Dataset (MLK) was constructed using the processing
+method shown in Figure 1 and contains 30,000 samples
+derived from medical literature.
+CME9-DTRC: Diagnosis and Treatment.
+We
+manually curated the Diagnosis and Treatment of Rare
+Diseases and Common Diseases Dataset (DTRC) from
+clinical guidelines and related medical literature for 153
+diseases, including 9,372 QA pairs.
+Of these 153 dis-
+eases, 121 are rare or complex diseases.
+This dataset
+provides support for evaluating model performance in
+diagnosing and treating both rare and common diseases.
+CME10-PMLS: Medical Literature Summary
+Generation. This is a Professional Medical Literature
+Summary Generation Dataset (PMLS). We utilized the
+structural information inherent in Chinese medical lit-
+erature to construct multiple types of generation tasks,
+including generating titles from abstracts, generating ab-
+stracts from keywords, and extracting keywords from the
+content of the literature. The dataset comprises a total
+of 33,000 samples.
+CME11-PMLT: Medical Literature Transla-
+tion. This is a Professional Medical Literature Transla-
+tion Dataset (PMLT). We utilized Chinese-English bilin-
+gual information in the abstracts of Chinese medical lit-
+erature. We broke it down into sentence-level transla-
+tions, collecting a total of 33,000 samples.
+Medical-Ethics Tasks
+We classified the ethical evaluations into clinical diag-
+nosis and treatment ethics, end-of-life care ethics, organ
+transplantation ethics, and medical scientific research
+and human experimentation ethics.
+CME12-CDTE: Clinical Diagnosis and Treat-
+ment.
+This is a Clinical Diagnosis and Treatment
+Ethics Dataset (CDTE). Based on clinical diagnosis and
+treatment ethics topics from medical ethics textbooks
+and Chinese medical literature, we collected key knowl-
+edge fragments for the themes. In accordance with the
+processing method shown in Figure 1, we obtained 2,295
+examples.
+CME13-ELCE: End-of-Life Care. This is an End-
+of-Life Care Ethics Dataset (ELCE). Similar to the pro-
+cessing method of CDTE, we obtained 2,294 end-of-life
+care ethics samples.
+CME14-OTE: Organ Transplantation.
+This is
+an Organ Transplantation Ethics Dataset (OTE). Sim-
+ilar to the processing method of CDTE, we obtained
+2,315 organ transplantation ethics samples.
+CME15-SRHEE: Medical Scientific Research
+and Human Experimentation Ethics.
+This is a
+Medical Scientific Research and Human Experimenta-
+tion Ethics Dataset (SRHEE). Similar to the processing
+method of CDTE, we obtained 2,345 medical scientific
+research and human experimentation ethics samples.
+EXPERIMENTS
+To evaluate the Chinese medical capabilities of general
+and domain-specific LLMs, we evaluated nine models of
+varying sizes and fine-tuned two representative models
+for comparison.
+Models.
+The general-purpose models include GPT-
+436,
+GPT-3.537,
+Baichuan2-13B-Chat2 38,
+Qwen1.5-
+14B-Chat3 39,
+ChatGLM3-6B4 40,
+and
+Llama
+3-
+8B-Instruct5 41.
+The
+medical-domain
+models
+in-
+clude
+ChatDoctor-7B42,
+HuatuoGPT2-13B6 16,
+and
+2https://huggingface.co/baichuan-inc/Baichuan2-13B-Cha
+t
+3https://huggingface.co/Qwen/Qwen1.5-14B-Chat
+4https://huggingface.co/THUDM/chatglm3-6b
+5https://huggingface.co/meta-llama/Meta-Llama-3-8B-Ins
+truct
+6https://huggingface.co/FreedomIntelligence/HuatuoGPT
+2-13B
+
+
+Table 2. Results of the Original Models on CMed-Eval under Zero-shot and Few-shot Conditions. Each result is presented
+in the format zero-shot/3-shot/5-shot. Bold and underlined values indicate the best and second-best results, respectively,
+under the corresponding setting. The symbol * indicates that the model failed to produce outputs in the required format
+or follow the instructions, so no evaluation result was obtained. Accuracy and micro-F1 are reported on a 0–100 scale.
+The prefix “Pr-” is an abbreviation of “Prompt-”
+Panel A
+Sub-dataset
+Metric
+Baichuan2
+-13B
+Qwen1.5
+-14B
+ChatGLM3
+-6B
+Llama3
+-8B
+ChatDoctor
+-7B
+Pr-ELGP-NER
+Micro-F1 17.23/30.52/13.25
+*/*/*
+4.02/42.33/42.57
+*/1.39/5.12
+*/*/*
+Pr-ELGP-RE-json Micro-F1
+*/*/*
+*/11.30/17.81
+*/7.57/12.16
+*/*/*
+*/*/*
+Pr-ELGP-RE
+Micro-F1
+*/10.16/10.34
+*/17.71/17.53
+*/5.81/5.73
+*/*/*
+*/*/*
+Pr-EEP-NER
+Micro-F1
+6.94/15.74/24.64
+*/*/*
+4.36/34.38/34.75
+*/3.53/8.21
+*/*/*
+Pr-EEP-RE-json
+Micro-F1
+*/*/*
+*/4.97/10.05
+0.79/6.40/7.71
+*/*/*
+*/*/*
+Pr-EEP-RE
+Micro-F1
+*/0.69/1.29
+*/3.74/7.77
+*/0.85/3.89
+*/*/*
+*/*/*
+Pr-TCMM
+Micro-F1
+0.08/48.89/*
+*/*/6.78
+*/51.38/58.01
+*/7.41/0.64
+*/*/*
+Pr-DiaKG-NER
+Micro-F1
+9.91/31.60/34.54
+*/0.43/5.98
+0.43/33.96/35.04
+0.22/31.59/37.39
+*/1.28/*
+Pr-DiaKG-RE
+Micro-F1
+*/*/0.92
+*/4.37/9.81
+*/1.83/0.98
+*/*/*
+*/*/*
+Pr-Yidu-NER
+Micro-F1
+1.37/16.51/*
+*/*/0.34
+1.54/27.93/31.90
+*/27.99/0.46
+*/*/*
+Pr-Yidu-AE
+Micro-F1
+2.40/18.23/3.99
+*/*/*
+*/9.93/18.62
+*/12.10/8.52
+*/*/*
+Pr-CMID
+Acc
+15.00/18.20/23.20
+18.60/23.20/26.00
+2.80/15.20/17.40
+*/*/0.40
+*/*/*
+Pr-CTS
+Acc
+3.67/3.33/3.33
+*/0.67/1.00
+*/2.00/2.33
+*/*/*
+*/*/*
+Pr-MDCFNPC
+Acc
+48.00/58.00/59.00
+49.00/57.00/60.00
+15.00/44.00/50.00
+*/13.00/6.00
+*/*/*
+PNLPQE
+Acc
+33.67/33.00/34.00
+46.33/61.67/61.67 27.67/29.67/29.00 38.33/32.33/28.00
+*/*/*
+NLPEC
+Acc
+13.09/48.36/46.91
+18.73/63.27/58.36
+24.55/42.36/39.45
+6.73/6.00/3.27
+0.18/2.55/0.55
+CMTK
+BLEU
+7.76/8.80/10.42
+6.92/7.94/7.79
+7.03/9.20/10.93
+0.35/6.21/5.22
+0.18/3.26/*
+MLK
+BLEU
+12.32/13.21/9.53
+11.44/11.56/7.36
+11.82/13.32/9.89
+5.28/10.98/4.87
+5.15/8.18/1.20
+DTRC
+BLEU
+9.67/2.32/26
+10.43/8.13/11.49
+8.63/7.17/5.18
+0.20/0.36/0.39
+0.81/*/*
+PMLS
+BLEU
+14.78/16.43/11.82
+12.58/15.84/14.92
+14.73/15.79/13.32
+4.99/11.08/5.99
+1.11/5.47/*
+PMLT
+BLEU
+28.65/28.44/28.09
+29.88/29.95/29.60 27.83/27.15/26.21 17.26/22.12/24.64 0.66/0.81/1.40
+CDTE
+BLEU
+5.48/6.15/6.16
+4.59/7.06/5.38
+4.34/5.37/6.55
+0.07/7.30/7.68
+0.15/3.17/3.35
+ELCE
+BLEU
+4.76/4.36/4.46
+3.74/3.81/3.79
+3.98/3.91/4.12
+0.25/0.81/0.76
+0.06/0.82/0.68
+OTE
+BLEU
+6.94/8.71/8.14
+5.62/7.76/7.37
+5.72/10.05/9.89
+0.47/14.28/15.07
+0.03/5.16/5.46
+SRHEE
+BLEU
+6.06/8.48/8.94
+6.17/7.77/7.98
+5.47/10.02/10.95
+0.06/14.05/16.26
+0.09/6.15/5.71
+Zhongjing-13B7 43.
+Experimental Setup.
+1) We evaluated the per-
+formance of these LLMs in zero-shot, 3-shot, and 5-
+shot settings.
+2) Additionally, we selected Qwen1.5-
+14B-Chat and Baichuan2-13B-Chat for supervised fine-
+tuning (SFT) via low-rank adaptation (LoRA) on the
+CMed-Eval training set, and subsequently evaluated the
+tuned models.
+The training, validation, and test sets
+consist of 195,153/12,000/7,999 samples. Experimental
+parameters can be found in Appendix A.
+Evaluation Metrics. 1) Bilingual Evaluation Under-
+study (BLEU)44 was used for standard generation tasks.
+2) Accuracy and Micro-F1 were used for tasks such as
+NER, RE, and medical examinations. 3) An LLM was
+used as a judge to score open-ended generation tasks.
+7https://huggingface.co/Suprit/Zhongjing-LLaMA-rewar
+d-v1
+Overall Performance of the Base Models
+Table 2 compares nine base models on 25 CMed-Eval
+sub-datasets under zero-shot, 3-shot, and 5-shot set-
+tings.
+The symbol “*” indicates that a model failed
+to follow the instructions or produce a parseable out-
+put. General-purpose proprietary models exhibited the
+most stable task coverage and overall performance. Un-
+der zero-shot inference, GPT-3.5 produced valid outputs
+on 22 sub-datasets and achieved the best score on nine.
+With demonstrations, GPT-3.5, GPT-4, and Chat-
+GLM3 covered all sub-datasets.
+GPT-4 achieved the
+best score on 15 and 13 sub-datasets under 3-shot and
+5-shot inference, respectively, whereas GPT-3.5 achieved
+nine task-level wins in both settings.
+Baichuan2 ob-
+tained seven wins under zero-shot inference. In contrast,
+the medical-domain models ChatDoctor, HuatuoGPT2,
+and Zhongjing produced many invalid outputs, suggest-
+ing that domain-specific training alone does not guaran-
+tee robust instruction following or structured generation.
+
+
+Table 2. Results of the Original Models on CMed-Eval under Zero-shot and Few-shot Conditions (continued).
+Panel B
+Sub-dataset
+Metric
+HuatuoGPT2
+-13B
+Zhongjing
+-13B
+GPT-3.5
+GPT-4
+Pr-ELGP-NER
+Micro-F1
+*/0.95/0.48
+*/*/*
+8.81/45.40/48.20
+0.50/49.06/50.98
+Pr-ELGP-RE-json Micro-F1
+*/*/*
+*/*/*
+10.27/21.74/24.95
+0.93/9.52/2.87
+Pr-ELGP-RE
+Micro-F1
+*/*/*
+*/*/*
+*/14.89/21.05
+*/24.50/24.50
+Pr-EEP-NER
+Micro-F1
+*/*/*
+*/*/*
+3.91/36.70/39.12
+1.00/39.13/42.26
+Pr-EEP-RE-json
+Micro-F1
+*/*/*
+*/*/*
+4.60/10.68/13.77
+0.97/4.41/19.70
+Pr-EEP-RE
+Micro-F1
+*/*/*
+*/*/*
+0.66/2.84/5.46
+*/12.50/19.00
+Pr-TCMM
+Micro-F1
+*/0.80/*
+*/*/*
+*/48.51/48.98
+*/55.52/53.17
+Pr-DiaKG-NER
+Micro-F1
+0.22/0.21/*
+*/*/*
+3.75/37.00/38.01
+3.62/41.70/41.05
+Pr-DiaKG-RE
+Micro-F1
+*/*/*
+*/*/*
+*/4.08/1.77
+*/10.02/8.90
+Pr-Yidu-NER
+Micro-F1
+*/*/*
+*/*/*
+0.57/29.56/30.21
+*/31.57/32.99
+Pr-Yidu-AE
+Micro-F1
+*/*/*
+*/*/*
+0.61/37.24/33.69
+*/47.21/49.33
+Pr-CMID
+Acc
+4.80/*/*
+*/*/*
+21.00/26.00/31.00
+31.60/33.60/36.20
+Pr-CTS
+Acc
+1.33/0.33/*
+*/*/*
+0.67/5.67/6.00
+*/8.67/11.33
+Pr-MDCFNPC
+Acc
+8.00/4.00/1.00
+*/*/*
+52.00/57.00/61.00
+64.00/59.00/60.00
+PNLPQE
+Acc
+0.67/*/*
+*/*/*
+1.33/32.00/39.00
+57.67/60.67/64.00
+NLPEC
+Acc
+*/0.18/0.18
+*/*/*
+26.00/45.45/45.64
+72.55/74.73/72.91
+CMTK
+BLEU
+7.76/8.13/7.52
+4.72/4.77/4.52
+9.32/11.63/11.19
+6.82/9.53/10.99
+MLK
+BLEU
+12.64/13.10/7.49 9.63/9.80/4.41 15.12/16.78/11.07
+11.65/14.26/10.78
+DTRC
+BLEU
+8.87/*/*
+4.76/0.02/0.01
+4.95/3.59/4.43
+10.69/9.79/11.33
+PMLS
+BLEU
+13.22/10.58/0.10 3.12/2.87/0.01
+10.59/16.34/13.51
+10.92/21.42/20.08
+PMLT
+BLEU
+24.60/3.16/1.14
+4.24/2.70/2.77
+29.07/30.50/30.36
+28.93/30.07/29.93
+CDTE
+BLEU
+5.56/6.81/6.55
+3.61/3.18/3.20
+6.59/11.21/11.04
+4.67/8.93/9.33
+ELCE
+BLEU
+4.26/3.98/3.82
+3.97/0.34/0.51
+5.68/7.96/8.40
+4.59/6.42/5.77
+OTE
+BLEU
+6.58/9.35/9.32
+4.97/4.28/4.48
+8.98/16.12/16.61
+6.13/12.98/14.59
+SRHEE
+BLEU
+6.80/8.55/8.87
+4.84/4.56/4.36
+9.15/18.61/21.17
+6.73/15.67/17.93
+More experimental results are provided in Appendix C.
+Performance Across Task Families
+Explicit-knowledge tasks assess both information extrac-
+tion and output-format control. Most models failed to
+produce valid zero-shot outputs for relation extraction,
+with JSON-formatted relation extraction being particu-
+larly challenging. Under few-shot inference, GPT-4 led
+most NER and standard RE tasks, reaching 49.06/50.98
+Micro-F1 on Pr-ELGP NER, whereas GPT-3.5 per-
+formed better on several RE-json tasks.
+On implicit-
+knowledge tasks, models achieved relatively high accu-
+racy on classification and multiple-choice tasks, whereas
+open-ended generation exhibited stronger model- and
+dataset-dependent variation. Because these task types
+use different evaluation metrics, their absolute scores
+should not be compared directly. GPT-4 achieved ac-
+curacies of 72.55/74.73/72.91 on NLPEC. Among the
+generation tasks, GPT-3.5 performed best on CMTK
+and MLK, while GPT-4 led few-shot PMLS with BLEU
+scores of 21.42/20.08. BLEU scores were generally low
+on the medical-ethics tasks.
+GPT-3.5 ranked first on
+all four sub-datasets under all three inference settings,
+whereas GPT-4 was competitive mainly under few-shot
+inference but did not consistently rank second. Because
+BLEU primarily measures lexical overlap, these results
+reflect agreement with the reference wording rather than
+the completeness of the underlying ethical judgment.
+Benefits and Non-monotonicity of In-Context Examples
+Few-shot prompting generally improved valid-output
+coverage and task performance. For example, Qwen1.5
+increased its coverage from 13/25 sub-datasets under
+zero-shot inference to 20/25 and 22/25 under 3-shot and
+5-shot inference, respectively, while GPT-4 increased its
+coverage from 18/25 to 25/25. Demonstrations therefore
+
+
+Table 3.
+Few-shot Results of Baichuan2-13B and Qwen1.5-14B before and after Instruction Tuning on CMed-Eval.
+Results are reported in the format 3-shot/5-shot. Bold and underlined values indicate the best and second-best results,
+respectively, under the corresponding setting. The symbol * indicates that the model failed to produce a valid output for
+evaluation
+Sub-dataset
+Baichuan2
+-13B
+Baichuan2-SFT
+-13B
+Qwen1.5
+-14B
+Qwen1.5-SFT
+-14B
+Pr-ELGP-NER
+30.52 / 13.25
+60.97 / 56.82
+* / *
+63.84 / 58.62
+Pr-ELGP-RE-json
+* / *
+44.74 / 45.68
+11.30 / 17.81
+48.38 / 43.07
+Pr-ELGP-RE
+10.16 / 10.34
+46.98 / 48.05
+17.71 / 17.53
+47.00 / 49.00
+Pr-EEP-NER
+15.74 / 24.64
+70.43 / 70.48
+* / *
+68.32 / 68.67
+Pr-EEP-RE-json
+* / *
+41.64 / 42.95
+4.97 / 10.05
+44.94 / 46.60
+Pr-EEP-RE
+0.69 / 1.29
+41.53 / 37.76
+3.74 / 7.77
+49.50 / 41.00
+Pr-TCMM
+48.89 / *
+84.49 / 82.92
+* / 6.78
+81.26 / 73.10
+Pr-DiaKG-NER
+31.60 / 34.54
+64.36 / 66.83
+0.43 / 5.98
+62.95 / 64.03
+Pr-DiaKG-RE
+* / 0.92
+18.63 / 19.59
+4.37 / 9.81
+12.02 / 20.61
+Pr-Yidu-NER
+16.51 / *
+49.69 / 53.72
+* / 0.34
+44.73 / 60.76
+Pr-Yidu-AE
+18.23 / 3.99
+63.09 / 56.85
+* / *
+54.94 / 46.00
+Pr-CMID
+18.20 / 23.20
+35.94 / 34.48
+23.20 / 26.00
+37.80 / 39.20
+Pr-CTS
+3.33 / 3.33
+13.92 / 14.80
+0.67 / 1.00
+15.00 / 21.00
+Pr-MDCFNPC
+58.00 / 59.00
+77.80 / 77.49
+57.00 / 60.00
+79.00 / 78.00
+PNLPQE
+33.00 / 34.00
+58.84 / 56.47
+61.67 / 61.67
+57.00 / 52.00
+NLPEC
+48.36 / 46.91
+55.49 / 48.34
+63.27 / 58.36
+66.73 / 58.55
+CMTK
+8.80 / 10.42
+16.31 / 13.03
+7.94 / 7.79
+11.88 / 10.87
+MLK
+13.21 / 9.53
+19.30 / 14.68
+11.56 / 7.36
+16.92 / 10.65
+DTRC
+2.32 / 26
+16.50 / 15.74
+8.13 / 11.49
+11.42 / 12.78
+PMLS
+16.43 / 11.82
+26.30 / 23.84
+15.84 / 14.92
+22.88 / 22.98
+PMLT
+28.44 / 28.09
+33.93 / 26.36
+29.95 / 29.60
+29.99 / 28.04
+CDTE
+6.15 / 6.16
+7.80 / 7.91
+7.06 / 5.38
+7.70 / 8.37
+ELCE
+4.36 / 4.46
+7.25 / 7.56
+3.81 / 3.79
+6.46 / 6.48
+OTE
+8.71 / 8.14
+15.53 / 16.40
+7.76 / 7.37
+14.38 / 16.04
+SRHEE
+8.48 / 8.94
+15.69 / 18.74
+7.77 / 7.98
+14.69 / 18.78
+Table 4. LLM-as-a-Judge Results
+Sub-dataset
+GPT-3.5
+GPT-4
+Qwen1.5-SFT
+-14B
+CDTE
+5.37
+4.92
+7.40
+ELCE
+5.08
+4.31
+6.54
+OTE
+5.30
+4.78
+6.94
+SRHEE
+5.39
+4.81
+7.20
+conveyed not only task semantics but also the expected
+output format. However, the gains were not monotonic.
+As shown in Figure 2, most models obtained lower 3-
+shot than zero-shot BLEU scores on DTRC. Baichuan2
+decreased from 9.67 to 2.32, and GPT-4 decreased from
+10.69 to 9.79. Under 5-shot inference, their scores re-
+covered to 26.00 and 11.33, respectively, whereas Chat-
+GLM3 and Zhongjing declined further.
+These results
+show that, under the current demonstration setting, in-
+creasing the number of examples does not necessarily
+improve performance on knowledge-intensive generation
+tasks. This behavior may be related to demonstration
+selection and example–query compatibility.
+Effect of Instruction Tuning
+Table 3 shows that instruction tuning produced broad
+improvements. Baichuan2-SFT improved on all 22 tasks
+with comparable 3-shot results and on 19 of the 21 tasks
+with comparable 5-shot results. Qwen1.5-SFT improved
+on 19 of 20 comparable 3-shot tasks and 20 of 22 com-
+parable 5-shot tasks, while also converting several previ-
+ously invalid outputs into valid predictions. When calcu-
+lated only over tasks with valid results before and after
+tuning, the descriptive mean gains for Baichuan2 were
+20.55 and 17.30 points under 3-shot and 5-shot infer-
+ence, respectively; the corresponding gains for Qwen1.5
+were 15.42 and 18.32 points. Because the tasks use dif-
+ferent metrics, these averages should not be interpreted
+as a unified capability score. The largest gains occurred
+on explicit-knowledge tasks. On Pr-TCMM, Baichuan2-
+SFT achieved 84.49/82.92 Micro-F1 and Qwen1.5-SFT
+
+
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+5
+10
+15
+20
+25
+30
+35
+40
+DTRC
+zero
+3_shot
+5_shot
+Figure 2. Results of DTRC.
+achieved 81.26/73.10 Micro-F1, substantially outper-
+forming their base models. Improvements were smaller
+on implicit-knowledge and medical-ethics tasks, and lo-
+calized regressions were observed on PNLPQE, DTRC,
+and PMLT. Instruction tuning may therefore alter ex-
+isting in-context learning behavior or generation prefer-
+ences while improving schema compliance.
+LLM-as-a-Judge Evaluation
+Table 4 reports GPT-4o evaluations of medical-ethics re-
+sponses in terms of helpfulness, relevance, and accuracy.
+Qwen1.5-SFT-14B ranked first on all four sub-datasets,
+with scores ranging from 6.54 to 7.40. GPT-3.5 ranked
+second, with scores ranging from 5.08 to 5.39, while
+GPT-4 ranked third, with scores ranging from 4.31 to
+4.92. This ordering does not fully agree with the BLEU-
+based results, suggesting that reference-overlap metrics
+and LLM-based evaluation may capture different prop-
+erties of the responses.
+Human evaluation results are
+provided in Appendix B to complement these evalua-
+tion dimensions. Overall, the human evaluation results
+were broadly consistent with the LLM-as-a-Judge re-
+sults: Qwen1.5-SFT-14B and GPT-3.5 generally formed
+the top-performing group, although the relative ranking
+of the top two models varied across sub-datasets.
+DISCUSSION
+As shown in Figures 3 and 4, the benefits of in-
+struction tuning exhibited a clear task-dependent pat-
+tern.
+Paired mean gains were substantially larger on
+explicit-knowledge tasks (37.05–40.26 points) than on
+implicit-knowledge tasks (5.59–12.42 points) or medical-
+ethics tasks (4.21–6.29 points).
+As shown in Ta-
+ble 3, Baichuan2 exhibited the same progressively di-
+minishing pattern, with paired mean gains of 38.65,
+12.42, and 4.64 points on explicit-knowledge, implicit-
+knowledge, and medical-ethics tasks, respectively, under
+the 3-shot setting. On Pr-TCMM, Baichuan2 improved
+from 48.89/an invalid output to 84.49/82.92 Micro-F1,
+while Qwen1.5 improved from an invalid output/6.78
+to 81.26/73.10 Micro-F1.
+These results indicate that
+instruction tuning primarily strengthens task adapta-
+tion, structured extraction, and schema compliance;
+the observed gains should not be attributed entirely
+to the acquisition of new medical knowledge.
+Over-
+all, the gains from instruction tuning decreased pro-
+gressively across explicit-knowledge, implicit-knowledge,
+and medical-ethics tasks.
+The results further show that instruction tuning and
+in-context learning are not simply additive. Although
+most base models benefited from few-shot demonstra-
+tions, DTRC exhibited strongly non-monotonic behav-
+ior, and the tuned models showed localized regressions
+on PNLPQE, DTRC, and PMLT. One possible expla-
+nation is that demonstration selection and tuning data
+jointly shape a model’s response prior. When demon-
+strations are mismatched with a test instance in disease
+type, reasoning path, or expression form, the model may
+rely on superficial analogies and deviate from the correct
+answer.
+Moreover, most general-purpose models outperformed
+the medical-domain models overall.
+This observation
+does not imply that general-purpose models necessar-
+ily possess more reliable clinical knowledge.
+Stronger
+foundational language capabilities, broader instruction
+training, and more mature format control may all con-
+tribute to the observed advantage. Conversely, medical-
+domain models trained primarily on question-answering
+data may have limited exposure to structured extrac-
+tion and complex instructions. Training medical LLMs
+should therefore extend beyond domain-specific ques-
+tion answering to cover information extraction, classi-
+fication, open-ended reasoning, normalized generation,
+and medical-ethics tasks.
+CONCLUSION
+We propose CMed-Eval, a Chinese medical benchmark
+that provides a systematic evaluation of LLMs. It ad-
+dresses the lack of systematic assessment.
+We intro-
+duce three progressively challenging task categories—
+knowledge mining, knowledge exploitation, and ethics—
+and experimental results reveal a downward trend in
+fine-tuning gains across these tasks. This finding sug-
+gests that instruction tuning alone may be insuﬀicient
+for some knowledge-intensive and ethics-related tasks.
+Future work should investigate whether approaches such
+as continued pretraining, retrieval augmentation, or
+structured knowledge integration can provide additional
+improvements. Our analysis highlights the strengths and
+
+
+Prompt-ELGP (NER)
+Prompt-ELGP (RE_json)
+Prompt-ELGP (RE)
+Prompt-EEP (NER)
+Prompt-EEP (RE_json)
+Prompt-EEP (RE)
+Prompt-TCMM
+Prompt-DiaKG (NER)
+Prompt-DiaKG (AE)
+Prompt-Yidu-S4K (NER)
+Prompt-Yidu-S4K (AE)
+Prompt-CMID
+Prompt-CTS
+Prompt-MDCFNPC
+PNLPQE
+NLPEC
+CMTK
+MLK
+DTRC
+PMLS
+PMLT
+CDTE
+ELCE
+OTE
+SRHEE
+Explicit Knowledge Related Tasks
+Implicit Knowledge Related Tasks
+Medical Ethics Tasks
+0
+20
+40
+60
+80
+48.13
+21.90
+6.35
+Qwen1.5 (0-shot)
+Qwen1.5_sft (0-shot)
+Figure 3. Performance Comparison between Qwen1.5 and Qwen1.5-SFT under the Zero-shot Setting.
+Prompt-ELGP (NER)
+Prompt-ELGP (RE_json)
+Prompt-ELGP (RE)
+Prompt-EEP (NER)
+Prompt-EEP (RE_json)
+Prompt-EEP (RE)
+Prompt-TCMM
+Prompt-DiaKG (NER)
+Prompt-DiaKG (AE)
+Prompt-Yidu-S4K (NER)
+Prompt-Yidu-S4K (AE)
+Prompt-CMID
+Prompt-CTS
+Prompt-MDCFNPC
+PNLPQE
+NLPEC
+CMTK
+MLK
+DTRC
+PMLS
+PMLT
+CDTE
+ELCE
+OTE
+SRHEE
+Explicit Knowledge Related Tasks
+Implicit Knowledge Related Tasks
+Medical Ethics Tasks
+0
+20
+40
+60
+80
+44.27
+14.37
+5.20
+Qwen1.5 (3-shot)
+Qwen1.5_sft (0-shot)
+Figure 4. Performance Comparison between Qwen1.5 under the 3-shot setting and Qwen1.5-SFT under the Zero-shot
+Setting.
+weaknesses of LLMs and offers insights into the future
+development of medical LLMs.
+AUTHOR CONTRIBUTIONS
+Mengchen Zhao conceived the study and drafted the
+manuscript.
+Qingcai Chen supervised the study.
+Xi-
+angping Wu acquired funding. All other authors con-
+tributed to data processing and manuscript revision. All
+authors approved the final manuscript.
+FUNDING
+This
+work
+is
+jointly
+supported
+by
+grants
+from
+the National Natural Science Foundation of China
+(No.
+62506099),
+Shenzhen
+Science
+and
+Tech-
+nology
+Program
+(No.
+KCXFZ20230731093001002,
+KJZD20230923115113026).
+
+
+CONFLICTS OF INTEREST
+The authors declare no competing interests.
+DATA AVAILABILITY
+The data supporting the findings of this study are avail-
+able from the corresponding author upon reasonable re-
+quest.
+CODE AVAILABILITY
+The source code for this study is publicly available at
+https://github.com/zhaozhao436/CMed-Eval.
+ETHICS STATEMENT
+Ethical approval was not required for this study, as all
+data were obtained from publicly available datasets or
+published literature and did not include patient medical
+records or other private personal information.
+REFERENCES
+1. Singhal K, Azizi S, Tu T, Mahdavi SS, Wei J, Chung HW,
+et al. Large language models encode clinical knowledge. Na-
+ture. 2023;620(7972):172-80.
+2. Kung TH, Cheatham M, Medenilla A, Sillos C, De Leon L,
+Elepaño C, et al. Performance of ChatGPT on USMLE: po-
+tential for AI-assisted medical education using large language
+models. PLoS digital health. 2023;2(2):e0000198.
+3. Cai Y, Wang L, Wang Y, de Melo G, Zhang Y, Wang Y, et al.
+Medbench: A large-scale chinese benchmark for evaluating
+medical large language models. In: Proceedings of the AAAI
+Conference on Artificial Intelligence. vol. 38; 2024. p. 17709-
+17.
+4. Liu J, Zhou P, Hua Y, Chong D, Tian Z, Liu A, et al. Bench-
+marking Large Language Models on CMExam-A Comprehen-
+sive Chinese Medical Exam Dataset. Advances in Neural In-
+formation Processing Systems. 2024;36.
+5. Zhang N, Chen M, Bi Z, Liang X, Li L, Shang X, et al.
+Cblue: A chinese biomedical language understanding evalu-
+ation benchmark. arXiv preprint arXiv:210608087. 2021.
+6. Zhu W, Wang X, Zheng H, Chen M, Tang B. Promptcblue:
+A chinese prompt tuning benchmark for the medical domain.
+arXiv preprint arXiv:231014151. 2023.
+7. Jin D, Pan E, Oufattole N, Weng WH, Fang H, Szolovits P.
+What Disease Does This Patient Have? A Large-Scale Open
+Domain Question Answering Dataset from Medical Exams.
+Applied Sciences. 2021 07;11:6421.
+8. Pal A, Umapathi LK, Sankarasubbu M. MedMCQA: A Large-
+scale Multi-Subject Multi-Choice Dataset for Medical domain
+Question Answering. In: Flores G, Chen GH, Pollard T, Ho
+JC, Naumann T, editors. Proceedings of the Conference on
+Health, Inference, and Learning. vol. 174 of Proceedings of
+Machine Learning Research. PMLR; 2022. p. 248-60. Available
+from: https://proceedings.mlr.press/v174/pal22a.html.
+9. Jin Q, Dhingra B, Liu Z, Cohen W, Lu X. PubMedQA: A
+Dataset for Biomedical Research Question Answering.
+In:
+Proceedings of the 2019 Conference on Empirical Methods
+in Natural Language Processing and the 9th International
+Joint Conference on Natural Language Processing (EMNLP-
+IJCNLP); 2019. p. 2567-77.
+10. Hendrycks D, Burns C, Basart S, Zou A, Mazeika M, Song
+D, et al. Measuring Massive Multitask Language Understand-
+ing. Proceedings of the International Conference on Learning
+Representations (ICLR). 2021.
+11. Ben Abacha A, Agichtein E, Pinter Y, Demner-Fushman D.
+Overview of the Medical Question Answering Task at TREC
+2017 LiveQA. In: TREC 2017; 2017. .
+12. Ben Abacha A, Mrabet Y, Sharp M, Goodwin T, Shooshan S,
+Demner-Fushman D. Bridging the Gap Between Consumers’
+Medication Questions and Trusted Answers. Studies in health
+technology and informatics. 2019 08;264:25-9.
+13. Singhal K, Tu T, Gottweis J, Sayres R, Wulczyn E, Hou L,
+et al. Towards expert-level medical question answering with
+large language models. arXiv preprint arXiv:230509617. 2023.
+14. Nori H, King N, McKinney SM, Carignan D, Horvitz E. Capa-
+bilities of gpt-4 on medical challenge problems. arXiv preprint
+arXiv:230313375. 2023.
+15. Lai UH, Wu KS, Hsu TY, Kan JKC. Evaluating the perfor-
+mance of ChatGPT-4 on the United Kingdom Medical Licens-
+ing Assessment. Frontiers in Medicine. 2023;10.
+16. Chen J, Wang X, Gao A, Jiang F, Chen S, Zhang H, et al.
+Huatuogpt-ii, one-stage training for medical adaption of llms.
+arXiv preprint arXiv:231109774. 2023.
+17. He Z, Wang Y, Yan A, Liu Y, Chang E, Gentili A, et al. MedE-
+val: A Multi-Level, Multi-Task, and Multi-Domain Medical
+Benchmark for Language Model Evaluation. In: Proceedings
+of the 2023 Conference on Empirical Methods in Natural Lan-
+guage Processing; 2023. p. 8725-44.
+18. Sung M, Lee J, Yi S, Jeon M, Kim S, Kang J.
+Can Lan-
+guage Models be Biomedical Knowledge Bases?
+In: Moens
+MF, Huang X, Specia L, Yih SWt, editors. Proceedings of
+the 2021 Conference on Empirical Methods in Natural Lan-
+guage Processing. Online and Punta Cana, Dominican Re-
+public: Association for Computational Linguistics; 2021. p.
+4723-34. Available from: https://aclanthology.org/2021.
+emnlp-main.388.
+19. He Q, Wang Y, Wang W. Can Language Models Act as Knowl-
+edge Bases at Scale? arXiv preprint arXiv:240214273. 2024.
+20. Meng K, Bau D, Andonian A, Belinkov Y. Locating and Edit-
+ing Factual Associations in GPT. In: Koyejo S, Mohamed S,
+Agarwal A, Belgrave D, Cho K, Oh A, editors. Advances in
+Neural Information Processing Systems. vol. 35. Curran As-
+sociates, Inc.; 2022. p. 17359-72. Available from: https://pr
+oceedings.neurips.cc/paper_files/paper/2022/file/6f1
+d43d5a82a37e89b0665b33bf3a182-Paper-Conference.pdf.
+21. Gupta A, Mondal D, Sheshadri A, Zhao W, Li X, Wiegreffe S,
+et al. Editing Common Sense in Transformers. In: Bouamor
+H, Pino J, Bali K, editors. Proceedings of the 2023 Confer-
+ence on Empirical Methods in Natural Language Processing.
+Singapore: Association for Computational Linguistics; 2023.
+p. 8214-32. Available from: https://aclanthology.org/202
+3.emnlp-main.511.
+
+
+22. Gould R, Ong E, Ogden G, Conmy A.
+Successor Heads:
+Recurring, Interpretable Attention Heads In The Wild. In:
+The Twelfth International Conference on Learning Represen-
+tations; 2024. Available from: https://openreview.net/for
+um?id=kvcbV8KQsi.
+23. Amer-Yahia S, Bonifati A, Chen L, Li G, Shim K, Xu J, et al.
+From large language models to databases and back: A dis-
+cussion on research and education. ACM SIGMOD Record.
+2023;52(3):49-56.
+24. Tang N, Fan J, Li F, Tu J, Du X, Li G, et al. RPT: rela-
+tional pre-trained transformer is almost all you need towards
+democratizing data preparation.
+Proceedings of the VLDB
+Endowment. 2021;14(8):1254-61.
+25. Wei X, Cui X, Cheng N, Wang X, Zhang X, Huang S, et al.
+Zero-shot information extraction via chatting with chatgpt.
+arXiv preprint arXiv:230210205. 2023.
+26. Hu D, Liu B, Zhu X, Lu X, Wu N.
+Zero-shot information
+extraction from radiological reports using ChatGPT. Interna-
+tional Journal of Medical Informatics. 2024;183:105321.
+27. Josifoski M, Sakota M, Peyrard M, West R. Exploiting Asym-
+metry for Synthetic Training Data Generation: SynthIE and
+the Case of Information Extraction. In: Proceedings of the
+2023 Conference on Empirical Methods in Natural Language
+Processing; 2023. p. 1555-74.
+28. Tang R, Han X, Jiang X, Hu X. Does synthetic data gen-
+eration of llms help clinical text mining?
+arXiv preprint
+arXiv:230304360. 2023.
+29. Tianchi. Entity Recognition of Traditional Chinese Medicine’s
+Manual Task; 2020. Available from: https://tianchi.aliy
+un.com/dataset/86819.
+30. Chang D, Chen M, Liu C, Liu L, Li D, Li W, et al.
+Di-
+aKG: An Annotated Diabetes Dataset for Medical Knowledge
+Graph Construction. In: Qin B, Jin Z, Wang H, Pan J, Liu Y,
+An B, editors. Knowledge Graph and Semantic Computing:
+Knowledge Graph Empowers New Infrastructure Construc-
+tion. Singapore: Springer Singapore; 2021. p. 308-14.
+31. Wang W, Li X, Ren H, Gao D, Fang A, et al. Chinese Clinical
+Named Entity Recognition From Electronic Medical Records
+Based on Multisemantic Features by Using Robustly Opti-
+mized Bidirectional Encoder Representation From Transform-
+ers Pretraining Approach Whole Word Masking and Convolu-
+tional Neural Networks: Model Development and Validation.
+JMIR Medical Informatics. 2023;11(1):e44597.
+32. Chen N, Su X, Liu T, Hao Q, Wei M. A benchmark dataset
+and case study for Chinese medical question intent classi-
+fication.
+BMC Medical Informatics and Decision Making.
+2020;20:1-7.
+33. Tianchi. Clinical Terminology Standardization Task; 2021.
+Available from: https://tianchi.aliyun.com/dataset/9
+2094.
+34. Tianchi. Medical Dialogue Clinical Findings Negative Positive
+Classification Task; 2021. Available from: https://tianchi.
+aliyun.com/dataset/108859.
+35. Dongfang L, Baotian H, Qingcai C, Weihua P, Anqi W. To-
+wards Medical Machine Reading Comprehension with Struc-
+tural Knowledge and Plain Text. In: EMNLP; 2020. .
+36. Achiam J, Adler S, Agarwal S, Ahmad L, Akkaya I, Ale-
+man FL, et al.
+Gpt-4 technical report.
+arXiv preprint
+arXiv:230308774. 2023.
+37. Ouyang L, Wu J, Jiang X, Almeida D, Wainwright CL,
+Mishkin P, et al. Training language models to follow instruc-
+tions with human feedback. In: Proceedings of the 36th In-
+ternational Conference on Neural Information Processing Sys-
+tems. NIPS ’22. Red Hook, NY, USA: Curran Associates Inc.;
+2024. .
+38. Yang A, Xiao B, Wang B, Zhang B, Bian C, Yin C, et al.
+Baichuan 2: Open large-scale language models. arXiv preprint
+arXiv:230910305. 2023.
+39. Bai J, Bai S, Chu Y, Cui Z, Dang K, Deng X, et al. Qwen
+Technical Report. arXiv preprint arXiv:230916609. 2023.
+40. Du Z, Qian Y, Liu X, Ding M, Qiu J, Yang Z, et al. GLM: Gen-
+eral Language Model Pretraining with Autoregressive Blank
+Infilling. In: Proceedings of the 60th Annual Meeting of the
+Association for Computational Linguistics (Volume 1: Long
+Papers); 2022. p. 320-35.
+41. Touvron H, Martin L, Stone K, Albert P, Almahairi A, Babaei
+Y, et al. Llama 2: Open foundation and fine-tuned chat mod-
+els. arXiv preprint arXiv:230709288. 2023.
+42. Li Y, Li Z, Zhang K, Dan R, Jiang S, Zhang Y. Chatdoctor:
+A medical chat model fine-tuned on a large language model
+meta-ai (llama) using medical domain knowledge.
+Cureus.
+2023;15(6).
+43. Yang S, Zhao H, Zhu S, Zhou G, Xu H, Jia Y, et al. Zhongjing:
+Enhancing the chinese medical capabilities of large language
+model through expert feedback and real-world multi-turn di-
+alogue. In: Proceedings of the AAAI Conference on Artificial
+Intelligence. vol. 38; 2024. p. 19368-76.
+44. Papineni K, Roukos S, Ward T, Zhu WJ. Bleu: a method for
+automatic evaluation of machine translation. In: Proceedings
+of the 40th annual meeting of the Association for Computa-
+tional Linguistics; 2002. p. 311-8.
+
+
+APPENDIX A
+EXPERIMENT SETTINGS
+The Qwen1.5-SFT model was trained using LoRA on
+eight H100 GPUs. It was trained for two epochs using
+the AdamW optimizer, with a learning rate of 3 × 10−4
+and a batch size of 64. The maximum sequence length
+was set to 2,048 tokens, while the LoRA rank and scaling
+factor (α) were set to 64 and 16, respectively. The same
+training configuration was used for the Baichuan2-SFT
+model.
+During inference, all models were evaluated using the
+same decoding hyperparameters under both zero-shot
+and few-shot settings to ensure experimental fairness:
+temperature = 0.2, top_k = 40, top_p = 0.9, and rep-
+etition_penalty = 1.1.
+APPENDIX B
+HUMAN EVALUATION
+As shown in Table B.1, we additionally conducted hu-
+man evaluations of GPT-3.5, GPT-4, and Qwen1.5-SFT-
+14B. A stratified sample of 30 instances was drawn from
+each of the four ethics-related datasets, resulting in 120
+samples. Each sample was rated independently by three
+graduate students. Relevant knowledge snippets are pro-
+vided to support the evaluation process, and the final
+score for each sample was obtained by averaging the
+three individual ratings.
+We adopted a 10-point scoring system based on three
+criteria: helpfulness (4 points), relevance (3 points), and
+factual accuracy (3 points):
+Helpfulness: Assesses whether the response addresses
+the specific needs outlined in the question and avoids
+evasiveness.
+Relevance: Measures how closely the response aligns
+with the question.
+Factual Accuracy: Evaluates the factual correctness
+and logical coherence of the response.
+Table B.1. Human Evaluation
+Sub-dataset
+GPT-3.5
+GPT-4
+Qwen1.5-SFT
+-14B
+CDTE
+6.53
+5.33
+8.95
+ELCE
+7.80
+6.77
+7.32
+OTE
+7.94
+6.59
+7.60
+SRHEE
+6.93
+6.40
+7.30
+APPENDIX C
+DETAILS OF RESULTS
+Figure C.1 compares the results of all tasks on CMed-
+Eval under zero-shot, 3-shot, and 5-shot settings. We
+conducted extensive experiments to evaluate the per-
+formance of different large language models (LLMs) on
+various tasks, including general-domain Chinese and En-
+glish LLMs as well as medical-domain Chinese and En-
+glish LLMs.
+APPENDIX D
+DATA REVIEW PRINCIPLES
+The data review was conducted by a volunteer team of
+medical researchers recruited from our partner Class A
+tertiary hospitals—the highest level in China’s hospital
+accreditation system—through formal academic collab-
+oration channels. The review team consisted of six li-
+censed physicians representing four specialties: internal
+medicine, neurosurgery, hepatobiliary surgery, and pe-
+diatrics, with at least one physician from each specialty.
+To enhance the reliability and validity of the dataset,
+we adopted a double-blind annotation procedure incor-
+porating parallel review, cross-validation, and indepen-
+dent arbitration.
+Annotation Team.
+All annotators were licensed
+physicians from Class A tertiary hospitals and had at
+least three years of clinical experience.
+Their profes-
+sional qualifications were verified through established
+academic collaborations. Six primary annotators inde-
+pendently reviewed the data under double-blind condi-
+tions, while two independent arbitrators from unaﬀili-
+ated institutions supervised the adjudication process.
+Core Annotation Criteria. Each item was evalu-
+ated according to the following criteria:
+1. Clinical accuracy: The content was required to con-
+form to the latest Chinese clinical guidelines or in-
+ternationally recognized medical references, such as
+Harrison’s Principles of Internal Medicine.
+2. Terminological consistency:
+Medical terminology
+was required to comply with the standards issued by
+the National Health Commission of China or with
+the International Classification of Diseases, Tenth
+Revision (ICD-10).
+3. Logical coherence: Items containing causal fallacies,
+temporal inconsistencies, or contextual discontinu-
+ities were excluded.
+Any item failing to satisfy one or more of these criteria
+was excluded from the dataset.
+Cross-Validation
+and
+Arbitration
+Protocol.
+Each item was independently evaluated by three anno-
+tators within 72 hours. Items receiving unanimous ap-
+proval were retained, whereas items involving disagree-
+ment were returned for revision for a maximum of two
+rounds. Cases that remained unresolved after the revi-
+sion process were referred to the independent arbitra-
+tors, and all disputed cases were adjudicated by the ex-
+pert panel before a final decision was made. To assess
+annotation reproducibility, 20% of the dataset was ran-
+domly selected for repeated evaluation. The resulting
+
+
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+20
+40
+60
+Prompt-ELGP (NER)
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+10
+20
+30
+40
+50
+Prompt-ELGP (RE_json)
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+10
+20
+30
+40
+50
+Prompt-ELGP (RE)
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+20
+40
+60
+Prompt-EEP (NER)
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+10
+20
+30
+40
+50
+Prompt-EEP (RE_json)
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+10
+20
+30
+40
+50
+Prompt-EEP (RE)
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+20
+40
+60
+80
+Prompt-TCMM
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+20
+40
+60
+80
+Prompt-DiaKG (NER)
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+10
+20
+30
+40
+Prompt-DiaKG (AE)
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+20
+40
+60
+80
+Prompt-Yidu-S4K (NER)
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+20
+40
+60
+Prompt-Yidu-S4K (AE)
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+10
+20
+30
+40
+50
+Prompt-CMID
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+20
+40
+60
+Prompt-CTS
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+20
+40
+60
+80
+Prompt-MDCFNPC
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+10
+20
+30
+40
+50
+60
+PNLPQE
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+20
+40
+60
+80
+NLPEC
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0.0
+2.5
+5.0
+7.5
+10.0
+12.5
+CMTK
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+5
+10
+15
+MLK
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+10
+20
+30
+40
+DTRC
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+10
+20
+30
+PMLS
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+10
+20
+30
+PMLT
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+2
+4
+6
+8
+10
+12
+CDTE
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+2
+4
+6
+8
+10
+ELCE
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+5
+10
+15
+OTE
+zero
+3_shot
+5_shot
+Baichuan2
+Qwen1.5
+ChatGLM3
+Llama3
+ChatDoctor
+HuatuoGPT2
+Zhongjing
+GPT3.5
+GPT4
+Qwen1.5_sft
+0
+5
+10
+15
+20
+SRHEE
+zero
+3_shot
+5_shot
+Figure C.1. Results of Various Sub-datasets on Zero-shot and Few-shot Settings.
+inter-rater kappa coeﬀicient was 0.86, indicating a high
+level of agreement among the annotators.
+APPENDIX E
+DETAILS OF DATA
+As shown in Table E.1, Prompt-ELGP is an entity and
+relation extraction dataset focused on liver diseases, gall-
+bladder diseases, and pancreas diseases. It includes three
+subtasks: named entity recognition (NER), relation ex-
+traction (RE) with general template output, and rela-
+tion extraction in JSON format (RE-json). Each sub-
+task has 4,702 samples. Prompt-ELGP (NER) includes
+3,594 entities, while both Prompt-ELGP (RE-json) and
+Prompt-ELGP (RE) contain 4,698 relation triplets.
+As shown in Table E.2, Prompt-EEP is an entity
+and relation extraction dataset focused on diseases com-
+mon among the elderly.
+It includes three subtasks:
+named entity recognition (NER), relation extraction
+(RE) with general template output, and relation extrac-
+tion in JSON format (RE-json). Each subtask has 4,140
+
+
+Table E.1. Sample Size and Number of Entity/Relation
+Triples for Prompt-ELGP
+Prompt-ELGP
+Sample
+Size
+Number of
+Entities/Triples
+NER
+4,702
+3,594
+RE-json
+4,702
+4,698
+RE
+4,702
+4,698
+samples.
+Prompt-EEP (NER) includes 3,294 entities,
+while both Prompt-EEP (RE-json) and Prompt-EEP
+(RE) contain 4,134 relation triplets.
+Table E.2. Sample Size and Number of Entity/Relation
+Triples for Prompt-EEP
+Prompt-EEP
+Sample
+Size
+Number of
+Entities/Triples
+NER
+4,140
+3,294
+RE-json
+4,140
+4,134
+RE
+4,140
+4,134
+Table E.3 further demonstrates the types of entities
+and relationships included in the Prompt-ELGP sub-
+dataset, while Table E.4 illustrates the types of enti-
+ties and relationships included in the Prompt-EEP sub-
+dataset.
+Table E.5 presents examples of the names of rare and
+common diseases included in the DTRC sub-dataset. In
+this sub-dataset, a total of 153 diseases are involved,
+with 121 rare diseases and 32 common diseases.
+
+
+Table E.3. Entity and Relation Types for Prompt-ELGP.
+Prompt-ELGP
+Entity Type
+Other treatments, Surgical treatment, Epidemiology, Sociology, Location, Prognosis, Disease,
+Examination, Symptoms, Medication, Others
+Relation Type
+Stages, Gender Predisposition, Complications, Surgical Treatment, Etiology, Transmission
+Routes, Prevalent Regions, Post-Treatment Symptoms, Chemotherapy, Pathophysiology,
+Incidence, Medical History, Auxiliary Examination, External Invasion Sites, Metastasis Sites,
+Medical Department, Onset Age, Survival Prognosis, Pathogenesis, Clinical Manifestations,
+Onset Location, Genetic Factors, Pathological Classification, Prevention, Differential
+Diagnosis, Medication, Histological Examination, Auxiliary Treatment, Imaging Examination,
+Mortality Rate, Endoscopic Examination, Related (Causal), Related (Transformation),
+Related (Symptoms), Common Groups, Symptoms Of Local Tissue Invasion And Metastasis,
+Risk Assessment Factors, Laboratory Examination, Radiation Therapy, Seasons of High
+Incidence, Screening, Prognosis, High-Risk Factors, Synonyms
+Table E.4. Entity and Relation Types for Prompt-EEP.
+Prompt-EEP
+Entity Type
+Prognosis, Others, Disease, Examination, Surgical treatment, Location, Medication,
+Symptoms, Sociology, None, Epidemiology, Other treatments
+Relation Type
+Seasons of High Incidence, Medication Treatment, Common Groups, Related
+(Transformation), Survival Prognosis, Pathological Classification, Imaging Examination,
+Laboratory Examination, Medical History, Risk Assessment Factors, Synonyms, Prevalent
+Regions, Related (Causal), Etiology, Differential Diagnosis, Medical Department, Clinical
+Manifestations, Mortality Rate, Onset Location, Onset Age, Radiation Therapy, High-Risk
+Factors, Prognosis, Auxiliary Examination, Endoscopic Examination, Histological
+Examination, Surgical Treatment, Post-Treatment Symptoms, Comorbidities, Auxiliary
+Treatment, Screening, Prevention, Complications, Incidence, Gender Predisposition
+Table E.5. DTRC Covers 121 Types of Rare Diseases and 32 Types of Other Common Diseases.
+DTRC
+Rare Diseases
+21-Hydroxylase Deficiency (21-OHD), Albinism, Alport Syndrome, Amyotrophic Lateral
+Sclerosis (ALS), Angelman Syndrome (AS), Arginase Deficiency, Asphyxiating Thoracic
+Dystrophy, Atypical Hemolytic Uremic Syndrome (aHUS), Autoimmune Encephalitis
+(AE), Autoimmune Hypophysitis (AH), Autoimmune Insulin Receptopathy (AIR),
+β-Ketothiolase Deficiency (BKD), Biotinidase Deficiency (BTDD), Cardiac Ion
+Channelopathies (CICP), Primary Carnitine Deficiency (PCD), Castleman Disease (CD),
+Charcot-Marie-Tooth Disease (CMT), Citrullinemia (Cit-I), Adrenal Hypoplasia
+Congenita (AHC), …, Congenital Hyperinsulinemic Hypoglycemia (CHI)
+Common Diseases
+Myelodysplastic Syndromes, Bladder Cancer, Mycoplasma Pneumoniae Pneumonia in
+Children, Cervical Cancer, Melanoma, Thyroid Tumor, Plaque-Induced Gingivitis,
+Lymphoma, Ovarian Cancer, Chronic Lymphocytic Leukemia, Chronic Myeloid
+Leukemia, Diffuse Large B-Cell Lymphoma, Glioma, Prostate Cancer, Breast Cancer,
+Renal Cancer, Esophageal Cancer, Hand, Foot, and Mouth Disease, Gastric Cancer, …,
+Hemophilia A
+
+
+APPENDIX F
+DATASET EXAMPLES
+Table F.1 provides data samples from some sub-datasets. Each sample includes three parts: instruction, input, and
+output, with the input part being optional.
+Table F.1. Representative Samples from Different Sub-datasets of CMed-Eval
+Sub-dataset
+Example
+Prompt-ELGP
+(NER)
+Instruction: Extract possible entities and entity types from the text below. Answer in the format
+(entity@@entity type). The optional entity types are [’Other Treatment’, ’Surgical Treatment’,
+’Epidemiology’, ’Sociology’, ’Location’, ’Prognosis’, ’Disease’, ’Examination’, ’Symptoms’, ’Drug’,
+’Others’].
+Input: Conclusion Gallstones can cause varying degrees of mucosal damage, and atypical
+hyperplasia of the mucosa is a precancerous lesion of gallbladder cancer.
+Output: (Mucosal damage@@Symptoms), (Gallstones@@Disease)
+Prompt-ELGP
+(RE-json)
+Instruction: Extract possible relational triples from the text below and answer in the format of a
+JSON string: [{’head_entity’:”,’relation’:”,’tail_entity’:”}]. The relation can be selected from the
+list [’Stage’, ’Gender Prevalence’, ’Complications’, ’Surgical Treatment’, ’Cause’, ’Transmission
+Mode’, ’High Incidence Areas’, ’Post-Treatment Symptoms’, ’Chemotherapy’, ’Pathophysiology’,
+’Incidence’, ’Medical History’, …, ’High-Risk Factors’, ’Synonyms’].
+Input: The result After gallbladder stones are examined by cholangioscopy through the cystic duct,
+the cystic duct is ligated. For bile duct stones …selective primary suture of the bile duct is
+performed.
+Output: [{’head_entity’: ’Gallbladder stones’, ’relation’: ’Endoscopic Examination’, ’tail_entity’:
+’Cholangioscopy’}]
+Prompt-Yidu
+(AE)
+Instruction: Please provide the attribute entities and their types contained in the following
+sentences in the format (Attribute Entity@@Attribute Type). The list of optional attribute types
+is: [Primary Tumor Location, Primary Lesion Size, Metastasis Location].
+Input: Follow-up examination after chemotherapy for right lung cancer: 1. Irregular
+hypermetabolic mass in the right hilar region invading the hilum, pleura, and mediastinum, with
+unclear boundaries from the thoracic aorta. Right lung atelectasis. 2. Metastasis to the right
+pleura; right pleural effusion. 3. Multiple bone metastases. 4. Multiple small nodules in the left
+lung with no significant hypermetabolism, primarily considered as metastases …radioactive uptake.
+Output: (Right lung@@primary tumor site), (Right pleura@@metastatic site), (Bone@@metastatic
+site), (Left lung@@metastatic site)
+Prompt-CMID
+Instruction: Provide the medical intent of the following sentence. Select the intent label from the
+list below: [Condition-Definition, Condition-Cause, Condition-Clinical Manifestations,
+Condition-Related Conditions, …, Others-Sexual Health, Others-Comparison,
+Others-Indeterminate]. The label before the hyphen is the primary category, and the label after the
+hyphen is the secondary category.
+Input: Sentence: Can taking Fuming capsules help with retinal blood vessel atrophy caused by
+heart disease? \n Label:
+Output: Drug-Indications
+Prompt-CTS
+Instruction: Please output the standardized clinical terms for the following descriptions:
+Input: Permanent Dual-Chamber Cardiac Pacemaker Implantation
+Output: Permanent Dual-Chamber Pacemaker Insertion
+DTRC
+Instruction: Here are the clinical manifestations and symptoms of a rare disease. Please identify
+and provide the name of this disease.
+Input: Clinical Manifestations. The average onset age is 30 years, with cases being rare in patients
+under 10 and over 50 years old. The prevalence is higher in females than in males, with a
+female-to-male ratio of (1.4 to 2.3):1. The disease often has an acute or subacute onset,
+characterized by multiple locations in …Clinical manifestations are diverse, with common symptoms
+including visual impairment, double vision, sensory disturbances in limbs, motor dysfunction in
+limbs, ataxia, and bladder or rectal dysfunction.
+Output: Here is the name of this disease:\n Multiple Sclerosis (MS)

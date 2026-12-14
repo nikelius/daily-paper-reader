@@ -1,0 +1,2796 @@
+2026-5-14
+Benchmarking Fine-Grained Image-Text
+Alignment in Interleaved Multimodal Contexts
+Bingli Wang*1,2, Huanze Tang*2, Haijun Lv2, Zhishan Lin2, Lixin Gu2, Lei Feng†1, Qipeng Guo†2
+and Kai Chen2
+1Southeast University, 2Shanghai AI Laboratory
+In recent years, Multimodal Large Language Models (MLLMs) have achieved remarkable progress on a wide
+range of multimodal benchmarks. Despite these advances, most existing benchmarks mainly focus on single-
+image or multi-image comprehension. In real-world scenarios such as document reading, information is often
+presented as interleaved multimodel contexts. This requires MLLMs not only to recognize the content of
+individual images, but also to identify relevant textual and visual evidence, establish fine-grained alignments
+between them, and reason over these aligned signals in interleaved contexts based on contextual evidence.
+However, there is still a lack of systematic benchmarks for quantifying the fine-grained understanding ability of
+MLLMs in interleaved image-text contexts. To fill this gap, we propose COHERENCE, a benchmark designed to
+evaluate the ability of MLLMs to recover fine-grained image-text correspondences in interleaved multimodal
+contexts. COHERENCE covers interleaved image-text content from four representative domains and contains
+6,161 high-quality questions. Moreover, we perform a six-type error analysis, enabling fine-grained attribution
+of failures in interleaved image-text understanding to the specific capabilities missing in current MLLMs.
+1. Introduction
+Humans construct their understanding of complex concepts not through isolated sensory inputs, but by
+continuously synthesizing structured, multi-source information. Deep cognitive processing occurs specifically
+when textual explanations and visual elements are structurally interleaved, requiring the brain to actively
+build fine-grained connections between textual spans and their corresponding visual representations[32, 36].
+Such complex synthesis and reasoning capabilities have increasingly been extended to artificial intelligence
+systems. In recent years, Multimodal Large Language Models (MLLMs) [4, 12, 41, 42, 53] have made major
+progress in multimodal understanding [9, 18, 19, 29–31, 48–50] and generation tasks [46]. However, most
+existing multimodal evaluation settings treat modalities in a relatively disjointed manner, focusing primarily
+on traditional Visual Question Answering (VQA) [1] tasks. In these settings, models are typically asked to
+answer an isolated text question based on one or multiple images acting as standalone context. While this
+flashcard-style evaluation has helped improve basic visual perception, it fundamentally lacks the structural
+complexity of true multimodal reasoning. This leaves a significant gap in evaluating how well models can
+navigate and align the continuous, interleaved image-text formats that are essential for deep comprehension.
+In real-world internet environments and user interactions, such as reading news articles, analyzing financial
+reports with numerous charts, or browsing product pages and tutorials containing both images and text,
+information is often presented as interleaved contexts of visual and textual content [17, 21]. This has made
+the ability to understand image-text interleaved contexts a crucial requirement for modern multimodal large
+language models. Reflecting this growing recognition, interleaved image-text data have been increasingly
+incorporated into the pretraining corpora of recent MLLMs [4, 12, 41]. However, effectively modeling such
+complex contexts remains challenging. In image-text interleaved scenarios, information from a single modality
+is often insufficient. MLLMs must accurately identify the relationships between specific textual spans and
+corresponding images in long multimodal contexts, integrate fragmented evidence from different sources
+for joint reasoning, and generate answers strictly grounded in the provided context, rather than relying on
+parametric knowledge acquired during pretraining, which may lead to hallucinations [11, 13, 38].
+† Corresponding authors, * Equal contribution.
+Source code is available at GitHub. Dataset is available at Huggingface
+arXiv:2604.27389v2  [cs.CV]  13 May 2026
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+To address the lack of systematic evaluation for alignment and reasoning in interleaved contexts, we propose
+COHERENCE, a large-scale benchmark specially designed to evaluate the fine-grained understanding ability
+of MLLMs in interleaved image-text contexts. Different from previous evaluations [26, 34, 43] that simply
+place several images together or use multi-turn conversations over images, COHERENCE is designed to better
+capture the structure and challenges of complex interleaved image-text contexts. The benchmark covers four
+representative complex domains and contains 6,161 high-quality questions. These questions are used to
+study two key alignment abilities of models in interleaved image-text understanding: (i) global image-text
+alignment, primarily reflected by exact match, which tests whether the model can capture the overall cross-
+modal structure and coherence of the full interleaved context; and (ii) local image-text alignment, primarily
+reflected by partial match, which tests whether the model can resolve fine-grained references between textual
+mentions and specific images and extract locally relevant information. Beyond these two alignment abilities,
+we perform a six-type error analysis to provide a more comprehensive understanding of model’s underlying
+capability deficiencies in interleaved image-text settings. Based on extensive experimental evaluations, we
+summarize our key contributions as follows:
+• A New Benchmark. We present COHERENCE, the first interleaved text-image understanding benchmark,
+covering four representative domains and consisting of 6,161 high-quality examples.
+• A Systematic Evaluation Framework. We propose a systematic evaluation framework that disentangles
+global and local alignment in interleaved image-text understanding. This decomposition enables fine-
+grained error analysis and systematic attribution of model failures to specific capability deficits, yielding
+interpretable insights into the limitations of current MLLMs.
+• Key Empirical Findings on MLLM Capabilities. We perform a comprehensive study of both open-source
+and closed-source models, and obtain three main findings:
+1. While models of different sizes already show strong capability in local image-text alignment, global
+image-text alignment over complex interleaved multimodal contexts appears to be an emergent
+ability that arises only at larger scales.
+2. Compared with LLaVA-style modular MLLMs that attach a pre-trained vision encoder to an existing
+LLM via an adapter, native MLLMs jointly trained from scratch on both text-only and multimodal
+data generally perform better on complex image-text alignment tasks.
+3. A clear gap still exists between the strongest open-source and closed-source models. For instance,
+Qwen3.5-397B-A17B, the best-performing open-source model, achieves 64.81 on COHERENCE,
+while Gemini-3.1-Pro-Preview-Thinking reaches 71.82.
+2. Related Work
+2.1. MLLM
+Early multimodal large language models (MLLMs) mainly followed a modular design, where a pretrained
+vision encoder was coupled with a large language model, and training relied largely on image-text pair data.
+Representative examples include Flamingo [2], which introduced cross-attentional visual conditioning to handle
+arbitrarily interleaved image-text sequences, and BLIP-2 [22], which used a lightweight Query Transformer
+to bridge frozen vision and language backbones. Building on this paradigm, models such as LLaVA [25] and
+IDEFICS2 [16] further improved general-purpose multimodal capabilities through visual instruction tuning and
+better data construction. More recently, research has increasingly incorporated naturally interleaved image-text
+documents into the pretraining stage, as reflected in datasets[3, 15, 23] and studies[4, 12, 42]. Along with
+this shift in training data, the field has also begun moving beyond modular pipelines toward more native
+multimodal designs, where images and text are modeled in a more unified manner [7, 35, 40, 41]. Overall,
+this evolution reflects a broader trend in MLLM research: from modular systems trained on paired data, to
+pretraining with interleaved documents, and gradually toward native architectures designed for interleaved
+multimodal understanding.
+2.2. MLLM Benchmark
+Existing benchmarks have significantly expanded multimodal evaluation, yet most general-purpose MLLM
+benchmarks (e.g., MMBench [29], SEED-Bench [19], MMMU [48], MMStar [5]) primarily focus on single-image
+2
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Figure 1: Overview of the COHERENCE benchmark construction pipeline. Starting from naturally interleaved
+image-text documents collected, we transform the original data into a structured interleaved sequence matching
+task and apply a three-stage filtering pipeline.
+or short-context settings. Recent efforts have begun to explore more complex scenarios, including multi-image
+understanding (MuirBench [43], MIBench [26], MMIU [34]), long-context evaluation (MileBench [39]), and
+interleaved multimodal reasoning (LLaVA-Interleave Bench [20], MMIE [46], InterleavedBench [27]). However,
+these benchmarks mainly assess high-level capabilities such as reasoning or generation, and many tasks can
+still be partially solved using unimodal cues [28], lacking a systematic evaluation of fine-grained image-text
+alignment in interleaved contexts [10, 45]. COHERENCE is designed to address this limitation by explicitly
+targeting fine-grained grounding and context-dependent reasoning in complex interleaved multimodal settings.
+3. COHERENCE
+3.1. Benchmark Overview
+COHERENCE is designed to evaluate the ability of MLLMs to achieve both local image-text semantic alignment
+and global consistency understanding in complex interleaved multimodal contexts. Unlike traditional single-
+image visual question answering settings, where the input consists of an isolated image and its associated
+question, COHERENCE considers complex contexts composed of multiple images and text segments interleaved
+together. The evidence required to solve a given instance is often distributed across different textual segments
+and multiple candidate images. Consequently, models must establish stable image-text correspondences at the
+global context level and answer questions by grounding their reasoning in contextual evidence. An overview of
+the COHERENCE benchmark construction pipeline and the dataset statistics is shown in Figure 1.
+3.1.1. Task Definition
+We study the problem of global vision-language coherence modeling in complex interleaved multimodal contexts.
+Unlike traditional single-image visual question answering (VQA), the input to our task is a sequence of alternating
+text segments and images:
+𝐶= (𝑇1, 𝐼1, 𝑇2, 𝐼2, . . . , 𝑇𝑛, 𝐼𝑛),
+where 𝑇𝑖∈𝒯denotes the 𝑖-th text segment and 𝐼𝑖∈ℐdenotes its corresponding image.
+3
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+To characterize global image-text alignment ability, we transform the original context into a structured
+interleaved sequence matching task. Specifically, we replace each image 𝐼𝑖with a placeholder ⟨𝑝𝑖⟩, yielding
+˜𝐶= (𝑇1, ⟨𝑝1⟩, 𝑇2, ⟨𝑝2⟩, . . . , 𝑇𝑛, ⟨𝑝𝑛⟩).
+Meanwhile, the images are randomly permuted to form a candidate sequence
+Icand = (𝐼𝜎(1), 𝐼𝜎(2), . . . , 𝐼𝜎(𝑛)),
+where 𝜎is a permutation over {1, . . . , 𝑛}. The goal of the model is to recover a bijection
+𝜋: {1, . . . , 𝑛} →{1, . . . , 𝑛},
+which is mathematically equivalent to learning the inverse permutation 𝜋= 𝜎−1.
+3.1.2. Benchmark Construction
+We construct the COHERENCE dataset from multi-source interleaved image-text corpora following CoMM[6],
+resulting in 6,161 instances. The data span diverse semantic structures and reasoning patterns, increasing
+both task diversity and generalization difficulty. The dataset includes four domains. WikiHow focuses on
+everyday commonsense and procedural knowledge, emphasizing procedural steps and local causal relations.
+StoryBird centers on narrative content, highlighting narrative coherence and cross-segment dependencies. We
+further derive two subsets, Cooking and Science, from the Instructables web data. Cooking focuses on recipes
+and procedures, requiring fine-grained action–visual grounding, while Science consists of experimental and
+procedural materials, emphasizing structured reasoning and alignment between abstract concepts and visual
+evidence. More detailed analyses of domain differences are provided in Appendix B. In addition, we partition
+the benchmark into three subsets: easy, medium, and hard, based on the number of images per sequence.
+Given an original interleaved document 𝐶= {𝑇1, 𝐼1, . . . , 𝑇𝑛, 𝐼𝑛}, we construct a matching instance ( ˜𝐶, Icand)
+through the following process:
+1. Placeholder Substitution. We remove all images and replace them with indexed placeholders ⟨𝑝𝑖⟩, while
+preserving the original contextual structure, yielding ˜𝐶.
+2. Candidate Pool Construction. We collect all images {𝐼𝑖}𝑛
+𝑖=1 and randomly shuffle them to form an
+unordered candidate pool Icand, thereby eliminating positional bias.
+3. Instance Formation. We use ( ˜𝐶, Icand) as the input and the original alignment relations as answers,
+thereby constructing a global matching task.
+3.1.3. Quality Control
+To ensure the uniqueness, identifiability, and controllable difficulty of the dataset, we design a three-stage
+filtering pipeline to systematically refine the raw constructed samples.
+Stage 1: Unit-Level Uniqueness. We first enforce a deduplication constraint within each sample. Specifically,
+for every interleaved document, we remove samples that contain repeated text segments or duplicated images.
+This step ensures that each text unit and each image candidate is unique within the same sample.
+Stage 2: Semantic Identifiability. We then filter out semantically ambiguous samples to ensure that each
+instance admits a clear and unique matching solution. In practice, we use multiple MLLMs to score and verify
+candidate alignments, and remove samples in which multiple candidate matchings receive similarly high
+confidence or where the correct alignment depends on vague, underspecified, or weak semantic cues. This
+stage improves answer uniqueness and ensures that the task evaluates alignment ability rather than annotation
+ambiguity.
+Stage 3: Difficulty Calibration. Finally, we calibrate sample difficulty to construct a benchmark with strong
+discriminative power. We first use multiple MLLMs to automatically assess the difficulty of the constructed
+samples, and filter out instances that are either too easy or too difficult based on model performance. We then
+conduct manual inspection as a final quality-control step to verify the effectiveness of the automatic filtering
+and remove remaining problematic cases. Through this process, we retain samples within an appropriate
+difficulty range, so that the final benchmark remains both challenging and capable of distinguishing models
+with different levels of multimodal understanding ability.
+4
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+4. Experiments
+4.1. Experiment Setup
+Evaluated Models. To systematically evaluate the COHERENCE benchmark, we conduct large-scale comparative
+experiments on both open-source and closed-source MLLMs, aiming to cover representative differences in
+model scale, architectural design, and capability profiles. Furthermore, we analyze only those models whose
+multimodal training pipelines are sufficiently documented. Among them, we distinguish between two broad
+multimodal modeling paradigms: modular MLLMs and native MLLMs. In general, modular MLLMs pretrain the
+vision encoder and the language model separately, and then connect them through additional cross-modal
+alignment or fusion training, whereas native MLLMs adopt a more unified multimodal training pipeline from
+an earlier stage.
+Evaluation. We cast our evaluation task as a structured sequence matching problem. Given the placeholder-
+based interleaved context ˜𝐶and candidate image sequence Icand, a model 𝑀predicts an assignment:
+ˆ𝜋𝑀= arg max
+𝜋
+𝒮𝑀( ˜𝐶, Icand, 𝜋),
+where 𝜋is a bijection between placeholders and candidate images, and 𝒮𝑀measures global coherence.
+We evaluate with two complementary metrics. Exact Match (EM) checks whether ˆ𝜋𝑀exactly equals the
+ground-truth assignment 𝜋*, reflecting the global image-text alignment:
+𝜏EM(ˆ𝜋𝑀, 𝜋*) = I[ˆ𝜋𝑀= 𝜋*].
+To capture partial correctness, we compute Kendall’s Tau [14] between ˆ𝜋𝑀and 𝜋*, and linearly rescale it
+to [0, 1] as the Partial Match (PM) score:
+𝜏(ˆ𝜋𝑀, 𝜋*) = #concordant −#discordant
+(︀𝑛
+2
+)︀
+,
+𝜏PM(ˆ𝜋𝑀, 𝜋*) = 𝜏(ˆ𝜋𝑀, 𝜋*) + 1
+2
+.
+A higher PM score indicates better local relative ordering consistency.
+4.2. Main Results
+We conduct comprehensive experiments on COHERENCE, the results are summarized in Table 1 and 2. The
+evaluation prompt is provided in Appendix D. We analyze the performance of the models from three perspectives:
+4.2.1. Performance Comparison Across Different Model Scales
+Finding 1
+Compared with larger models, small models are more prone to losing global information in long inter-
+leaved image-text scenarios, making it difficult for them to maintain a coherent overall understanding.
+We use the Partial score to reflect models’ ability in local image-text alignment, and find that model
+performance does not improve with scale to the same extent as observed for Exact Match. We analyze the
+scaling behavior of three model families, namely Qwen3-VL [4], Qwen3.5[37], and doubao-seed-2.0. Taking
+Qwen3-VL as an example, the 235B model improves over the 4B model by only 8.71 in Partial score. In
+the Qwen3.5 series, the gain from 4B to 397B-A17B is similarly limited to 7.21, while the doubao-seed-2.0
+series shows only a 1.49 improvement. By contrast, the corresponding gains in Exact Match reach 12.04,
+19.17, and 11.86, respectively. These results suggest that the advantage of larger models lies more in avoiding
+global mismatches and maintaining overall consistency, rather than in substantially improving local alignment
+judgments themselves. Smaller models already exhibit relatively strong local cross-modal alignment ability,
+while the gains brought by scaling are primarily reflected in stronger global context integration, rather than
+more fine-grained local grounding ability.
+5
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Table 1: Performance of different models on COHERENCE. Exact denotes exact-match accuracy, and Partial
+denotes Kendall-based partial score. Within each group, Green cells indicate the best performance in each
+column, while blue cells indicate the second-best performance.
+Model
+WikiHow
+StoryBird
+Cooking
+Science
+Overall
+Exact
+Partial
+Exact
+Partial
+Exact
+Partial
+Exact
+Partial
+Exact
+Partial
+Open-Source Models
+Qwen3-VL-4B-Instruct
+58.57
+85.47
+22.46
+63.89
+26.24
+71.01
+17.19
+64.83
+34.28
+72.90
+Qwen3-VL-8B-Instruct
+57.42
+85.82
+24.18
+68.03
+31.30
+74.42
+17.56
+70.09
+35.45
+75.86
+Qwen3-VL-30B-A3B
+62.67
+87.35
+27.68
+71.25
+52.26
+80.47
+34.39
+75.03
+46.24
+79.50
+Qwen3-VL-235B-A22B
+64.45
+88.72
+32.12
+75.09
+46.83
+80.92
+32.77
+78.12
+46.32
+81.61
+Step-VL-10B
+57.47
+84.91
+25.25
+70.14
+42.84
+76.66
+26.60
+71.18
+40.19
+76.75
+GLM-4.6V
+62.96
+87.84
+29.18
+71.98
+40.27
+78.00
+29.83
+75.00
+43.09
+79.29
+Intern-S1-Pro
+64.26
+88.56
+28.90
+72.50
+52.34
+80.66
+35.19
+76.55
+47.25
+80.56
+Kimi-K2.5
+75.67
+93.26
+46.21
+82.75
+58.97
+83.12
+52.09
+84.43
+60.19
+86.74
+Qwen3.5-4B
+62.76
+88.58
+36.41
+77.86
+43.14
+78.04
+31.45
+76.24
+45.64
+81.16
+Qwen3.5-35B-A3B
+69.70
+90.69
+48.21
+82.80
+54.15
+81.75
+44.09
+82.00
+55.82
+85.06
+Qwen3.5-122B-A10B
+71.87
+91.89
+49.93
+83.91
+61.54
+84.08
+48.79
+83.38
+59.57
+86.52
+Qwen3.5-397B-A17B
+69.85
+91.19
+55.58
+86.09
+71.27
+87.63
+60.32
+87.14
+64.81
+88.37
+Closed-Source Models
+doubao-seed-2-0-mini-260215
+70.81
+91.71
+37.98
+78.61
+43.89
+78.34
+37.62
+79.99
+50.24
+83.27
+doubao-seed-2-0-lite-260215
+72.74
+92.36
+44.35
+82.04
+51.58
+78.75
+45.78
+81.97
+55.79
+84.79
+doubao-seed-2-0-pro-260215
+76.59
+93.60
+52.22
+79.81
+63.27
+83.38
+49.01
+77.68
+62.10
+84.76
+Claude-sonnet-4-6-thinking
+74.18
+92.71
+52.72
+84.88
+73.15
+88.42
+58.93
+87.05
+65.72
+88.76
+GPT-5.2
+68.50
+84.68
+37.34
+60.59
+55.28
+78.02
+40.78
+71.36
+52.46
+74.84
+GPT-5.4-high
+77.50
+88.77
+57.37
+76.42
+79.19
+91.83
+68.41
+88.39
+71.29
+86.54
+Gemini-3.1-pro-preview-thinking
+80.73
+94.70
+63.59
+88.52
+73.45
+88.71
+65.10
+86.11
+71.82
+90.11
+4.2.2. Performance Comparison Between Modular and Native MLLMs
+Finding 2
+Compared with modular MLLMs, native MLLMs trained end-to-end demonstrate stronger in-context
+learning ability and better global image-text alignment in complex interleaved multimodal contexts.
+To compare the performance of modular and native MLLMs, we evaluate a range of representative models
+from both categories. The native MLLMs in our evaluation include models such as Kimi K2.5, the Qwen3.5
+series, and Gemini-3.1-pro-preview-thinking, while the modular MLLMs include representative models such as
+the Qwen3-VL [4] series, Step3-VL and Intern-S1-Pro [53]. The overall results show that end-to-end trained
+native MLLMs exhibit a clear advantage on this benchmark. Even a relatively smaller native multimodal model,
+such as Qwen3.5-35B-A3, significantly outperforms the much larger Qwen3-VL-235B. Similarly, Kimi K2.5 also
+surpasses Intern-S1-Pro, despite their comparable model scales. In addition, Gemini-3.1-pro-preview-thinking
+achieves the best overall performance on this benchmark, further confirming the advantage of native MLLMs
+under this task setting.
+4.2.3. Performance Comparison Between Open-Source and Closed-Source Models
+Finding 3
+Closed-source models still maintain an overall lead on this benchmark, but open-source models repre-
+sented by the Qwen3.5 series and Kimi K2.5 have already demonstrated substantial progress.
+From the overall comparison between open-source and closed-source models, the best-performing closed-
+source models, such as Gemini-3.1-pro-preview-thinking and GPT-5.4-high, still maintain a clear performance
+gap over most open-source models. For complex-context interleaved image-text understanding, closed-source
+models continue to hold certain advantages in training paradigms, the quality of interleaved multimodal data,
+cross-modal alignment optimization, and long-context modeling capabilities.
+6
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+It is also important to note the substantial progress made by open-source models in recent years. Open-source
+models represented by the Qwen3.5 series and Kimi K2.5 have already demonstrated strong competitiveness
+on this benchmark, indicating that the open-source community is rapidly approaching the capability frontier of
+closed-source models in multimodal modeling, long-context training, and cross-modal alignment. Nevertheless,
+there remains considerable room for improvement for open-source models.
+4.3. The Effect of Context Length on Task Difficulty
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+Number of Images
+0
+1000
+2000
+3000
+4000
+5000
+6000
+7000
+8000
+Tokens
+Average total tokens
+(a) Token count distribution by number of images.
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+Number of Images
+0
+20
+40
+60
+80
+100
+Exact Match
+Pearson r = -0.978
+Slope = -4.53 pp/image
+Exact Match
+(b) Exact-match accuracy distribution by number of images.
+Figure 2: The effect of context length on task difficulty. Exact-match accuracy decreases as image count
+increases (Pearson r = -0.983; slope = -4.51 pp/ image), indicating higher task difficulty with more images.
+Since context length is hard to define directly in interleaved multimodal documents, we use image count
+as a proxy. Figure 2a shows that overall context length increases consistently with the number of images1,
+validating image count as an effective indirect indicator.
+Based on this proxy, we study how context length affects task difficulty by evaluating Gemini-3.1-pro-
+preview-thinking on samples with different numbers of images. As shown in Figure 2b, Exact Match accuracy
+decreases steadily as the number of images increases, indicating that the task becomes progressively harder
+with longer context [28, 44, 51]. Motivated by this trend, we divide the benchmark into three subsets—easy,
+medium, and hard—according to empirical difficulty. Results are reported in Table 2.
+4.4. Error Analysis
+To better understand model failures on COHERENCE, we define and quantify six representative error types.
+These categories are not only descriptive of where models fail, but also diagnostic of which underlying capabilities
+are lacking.
+• Global Assignment Drift: the model captures local correspondences but fails to maintain global con-
+sistency across the interleaved context, indicating weaknesses in long-context alignment and global
+planning.
+• Step-State Confusion: the model understands the overall content but confuses adjacent or visually
+similar steps or states, indicating limited fine-grained step-state discrimination.
+• Fine-Detail Miss: the model overlooks subtle but important local cues, reflecting deficiencies in detail
+perception and fine-grained visual grounding.
+• Semantic Over-Interpretation: the model forces image–text alignment beyond what the evidence
+supports, revealing weak evidence-constrained semantic calibration.
+• Visual Hallucination: the model hallucinates nonexistent objects, attributes, or relations and reasons
+from them, reflecting poor visual faithfulness.
+• Instruction Violation: the output fails to satisfy task requirements, such as repeated image use or invalid
+formats, indicating weaknesses in instruction following and structured output control.
+1We estimate the total multimodal token count using the official Qwen3-VL AutoProcessor.
+7
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Table 2: Performance of different models under different difficulty levels on COHERENCE. Exact denotes
+exact-match accuracy, and Kendall denotes Kendall-based partial score. Within each group, green cells indicate
+the best performance in each column, while blue cells indicate the second-best performance.
+Model
+Easy
+Medium
+Hard
+Overall
+Exact
+Kendall
+Exact
+Kendall
+Exact
+Kendall
+Exact
+Kendall
+Open-Source Models
+Qwen3-VL-4B
+44.46
+76.18
+20.83
+71.62
+3.32
+45.81
+34.28
+72.90
+Qwen3-VL-8B
+44.62
+77.00
+23.64
+76.24
+5.82
+61.76
+35.45
+75.86
+Qwen3-VL-30B-A3B
+55.78
+81.56
+34.60
+78.47
+11.91
+63.69
+46.24
+79.50
+Qwen3-VL-235B-A22B
+55.83
+82.00
+34.80
+81.53
+11.63
+77.94
+46.32
+81.61
+Step-VL-10B
+50.82
+78.16
+26.80
+76.20
+4.16
+65.10
+40.19
+76.75
+GLM-4.6V
+52.57
+80.23
+31.05
+79.33
+11.63
+69.15
+43.09
+79.29
+Intern-S1-Pro
+57.60
+82.48
+34.90
+80.43
+8.31
+61.19
+47.25
+80.56
+Kimi-K2.5
+68.15
+87.20
+51.58
+86.47
+25.21
+83.52
+60.19
+86.74
+Qwen3.5-4B
+54.66
+81.83
+34.60
+80.75
+13.30
+76.37
+45.64
+81.16
+Qwen3.5-35B-A3B
+64.31
+85.68
+46.00
+84.73
+22.16
+80.37
+55.82
+85.06
+Qwen3.5-122B-A10B
+68.84
+87.46
+49.65
+85.67
+18.28
+81.46
+59.57
+86.52
+Qwen3.5-397B-A17B
+71.57
+88.84
+58.19
+88.36
+31.30
+83.61
+64.81
+88.37
+Closed-Source Models
+doubao-seed-2-0-mini-260215
+59.72
+83.75
+38.80
+82.93
+15.24
+80.09
+50.24
+83.27
+doubao-seed-2-0-lite-260215
+64.47
+85.71
+46.00
+84.13
+19.94
+78.87
+55.79
+84.79
+doubao-seed-2-0-pro-260215
+70.83
+86.95
+52.12
+83.35
+26.87
+69.71
+62.10
+84.76
+Claude-sonnet-4-6-thinking
+74.06
+89.64
+57.11
+87.98
+26.87
+84.01
+65.72
+88.76
+GPT-5.2
+62.53
+77.05
+40.23
+73.51
+15.79
+59.15
+52.46
+74.84
+GPT-5.4-high
+78.88
+88.45
+63.67
+85.49
+34.63
+72.56
+71.29
+86.54
+Gemini-3.1-pro-preview-thinking
+81.27
+92.44
+61.85
+87.68
+29.09
+79.45
+71.82
+90.11
+For a more fine-grained error analysis, we compare Qwen3-VL-235B, a strong open-source modular MLLM,
+with Gemini-3.1-pro-preview-thinking, a strong closed-source native MLLM. This comparison provides a more
+mechanistic view of model failures and highlights the limitations of current systems. The results show that
+Gemini-3.1-pro-preview-thinking makes substantially fewer Global Assignment Drift errors than Qwen3-
+VL-235B, suggesting stronger global alignment. Its lower rates of Step-State Confusion Fine-Detail Miss
+and Semantic Over-Interpretation further indicate better local image-text alignment. However, as a strong
+reasoning model, Gemini-3.1-pro-preview-thinking is also more prone to losing faithfulness to the original
+context during long reasoning, which can lead to hallucinated visual interpretations. Consequently, it exhibits
+higher rates of Visual Hallucination and Instruction Violation than Qwen3-VL-235B. Examples of these error
+types are provided in Appendix F.2.
+5. Discussion
+5.1. Interleaved Image-Text Understanding is Inherently a Context-Centric Task
+Recent interest in context learning has grown alongside the rise of long-context and agentic systems, where
+models are increasingly expected to solve tasks by reading, tracking, and integrating information from extended
+interaction histories, external documents, and tool outputs, rather than relying solely on static parametric
+knowledge [8, 24, 47, 52].
+In this sense, interleaved image-text understanding is naturally a context learning problem, models must
+locate relevant evidence from the surrounding context, associate visual and textual information across segments,
+and maintain a coherent interpretation at the document level. This perspective also helps clarify the relationship
+between COHERENCE and recent benchmarks such as CL-bench [8]. While CL-bench emphasizes whether
+language models can learn and use new knowledge from context beyond pre-training, COHERENCE extends
+this paradigm to the multimodal setting and focuses on a complementary challenge: whether models can
+accurately ground, locate, and associate image-text evidence within interleaved multimodel contexts. We
+8
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+60.2%
+30.7%
+4.4%
+3.9%
+0.7%
+0.1%
+Qwen3-VL-235B
+46.7%
+31.3%
+4.2%
+6.5%
+7.4%
+4.0%
+Gemini-3.1-pro-preview-thinking
+Global Assignment Drift
+Step-State Confusion
+Fine-Detail Miss
+Semantic Over-Interpretation
+Visual Hallucination
+Instruction Violation
+(a) Error Type Distribution
+Global
+Assignment Drift
+Step-State
+Confusion
+Fine-Detail
+Miss
+Semantic Over-
+Interpretation
+Visual
+Hallucination
+Instruction
+Violation
+0
+500
+1000
+1500
+2000
+2500
+Error Count
+2206
+1123
+160
+144
+26
+3
+860
+576
+77
+120
+137
+73
+Qwen3-VL-235B
+Gemini-3.1-pro-preview-thinking
+(b) Error Count Comparison by Type
+Figure 3: Error analysis of Qwen3-VL-235B and Gemini-3.1-pro-preview-thinking on COHERENCE.
+therefore view COHERENCE not only as a benchmark for interleaved multimodal understanding, but also as a
+step toward evaluating context learning in multimodal environments.
+5.2. COHERENCE as a Controlled Diagnostic Task for Interleaved Understanding
+Open-ended VQA or free-form generation better reflect real-world scenarios for interleaved image-text under-
+standing. However, their unconstrained outputs make model errors difficult to attribute, as failures may arise
+from multiple sources such as local misalignment, cross-segment reasoning errors, or insufficient global context
+integration.
+COHERENCE instead formulates the task as a structured prediction problem over multimodal elements,
+converting implicit understanding into explicit and verifiable outputs. This design enables fine-grained and
+decomposable evaluation across multiple dimensions, including local alignment, cross-segment association,
+and global consistency. Importantly, this controlled formulation allows systematic isolation and attribution of
+failure modes in interleaved multimodal understanding. We position COHERENCE as a diagnostic benchmark
+by providing more interpretable and fine-grained insights into model behavior.
+5.3. Broader Implications for Interleaved Multimodal Understanding
+Interleaved image-text content is increasingly common in real-world applications such as document understand-
+ing, web browsing, and multimodal agents [3, 15, 23, 33], where models must operate over long, structured
+contexts and continuously integrate information across modalities. In such settings, maintaining fine-grained
+and context-faithful image-text alignment is critical, as errors in cross-modal grounding can accumulate and
+propagate through multi-step reasoning.
+COHERENCE provides a controlled and quantifiable way to evaluate this capability. Our results show that
+even state-of-the-art models that perform strongly on traditional single-image VQA and general multimodal
+benchmarks still have substantial room for improvement in interleaved image-text contexts. In particular, while
+many models exhibit strong local alignment ability, they often struggle to maintain global consistency across
+long contexts, highlighting a key limitation. We hope COHERENCE can facilitate more fine-grained analysis of
+cross-modal grounding, long-context reasoning, and document-level consistency.
+6. Conclusion
+We introduce COHERENCE, a new benchmark for evaluating fine-grained understanding in complex interleaved
+image-text contexts. Unlike traditional single-image VQA settings, COHERENCE transforms the otherwise
+hard-to-diagnose ability of interleaved multimodal understanding into a controlled evaluation task based on
+image-text correspondence recovery, making it quantifiable, low-noise, and amenable to fine-grained analysis.
+Systematic experiments on this benchmark show that, although current MLLMs are already capable of processing
+interleaved inputs, they still exhibit substantial limitations in maintaining global image-text coherence and
+performing fine-grained cross-modal grounding over complex contexts. We hope COHERENCE will encourage
+the community to place greater emphasis on the quality of interleaved multimodal understanding, and to view
+it as one of the key capabilities that next-generation MLLMs must further advance.
+9
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+7. Acknowledgments
+This research project was supported by Shanghai Artificial Intelligence Laboratory.
+References
+[1] Aishwarya Agrawal, Jiasen Lu, Stanislaw Antol, Margaret Mitchell, C. Lawrence Zitnick, Dhruv Batra,
+and Devi Parikh. Vqa: Visual question answering, 2016. 1
+[2] Jean-Baptiste Alayrac, Jeff Donahue, Pauline Luc, Antoine Miech, Iain Barr, Yana Hasson, Karel Lenc,
+Arthur Mensch, Katie Millican, Malcolm Reynolds, Roman Ring, Eliza Rutherford, Serkan Cabi, Tengda
+Han, Zhitao Gong, Sina Samangooei, Marianne Monteiro, Jacob Menick, Sebastian Borgeaud, Andy Brock,
+Aida Nematzadeh, Sahand Sharifzadeh, Mikolaj Binkowski, Ricardo Barreira, Oriol Vinyals, Andrew
+Zisserman, and Karen Simonyan. Flamingo: a visual language model for few-shot learning. ArXiv,
+abs/2204.14198, 2022. 2.1
+[3] Anas Awadalla, Le Xue, Oscar Lo, Manli Shu, Hannah Lee, Etash Kumar Guha, Matt Jordan, Sheng Shen,
+Mohamed Awadalla, Silvio Savarese, Caiming Xiong, Ran Xu, Yejin Choi, and Ludwig Schmidt. Mint-1t:
+Scaling open-source multimodal data by 10x: A multimodal dataset with one trillion tokens, 2024. 2.1,
+5.3
+[4] Shuai Bai, Yuxuan Cai, Ruizhe Chen, Keqin Chen, Xionghui Chen, Zesen Cheng, Lianghao Deng, Wei Ding,
+Chang Gao, Chunjiang Ge, Wenbin Ge, Zhifang Guo, Qidong Huang, Jie Huang, Fei Huang, Binyuan
+Hui, Shutong Jiang, Zhaohai Li, Mingsheng Li, Mei Li, Kaixin Li, Zicheng Lin, Junyang Lin, Xuejing Liu,
+Jiawei Liu, Chenglong Liu, Yang Liu, Dayiheng Liu, Shixuan Liu, Dunjie Lu, Ruilin Luo, Chenxu Lv, Rui
+Men, Lingchen Meng, Xuancheng Ren, Xingzhang Ren, Sibo Song, Yuchong Sun, Jun Tang, Jianhong
+Tu, Jianqiang Wan, Peng Wang, Pengfei Wang, Qiuyue Wang, Yuxuan Wang, Tianbao Xie, Yiheng Xu,
+Haiyang Xu, Jin Xu, Zhibo Yang, Mingkun Yang, Jianxin Yang, An Yang, Bowen Yu, Fei Zhang, Hang
+Zhang, Xi Zhang, Bo Zheng, Humen Zhong, Jingren Zhou, Fan Zhou, Jing Zhou, Yuanzhi Zhu, and
+Ke Zhu. Qwen3-vl technical report. arXiv preprint arXiv:2511.21631, 2025. 1, 2.1, 4.2.1, 4.2.2
+[5] Lin Chen, Jinsong Li, Xiaoyi Dong, Pan Zhang, Yuhang Zang, Zehui Chen, Haodong Duan, Jiaqi Wang,
+Yu Qiao, Dahua Lin, et al. Are we on the right way for evaluating large vision-language models? arXiv
+preprint arXiv:2403.20330, 2024. 2.2
+[6] Wei Chen, Lin Li, Yongqi Yang, Bin Wen, Fan Yang, Tingting Gao, Yu Wu, and Long Chen. Comm: A
+coherent interleaved image-text dataset for multimodal understanding and generation. arXiv preprint
+arXiv:2406.10462, 2024. 3.1.2
+[7] Ethan Chern, Jiadi Su, Yan Ma, and Pengfei Liu. Anole: An open, autoregressive, native large multimodal
+models for interleaved image-text generation, 2024. 2.1
+[8] Shihan Dou, Ming Zhang, Zhangyue Yin, Chenhao Huang, Yujiong Shen, Junzhe Wang, Jiayi Chen,
+Yuchen Ni, Junjie Ye, Cheng Zhang, Huaibing Xie, Jianglu Hu, Shaolei Wang, Weichao Wang, Yanling
+Xiao, Yiting Liu, Zenan Xu, Zhen Guo, Pluto Zhou, Tao Gui, Zuxuan Wu, Xipeng Qiu, Qi Zhang, Xuanjing
+Huang, Yu-Gang Jiang, Di Wang, and Shunyu Yao. Cl-bench: A benchmark for context learning, 2026.
+5.1
+[9] Chaoyou Fu, Peixian Chen, Yunhang Shen, Yulei Qin, Mengdan Zhang, Xu Lin, Jinrui Yang, Xiawu
+Zheng, Ke Li, Xing Sun, Yunsheng Wu, Rongrong Ji, Caifeng Shan, and Ran He. Mme: A comprehensive
+evaluation benchmark for multimodal large language models, 2025. 1
+[10] Xingyu Fu, Yushi Hu, Bangzheng Li, Yu Feng, Haoyu Wang, Xudong Lin, Dan Roth, Noah A. Smith,
+Wei-Chiu Ma, and Ranjay Krishna. Blink: Multimodal large language models can see but not perceive,
+2024. 2.2
+[11] Tianrui Guan, Fuxiao Liu, Xiyang Wu, Ruiqi Xian, Zongxia Li, Xiaoyu Liu, Xijun Wang, Lichang Chen,
+Furong Huang, Yaser Yacoob, Dinesh Manocha, and Tianyi Zhou. Hallusionbench: An advanced diagnostic
+suite for entangled language hallucination and visual illusion in large vision-language models, 2024. 1
+10
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+[12] Ailin Huang, Chengyuan Yao, Chunrui Han, Fanqi Wan, Hangyu Guo, Haoran Lv, Hongyu Zhou, Jia Wang,
+Jian Zhou, Jianjian Sun, Jingcheng Hu, Kangheng Lin, Liang Zhao, Mitt Huang, Song Yuan, Wenwen Qu,
+Xiangfeng Wang, Yanlin Lai, Yingxiu Zhao, Yinmin Zhang, Yukang Shi, Yuyang Chen, Zejia Weng, Ziyang
+Meng, Ang Li, Aobo Kong, Bo Dong, Changyi Wan, David Wang, Di Qi, Dingming Li, En Yu, Guopeng
+Li, Haiquan Yin, Han Zhou, Hanshan Zhang, Haolong Yan, Hebin Zhou, Hongbo Peng, Jiaran Zhang,
+Jiashu Lv, Jiayi Fu, Jie Cheng, Jie Zhou, Jisheng Yin, Jingjing Xie, Jingwei Wu, Jun Zhang, Junfeng Liu,
+Kaijun Tan, Kaiwen Yan, Liangyu Chen, Lina Chen, Mingliang Li, Qian Zhao, Quan Sun, Shaoliang Pang,
+Shengjie Fan, Shijie Shang, Siyuan Zhang, Tianhao You, Wei Ji, Wuxun Xie, Xiaobo Yang, Xiaojie Hou,
+Xiaoran Jiao, Xiaoxiao Ren, Xiangwen Kong, Xin Huang, Xin Wu, Xing Chen, Xinran Wang, Xuelin Zhang,
+Yana Wei, Yang Li, Yanming Xu, Yeqing Shen, Yuang Peng, Yue Peng, Yu Zhou, Yusheng Li, Yuxiang
+Yang, Yuyang Zhang, Zhe Xie, Zhewei Huang, Zhenyi Lu, Zhimin Fan, Zihui Cheng, Daxin Jiang, Qi Han,
+Xiangyu Zhang, Yibo Zhu, and Zheng Ge. Step3-vl-10b technical report, 2026. 1, 2.1
+[13] Liqiang Jing, Ruosen Li, Yunmo Chen, and Xinya Du. Faithscore: Fine-grained evaluations of hallucinations
+in large vision-language models, 2024. 1
+[14] M. G. KENDALL. A new measure of rank correlation. Biometrika, 30(1-2):81–93, 06 1938. 4.1
+[15] Hugo Laurençon, Lucile Saulnier, Léo Tronchon, Stas Bekman, Amanpreet Singh, Anton Lozhkov, Thomas
+Wang, Siddharth Karamcheti, Alexander M. Rush, Douwe Kiela, Matthieu Cord, and Victor Sanh. Obelics:
+An open web-scale filtered dataset of interleaved image-text documents, 2023. 2.1, 5.3
+[16] Hugo Laurençon, Léo Tronchon, Matthieu Cord, and Victor Sanh. What matters when building vision-
+language models?, 2024. 2.1
+[17] Kenton Lee, Mandar Joshi, Iulia Turc, Hexiang Hu, Fangyu Liu, Julian Eisenschlos, Urvashi Khandelwal,
+Peter Shaw, Ming-Wei Chang, and Kristina Toutanova. Pix2struct: Screenshot parsing as pretraining for
+visual language understanding, 2023. 1
+[18] Bohao Li, Yuying Ge, Yixiao Ge, Guangzhi Wang, Rui Wang, Ruimao Zhang, and Ying Shan. Seed-bench-2:
+Benchmarking multimodal large language models. arXiv preprint arXiv:2311.17092, 2023. 1
+[19] Bohao Li, Rui Wang, Guangzhi Wang, Yuying Ge, Yixiao Ge, and Ying Shan. Seed-bench: Benchmarking
+multimodal llms with generative comprehension. arXiv preprint arXiv:2307.16125, 2023. 1, 2.2
+[20] Feng Li, Renrui Zhang, Hao Zhang, Yuanhan Zhang, Bo Li, Wei Li, Zejun Ma, and Chunyuan Li. Llava-
+next-interleave: Tackling multi-image, video, and 3d in large multimodal models, 2024. 2.2
+[21] Junlong Li, Yiheng Xu, Lei Cui, and Furu Wei. Markuplm: Pre-training of text and markup language for
+visually-rich document understanding, 2022. 1
+[22] Junnan Li, Dongxu Li, Silvio Savarese, and Steven Hoi. Blip-2: Bootstrapping language-image pre-training
+with frozen image encoders and large language models, 2023. 2.1
+[23] Qingyun Li, Zhe Chen, Weiyun Wang, Wenhai Wang, Shenglong Ye, Zhenjiang Jin, et al. Omnicorpus: A
+unified multimodal corpus of 10 billion-level images interleaved with text. In The Thirteenth International
+Conference on Learning Representations, 2025. 2.1, 5.3
+[24] Weizhen Li, Jianbo Lin, Zhuosong Jiang, Jingyi Cao, Xinpeng Liu, Jiayu Zhang, Zhenqiang Huang,
+Qianben Chen, Weichen Sun, Qiexiang Wang, Hongxuan Lu, Tianrui Qin, Chenghao Zhu, Yi Yao, Shuying
+Fan, Xiaowan Li, Tiannan Wang, Pai Liu, King Zhu, He Zhu, Dingfeng Shi, Piaohong Wang, Yeyi Guan,
+Xiangru Tang, Minghao Liu, Yuchen Eleanor Jiang, Jian Yang, Jiaheng Liu, Ge Zhang, and Wangchunshu
+Zhou. Chain-of-agents: End-to-end agent foundation models via multi-agent distillation and agentic rl,
+2025. 5.1
+[25] Haotian Liu, Chunyuan Li, Qingyang Wu, and Yong Jae Lee. Visual instruction tuning. In NeurIPS, 2023.
+2.1
+[26] Haowei Liu, Xi Zhang, Haiyang Xu, Yaya Shi, Chaoya Jiang, Ming Yan, Ji Zhang, Fei Huang, Chunfeng
+Yuan, Bing Li, and Weiming Hu. Mibench: Evaluating multimodal large language models over multiple
+images, 2024. 1, 2.2
+11
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+[27] Minqian Liu, Zhiyang Xu, Zihao Lin, Trevor Ashby, Joy Rimchala, Jiaxin Zhang, and Lifu Huang. Holistic
+evaluation for interleaved text-and-image generation, 2024. 2.2
+[28] Nelson F. Liu, Kevin Lin, John Hewitt, Ashwin Paranjape, Michele Bevilacqua, Fabio Petroni, and Percy
+Liang. Lost in the middle: How language models use long contexts, 2023. 2.2, 4.3
+[29] Yuan Liu, Haodong Duan, Yuanhan Zhang, Bo Li, Songyang Zhang, Wangbo Zhao, Yike Yuan, Jiaqi Wang,
+Conghui He, Ziwei Liu, et al. Mmbench: Is your multi-modal model an all-around player? In European
+conference on computer vision, pages 216–233. Springer, 2024. 1, 2.2
+[30] Ziqiang Liu, Feiteng Fang, Xi Feng, Xinrun Du, Chenhao Zhang, Zekun Wang, Yuelin Bai, Qixuan Zhao,
+Liyang Fan, Chengguang Gan, et al. Ii-bench: An image implication understanding benchmark for
+multimodal large language models. arXiv preprint arXiv:2406.05862, 2024.
+[31] Pan Lu, Swaroop Mishra, Tony Xia, Liang Qiu, Kai-Wei Chang, Song-Chun Zhu, Oyvind Tafjord, Peter
+Clark, and Ashwin Kalyan. Learn to explain: Multimodal reasoning via thought chains for science question
+answering. In The 36th Conference on Neural Information Processing Systems (NeurIPS), 2022. 1
+[32] Richard E. Mayer. Cognitive Theory of Multimedia Learning, page 31–48. Cambridge Handbooks in
+Psychology. Cambridge University Press, 2005. 1
+[33] Brandon McKinzie, Zhe Gan, Jean-Philippe Fauconnier, Sam Dodge, Bowen Zhang, Philipp Dufter, Dhruti
+Shah, Xianzhi Du, Futang Peng, Floris Weers, Anton Belyi, Haotian Zhang, Karanjeet Singh, Doug Kang,
+Ankur Jain, Hongyu Hè, Max Schwarzer, Tom Gunter, Xiang Kong, Aonan Zhang, Jianyu Wang, Chong
+Wang, Nan Du, Tao Lei, Sam Wiseman, Guoli Yin, Mark Lee, Zirui Wang, Ruoming Pang, Peter Grasch,
+Alexander Toshev, and Yinfei Yang. Mm1: Methods, analysis & insights from multimodal llm pre-training,
+2024. 5.3
+[34] Fanqing Meng, Jin Wang, Chuanhao Li, Quanfeng Lu, Hao Tian, Jiaqi Liao, Xizhou Zhu, Jifeng Dai,
+Yu Qiao, Ping Luo, Kaipeng Zhang, and Wenqi Shao. Mmiu: Multimodal multi-image understanding for
+evaluating large vision-language models, 2024. 1, 2.2
+[35] OpenAI, :, Aaron Hurst, Adam Lerer, Adam P. Goucher, Adam Perelman, Aditya Ramesh, Aidan Clark,
+AJ Ostrow, Akila Welihinda, Alan Hayes, Alec Radford, Aleksander Mądry, Alex Baker-Whitcomb, Alex
+Beutel, Alex Borzunov, Alex Carney, Alex Chow, Alex Kirillov, Alex Nichol, Alex Paino, Alex Renzin,
+Alex Tachard Passos, Alexander Kirillov, Alexi Christakis, Alexis Conneau, Ali Kamali, Allan Jabri, Allison
+Moyer, Allison Tam, Amadou Crookes, Amin Tootoochian, Amin Tootoonchian, Ananya Kumar, Andrea
+Vallone, Andrej Karpathy, Andrew Braunstein, Andrew Cann, Andrew Codispoti, Andrew Galu, Andrew
+Kondrich, Andrew Tulloch, Andrey Mishchenko, Angela Baek, Angela Jiang, Antoine Pelisse, Antonia
+Woodford, Anuj Gosalia, Arka Dhar, Ashley Pantuliano, Avi Nayak, Avital Oliver, Barret Zoph, Behrooz
+Ghorbani, Ben Leimberger, Ben Rossen, Ben Sokolowsky, Ben Wang, Benjamin Zweig, Beth Hoover, Blake
+Samic, Bob McGrew, Bobby Spero, Bogo Giertler, Bowen Cheng, Brad Lightcap, Brandon Walkin, Brendan
+Quinn, Brian Guarraci, Brian Hsu, Bright Kellogg, Brydon Eastman, Camillo Lugaresi, Carroll Wainwright,
+Cary Bassin, Cary Hudson, Casey Chu, Chad Nelson, Chak Li, Chan Jun Shern, Channing Conger, Charlotte
+Barette, Chelsea Voss, Chen Ding, Cheng Lu, Chong Zhang, Chris Beaumont, Chris Hallacy, Chris Koch,
+Christian Gibson, Christina Kim, Christine Choi, Christine McLeavey, Christopher Hesse, Claudia Fischer,
+Clemens Winter, Coley Czarnecki, Colin Jarvis, Colin Wei, Constantin Koumouzelis, Dane Sherburn,
+Daniel Kappler, Daniel Levin, Daniel Levy, David Carr, David Farhi, David Mely, David Robinson, David
+Sasaki, Denny Jin, Dev Valladares, Dimitris Tsipras, Doug Li, Duc Phong Nguyen, Duncan Findlay, Edede
+Oiwoh, Edmund Wong, Ehsan Asdar, Elizabeth Proehl, Elizabeth Yang, Eric Antonow, Eric Kramer, Eric
+Peterson, Eric Sigler, Eric Wallace, Eugene Brevdo, Evan Mays, Farzad Khorasani, Felipe Petroski Such,
+Filippo Raso, Francis Zhang, Fred von Lohmann, Freddie Sulit, Gabriel Goh, Gene Oden, Geoff Salmon,
+Giulio Starace, Greg Brockman, Hadi Salman, Haiming Bao, Haitang Hu, Hannah Wong, Haoyu Wang,
+Heather Schmidt, Heather Whitney, Heewoo Jun, Hendrik Kirchner, Henrique Ponde de Oliveira Pinto,
+Hongyu Ren, Huiwen Chang, Hyung Won Chung, Ian Kivlichan, Ian O’Connell, Ian O’Connell, Ian Osband,
+Ian Silber, Ian Sohl, Ibrahim Okuyucu, Ikai Lan, Ilya Kostrikov, Ilya Sutskever, Ingmar Kanitscheider,
+Ishaan Gulrajani, Jacob Coxon, Jacob Menick, Jakub Pachocki, James Aung, James Betker, James Crooks,
+James Lennon, Jamie Kiros, Jan Leike, Jane Park, Jason Kwon, Jason Phang, Jason Teplitz, Jason Wei,
+Jason Wolfe, Jay Chen, Jeff Harris, Jenia Varavva, Jessica Gan Lee, Jessica Shieh, Ji Lin, Jiahui Yu, Jiayi
+12
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Weng, Jie Tang, Jieqi Yu, Joanne Jang, Joaquin Quinonero Candela, Joe Beutler, Joe Landers, Joel Parish,
+Johannes Heidecke, John Schulman, Jonathan Lachman, Jonathan McKay, Jonathan Uesato, Jonathan
+Ward, Jong Wook Kim, Joost Huizinga, Jordan Sitkin, Jos Kraaijeveld, Josh Gross, Josh Kaplan, Josh
+Snyder, Joshua Achiam, Joy Jiao, Joyce Lee, Juntang Zhuang, Justyn Harriman, Kai Fricke, Kai Hayashi,
+Karan Singhal, Katy Shi, Kavin Karthik, Kayla Wood, Kendra Rimbach, Kenny Hsu, Kenny Nguyen, Keren
+Gu-Lemberg, Kevin Button, Kevin Liu, Kiel Howe, Krithika Muthukumar, Kyle Luther, Lama Ahmad, Larry
+Kai, Lauren Itow, Lauren Workman, Leher Pathak, Leo Chen, Li Jing, Lia Guy, Liam Fedus, Liang Zhou,
+Lien Mamitsuka, Lilian Weng, Lindsay McCallum, Lindsey Held, Long Ouyang, Louis Feuvrier, Lu Zhang,
+Lukas Kondraciuk, Lukasz Kaiser, Luke Hewitt, Luke Metz, Lyric Doshi, Mada Aflak, Maddie Simens,
+Madelaine Boyd, Madeleine Thompson, Marat Dukhan, Mark Chen, Mark Gray, Mark Hudnall, Marvin
+Zhang, Marwan Aljubeh, Mateusz Litwin, Matthew Zeng, Max Johnson, Maya Shetty, Mayank Gupta,
+Meghan Shah, Mehmet Yatbaz, Meng Jia Yang, Mengchao Zhong, Mia Glaese, Mianna Chen, Michael
+Janner, Michael Lampe, Michael Petrov, Michael Wu, Michele Wang, Michelle Fradin, Michelle Pokrass,
+Miguel Castro, Miguel Oom Temudo de Castro, Mikhail Pavlov, Miles Brundage, Miles Wang, Minal Khan,
+Mira Murati, Mo Bavarian, Molly Lin, Murat Yesildal, Nacho Soto, Natalia Gimelshein, Natalie Cone,
+Natalie Staudacher, Natalie Summers, Natan LaFontaine, Neil Chowdhury, Nick Ryder, Nick Stathas, Nick
+Turley, Nik Tezak, Niko Felix, Nithanth Kudige, Nitish Keskar, Noah Deutsch, Noel Bundick, Nora Puckett,
+Ofir Nachum, Ola Okelola, Oleg Boiko, Oleg Murk, Oliver Jaffe, Olivia Watkins, Olivier Godement, Owen
+Campbell-Moore, Patrick Chao, Paul McMillan, Pavel Belov, Peng Su, Peter Bak, Peter Bakkum, Peter Deng,
+Peter Dolan, Peter Hoeschele, Peter Welinder, Phil Tillet, Philip Pronin, Philippe Tillet, Prafulla Dhariwal,
+Qiming Yuan, Rachel Dias, Rachel Lim, Rahul Arora, Rajan Troll, Randall Lin, Rapha Gontijo Lopes, Raul
+Puri, Reah Miyara, Reimar Leike, Renaud Gaubert, Reza Zamani, Ricky Wang, Rob Donnelly, Rob Honsby,
+Rocky Smith, Rohan Sahai, Rohit Ramchandani, Romain Huet, Rory Carmichael, Rowan Zellers, Roy
+Chen, Ruby Chen, Ruslan Nigmatullin, Ryan Cheu, Saachi Jain, Sam Altman, Sam Schoenholz, Sam
+Toizer, Samuel Miserendino, Sandhini Agarwal, Sara Culver, Scott Ethersmith, Scott Gray, Sean Grove,
+Sean Metzger, Shamez Hermani, Shantanu Jain, Shengjia Zhao, Sherwin Wu, Shino Jomoto, Shirong
+Wu, Shuaiqi, Xia, Sonia Phene, Spencer Papay, Srinivas Narayanan, Steve Coffey, Steve Lee, Stewart Hall,
+Suchir Balaji, Tal Broda, Tal Stramer, Tao Xu, Tarun Gogineni, Taya Christianson, Ted Sanders, Tejal
+Patwardhan, Thomas Cunninghman, Thomas Degry, Thomas Dimson, Thomas Raoux, Thomas Shadwell,
+Tianhao Zheng, Todd Underwood, Todor Markov, Toki Sherbakov, Tom Rubin, Tom Stasi, Tomer Kaftan,
+Tristan Heywood, Troy Peterson, Tyce Walters, Tyna Eloundou, Valerie Qi, Veit Moeller, Vinnie Monaco,
+Vishal Kuo, Vlad Fomenko, Wayne Chang, Weiyi Zheng, Wenda Zhou, Wesam Manassra, Will Sheu,
+Wojciech Zaremba, Yash Patil, Yilei Qian, Yongjik Kim, Youlong Cheng, Yu Zhang, Yuchen He, Yuchen
+Zhang, Yujia Jin, Yunxing Dai, and Yury Malkov. Gpt-4o system card, 2024. 2.1
+[36] Allan Paivio. Mental Representations: A dual coding approach. Oxford University Press, 09 1990. 1
+[37] Qwen Team. Qwen3.5: Towards native multimodal agents, February 2026. 4.2.1
+[38] Anna Rohrbach, Lisa Anne Hendricks, Kaylee Burns, Trevor Darrell, and Kate Saenko. Object hallucination
+in image captioning, 2019. 1
+[39] Dingjie Song, Shunian Chen, Guiming Hardy Chen, Fei Yu, Xiang Wan, and Benyou Wang. Milebench:
+Benchmarking mllms in long context. arXiv preprint arXiv:2404.18532, 2024. 2.2
+[40] Chameleon Team. Chameleon: Mixed-modal early-fusion foundation models, 2025. 2.1
+[41] Kimi Team, Tongtong Bai, Yifan Bai, Yiping Bao, S. H. Cai, Yuan Cao, Y. Charles, H. S. Che, Cheng Chen,
+Guanduo Chen, Huarong Chen, Jia Chen, Jiahao Chen, Jianlong Chen, Jun Chen, Kefan Chen, Liang
+Chen, Ruijue Chen, Xinhao Chen, Yanru Chen, Yanxu Chen, Yicun Chen, Yimin Chen, Yingjiang Chen,
+Yuankun Chen, Yujie Chen, Yutian Chen, Zhirong Chen, Ziwei Chen, Dazhi Cheng, Minghan Chu, Jialei
+Cui, Jiaqi Deng, Muxi Diao, Hao Ding, Mengfan Dong, Mengnan Dong, Yuxin Dong, Yuhao Dong, Angang
+Du, Chenzhuang Du, Dikang Du, Lingxiao Du, Yulun Du, Yu Fan, Shengjun Fang, Qiulin Feng, Yichen
+Feng, Garimugai Fu, Kelin Fu, Hongcheng Gao, Tong Gao, Yuyao Ge, Shangyi Geng, Chengyang Gong,
+Xiaochen Gong, Zhuoma Gongque, Qizheng Gu, Xinran Gu, Yicheng Gu, Longyu Guan, Yuanying Guo,
+Xiaoru Hao, Weiran He, Wenyang He, Yunjia He, Chao Hong, Hao Hu, Jiaxi Hu, Yangyang Hu, Zhenxing
+Hu, Ke Huang, Ruiyuan Huang, Weixiao Huang, Zhiqi Huang, Tao Jiang, Zhejun Jiang, Xinyi Jin, Yu Jing,
+Guokun Lai, Aidi Li, C. Li, Cheng Li, Fang Li, Guanghe Li, Guanyu Li, Haitao Li, Haoyang Li, Jia Li,
+13
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Jingwei Li, Junxiong Li, Lincan Li, Mo Li, Weihong Li, Wentao Li, Xinhang Li, Xinhao Li, Yang Li, Yanhao
+Li, Yiwei Li, Yuxiao Li, Zhaowei Li, Zheming Li, Weilong Liao, Jiawei Lin, Xiaohan Lin, Zhishan Lin, Zichao
+Lin, Cheng Liu, Chenyu Liu, Hongzhang Liu, Liang Liu, Shaowei Liu, Shudong Liu, Shuran Liu, Tianwei
+Liu, Tianyu Liu, Weizhou Liu, Xiangyan Liu, Yangyang Liu, Yanming Liu, Yibo Liu, Yuanxin Liu, Yue Liu,
+Zhengying Liu, Zhongnuo Liu, Enzhe Lu, Haoyu Lu, Zhiyuan Lu, Junyu Luo, Tongxu Luo, Yashuo Luo,
+Long Ma, Yingwei Ma, Shaoguang Mao, Yuan Mei, Xin Men, Fanqing Meng, Zhiyong Meng, Yibo Miao,
+Minqing Ni, Kun Ouyang, Siyuan Pan, Bo Pang, Yuchao Qian, Ruoyu Qin, Zeyu Qin, Jiezhong Qiu, Bowen
+Qu, Zeyu Shang, Youbo Shao, Tianxiao Shen, Zhennan Shen, Juanfeng Shi, Lidong Shi, Shengyuan Shi,
+Feifan Song, Pengwei Song, Tianhui Song, Xiaoxi Song, Hongjin Su, Jianlin Su, Zhaochen Su, Lin Sui,
+Jinsong Sun, Junyao Sun, Tongyu Sun, Flood Sung, Yunpeng Tai, Chuning Tang, Heyi Tang, Xiaojuan
+Tang, Zhengyang Tang, Jiawen Tao, Shiyuan Teng, Chaoran Tian, Pengfei Tian, Ao Wang, Bowen Wang,
+Chensi Wang, Chuang Wang, Congcong Wang, Dingkun Wang, Dinglu Wang, Dongliang Wang, Feng
+Wang, Hailong Wang, Haiming Wang, Hengzhi Wang, Huaqing Wang, Hui Wang, Jiahao Wang, Jinhong
+Wang, Jiuzheng Wang, Kaixin Wang, Linian Wang, Qibin Wang, Shengjie Wang, Shuyi Wang, Si Wang,
+Wei Wang, Xiaochen Wang, Xinyuan Wang, Yao Wang, Yejie Wang, Yipu Wang, Yiqin Wang, Yucheng
+Wang, Yuzhi Wang, Zhaoji Wang, Zhaowei Wang, Zhengtao Wang, Zhexu Wang, Zihan Wang, Zizhe
+Wang, Chu Wei, Ming Wei, Chuan Wen, Zichen Wen, Chengjie Wu, Haoning Wu, Junyan Wu, Rucong
+Wu, Wenhao Wu, Yuefeng Wu, Yuhao Wu, Yuxin Wu, Zijian Wu, Chenjun Xiao, Jin Xie, Xiaotong Xie,
+Yuchong Xie, Yifei Xin, Bowei Xing, Boyu Xu, Jianfan Xu, Jing Xu, Jinjing Xu, L. H. Xu, Lin Xu, Suting Xu,
+Weixin Xu, Xinbo Xu, Xinran Xu, Yangchuan Xu, Yichang Xu, Yuemeng Xu, Zelai Xu, Ziyao Xu, Junjie
+Yan, Yuzi Yan, Guangyao Yang, Hao Yang, Junwei Yang, Kai Yang, Ningyuan Yang, Ruihan Yang, Xiaofei
+Yang, Xinlong Yang, Ying Yang, Yi Yang, Yi Yang, Zhen Yang, Zhilin Yang, Zonghan Yang, Haotian Yao,
+Dan Ye, Wenjie Ye, Zhuorui Ye, Bohong Yin, Chengzhen Yu, Longhui Yu, Tao Yu, Tianxiang Yu, Enming
+Yuan, Mengjie Yuan, Xiaokun Yuan, Yang Yue, Weihao Zeng, Dunyuan Zha, Haobing Zhan, Dehao Zhang,
+Hao Zhang, Jin Zhang, Puqi Zhang, Qiao Zhang, Rui Zhang, Xiaobin Zhang, Y. Zhang, Yadong Zhang,
+Yangkun Zhang, Yichi Zhang, Yizhi Zhang, Yongting Zhang, Yu Zhang, Yushun Zhang, Yutao Zhang,
+Yutong Zhang, Zheng Zhang, Chenguang Zhao, Feifan Zhao, Jinxiang Zhao, Shuai Zhao, Xiangyu Zhao,
+Yikai Zhao, Zijia Zhao, Huabin Zheng, Ruihan Zheng, Shaojie Zheng, Tengyang Zheng, Junfeng Zhong,
+Longguang Zhong, Weiming Zhong, M. Zhou, Runjie Zhou, Xinyu Zhou, Zaida Zhou, Jinguo Zhu, Liya
+Zhu, Xinhao Zhu, Yuxuan Zhu, Zhen Zhu, Jingze Zhuang, Weiyu Zhuang, Ying Zou, and Xinxing Zu.
+Kimi k2.5: Visual agentic intelligence, 2026. 1, 2.1
+[42] V Team, Wenyi Hong, Wenmeng Yu, Xiaotao Gu, Guo Wang, Guobing Gan, Haomiao Tang, Jiale Cheng,
+Ji Qi, Junhui Ji, Lihang Pan, Shuaiqi Duan, Weihan Wang, Yan Wang, Yean Cheng, Zehai He, Zhe Su,
+Zhen Yang, Ziyang Pan, Aohan Zeng, Baoxu Wang, Bin Chen, Boyan Shi, Changyu Pang, Chenhui Zhang,
+Da Yin, Fan Yang, Guoqing Chen, Jiazheng Xu, Jiale Zhu, Jiali Chen, Jing Chen, Jinhao Chen, Jinghao Lin,
+Jinjiang Wang, Junjie Chen, Leqi Lei, Letian Gong, Leyi Pan, Mingdao Liu, Mingde Xu, Mingzhi Zhang,
+Qinkai Zheng, Sheng Yang, Shi Zhong, Shiyu Huang, Shuyuan Zhao, Siyan Xue, Shangqin Tu, Shengbiao
+Meng, Tianshu Zhang, Tianwei Luo, Tianxiang Hao, Tianyu Tong, Wenkai Li, Wei Jia, Xiao Liu, Xiaohan
+Zhang, Xin Lyu, Xinyue Fan, Xuancheng Huang, Yanling Wang, Yadong Xue, Yanfeng Wang, Yanzi Wang,
+Yifan An, Yifan Du, Yiming Shi, Yiheng Huang, Yilin Niu, Yuan Wang, Yuanchang Yue, Yuchen Li, Yutao
+Zhang, Yuting Wang, Yu Wang, Yuxuan Zhang, Zhao Xue, Zhenyu Hou, Zhengxiao Du, Zihan Wang,
+Peng Zhang, Debing Liu, Bin Xu, Juanzi Li, Minlie Huang, Yuxiao Dong, and Jie Tang. Glm-4.5v and
+glm-4.1v-thinking: Towards versatile multimodal reasoning with scalable reinforcement learning, 2025.
+1, 2.1
+[43] Fei Wang, Xingyu Fu, James Y Huang, Zekun Li, Qin Liu, Xiaogeng Liu, Mingyu Derek Ma, Nan Xu,
+Wenxuan Zhou, Kai Zhang, et al. Muirbench: A comprehensive benchmark for robust multi-image
+understanding. arXiv preprint arXiv:2406.09411, 2024. 1, 2.2
+[44] Xidong Wang, Dingjie Song, Shunian Chen, Junyin Chen, Zhenyang Cai, Chen Zhang, Lichao Sun, and
+Benyou Wang. Longllava: Scaling multi-modal llms to 1000 images efficiently via a hybrid architecture,
+2025. 4.3
+[45] Xiyao Wang, Yuhang Zhou, Xiaoyu Liu, Hongjin Lu, Yuancheng Xu, Feihong He, Jaehong Yoon, Taixi Lu,
+Gedas Bertasius, Mohit Bansal, Huaxiu Yao, and Furong Huang. Mementos: A comprehensive benchmark
+for multimodal large language model reasoning over image sequences, 2024. 2.2
+14
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+[46] Peng Xia, Siwei Han, Shi Qiu, Yiyang Zhou, Zhaoyang Wang, Wenhao Zheng, Zhaorun Chen, Chenhang
+Cui, Mingyu Ding, Linjie Li, Lijuan Wang, and Huaxiu Yao. Mmie: Massive multimodal interleaved
+comprehension benchmark for large vision-language models. arXiv preprint arXiv:2410.10139, 2024. 1,
+2.2
+[47] Dayu Yang, Antoine Simoulin, Xin Qian, Xiaoyi Liu, Yuwei Cao, Zhaopu Teng, and Grey Yang. Docagent:
+A multi-agent system for automated code documentation generation, 2025. 5.1
+[48] Xiang Yue, Yuansheng Ni, Kai Zhang, Tianyu Zheng, Ruoqi Liu, Ge Zhang, Samuel Stevens, Dongfu
+Jiang, Weiming Ren, Yuxuan Sun, Cong Wei, Botao Yu, Ruibin Yuan, Renliang Sun, Ming Yin, Boyuan
+Zheng, Zhenzhu Yang, Yibo Liu, Wenhao Huang, Huan Sun, Yu Su, and Wenhu Chen. Mmmu: A massive
+multi-discipline multimodal understanding and reasoning benchmark for expert agi. In Proceedings of
+CVPR, 2024. 1, 2.2
+[49] Xiang Yue, Tianyu Zheng, Yuansheng Ni, Yubo Wang, Kai Zhang, Shengbang Tong, Yuxuan Sun, Botao
+Yu, Ge Zhang, Huan Sun, Yu Su, Wenhu Chen, and Graham Neubig. Mmmu-pro: A more robust
+multi-discipline multimodal understanding benchmark. arXiv preprint arXiv:2409.02813, 2024.
+[50] Chenhao Zhang, Xi Feng, Yuelin Bai, Xeron Du, Jinchang Hou, Kaixin Deng, Guangzeng Han, Qinrui Li,
+Bingli Wang, Jiaheng Liu, Xingwei Qu, Yifei Zhang, Qixuan Zhao, Yiming Liang, Ziqiang Liu, Feiteng
+Fang, Min Yang, Wenhao Huang, Chenghua Lin, Ge Zhang, and Shiwen Ni. Can mllms understand the
+deep implication behind chinese images? In ACL, 2025. 1
+[51] Peiyuan Zhang, Kaichen Zhang, Bo Li, Guangtao Zeng, Jingkang Yang, Yuanhan Zhang, Ziyue Wang,
+Haoran Tan, Chunyuan Li, and Ziwei Liu. Long context transfer from language to vision, 2024. 4.3
+[52] Yufan Zhuang, Xiaodong Yu, Jialian Wu, Ximeng Sun, Ze Wang, Jiang Liu, Yusheng Su, Jingbo Shang,
+Zicheng Liu, and Emad Barsoum. Self-taught agentic long context understanding, 2025. 5.1
+[53] Yicheng Zou, Dongsheng Zhu, Lin Zhu, Tong Zhu, Yunhua Zhou, Peiheng Zhou, Xinyu Zhou, Dongzhan
+Zhou, Zhiwang Zhou, Yuhao Zhou, Bowen Zhou, Zhanping Zhong, Zhijie Zhong, Haiteng Zhao, Penghao
+Zhao, Xiaomeng Zhao, Zhiyuan Zhao, Yechen Zhang, Jin Zhang, Wenwei Zhang, Hongjie Zhang, Zhuo
+Zhang, Wenlong Zhang, Bo Zhang, Chao Zhang, Chen Zhang, Yuhang Zang, Fei Yuan, Jiakang Yuan,
+Jiashuo Yu, Jinhui Yin, Haochen Ye, Qian Yao, Bowen Yang, Danni Yang, Kaichen Yang, Ziang Yan, Jun Xu,
+Yicheng Xu, Wanghan Xu, Xuenan Xu, Chao Xu, Ruiliang Xu, Shuhao Xing, Long Xing, Xinchen Xie, Ling-I
+Wu, Zijian Wu, Zhenyu Wu, Lijun Wu, Yue Wu, Jianyu Wu, Wen Wu, Fan Wu, Xilin Wei, Qi Wei, Bingli
+Wang, Rui Wang, Ziyi Wang, Zun Wang, Yi Wang, Haomin Wang, Yizhou Wang, Lintao Wang, Yiheng
+Wang, Longjiang Wang, Bin Wang, Jian Tong, Zhongbo Tian, Huanze Tang, Chen Tang, Shixiang Tang,
+Yu Sun, Qiushi Sun, Xuerui Su, Qisheng Su, Chenlin Su, Demin Song, Jin Shi, Fukai Shang, Yuchen Ren,
+Pengli Ren, Xiaoye Qu, Yuan Qu, Jiantao Qiu, Yu Qiao, Runyu Peng, Tianshuo Peng, Jiahui Peng, Qizhi
+Pei, Zhuoshi Pan, Linke Ouyang, Wenchang Ning, Yichuan Ma, Zerun Ma, Ningsheng Ma, Runyuan Ma,
+Chengqi Lyu, Haijun Lv, Han Lv, Lindong Lu, Kuikun Liu, Jiangning Liu, Yuhong Liu, Kai Liu, Hongwei
+Liu, Zhoumianze Liu, Mengjie Liu, Ziyu Liu, Wenran Liu, Yang Liu, Liwei Liu, Kaiwen Liu, Junyao Lin,
+Junming Lin, Tianyang Lin, Dahua Lin, Jianze Liang, Linyang Li, Peiji Li, Zonglin Li, Zehao Li, Pengze Li,
+Guoyan Li, Lingkai Kong, Linglin Jing, Zhenjiang Jin, Feifei Jiang, Qian Jiang, Junhao Huang, Zixian
+Huang, Haian Huang, Zhouqi Hua, Han Hu, Linfeng Hou, Yinan He, Conghui He, Tianyao He, Xu Guo,
+Qipeng Guo, Aijia Guo, Yuzhe Gu, Lixin Gu, Jingyang Gong, Qiming Ge, Jiaye Ge, Songyang Gao, Jianfei
+Gao, Xinyu Fang, Caihua fan, Yue Fan, Yanhui Duan, Zichen Ding, Shengyuan Ding, Xuanlang Dai, Erfei
+Cui, Ganqu Cui, Pei Chu, Tao Chu, Guangran Cheng, Yu Cheng, Kai Chen, Yongkang Chen, Chiyu Chen,
+Guanzhou Chen, Qiaosheng Chen, Sitao Chen, Xin Chen, Haojiong Chen, Yicheng Chen, Weihan Cao,
+Yuhang Cao, Qinglong Cao, and Lei Bai. Intern-s1-pro: Scientific multimodal foundation model at trillion
+scale, 2026. 1, 4.2.2
+15
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+A. Benchmark Statistics
+COHERENCE contains 6,161 high-quality interleaved image-text instances with 39,963 images in total, averag-
+ing 6.49 images per instance. The benchmark covers four representative domains, including 2076 instances
+from WikiHow, 1,398 from StoryBird, 1,326 from Cooking, and 1,361 from Science. In terms of empirical diffi-
+culty, it consists of 3,774 easy instances, 2,026 medium instances, and 361 hard instances. Table 3 summarizes
+the overall benchmark and its key statistics.
+Table 3: Dataset statistics of COHERENCE.
+Statistic
+Value
+Total instances
+6,161
+Total images
+39,963
+Avg. images per instance
+6.49
+WikiHow
+2,076
+StoryBird
+1,398
+Cooking
+1,326
+Science
+1,361
+Easy
+3,774
+Medium
+2,026
+Hard
+361
+B. Domain-Wise Analysis
+COHERENCE exhibits substantial performance variation across domains, suggesting that interleaved image-text
+understanding is not a single unified ability. WikiHow is relatively easier because image–text correspondence is
+often supported by explicit local cues. By contrast, Cooking and Science are more challenging because they
+impose stronger procedural constraints. In these domains, models must not only recognize the local content
+of an image, but also infer intermediate states and ground fine-grained visual evidence within the broader
+process. StoryBird presents a different type of difficulty. Although its images are visually simpler and more
+stylized, successful matching often depends on interpreting visual metaphor and distinguishing highly subtle
+differences across otherwise similar scenes. As a result, the task relies more heavily on fine-grained cross-modal
+grounding than on explicit local cues alone.
+Taken together, these results suggest that COHERENCE evaluates a spectrum of cross-modal abilities,
+ranging from local explicit alignment to process-level state tracking and fine-grained contextual grounding.
+C. The Necessity of Multimodal Integration
+COHERENCE is designed to evaluate the comprehensive understanding ability of MLLMs in interleaved image-
+text settings. A key question, therefore, is whether the task can be solved using only text or only images.
+To answer this question, we further analyze the performance of Qwen3-VL-235B under unimodal settings.
+As shown in Table 4, this analysis helps verify whether COHERENCE truly measures interleaved multimodal
+understanding, rather than degenerating into a single-modality inference problem.
+Specifically, we evaluate two degraded settings: text-only, where all images are removed, and image-only,
+where all text is removed. The text-only setting can be regarded as approximate random guessing, since without
+visual evidence the model is largely unable to recover the correct image-text correspondence. The image-only
+setting, in contrast, is used to compare against the full interleaved image-text setting, in order to test whether
+the model can solve the task merely by relying on temporal or visual continuity among images. We use Exact
+Match as the evaluation metric throughout. The results show that performance under both text-only and
+image-only settings is substantially worse than under the full interleaved image-text setting, indicating that
+correct global matching requires jointly integrating both textual and visual information, rather than relying on
+a single modality alone.
+16
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Table 4: Ablation results of Qwen3-VL-235B under different input settings on COHERENCE (Exact Match).
+Input Setting
+WikiHow
+StoryBird
+Cooking
+Science
+Overall
+Text-only (random guess)
+4.58
+3.15
+2.56
+1.32
+3.10
+Image-only
+14.40
+16.17
+4.45
+3.01
+10.14
+Interleaved-image-text
+64.45
+32.12
+46.83
+32.77
+46.32
+D. Prompt Template
+D.1. Evaluation Prompt
+Evaluation Prompt
+## Task: Interleaved-Image-Text Matching
+You are given an article about "{title}" with {num_placeholders} image placeholders marked as [IM-
+AGE_PLACEHOLDER]. You are also given {len(image_sequence)} candidate images (Image 0, Image 1,
+..., Image {len(image_sequence) - 1}) shown below.
+Your task is to determine which image should be placed at each placeholder position based on the
+surrounding text context.
+## Article Text (with placeholders):
+{content}
+## Candidate Images (Image 0 to Image {len(image_sequence) - 1}):
+{Image list}
+## Instructions:
+1. **Read the text carefully**: Each [IMAGE_PLACEHOLDER] appears within a specific context. The
+surrounding text describes what should be shown in that image.
+2. **Analyze each placeholder**: For each placeholder (in order from first to last), identify what the
+nearby text is describing - this tells you what the image should show.
+3. **Match images to placeholders**: Look at the {len(image_sequence)} candidate images provided
+and determine which image best matches the context around each placeholder.
+4. **Important**: The same image index can only be used once. Each placeholder needs a different
+image.
+## Output Format:
+First reason step by step, then output your final answer on the LAST line as a Python list:
+- Format: [{", ".join(["index" + str(i) for i in range(num_placeholders)])}]
+- The list position corresponds to the placeholder order (first placeholder is index 0).
+- Each value is the image index to place at that placeholder.
+- Example: [2, 0, 1, 3, 4] means placeholder 1 uses Image 2, placeholder 2 uses Image 0, etc.
+- Do NOT output the inverse mapping (i.e., image -> placeholder).
+- The list must have exactly {num_placeholders} integers, each between 0 and {len(image_sequence) -
+1}.
+Now analyze the text and images, then provide your answer.
+17
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+D.2. Error Analysis Prompt
+Error Analysis Prompt
+You are an error analyst for interleaved image-text matching. Your task is to perform systematic
+root-cause analysis for an incorrect prediction, then provide:
+1) one paragraph explaining why the prediction is wrong,
+2) one primary error type,
+3) two secondary error types.
+This is a long-context interleaved image-text assignment task. You must jointly evaluate text evidence,
+image evidence, and structural constraints. Do not judge from local fragments only. Use exactly one
+label for primary_error_type and exactly two labels for secondary_error_types.
+Allowed labels (exact string match) and interpretation criteria:
+1. Global Assignment Drift: Local image-text pairings may look reasonable, but the final mapping is
+globally inconsistent across the full article (e.g., systematic shift, wrong overall alignment, boundary
+drift).
+2. Step-State Confusion: The mismatch mainly comes from mixing up nearby steps/states that are
+semantically close or visually similar.
+3. Fine-Detail Miss: The mismatch is caused by missing decisive fine-grained cues (small objects, subtle
+state changes, local attributes, tool/action details).
+4. Semantic Over-Interpretation: The mismatch is driven by reading more meaning into an image
+than the visible evidence supports, then forcing that interpretation into alignment.
+5. Visual Hallucination: The reasoning relies on visual elements that are not actually present in the
+image.
+6. Instruction Violation: The output breaks task constraints or format requirements (e.g., invalid list
+format, duplicate image index use, missing/extra assignments, illegal indices).
+[Original Prompt]
+{prompt_text (including text_with_placeholders and image_list)}
+[Model Output]
+{raw_output}
+[Prediction]
+{prediction}
+[Gold Answer]
+{answer}
+Return exactly one JSON object (no markdown, no explanation text):
+{
+"error_reason": "one concise paragraph explaining why the prediction is wrong",
+"primary_error_type": "one label from the six",
+"secondary_error_types": ["one label", "one label"]
+}
+E. An Extended Setting with Extra Candidate Images
+To further broaden the evaluation scope of COHERENCE, we consider an extended setting in which the
+number of candidate images is larger than the number of image placeholders. In the standard formulation, each
+instance contains a one-to-one correspondence between placeholders and candidate images, and the model
+is only required to recover the correct placeholder–image assignment. While this setting already evaluates
+fine-grained alignment under interleaved image–text context, it does not test whether the model can distinguish
+sequence-relevant images from additional visually plausible but irrelevant candidates. The extended setting is
+introduced to evaluate this additional aspect of robustness.
+Concretely, for an instance with 𝑚image placeholders, we augment the original candidate pool with 𝑛
+extra images, where 𝑛∈{1, 2, 3}. These extra images do not belong to the target sequence, but are presented
+together with the original candidates during inference. The model is therefore required to solve a broader
+18
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Table 5: Performance of models on COHERENCE under different numbers of extra candidate images. Here,
+𝑛denotes the number of extra candidate images added beyond the number of placeholders. Exact denotes
+exact-match accuracy, and Reject denotes the accuracy of correctly identifying all irrelevant candidate images.
+Within each column, green cells indicate the best performance, while blue cells indicate the second-best
+performance.
+Model
+𝑛= 0
+𝑛= 1
+𝑛= 2
+𝑛= 3
+Exact
+Exact
+Reject
+Exact
+Reject
+Exact
+Reject
+Qwen3 VL 4B
+34.28
+24.99
+48.41
+24.07
+45.09
+22.79
+42.36
+Qwen3 VL 8B
+35.45
+30.12
+69.70
+29.91
+63.16
+27.84
+59.00
+Qwen3 VL 30B
+46.24
+39.12
+71.55
+38.71
+66.60
+36.83
+62.75
+Qwen3 VL 235B
+46.32
+45.61
+91.14
+43.99
+85.64
+42.41
+81.01
+Qwen3.5 4B
+45.64
+34.86
+52.80
+33.74
+50.92
+32.79
+46.27
+Qwen3.5 35B-A3
+55.82
+46.88
+67.08
+46.36
+64.79
+44.86
+61.89
+Qwen3.5 122B-A10
+59.57
+52.98
+74.61
+51.23
+71.22
+50.62
+69.11
+Qwen3.5 397B-A17
+64.81
+54.36
+75.59
+53.89
+73.69
+52.46
+71.11
+assignment problem: it must identify which images are actually relevant to the interleaved context, assign
+those relevant images to the correct placeholder positions, and avoid using the irrelevant ones. Compared with
+the standard formulation, this variant places stronger demands on both local image–text discrimination and
+global consistency over the full candidate pool.
+To evaluate model behavior under this setting, we report two complementary metrics. Exact measures
+whether the model recovers the full placeholder assignment correctly, and therefore reflects end-to-end success
+on the original task. In addition, for settings with 𝑛> 0, we report Reject, which measures whether the model
+correctly identifies all extra candidate images as irrelevant. This metric is introduced to explicitly capture the
+model’s ability to filter out distractor images, which is not observable in the original one-to-one formulation.
+Together, these two metrics allow us to separate failures in placement from failures in rejection.
+Table 5 reports model performance under different values of 𝑛. This comparison allows us to examine how
+robust current models remain when the candidate pool becomes increasingly over-complete. In particular, it
+reveals not only whether models can still recover the correct placeholder assignment, but also whether they can
+reliably reject irrelevant visual candidates under long interleaved image–text context. As such, this extended
+setting provides a broader view of model behavior beyond exact one-to-one correspondence recovery.
+F. Case Study
+Due to the length of the original prompt, we only show the article text with image placeholders and candidate
+image list in this section, we also provide ground truth for reference. The detailed evaluation instructions we
+used can be found in Section D.1.
+F.1. Dataset Samples
+19
+
+
+Cooking Case 1
+## Article Text (with placeholders):
+Pinwheels Samosa are great twist to most popular and most wanted Indian snack *SAMOSA*. They
+make mouthwatering appetizer. Pinwheel samosa looks delicious and are a great appetizer for party.
+They are so delicious you may eat them just as they are or serve them with coriander chutney and
+tomato ketchup.
+[IMAGE_PLACEHOLDER]
+Ingredients FOR CRUST : 1 cup all purpose flour 2 tablespoons fine semolina flour 1/2 teaspoon salt 3
+tablespoons oil Approximately 1/3 cup cold water FOR FILLING : 4 medium size potatoes (boiled peeled
+and roughly mashed) 1/2 cup green peas (boiled) 1 teaspoon cumin seeds 1 tablespoon green chillies
+(finely chopped) 2 teaspoons coriander powder 1/2 teaspoon red chilly powder 1/2 teaspoon garam
+masala 1 teaspoon dry mango powder (amchur) 1-1/4 teaspoons salt 2 tablespoons fresh coriander
+(finely chopped) ALSO NEEDED : 3 tablespoons all purpose flour 1/4 cup water Oil to fry
+[IMAGE_PLACEHOLDER]
+MethodCRUST : Mix flour, salt and oil add water to make soft dough. add water as needed. cover
+it with a damp cloth. Let the dough rest for at least 15 minutes. FILLING : Squeeze the water from
+green peas and mix all the ingredients for filling; potatoes, cumin seeds, coriander powder, green chilly,
+mango powder, salt, and fresh coriander together. Divide the filling in 2 parts and set aside. MAKING
+PINWHEEL : Mix the all purpose flour and water to make thin batter. Set aside. Knead the dough for a
+minute and divide into 2 equal parts and roll them into balls. Roll the ball into about 11 inch diameter.
+Spread one part of the filling evenly over rolled dough, slightly pressing Roll the sheet gently, but firmly
+until you have a nice firm log. Use a little water to seal the end of the sheet firmly,roll the log gently 6-7
+times this helps keeping together. With a sharp knife slice the both ends about 1 inch long then slice the
+log into 1
+2 inch thick, this should make about 14 -16 pinwheels. Press each pinwheel lightly.
+[IMAGE_PLACEHOLDER]
+FryingHeat the oil in a frying pan over medium high heat. The frying pan should have at least 1 inch
+of oil. To check if the oil is ready, drop a small piece of dough. The piece of dough should come up
+but not change color. Dip the pinwheel in the batter one at a time and slowly drop in the oil in frying
+pan. Fry the pinwheels in small batches. Pinwheels will take about 3 to 4 minutes to cook. Turn them
+occasionally. Fry the pinwheels until both sides are golden-brown. Repeat this process. The crispy,
+delicious pinwheels are now ready to serve.
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 3):
+Image 0
+Image 1
+Image 2
+Image 3
+## Answer: [0, 3, 1, 2]
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Cooking Case 2
+## Article Text (with placeholders):
+Grandma Hawkins’ Poor Man’s CakeBack Story: Grandma Hawkins had 13 kids (11 boys) so everything
+she cooked made a big batch. This one uses three regular size loaf pans and three little ones or 5 regular
+size loaf pans. Grandma also never really measured anything. My Dad really liked this bread so one
+time followed her around while she was making it and measured everything and recorded the recipe.
+Dad made this around the Holidays and I have been for many years now too. Takes me back in time
+every time I make it. I always send some to Mom and my siblings. Good stuff.
+[IMAGE_PLACEHOLDER]
+Ingredients1 lb raisins cooked and cooled. Raisins in a pan and add water just to cover the raisins,
+simmer stirring occasionally for a few minutes, remove from heat cover the pan and set aside to cool.
+The raisins will absorb much of the water. Don’t drain, it will all be used. 6 Cups flour (more or less) 2
+Cups Sugar 1 Cup shortening or 1/2 cup shortening + 1/2 cup butter 1 Cup Buttermilk or sour milk.
+Grandma would make sour milk by adding one Tablespoon vinegar to 1/4 cup of canned milk (NOT
+sweetened condensed milk) then adding enough water to make 1 Cup. 3 eggs 1/2 teaspoon salt 2
+teaspoons Baking soda 2 teaspoons Cinnamon Nuts, cherries, dates to suit
+[IMAGE_PLACEHOLDER]
+MixingMix together the shortening and sugar. I’m using a stand mixer but it could be done by hand.
+The batter gets pretty stiff so it’s a bit of a workout. Once the shortening and sugar are mixed, add
+in the baking soda, cinnamon and salt and mix to combine Once it’s all combined, add the eggs and
+mix again. Next add the raisins. Put them all in there including any liquid that wasn’t absorbed, it’ll
+add flavor and keep it moist. Now add 1/2 the flour and 1/2 the buttermilk/sour milk. Keep adding a
+cup or so of flour and a little buttermilk at a time until all the flour and buttermilk are incorporated.
+You’re going for texture here, stiff batter is what you want. After all that, throw in a couple hand fulls
+of chopped nuts. I’m using walnuts but as a kid we had a hickory tree next door that would drop a lot
+on our side so we’d use those and they were great too. I also added green and red candied cherries at
+this point, 1/2 an 8oz container each. One could leave out the cherries if you like. Mix it all up.
+[IMAGE_PLACEHOLDER]
+Prepare for BakingThis is pretty important: Grease the loaf pans REALLY WELL make sure you get down
+in all the corners or it will stick. I use the wrapper from the shortening and smear around what stuck
+to the wrapper, that’s usually enough, use butter if you need more. Divide between all your pans and
+lightly press in just to even it out, like I said, it’s a pretty stiff batter.
+[IMAGE_PLACEHOLDER]
+BakeBake at 350F for 50 minutes. Grandma’s original instructions said to check it with a broom straw,
+I just use a knife stuck in the middle to see if the batter is set or not. Usually the small loaf pans are
+done at 50 minutes, the large pans use another 10 minutes. This bread freezes well and is great at the
+holidays or whenever. If you make this, let me know. If you like it, I’d appreciate a vote in the Baking
+Contest. Cheers,
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 4):
+Image 0
+Image 1
+Image 2
+Image 3
+Image 4
+## Answer: [3, 1, 4, 2, 0]
+21
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Cooking Case 3
+## Article Text (with placeholders):
+Ginger TeaIt is very easy to make and a healthy drink which gives relief to your tiredness. Benefits :
+Drinking a cup of ginger tea before travelling can help prevent the nausea and vomiting associated
+with motion sickness. Useful in improving digestion and increasing absorption of food, ginger tea can
+bloating after eating too much. Ginger contains anti-inflammatory properties that make it an ideal
+home remedy for muscle and joint problems. In addition to drinking ginger tea, you can also use it to
+soak inflamed joints. Ginger tea can help relieve congestion associated with the common cold.
+[IMAGE_PLACEHOLDER]
+Ingredients Required
+Ginger Tea leaves Milk Utensils Tea mesh / leaves filter Knife Sugar (if required) Crusher Spoon
+[IMAGE_PLACEHOLDER]
+How to Make
+Then take the ginger and peel the skin and cut the ginger into small pieces as shown in pic. Then take
+the crusher and crush the ginger. Note : It is important to crush the ginger because it gives more flavour/
+taste to tea.
+[IMAGE_PLACEHOLDER]
+After crushing the ginger take milk as per your requirement and put it on flame then put tea leaves &
+ginger into the milk After that stir well with the spoon till it boils well.
+[IMAGE_PLACEHOLDER]
+After it is boiled well and becomes dark brown in colour as shown in pic, take it from the flame . Filter
+the tea with the mesh and take it in cup, add sugar (as per your requirement), stir well and it is ready
+to drink.
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 4):
+Image 0
+Image 1
+Image 2
+Image 3
+Image 4
+## Answer: [4, 0, 3, 2, 1]
+22
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Cooking Case 4
+## Article Text (with placeholders):
+5 Minute Breakfast Quesadilla
+I usually snooze longer than I should have and by the time I wake up, I don’t have time to make breakfast.
+Breakfast is an important meal of the day, so I try to make something substantial to power me through
+until lunch. This recipe is one of the quickest breakfast foods to cook with few ingredient, yet, is still
+delicious to eat.
+[IMAGE_PLACEHOLDER]
+Ingredients*
+Tortilla or any Wrap – I used Pita since that’s what I had in my fridge * Egg * Cheese Slice * Salt *
+Leftover Veggies Kitchen Tools * Pan * Small Bowl * Wooden Spatula
+[IMAGE_PLACEHOLDER]
+Heat Up the Tortilla
+* Heat the pan on low heat * When warm place the tortilla on the pan * Cover it * Break the tortilla in
+half (only half will be used to make one Quesadilla, but you can always make more)
+[IMAGE_PLACEHOLDER]
+Scramble the Egg
+* Crack the egg into a small bowl * Scramble it using a whisk or a fork * Pour it to a pan in Medium heat
+* When the egg begins to cook, use your cooking spatula to break the eggs to smaller pieces * Add salt
+[IMAGE_PLACEHOLDER]
+Adding Cheese
+* Break up the cheese slices to smaller pieces by folding it
+[IMAGE_PLACEHOLDER]
+Assembling the Quesadilla
+* Add the cooked scrambled eggs to the tortilla or wrap * Add the cheese slices * Heat it in the pan on
+low heat and cover it for a few second to melt the cheese * Fold the tortilla or wrap *
+[Optional] You can also add vegetables like bell peppers and tomatoes to the quesadilla or any leftover
+veggies in your fridge. Enjoy your quick 5 minute breakfast meal.
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 5):
+Image 0
+Image 1
+Image 2
+Image 3
+Image 4
+Image 5
+## Answer: [0, 4, 5, 3, 1, 2]
+23
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Cooking Case 5
+## Article Text (with placeholders):
+Steamed Salmon on the GrillGrilled salmon is so tasty with just the minimum of adornment, and I’ve
+come to rely on a method that is simple, keeps the moisture in, fairly foolproof, and easy to clean up.
+My mouth waters just thinking about it!
+[IMAGE_PLACEHOLDER]
+Preparing Your Salmon for GrillingCut your pieces into sections or steaks that are about a nice medium
+thickness and lay them out on a generous sized piece of foil. I like cooking them with some slices of
+lemon, but it isn’t necessary. I have a lemon tree, so that’s easy enough.
+[IMAGE_PLACEHOLDER]
+Sealing in the SalmonI like to fold the foil so it overlaps and seals the salmon securely, so it won’t drip
+all over the place and also so it cooks evenly.
+Leave the seam near the top so you can check on it when it is nearly ready.
+[IMAGE_PLACEHOLDER]
+Preparing the GrillI like to cook the salmon at about 375 degrees for about 20-25 minutes, depending
+on the thickness.
+When you check it to see if it’s done, be careful not to scald your hand from the steam when you unfold
+a corner of it.
+As it steams in its own juices, you will be overcome by the delicious smells! If it needs more time, simply
+re-fold and close the lid for a few more minutes.
+[IMAGE_PLACEHOLDER]
+Removing the Salmon From the GrillWhen they are just so, they will be flaky and want to fall apart.
+This is where you want to use your spatula (or maybe two) with concentration and dexterity. Slide it
+under the pieces and have a tray close at hand for a quick and safe transfer.
+Sometimes the fillets need a little separating with a knife, as they tend to bond together a bit as they
+cook.
+By the way, no grill to clean off!
+[IMAGE_PLACEHOLDER]
+The PresentationLay your beautiful grilled/steamed salmon on your nicest platter to give it the respect
+it deserves. The result is a miracle, and you didn’t even work hard! I like to put out a dish of fresh
+lemon wedges for folks to spritz on the salmon if they prefer. This will be the gorgeous centerpiece of
+any meal. Happy grilling!
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 5):
+Image 0
+Image 1
+Image 2
+Image 3
+Image 4
+Image 5
+## Answer: [1, 5, 2, 4, 3, 0]
+24
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+WikiHow Case 1
+## Article Text (with placeholders):
+Play each note slowly when you first start sight reading. Take your time and play each note in the sheet
+music. Play deliberately and get used to playing off the sheet music. Once you’re more comfortable, you
+can pick up the speed in which you play.
+[IMAGE_PLACEHOLDER]
+Read 2 notes ahead as you play the music. Once you get the notes down, you can start concentrating on
+rhythm. Always try to read ahead so that you know what comes next, even if you miss a note here or
+there. This is especially important if you have to flip to the next page. As you get better at sight reading,
+try to read several notes or beats ahead of what you’re playing. You’ll know that you’re ready to read
+ahead when you can comfortably sit in front of a new piece of music and follow along with the notes as
+you play.
+[IMAGE_PLACEHOLDER]
+Play the piece all the way through without stopping. Skip over the notes that you missed and try to get
+back on the rhythm. Continue to follow the sheet music with your eyes as you play.
+[IMAGE_PLACEHOLDER]
+Keep your eyes on the music and don’t look down at your hands. Feel for the keys to ensure that your
+hands are in the right position. Use your hearing to recognize if you’re off-key rather than looking down
+at your hands. It will take time to learn to keep your eyes on the music, but this gets easier as you gain
+experience with sight reading.
+[IMAGE_PLACEHOLDER]
+Ignore more complex note commands until you feel comfortable. The slower you go, the more time
+you’ll have to hit each key and the more accurate you’ll be as you sight read. On the music, there may
+be tempo markings telling you to drastically change your rhythm. Ignore these markings until you’re
+proficient at sight reading. In addition to these markings, there may also be a notation above each note
+called an articulation. You should also ignore these. Tempo markings will often be found on the top
+and to the left of the notes. Some examples of tempo markings include allegro (brisk), presto (very
+fast), moderato (moderately fast), grave (slow/solemn), and lento (slow). A small dot above the note
+is called a staccato and signifies that the note should be shorter in duration. This is an example of
+articulation. A slur is an articulation that looks like a curved line written above the notes. When you see
+this articulation it means that you shouldn’t put any beats or spaces in between the notes.
+[IMAGE_PLACEHOLDER]
+Play another piece of sheet music. Once you’re done playing the first piece of music, switch to a different
+piece and start the process over. Don’t go back and try to play the first piece perfectly because that
+builds muscle memory, not sight reading skills.
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 5):
+Image 0
+Image 1
+Image 2
+Image 3
+Image 4
+Image 5
+## Answer: [4, 3, 5, 1, 2, 0]
+25
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+WikiHow Case 2
+## Article Text (with placeholders):
+Begin with clean sheet metal. Use soap and water to clean off any debris or dust on the sheet metal.
+Rinse the item with clean water and dry it with a soft cloth.
+[IMAGE_PLACEHOLDER]
+Apply protective eye-wear and a mask. You should always protect your eyes and the rest of your face
+from the machines you’re using. These measures are also necessary to keep dust and polish out of your
+eyes, nose, and mouth.
+[IMAGE_PLACEHOLDER]
+Sand the sheet metal. In order to get a mirror finish on your car, boat, or aluminum panels, you’re
+going to need to do some sanding. Begin sanding with a medium grit sandpaper and work your way up
+to finer sandpaper. While it’s possible to sand the aluminum by hand, using a sanding machine will
+make your job incredibly easier. For a quick polish, start with 400-grit sandpaper and give the entire
+area a good sanding. Then use an 800-grit sandpaper and give the area another good once-over. For a
+thorough polish, start with 120 grit and move up to 240, 320, 400, and finally, 600-grit.
+[IMAGE_PLACEHOLDER]
+Apply a cutting compound to your buffing tool. Before buffing, apply a cutting compound to the buffing
+tool. The cutting compound protects the metal and gives it a nice shine. Read the instructions on the
+package to determine which compound to use for your project. In general, you can start with a firm
+wheel and a brown compound to do your initial polishing, then choose a softer wheel and a rouge (red)
+compound to get a high shine and smooth finish.
+[IMAGE_PLACEHOLDER]
+Use a rotating buffing tool to buff the aluminum. A cotton buffing tool works well for aluminum. Use
+circular motions to buff the sheet metal. Follow the instructions in the manual and exercise caution
+when using the buffing tool.
+[IMAGE_PLACEHOLDER]
+Wipe off any traces of compound. Use a soft, clean cloth to remove the compound residue from the
+aluminum. Wipe until a mirror finish is achieved.
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 5):
+Image 0
+Image 1
+Image 2
+Image 3
+Image 4
+Image 5
+## Answer: [4, 3, 1, 2, 0, 5]
+26
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+WikiHow Case 3
+## Article Text (with placeholders):
+Cover your rafter trusses with plywood sheathing. Put down your first sheet of plywood at the corner of
+one end of the roof. Make sure it’s lying horizontally across the exposed rafters, and that the edges are
+flush with the edges of the end rafters. Drive a nail into each corner of the plywood to hold it in place
+temporarily. Most constructions experts recommend using ⁄ 16 in (1.1 cm) oriented strand board (OSB)
+for small-scale roofing projects. Plywood sheathing will provide structural support for your new roof, as
+well as give you a flat, stable surface to attach your other roofing materials too.
+[IMAGE_PLACEHOLDER]
+to fill in any gaps in the sheathing. Plywood is sold in large sheets, which means that you’ll most likely
+need to use multiple sheets and cut them to fit. Try to cover the remaining space using as few pieces
+as possible, starting from the lower portion of the roof. It’s important to cut your plywood so that the
+end of each section covers half the width of the rafter it’s resting on. That way, the neighboring section
+will fit in easily beside it, and you’ll have a nice solid surface to nail into. Make all your cuts with
+your plywood oriented the same way to ensure that the strand grain is running in a single direction. A
+consistent grain pattern will increase the strength of your roof sheathing.
+[IMAGE_PLACEHOLDER]
+Fasten your plywood sheathing to the rafters using 8D finishing nails. Drive nails every 6 inches (15
+cm) through the face of the plywood and down into the rafter below. Work your way up the length of
+each rafter from the bottom edge. When you’re done, look for any loose sections of plywood that may
+require additional nails. For the sake of caution, do your fastening from your ladder, reaching as far as
+you can safely with your hammer or roofing nailer. The combined strength of the OSB and supporting
+rafters will be capable of withstanding weights of up to several hundred pounds.
+[IMAGE_PLACEHOLDER]
+Cut fascia boards to finish the edges of your roof. Once you have the sheathing in place, your final task
+will be to mount fascia boards to cover the exposed ends of your rafters. Cut your 2 in (5.1 cm) x 4 in
+(10 cm) or 2 in (5.1 cm) x 6 in (15 cm) to match the length of the shed. Fasten the fascia boards by
+nailing them to the end face of every other rafter using 8D finishing nails. You’ll need to put up 2 fascia
+boards for gable, gambrel, skillion, and saltbox and other slanted roof styles—1 for each sloped edge.
+For flat roofs, it will look best to install a fascia board on every side. When cutting your fascia boards,
+be sure to use the same size lumber as you did for your rafters to guarantee an exact fit.
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 3):
+Image 0
+Image 1
+Image 2
+Image 3
+## Answer: [2, 0, 3, 1]
+27
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+WikiHow Case 4
+## Article Text (with placeholders):
+Right-click the file you want to open. You can change the default media player for any audio or video
+file on your Mac. Use your mouse or touchpad to move your cursor on the file, and right-click on it to
+expand a drop-down menu of options.
+[IMAGE_PLACEHOLDER]
+Click Get Info . This option should be at the top of the third section on the right-click menu. It will open
+a new window with the file and format details of this video.
+[IMAGE_PLACEHOLDER]
+Click the arrow next to Open with (to expand the menu). The default media player for this file type
+will display. If the "Open with" panel is already open, you can skip this step to expand the menu since
+clicking this arrow will only close the panel if it’s open.
+[
+[IMAGE_PLACEHOLDER]
+Click the currently listed default player. This will prompt a list of apps compatible with your file type to
+drop-down. Click Other if you don’t see your favorite media player displayed in the list. Alternatively,
+click App Store at the bottom of the menu to see a list of available software for download. It will open
+the Mac App Store, and list all media players that will play, edit, or convert this file format.
+[IMAGE_PLACEHOLDER]
+Select a media player from the list. Click on the media software you want to set as your new default
+player for this file format.
+[IMAGE_PLACEHOLDER]
+Click Change All . This will change your default media player selection for all files with the same file
+format extension. You will have to confirm your action in a pop-up box by clicking Continue . Changing
+the default player for an audio or video format will not apply your changes to all file formats. For
+example, if you change the default video player for MOV files, you will still have to change it for AVI
+files manually.
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 5):
+Image 0
+Image 1
+Image 2
+Image 3
+Image 4
+Image 5
+## Answer: [0, 5, 1, 4, 3, 2],
+28
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+WikiHow Case 5
+## Article Text (with placeholders):
+Collect your materials. Painting your face to look like a skull is quite easy, but you will need a few
+special paint brushes and face paints to accomplish this look. Before you get started, you will need:
+face paints in white, grey, and black a small paintbrush for outlining and detailing a thick paintbrush
+for filling in large areas a fine paintbrush for precise details a cup of water for thinning out face paint
+[IMAGE_PLACEHOLDER]
+Outline your eyes. Use your small paintbrush and white paint to paint white lines all around your eye
+sockets. This is the area just below your eyebrows and about an inch or two below your lower eyelid.
+Try to trace along the bones around your eyes to create this outline. If the face paint seems too thick,
+then you can just dip your brush into the water before dipping it into the paint.
+[IMAGE_PLACEHOLDER]
+Create the mask outline around your forehead and cheeks. Next, use the small paintbrush and white
+face paint to create an outline that extends over your forehead and around your cheekbones as well.
+The outline should then curve down towards your lips and end at the corner of your lips. Your outline
+should resemble the shape of a skull when you are done.
+[IMAGE_PLACEHOLDER]
+Draw a triangle above each nostril. Use the white face paint and your thin paintbrush to create two
+triangles right above each of your nostrils. There should be one triangle above each nostril when you
+are done.
+[IMAGE_PLACEHOLDER]
+Fill in the outline. Next, switch to a larger brush to fill in the large area that you just outlined with
+white face paint. Do not fill in the triangles above your nostrils or the areas around your eyes. Leave
+these areas unpainted for now. Allow this first coat of face paint to dry completely before you start
+shading or adding details.
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 5):
+Image 0
+Image 1
+Image 2
+Image 3
+Image 4
+## Answer: [0, 1, 2, 4, 3],
+29
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+StoryBird Case 1
+## Article Text (with placeholders):
+And this is my story...
+[IMAGE_PLACEHOLDER]
+I was a strange kid but I lived a happy life. I grew up in a foster home with no real family, and that was
+all I wanted.
+[IMAGE_PLACEHOLDER]
+I would always play by myself. No one there liked me I felt like I didn’t belong. I knew I was different, I
+felt like I was meant to do something great.
+[IMAGE_PLACEHOLDER]
+I made a few friends but they all left me when I would play outside and get messy. But when I was
+outside I felt like I was home like something was waiting for me.
+[IMAGE_PLACEHOLDER]
+I loved playing around in the pool, I once bathed in the River. I got in BIG trouble but I felt clean when
+I did it in the river and dirty when in the bath
+[IMAGE_PLACEHOLDER]
+I was right about something waiting for me. My real family was and I found them I am 11 now I found
+them when I was 9. I love my people and they love me! This is where I was meant to be in the wild...in
+my true home.
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 5):
+Image 0
+Image 1
+Image 2
+Image 3
+Image 4
+Image 5
+## Answer: [4, 1, 0, 2, 5, 3]
+30
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+StoryBird Case 2
+## Article Text (with placeholders):
+“Forgive a soul that breathes on your existence. Speak of no forlorn, for I am forever here for you
+darling,”he saith. She picks the pearls that runs from her eyes with a handkerchief and rushes looking
+him in the eyes, asking: “Do you love me Charles.” He heaves and tight he hugs her again with his sleeves
+and responds: “What would a swan look like without a lake? an empty space, a shallow existence, a
+morbid being
+[IMAGE_PLACEHOLDER]
+We wandered cities under peaceful rain. Time had no definition. We only felt our skins touching. We
+only heard our laughter and words. We only seen the faces of each other. For us that is what love has
+meant to be .. And so we believed in it.
+[IMAGE_PLACEHOLDER]
+I see him in all faces “ My guardian angel “..
+[IMAGE_PLACEHOLDER]
+He finds me in all spaces “his guardian Angel” ..
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 3):
+Image 0
+Image 1
+Image 2
+Image 3
+## Answer: [2, 0, 1, 3]
+31
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+StoryBird Case 3
+## Article Text (with placeholders):
+These will be good decorations. We can use some different colored paper. Now, have a seat so we can
+start!
+[IMAGE_PLACEHOLDER]
+Can I borrow the scissors? There is another pair in the left drawer.
+[IMAGE_PLACEHOLDER]
+I am making a star.What are you making Bird? Cool Blue! I love stars. I am making a flower inside of a
+circle for my little sister.
+[IMAGE_PLACEHOLDER]
+That is cool Bird! I am giving this to my little sister too! Rose will really like it! Look Blue! I am finished.
+My little sister Lilly is going to be so happy. I wonder when my mom is picking me up so I can give the
+flower to Lilly!
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 3):
+Image 0
+Image 1
+Image 2
+Image 3
+## Answer: [1, 0, 3, 2]
+32
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+StoryBird Case 4
+## Article Text (with placeholders):
+I am a super hero! I.AM.YOUR. ROYAL. SERVANT.
+[IMAGE_PLACEHOLDER]
+I’m bored of playing super heroes. Me too.
+[IMAGE_PLACEHOLDER]
+I will defeat all the bad guys in the world! Yes!!! Just saying... I am a secret bad guy in disguise.. do not
+capture me because my watch is very expensive. I will take off my watch and then you can defeat me.
+[IMAGE_PLACEHOLDER]
+WHOEVER IS WRITING THIS BOOK STOP MY LEGS FROM WIGGLING, BECAUSE I HAVE A VERY
+EXPENSIVE WATCH ON AND IF YOU BREAK IT I WILL BE VERY ANGRY.
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 3):
+Image 0
+Image 1
+Image 2
+Image 3
+## Answer: [2, 1, 3, 0]
+33
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+StoryBird Case 5
+## Article Text (with placeholders):
+Every Sunday Grandma Ann´s children went to her job for lunch
+[IMAGE_PLACEHOLDER]
+Grandmother Ann told stories to her grandchildren about her studies in plants, but no one paid attention,
+only the little Sofía while the others played on their cell phones
+[IMAGE_PLACEHOLDER]
+One day the children had gone out to play in the park and suddenly Tommy started to cry very hard
+and his stomach hurt a lot, apparenly he had eaten something that looked like blackberries on a tree,
+nobody knew what to do
+[IMAGE_PLACEHOLDER]
+Sofia had run to the tree for some leaves for Tommy to eat, at that moment Tommy stopped feeling pain
+[IMAGE_PLACEHOLDER]
+Sofia knew what to do because she had heard her grandmother talk about a fruit similar to blackberries
+but it was poisonous and how to eliminate the poison from the body
+[IMAGE_PLACEHOLDER]
+Everyone congradulated Sofia and they had learned the importance of listening to the elderly.
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 5):
+Image 0
+Image 1
+Image 2
+Image 3
+Image 4
+Image 5
+## Answer: [1, 2, 5, 3, 0, 4]
+34
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Science Case 1
+## Article Text (with placeholders):
+Water Powered Flashlight - Micro MEDELIS BATTERYJust Add Water and This Tiny Emergency Flashlight
+Glows ... I named this MEDELIS BATTERY This battery generates electric power out of Tap Water
+(drinking water, river,lake,rain or any similar liquid)... its small, powerful and super basic MEDELIS
+BATTERY will generates electricity until the water dries up...for many hours (you can always refill water
+- make it work again)
+[IMAGE_PLACEHOLDER]
+To Build Water Powered Flashlight (MEDELIS BATTERY) You Will Need Some StuffCopper Plate,
+Magnesium Ribbon & Thread...(common thread - normal)
+[IMAGE_PLACEHOLDER]
+Thread must be between Magnesium and Copper - Be sure you don’t let the Magnesium & Copper
+touch each other. You must make 4 (MEDELIS BATTERY) cells each cell will produce 1,3 volt connect 4
+(MEDELIS BATTERIES) so that the positive of one connects to the negative of the ... and you get 5,2
+volts Copper (+) Magnesium (-) Now connect LED and your flashlight ready to go...
+[IMAGE_PLACEHOLDER]
+Add Water and This Tiny Emergency Flashlight Glows ...NOW Just Add Water and This Tiny Emergency
+Flashlight Glows .. Tap Water, drinking water, river,lake,rain or any similar liquid... MEDELIS BATTERY
+will generates electricity until the water dries up...for many hours (you can always refill water - make it
+work again) if you do not let water to dried (put it all in a plastic bag) battery will generates electric
+power for very long, long....long time more info > MEDELIS BATTERY
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 3):
+Image 0
+Image 1
+Image 2
+Image 3
+## Answer: [1, 2, 0, 3]
+35
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Science Case 2
+## Article Text (with placeholders):
+How to Make a Secret Message With Baking SodaThis Instructable will show you how to create, and
+expose secret messages using water and baking soda!
+[IMAGE_PLACEHOLDER]
+Gather the Supplies!For this fun activity you’ll need the following supplies: Baking Soda Printer paper
+Water (in a cup) Candle Lighter Paint Brush
+[IMAGE_PLACEHOLDER]
+Mix Baking Soda With WaterPour about a half cup of water into a cup. With the water at room
+temperature add a teaspoon of baking soda and stir. If all the baking soda dissolves, add another
+teaspoon of baking soda until there is a thin amount of baking soda settled on the bottom of the cup.
+Now you know your solution is super-saturated (yes, that’s a technical term;)
+[IMAGE_PLACEHOLDER]
+Write the Secret MessageUsing a paint brush, paint any picture or text you’ll like to be your "secret
+message". Paint with a liberal amount of the solution so that you can see the message in wet solution.
+Once the message is dry, allow it to dry for 15 about minutes. once it dries the paper will look like a
+normal, unused sheet of paper.
+[IMAGE_PLACEHOLDER]
+Reveal the Message!!To reveal the message, expose the paper to a lit candle. Move the paper back-and-
+forth slowly to heat up the paper. The parts of the paper with the message will show dark coloration. Be
+careful not to hold the paper in one place over the candle or the paper will catch fire. Do this step near
+a sink just in-case it catches fire. If the paper catches, toss it in the sink and run water over it.
+[IMAGE_PLACEHOLDER]
+You’re Have Now Successfully Passed a Secret Message!Your government would be proud! Write large
+and clearly, and get plenty of practice in. It took me and my kids several tries and several kitchen fires
+to get this working right! Have fun!
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 5):
+Image 0
+Image 1
+Image 2
+Image 3
+Image 4
+Image 5
+## Answer: [3, 5, 0, 4, 1, 2]
+36
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Science Case 3
+## Article Text (with placeholders):
+Phase Inversion Process for Membrane FormationTo use these instructions your are expected to have a
+knowledge of basic lab safety and equipment. These instructions will explain how to make a membrane
+using the phase inversion technique, meaning to create a solution and remove the solvent quickly by
+changing the phase of the solution leaving a porous, solid membrane behind. These instructions are
+intended for lab researchers that want to try a new technique. In this example I will be making a
+polysulfone membrane.
+[IMAGE_PLACEHOLDER]
+MaterialsVial with lid large enough to hold solution Materials to create solution Stir bar Stir plate
+Doctor blade Glass plate to use Doctor Blade on Large tub of water
+[IMAGE_PLACEHOLDER]
+Prepare Your MaterialsWARNING : make sure you know the possible hazards of the chemicals you
+are using and wear appropriate personal protection equipment. Decide what ratio of materials to use.
+Calculate how much of each material you will use using the molar mass and density for each substance.
+Measure out the correct amounts for each material.
+[IMAGE_PLACEHOLDER]
+Create the Solution If you are using a volatile solvent make sure to cover it while you measure out the
+other materials or measure it last and add it directly to the container holding the solution. Add the
+measured materials to the vial with lid. Add a stir bar to the solution and cap the vial. Place the vial on
+the stir plate and stir until fully dissolved. Make sure the stir bar can move fully but is not splashing the
+solution.
+[IMAGE_PLACEHOLDER]
+Create the MembraneMake sure the doctor blade is ready before uncapping the vial. This Step must be
+performed quickly to prevent skinning. Performing this step under a fume hood will prevent dangerous
+gaseous substances from being inhaled and help the membrane dry faster. Set the doctor blade to the
+desired membrane thickness. Uncap the vial and quickly pour the solution onto the glass plate. The
+solution can vary dramatically in viscosity depending on what material proportions are used. SLOWLY
+drag the doctor blade over the solution making sure no pooling occurs at the edge of the blade. Do not
+drag the blade back over the membrane because it could lead to a nonuniform membrane. Dunk the
+area of the glass plate with the membrane on it in the water. The membrane should distinctly change
+phase. For my PSF membrane it immediately changes white. Repeat steps 2-4 until the rest of the
+solution is used up.
+[IMAGE_PLACEHOLDER]
+Removing the MembraneRemember every solution is different so this Instructable does not guarantee
+that the membrane will remove cleanly. Try to remove the membrane with a GLOVED hand. If it easily
+slides off place it on a paper towel. If the membrane does not slide off easily use a sharp object like
+a razor blade to separate the membrane from the glass plate. Note: it may be necessary to leave the
+membrane in water to prevent the pores from closing.
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 5):
+Image 0
+Image 1
+Image 2
+Image 3
+Image 4
+Image 5
+## Answer: [2, 3, 0, 4, 5, 1]
+37
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Science Case 4
+## Article Text (with placeholders):
+Turn Grape Juice Into Delicious WineHow to make wine from concentrated grape juice. This is the
+recipe we’ve used to make delicious wine very cheaply. If you are able to get the juice on sale, it works
+out to less than a dollar a bottle! The finished wine is fairly sweet (more like a dessert wine) and about
+9-10% alcohol. If you prefer a drier wine, you could adjust the fermentation time and sugar to better
+suit your tastes.
+[IMAGE_PLACEHOLDER]
+What You’ll NeedTo make wine from juice, you will need some basic wine making supplies. All of
+the equipment should be available at your local home brew and wine making store. Equipment: -5
+gallon carboy (glass container) -Primary fermenter (large food safe plastic bucket) -Airlock -Siphon
+hose -Corking machine -Wine bottles -Corks Ingredients: -12 cans of white grape juice -Campden tablets
+-3kg sugar -Champagne yeast -Yeast nutrient -Sparkolloid powder Makes 5 gallons
+[IMAGE_PLACEHOLDER]
+Primary FermentationSanitize the primary fermenter and then add the following: 12 cans of white
+grape juice 3 kg of sugar 48 cans of water 1 package of champagne yeast Leave for 5 days
+[IMAGE_PLACEHOLDER]
+Racking5 days later, siphon from the primary fermenter into the sanitized carboy (this is called racking).
+When racking, try to leave all the sludge at the bottom and then discard it. Rack again 1 month later
+(2nd racking) and add 1/2 tsp of yeast nutrient. Rack again 1 month later (3rd racking) and add 2 tsp
+of yeast nutrient. 5 days after the 3rd racking, add 15g of sparkolloid powder dissolved in 2 1/4 cups of
+water. Stir vigorously. The sparkolloid powder is a clearing agent that will turn the contents of your
+carboy from cloudy to crystal clear.
+[IMAGE_PLACEHOLDER]
+Bottle2 weeks after adding the sparkolloid powder, add 5 campden tablets dissolved in boiling water.
+The campden tablets will stop the fermentation and help keep the wine from going bad. Sanitize 30
+wine bottles (you will probably only need 28 but it’s better to have a few extra clean bottles on hand).
+Siphon the wine into the bottles and use the corking machine to cork them. Print labels onto regular
+printer paper and use a glue stick to attach them to the bottles. While adhesive labels are easy to find
+they can be difficult to remove from the bottles when it is time to make your next batch. You can enjoy
+the wine immediately, but it is even better after a month.
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 4):
+Image 0
+Image 1
+Image 2
+Image 3
+Image 4
+## Answer: [1, 4, 0, 2, 3]
+38
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Science Case 5
+## Article Text (with placeholders):
+Chemical Propulsion: Unleashing Flight With Vinegar and Baking SodaA Vinegar and Baking Soda
+Rocket: Unlocking Flight Through Chemistry In the world of science and innovation, we’re exploring
+how physics and chemistry come together. Imagine using everyday kitchen items to challenge gravity,
+sending a familiar mix into the sky, sparking curiosity. This is chemical propulsion, where vinegar and
+baking soda combine, defying expectations and showing us the basics of flight. As we dig into this
+fascinating vinegar and baking soda experiment, we uncover a simple yet remarkable way to make
+things fly. Presenting our vinegar and baking soda rocket—a clear example of how science helps us take
+to the skies. This was designed using Fusion360. I attend Excel Online High School.
+[IMAGE_PLACEHOLDER]
+Preparing the StopperPrepare Your Stopper: Before diving into the experiment, it’s important to get the
+stopper ready. Create a small hole at the bottom of the stopper. This hole is where the baking soda will
+go. Making this hole will help the baking soda easily fall into the container when it’s time to launch the
+rocket. I was easily able to achieve this with the cork by poking it with a screwdriver until I got a hole
+of suitable size. Now, let’s proceed to the next stages of the experiment, where we’ll load the container
+with the ingredients needed for our exciting chemical reaction and get ready to launch our vinegar and
+baking soda rocket!
+[IMAGE_PLACEHOLDER]
+Loading the Container1: Prepare Baking Soda: Measure an appropriate amount of baking soda using
+your measuring spoons or scoops. Start off using small amounts and see how well the rocket performs
+2: Insert Baking Soda: Using the funnel, carefully insert the measured baking soda into the hole in
+the stopper. Make sure it goes all the way into the container. 3: Prepare Vinegar: Measure the vinegar
+using your measuring spoons or a pouring container. Start off using small amounts and see how well
+the rocket performs 4: Pour Vinegar into Container: Pour the measured vinegar into the container
+over the baking soda. Quickly seal the container with the stopper, ensuring a tight fit to create a seal.
+Experiment with Measurements (Optional): Remember, science is about exploration and discovery! Feel
+free to experiment with the amounts of baking soda and vinegar. It’s more fun to observe how different
+quantities can affect the rocket’s launch. Try varying the amounts slightly and observe the changes in
+the rocket’s flight. This way, you can enjoy the process of discovery and uncover the perfect mixture for
+an exhilarating launch!
+[IMAGE_PLACEHOLDER]
+Launching the Rocket1: Position for Launch: Place the container on a flat surface in your safety area,
+with the stopper end facing down. 2: Move to a Safe Distance: Move to a safe distance, keeping your
+eyes protected with the safety goggles. 3: Observe and Launch: As the vinegar reacts with the baking
+soda, building pressure inside the container, observe as the chemical reaction unfolds. After a brief
+delay, the stopper will launch into the air. 4: Analyze and Learn: Pay close attention to the flight of the
+stopper. Note its height, trajectory, and any other observations. This can provide valuable insights into
+the physics of chemical propulsion and the basics of flight.
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 3):
+Image 0
+Image 1
+Image 2
+Image 3
+## Answer: [0, 2, 3, 1]
+39
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+F.2. Error Case Studies
+We use Qwen3.5-397B-A17B as the judge model, and provide the corresponding prompt in Appendix D.2. For
+readability, in this section we present only the original context, the model output, and the judge model output.
+Error Case 1: Fine-Detail Miss
+Article Text (with placeholders):
+You are given an article about "Broken TV" with 4 image placeholders marked as [IM-
+AGE_PLACEHOLDER]. You are also given 4 candidate images (Image 0, Image 1, ..., Image 3) shown
+below.
+Your task is to determine which image should be placed at each placeholder position based on the
+surrounding text context.
+## Article Text (with placeholders):
+Ah. Time to watch Birdflix.
+[IMAGE_PLACEHOLDER]
+Go team go!
+[IMAGE_PLACEHOLDER]
+Huh? No, no what happened!?
+[IMAGE_PLACEHOLDER]
+NOOO!!
+[IMAGE_PLACEHOLDER]
+Candidate Images (Image 0 to Image 3):
+Image 0
+Image 1
+Image 2
+Image 3
+Ground Truth
+[1, 3, 2, 0]
+Model output
+### Step-by-Step Reasoning
+**First placeholder: "Ah. Time to watch Birdflix."** →This is the beginning. The bird is about to start
+watching. Image 1 shows the bird sitting down, TV on, with a neutral expression — perfect for the start.
+Image 0 shows the TV screen with the logo, which might be what’s on screen when the show starts —
+but since the text is from the bird’s perspective ("Ah. Time to watch..."), the image should show the
+bird’s reaction. Image 1 is more appropriate here.
+Wait — let’s reconsider. The text is "Ah. Time to watch Birdflix." — this could be the moment the show
+starts, and Image 0 shows the TV screen with the Birdflix logo. That might be the visual cue for the
+start of the show. But the other images show the bird watching, which is the narrative perspective.
+Looking again, Image 0 is the only one that doesn’t show the bird — it’s a close-up of the TV. The other
+three (1, 2, 3) show the bird watching TV from the same angle.
+Given that, perhaps Image 0 is meant to be the TV screen when the show starts — the logo appears.
+But the text "Ah. Time to watch Birdflix." is likely spoken by the bird, so the image should show the
+bird’s perspective or reaction. Image 1 shows the bird sitting down, TV on, neutral — that fits "Ah. Time
+to watch..." as the bird settles in.
+Alternatively, maybe Image 0 is the screen content, and the others are the bird’s reactions. That would
+make sense for interleaving.
+Let’s try this mapping:
+40
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Error Case 1: Fine-Detail Miss (continued)
+- **Placeholder 1: "Ah. Time to watch Birdflix."** →Image 0: TV screen with Birdflix logo. This is the
+first thing you see when you turn on the show.
+- **Placeholder 2: "Go team go!"** →Image 3: Bird is smiling and happy — clearly enjoying the show,
+cheering.
+- **Placeholder 3: "Huh? No, no what happened!?"** →Image 2: Bird is shocked, eyes wide — perfect
+for confusion.
+- **Placeholder 4: "NOOO!!"** →Image 1: Bird has a sad or concerned expression — fits the despair of
+"NOOO!!"
+This mapping uses all images once and matches the emotional progression:
+1. Show starts →TV screen with logo (Image 0) 2. Excitement →Bird cheering (Image 3) 3. Shock →
+Bird surprised (Image 2) 4. Despair →Bird upset (Image 1)
+This seems logical.
+Let’s verify:
+- Image 0: TV screen with logo — matches "Time to watch Birdflix" (the show is starting). - Image 3:
+Bird smiling — matches "Go team go!" (happy, cheering). - Image 2: Bird shocked — matches "Huh?
+No, no what happened!?" (surprised). - Image 1: Bird with a downturned mouth — matches "NOOO!!"
+(sad, disappointed).
+Yes, this is consistent.
+So the final mapping:
+Placeholder 1 →Image 0 Placeholder 2 →Image 3 Placeholder 3 →Image 2 Placeholder 4 →Image 1
+Answer: [0, 3, 2, 1]
+Error Analysis
+"error_reason": "The model incorrectly swapped the first and last images, placing the broken TV screen
+(Image 0) at the beginning and the neutral bird (Image 1) at the climax. This error primarily stems
+from a Fine-Detail Miss, as the model failed to recognize the static lines on the TV in Image 0 as a
+decisive cue for a broken signal (fitting the ’NOOO!!’ ending) and instead interpreted the logo as the
+show starting. Additionally, the model committed Visual Hallucination by describing the bird in Image 1
+as having a ’sad or concerned expression’ to justify its placement at the end, despite the image showing
+a neutral state. These perceptual failures resulted in a Global Assignment Drift where the narrative arc
+is structurally inverted.",
+"primary_error_type": "Fine-Detail Miss",
+"secondary_error_types": [ "Visual Hallucination", "Global Assignment Drift" ]
+41
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Error Case 2: Semantic Over-Interpretation
+Article Text (with placeholders):
+Recognize that the brain doesn’t always store or recall information accurately. The human brain is an
+amazing thing, but it’s not perfect. While you might think that your memory is like a camera that records
+what happens, that’s actually not the case. Memories are constructive and they can change over time,
+especially as they are recalled, leading to memory distortion. There are two types of memory: verbatim
+and gist. Verbatim memories are precise and detailed, while gist memories are fuzzier recollections.
+Both types of memory actually increase as you age. “Fuzzy trace theory” refers to people’s false memories
+that come about from related ideas from a gist memory. For instance, if you’re given a list of words and
+asked to remember them, you might be certain that “hot” was on the list, when it actually contained
+similar words like scorching, bright, heat, sun, and so on.
+[IMAGE_PLACEHOLDER]
+Keep in mind that suggestions from others can contribute to false memories. If you’re trying to recall
+something and someone else is asking you questions about it, you may be more likely to misremember
+the details. This is especially true if the person is asking leading or closed questions, like “The car
+was blue, right?” Unfortunately, this happens with police officers during interrogations and can lead
+to false accusations and even false confessions from innocent people. It’s also common during trials
+when prosecutors ask leading questions to eyewitness and jurors misremember eyewitness testimony
+containing those details, rather than an attorney implying them.
+[IMAGE_PLACEHOLDER]
+Remember that you might have more false memories if you have an active imagination. If you’re a very
+creative person with a strong imagination, you might have more false memories than the average person.
+This is because you’re able to add an emotional aspect, or even sensory details, to an imagined scenario,
+which makes it feel more realistic. The same is true in people who tend to fantasize a lot. This could
+mean that some of your most emotional memories aren’t real memories. Having a good imagination or a
+strong sense of fantasy isn’t a bad thing! Don’t let the possibility of false memories stifle your creativity.
+Nearly all people have false memories, and that’s not necessarily a bad thing.
+[IMAGE_PLACEHOLDER]
+Keep in mind that you’re more likely to create false memories if you’ve suffered from trauma. If you
+are depressed, have a history of trauma, or have post traumatic stress disorder (PTSD), you might be
+more likely to inaccurately remember things, especially if such memories are associated with emotional
+experiences. Additionally, people with psychopathy like borderline personality disorder have more
+false memories. There’s some evidence that people undergoing therapy have falsely recalled traumatic
+events, including childhood abuse and sexual abuse. This is more likely if the therapist uses hypnosis,
+visualization, or suggestion, which indicates that mental health professionals should be particularly
+cautious about the way they seek to help patients recover repressed memories. People who misremember
+childhood events, particularly trauma and abuse, that actually didn’t occur, are said to have False Memory
+Syndrome.
+[IMAGE_PLACEHOLDER]
+Candidate Images (Image 0 to Image 3):
+Image 0
+Image 1
+Image 2
+Image 3
+Ground Truth
+[2, 1, 0, 3]
+42
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Error Case 2: Semantic Over-Interpretation (continued)
+Model output
+### Step-by-Step Reasoning
+1. **First placeholder context**: The section explains that memories are constructive, introduces
+verbatim/gist memory types, and fuzzy trace theory where fuzzy, meaning memories are often blurry
+and not perfectly precise. Image 0 matches this best: it shows a person with a thought bubble containing
+a blurry, fuzzy letter, visually representing fuzzy gist memory.
+2. **Second placeholder context**: The section discusses how suggestions from other people (like
+leading questions from police/prosecutors) lead to false memories. Image 1 matches this: it shows one
+person whispering to another, directly representing another person sharing information/suggestions to
+someone else.
+3. **Third placeholder context**: The section covers how active imagination and creativity lead to
+more false memories, as creative people add details to imagined scenarios. Image 2 matches this: it
+shows a person with a thought bubble containing lightbulbs (representing ideas/imagination) around a
+head silhouette, visually representing creative thought and imagination.
+4. **Fourth placeholder context**: The section explains that trauma, PTSD, and related mental health
+conditions increase false memories and False Memory Syndrome. Image 3 matches this: it shows a
+distressed, sad person, visually representing the distress associated with trauma and related mental
+health struggles.
+[0, 1, 2, 3]
+Error Analysis
+"error_reason": "The model incorrectly swapped Image 0 and Image 2 by prioritizing literal keyword
+matching over broader contextual fit. It associated the word ’fuzzy’ in the first section with the visually
+’fuzzy’ letter in Image 0, overlooking that the daydreaming pose in Image 0 better suits the ’active
+imagination’ context of the third section. This locally plausible but semantically shallow match forced a
+globally inconsistent mapping where the ’imagination’ text was paired with a ’confused/stressed’ image
+(Image 2) instead of the ’daydreaming’ image.",
+"primary_error_type": "Semantic Over-Interpretation",
+"secondary_error_types": [ "Fine-Detail Miss", "Global Assignment Drift" ]
+43
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Error Case 3: Step-State Confusion
+Article Text (with placeholders):
+House your guinea pigs in a solid enclosure. When a cat enters kill mode, a flimsy cage won’t stop
+it. While there are steps to follow that will reduce the likelihood of your cat becoming unnecessarily
+aggressive, it is still worthwhile to have a cage for your guinea pigs that guarantees their safety from
+demise by tooth and claw. Recognize that your cat is also capable of seriously harming your guinea pig
+without intending to do so. As such, your guinea pig needs an area where they are completely safe,
+even if only from some overzealous rough-housing.
+[IMAGE_PLACEHOLDER]
+Establish specific areas where each pet is allowed to be. If possible, you’ll want to keep your guinea
+pigs in a safe room where your cats are not regularly allowed. If you do not have sufficient space to
+allow this arrangement, choose a location for the cage that will prevent your cats from hanging out
+on or around the guinea pig enclosure. Always keep all cat toys and guinea pig toys separated in your
+house. If you have a guinea pig area, keep all of their worldly possessions in that area, and do not store
+or allow any cat stuff in that area. Disallow your cat from sitting beside or resting on top of your guinea
+pig’s enclosure at any time.
+[IMAGE_PLACEHOLDER]
+Allow both pets to become comfortable in their home environments independently. Especially if one
+arrives after you’ve already had the other for a while, allow the new arrival to acclimate to your home
+before introducing them to each other. They will already be able to smell one another’s presence. Let
+the suspense build a bit. Wait at least a week before introducing a cat and a guinea pig. Technically, you
+just need to make sure they are not able to touch one another or make eye contact. To be safe, don’t
+allow them to see one another at all.
+[IMAGE_PLACEHOLDER]
+Emphasize the other pet’s presence. Before actually introducing your pets, acclimate your cat to the
+guinea pig’s scent. There are several ways to do this. The intent is to associate things your cat likes, such
+as food, with the guinea pig. This may seem counterintuitive, but the cat will not think of the guinea
+pig as food – instead, it will think the guinea pig smell indicates that other (and more appropriate) food
+is nearby. Place the cat’s food just outside the door of the room in which your guinea pig lives. If your
+cat gets amped up outside the guinea pig’s room, remove them. Do so in a jovial, relaxed manner – you
+don’t want to indicate punishment, you just want to distract the cat from its overzealousness. Place
+a washcloth that you rubbed the guinea pig with near the cat’s food bowl. Once your cat is entirely
+comfortable with the washcloth (no longer nervously or excitedly sniffing it from time to time), use the
+washcloth to stroke the cat as well. Use the same cloth to go back and forth between your pets, stroking
+each right after you stroked the other. As you do so, be relaxed and high spirited. Send the vibe to each
+pet that everything is awesome!
+[IMAGE_PLACEHOLDER]
+Candidate Images (Image 0 to Image 3):
+Image 0
+Image 1
+Image 2
+Image 3
+Ground Truth
+[1, 3, 0, 2]
+Model output
+44
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Error Case 3: Step-State Confusion (continued)
+### Step-by-Step Reasoning
+1. **First placeholder context**: The section explains that memories are constructive, introduces
+verbatim/gist memory types, and fuzzy trace theory where fuzzy, meaning memories are often blurry
+and not perfectly precise. Image 0 matches this best: it shows a person with a thought bubble containing
+a blurry, fuzzy letter, visually representing fuzzy gist memory.
+2. **Second placeholder context**: The section discusses how suggestions from other people (like
+leading questions from police/prosecutors) lead to false memories. Image 1 matches this: it shows one
+person whispering to another, directly representing another person sharing information/suggestions to
+someone else.
+3. **Third placeholder context**: The section covers how active imagination and creativity lead to
+more false memories, as creative people add details to imagined scenarios. Image 2 matches this: it
+shows a person with a thought bubble containing lightbulbs (representing ideas/imagination) around a
+head silhouette, visually representing creative thought and imagination.
+4. **Fourth placeholder context**: The section explains that trauma, PTSD, and related mental health
+conditions increase false memories and False Memory Syndrome. Image 3 matches this: it shows a
+distressed, sad person, visually representing the distress associated with trauma and related mental
+health struggles.
+[1, 0, 3, 2]
+Error Analysis
+"error_reason": "The model correctly identified the first and last images but swapped the assignments
+for the second and third placeholders, confusing the sequence of establishing separate areas versus
+independent acclimation. Both sections discuss separation, leading the model to misalign Image 0 (cat
+at a closed door) and Image 3 (split-screen of pets) with the corresponding text. The model missed the
+specific textual cue ’safe room’ in the second section which aligns with the closed door in Image 0, and
+instead over-interpreted the split-screen layout of Image 3 as representing ’specific areas’ rather than
+independent environments.",
+"primary_error_type": "Step-State Confusion",
+"secondary_error_types": [ "Fine-Detail Miss", "Semantic Over-Interpretation" ]
+45
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Error Case 4: Visual Hallucination
+Article Text (with placeholders):
+Draft up a concrete image of what you want to become. Making a major life change, from ending a
+long-term relationship to switching careers, is usually only terrifying because you don’t know what is
+coming next. That uncertainty can paralyze you if you don’t take the time to figure out where exactly
+you are going. You don’t need to know everything, no one ever could, but you do need a vision for
+how you are going to change. What do you want to eliminate from your life? What do you want to
+add? Where do you see yourself 1 year after you’ve made your change? What do you want, more than
+anything else, to spend your time doing?
+[IMAGE_PLACEHOLDER]
+Plan specific ways to change your lifestyle. Once you have a good idea of where you are going, you
+need to figure out how to get there. This is often the hardest part of changing, but it becomes much
+easier if you think of it in reverse. Say your goal is to become a famous author. To make this change a
+reality, think of the steps that would lead to becoming a famous author until you get to one you can
+work on: Goal: To Be a Famous Author. Get a book published. Find a literary agent. Write and edit a
+book. Write every single day. Draft up ideas for books. If you don’t have an idea yet, you would start
+here. If you do, it’s time to write every day!
+[IMAGE_PLACEHOLDER]
+Save up. Making a big change in life is a lot easier if you have a safety net to fall back on. You’re more
+likely to take a plunge when you know that failure doesn’t mean the end of the world, so save up a
+little extra money. This will allow you to focus on changing your life, not on paying the bills. Open a
+savings account and start putting in a small percentage (5-10%) of your paycheck in it. Many financial
+advisors suggest having enough money to cover at least 6 months of living expenses before making a
+large change, like a move or career change.
+[IMAGE_PLACEHOLDER]
+Get educated. You never want to make a major lifestyle change without some knowledge of what you
+are in for. If you want to start a new career, going back to school is often the best way to get on track,
+as the specific knowledge will prepare you for a life in the field you desire. Even those looking for more
+“off-beat” changes, like traveling for a year or becoming an artist, need to study to get the most of their
+lifestyle change. Look up autobiographies of similar people. While you don’t have to follow in their
+footsteps, they offer valuable advice about what to expect as you change. Spend time researching your
+new change – what kind of equipment do you need? Do you need to move locations? What are the
+negatives of your new lifestyle, and do they make you want to change any less?
+[IMAGE_PLACEHOLDER]
+Get out of your old life quickly and respectfully. Once you’ve made the decision to make a change and
+you are confident it’s time to start, you need to cut your old ties. This does not mean that you will never
+see people from your “old life” again. Rather, it means that you need to take some time away from
+the routines, habits, and lifestyle to truly change things. Never burn bridges with cruel goodbyes or
+anger. Instead, let people know that you are ready for a change and would love their support as you go
+through with this.
+[IMAGE_PLACEHOLDER]
+Work on making your new change a reality every day. You need to commit to your new life fully if you
+ever expect to change. Sometimes this is easy – if you want to travel for a year you need to get on a
+plane and get out of the country. But sometimes this requires daily discipline. No matter how you cut it,
+for example, you need to write every single day if you want to be a famous author. Remember, change
+is about choice. Make the choices that bring about the change you desire.
+[IMAGE_PLACEHOLDER]
+Candidate Images (Image 0 to Image 5):
+46
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Error Case 4: Visual Hallucination (continued)
+Image 0
+Image 1
+Image 2
+Image 3
+Image 4
+Image 5
+Ground Truth
+[1, 0, 4, 3, 5, 2]
+Model output
+### Step-by-Step Reasoning
+1. **First placeholder**: The surrounding text is about envisioning your desired future goals (success,
+happiness, financial security etc.). Image 1 perfectly matches this, as it shows a person thinking about
+a trophy (success), money bag (financial stability), and smiley face (happiness), all typical desired
+outcomes for life changes.
+2. **Second placeholder**: The text uses becoming a famous author as the core example for planning
+lifestyle change steps, centered on writing books. Image 0 shows a person thinking of a book, directly
+matching the author/book example in this section.
+3. **Third placeholder**: The section focuses on saving money as a safety net for life changes. Image 4
+depicts putting a coin into a piggy bank, which is a direct visual representation of saving money, so it
+matches this section.
+4. **Fourth placeholder**: The text advises researching and getting educated about your planned
+change (e.g. looking up information online, studying your new path). Image 3 shows a person working
+on a computer, which aligns with researching/studying to get informed about the change.
+5. **Fifth placeholder**: The section covers respectfully leaving your old life and saying goodbye to old
+ties without burning bridges. Image 2 shows a person waving goodbye to another person, which fits the
+description of polite, amicable separation from old connections.
+6. **Sixth placeholder**: The text is about committing to daily action to make your new life a reality,
+resulting in a full transformation. Image 5 shows a before-and-after of the same person (old self vs new
+transformed self), which directly represents the successful life change outcome described here.
+[1, 0, 4, 3, 2, 5]
+Error Analysis
+"error_reason": "The model’s prediction is incorrect because it swaps the assignments for the fifth and
+sixth placeholders, primarily driven by a Visual Hallucination where it claims Image 2 shows a person
+’waving goodbye.’ This action is not present in Image 2, which actually depicts a woman examining
+her skin and standing in a dress, leading the model to falsely align it with the text about cutting ties.
+This error caused a Step-State Confusion between the final two adjacent sections, as the model mixed
+up the visually similar transformation-style images (Image 2 and Image 5). Additionally, the model
+committed a Fine-Detail Miss by failing to identify the specific content of Image 2, which would have
+prevented the forced alignment with the ’goodbye’ context.",
+"primary_error_type": "Visual Hallucination",
+"secondary_error_types": [ "Step-State Confusion", "Fine-Detail Miss" ]
+47
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Error Case 5: Global Assignment Drift
+Article Text (with placeholders):
+Force your dog to gently swallow the pill. Do this if you cannot get your dog to take his medicine
+another way. This may feel a bit extreme to do, but in some cases it can be entirely necessary. Don’t
+worry, you won’t choke your dog. By taking your time, and by being gentle, this can be a simple, surefire
+way to get your dog to take his medicine.
+[IMAGE_PLACEHOLDER]
+Start opening his jaws from the back of the mouth with one hand. Then, use your second hand to lift
+from the roof of his mouth. Fold his lips over his teeth in order to help prevent your dog from biting. Go
+slow so as not to hurt your dog. Do not cover his nose.
+[IMAGE_PLACEHOLDER]
+Open your dog’s mouth wide, and place the medicine inside. Try to put it as far back as possible. You
+want to maximize the possibility that your dog will swallow the pill. By placing it as far back as you
+comfortably can, you will increase the chance that this will happen. If you don’t put it in far enough,
+the dog will spit it out.
+[IMAGE_PLACEHOLDER]
+Hold his mouth shut gently. Do this until your dog swallows. When a dog has swallowed can be difficult
+to perceive at first. Always check after, just to make sure the medicine is not still in your dog’s mouth. It
+may seem tough, but hold a little bit to ensure your dog gets his medication. Blow gently on his nose to
+help aid this process. Rub your hand over the dog’s throat after your dog swallows the pill to make sure
+that it goes down smoothly. This will stimulate his swallow reflex and your dog will have to swallow.
+Give your dog a drink of water after your dog swallows the pill to ensure that the pill doesn’t get stuck
+in its throat, which may cause an ulcer. Be patient, calm but firm.
+[IMAGE_PLACEHOLDER]
+Give treats after your dog swallows. Use high value treats. Give lots of them before, and especially after.
+Your dog won’t mind this experience as much if your dog gets a huge reward after. Make sure you take
+the time to do this, especially if you will have to give your dog pills often. If your dog learns that this
+will only be an unpleasant experience, it will be more difficult to work with your dog.
+[IMAGE_PLACEHOLDER]
+Candidate Images (Image 0 to Image 4):
+Image 0
+Image 1
+Image 2
+Image 3
+Image 4
+Ground Truth
+[0, 1, 3, 4, 2]
+Model output
+### Step-by-Step Reasoning **Placeholder 1 (after “Force your dog to gently swallow the pill...”):**
+Text: “Start opening his jaws from the back of the mouth with one hand. Then, use your second hand
+to lift from the roof of his mouth. Fold his lips over his teeth...”
+This describes the initial step of opening the dog’s mouth. Image 1 shows a hand opening the dog’s
+mouth wide — teeth visible, jaw lifted — which matches the description of starting to open the jaws.
+Image 0 shows the mouth partially open but not as wide, and Image 3 shows the pill being placed. So
+Image 1 is best for this step.
+→**Image 1**
+**Placeholder 2 (after “Open your dog’s mouth wide, and place the medicine inside...”):**
+Text: “Open your dog’s mouth wide, and place the medicine inside. Try to put it as far back as possible.”
+48
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Error Case 5: Global Assignment Drift (continued)
+This is the action of placing the pill. Image 3 clearly shows a hand placing a pill into the dog’s open
+mouth, near the back of the throat. Image 0 shows the mouth closed or nearly closed, which is incorrect.
+Image 1 is just opening the mouth, not placing the pill. So Image 3 is the best match.
+→**Image 3**
+**Placeholder 3 (after “Hold his mouth shut gently. Do this until your dog swallows...”):**
+Text: “Hold his mouth shut gently... Blow gently on his nose... Rub your hand over the dog’s throat...”
+This describes holding the mouth shut and stimulating swallowing. Image 0 shows the dog’s mouth
+being held shut — the hand is covering the jaw, and the mouth is closed. This matches “hold his mouth
+shut gently.” Image 4 shows a person holding the dog’s head but not necessarily the mouth shut. So
+Image 0 is best.
+→**Image 0**
+**Placeholder 4 (after “Give treats after your dog swallows...”):**
+Text: “Give treats after your dog swallows... Use high value treats...”
+This is about rewarding the dog. Image 2 clearly shows a hand giving a treat (a bone-shaped treat) to a
+happy-looking dog. This is the only image showing treat-giving. Perfect match.
+→**Image 2**
+**Placeholder 5 (last one, after “Give treats...” — but actually, this is the final placeholder after the
+treat-giving paragraph):**
+Wait — let’s recheck: there are 5 placeholders and 5 images. We’ve assigned:
+- Placeholder 1 →Image 1 - Placeholder 2 →Image 3 - Placeholder 3 →Image 0 - Placeholder 4 →Image
+2
+That leaves Placeholder 5 and Image 4.
+Let me verify once more:
+Placeholder 1: "Start opening his jaws..." →Image 1: mouth being opened
+Placeholder 2: "Open your dog’s mouth wide, and place the medicine inside." →Image 3: pill being
+placed
+Placeholder 3: "Hold his mouth shut gently." →Image 0: mouth held shut
+Placeholder 4: "Give treats..." →Image 2: treat being given
+Placeholder 5: after treat-giving, perhaps showing the dog is calm →Image 4: person holding dog
+gently
+Perfect.
+Final Answer: [1, 3, 0, 2, 4]
+Error Analysis
+"error_reason": "The model’s prediction exhibits a severe global misalignment where the sequence of
+images does not match the chronological progression of the text instructions, shifting almost every
+assignment by one or more steps. Specifically, the model incorrectly assigns the ’mouth wide open’
+image (Image 1) to the first placeholder intended for the initial grip (Image 0), and swaps the final two
+steps by placing the ’treat’ image (Image 2) at the ’hold mouth shut’ placeholder and the ’hold mouth’
+image (Image 4) at the final ’treat’ placeholder. This indicates a failure to track the state transitions
+across the full article context, compounded by misinterpreting subtle visual differences between similar
+states like initial grip versus holding shut.",
+"primary_error_type": "Global Assignment Drift",
+"secondary_error_types": [ "Step-State Confusion", "Fine-Detail Miss" ]
+49
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Error Case 6: Instruction Violation
+Article Text (with placeholders):
+Sake in Edible Mount Fuji Cucumber Cups
+This is the last, and simplest of three cocktail recipes in my Edible Cucumber Cup Cocktail series.
+[IMAGE_PLACEHOLDER]
+Fill ’em Up!Once you’ve hollowed your sake sized cups (for instructions on how to make the cucumber
+cups, click here ), using a clean baster, fill cups with your favorite kind of cold sake! *sake is available
+at most places that wine and liquor are sold
+[IMAGE_PLACEHOLDER]
+Party Time!aaaand serve!
+[IMAGE_PLACEHOLDER]
+Applejack & Cucumber Mint Cooler Recipe LinksFor the Applejack recipe, click here . For the Cucumber
+Mint Cooler recipe, click here .
+[IMAGE_PLACEHOLDER]
+## Candidate Images (Image 0 to Image 3):
+Image 0
+Image 1
+Image 2
+Image 3
+Ground Truth
+[2, 3, 1, 0]
+Model output
+Let’s break down the text and match it to the images.
+1. **First placeholder: "This is the last, and simplest of three cocktail recipes in my Edible Cucumber
+Cup Cocktail series."** - This is the introductory sentence. The context is about the "Edible Cucumber
+Cup Cocktail series" and the "last" recipe. - The image should show the finished product of this recipe.
+The text mentions "sake sized cups" and "fill ’em Up!", which implies the cups are filled with a drink. -
+Looking at the images, Image 0 shows three cucumber cups, one of which has a slice of apple (a fruit,
+possibly related to the "Applejack & Cucumber Mint Cooler" mentioned later). Image 1 shows multiple
+cucumber cups, some with a drink inside. Image 2 shows a single cup. Image 3 shows a setup with
+a pipette, indicating the process of filling. - The description "Fill ’em Up!" and the mention of "sake"
+strongly suggest that the image for the first placeholder should show the cups filled with a drink, which
+is best represented by Image 1, as it shows the cups being filled. - Image 3 is the most relevant for the
+"filling" step, showing a pipette being used to pour liquid into a cucumber cup, which aligns perfectly
+with the "Fill ’em Up!" instruction. - Image 0 is a potential candidate, but it’s a general shot of the
+finished product, not specifically the filling process. - Image 2 is too simple and does not show the filling
+action. - Therefore, the first placeholder (after "This is the last...") should be Image 3.
+2. **Second placeholder: "Fill ’em Up! Once you’ve hollowed your sake sized cups (for instructions on
+how to make the cucumber cups, click here ), using a clean baster, fill cups with your favorite kind of
+cold sake! *sake is available at most places that wine and liquor are sold"** - This text describes the
+action of filling the cucumber cups with sake. The key detail is "using a clean baster" and "fill cups with
+your favorite kind of cold sake". - The image should show the cups being filled. Image 3 clearly shows a
+pipette being used to pour liquid into a cucumber cup, which matches the "clean baster" description. -
+Image 1 shows cups that are already filled, but the filling action is not visible. Image 0 shows a cup with
+a slice of apple, not filled with sake. Image 2 is a single cup, not showing the filling process. - Therefore,
+the second placeholder should be Image 3.
+3. **Third placeholder: "Party Time! aaaand serve!"** - This text is a simple, enthusiastic closing. It
+says "Party Time!" and "serve!", indicating the final step after the filling. - The image should show the
+cups ready to be served. Image 0 shows the cups with a garnish, which is a common way to present a
+50
+
+
+Benchmarking Fine-Grained Image-Text Alignment in Interleaved Multimodal Contexts
+Error Case 6: Instruction Violation (continued)
+finished drink. Image 1 shows the cups with a drink, but not garnished. Image 2 shows a single cup,
+not garnished. Image 3 shows the cups being filled, not ready for serving. - The best image for "Party
+Time!" and "serve!" is the one that shows the cups ready to be served, which is Image 0. - Therefore, the
+third placeholder should be Image 0.
+4. **Fourth placeholder: "Applejack & Cucumber Mint Cooler Recipe Links For the Applejack recipe,
+click here . For the Cucumber Mint Cooler recipe, click here ." - This text refers to recipes for Applejack
+and Cucumber Mint Cooler. - The image should be related to the "Applejack" recipe. The image should
+show the applejack drink in a glass or cup. - Looking at the images, Image 3 shows a wooden board
+with several cucumber cups, and in the background, there is a jar of what appears to be applejack (a
+golden liquid). This image is the most relevant for the "Applejack" recipe. - Image 1 shows multiple
+cucumber cups, but the drink is not applejack. Image 0 shows a cup with a slice of apple, not applejack.
+Image 2 is a single cup, not showing a drink. - Therefore, the fourth placeholder should be Image 3.
+The final answer is [3, 3, 0, 3].
+Error Analysis
+"error_reason": "The model’s prediction is fundamentally invalid because it violates the explicit constraint
+that each image index must be used exactly once, instead reusing Image 3 for three out of four
+placeholders. This structural failure results in a globally inconsistent assignment where Images 1 and 2
+are completely ignored, breaking the logical narrative flow from preparation to serving. Additionally,
+the model exhibits step-state confusion by placing the active filling image at the introduction stage,
+failing to distinguish between the initial empty cup state and the subsequent liquid filling action.",
+"primary_error_type": "Instruction Violation", "secondary_error_types": [ "Global Assignment Drift",
+"Step-State Confusion" ]
+51

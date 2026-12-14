@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "extractor": "pymupdf-images",
+  "figures": [
+    {
+      "url": "assets/figures/emnlp-2025-main/anthology-2025emnlp-main767/fig-001.webp",
+      "caption": "",
+      "page": 6,
+      "index": 1,
+      "width": 784,
+      "height": 334
+    },
+    {
+      "url": "assets/figures/emnlp-2025-main/anthology-2025emnlp-main767/fig-002.webp",
+      "caption": "",
+      "page": 14,
+      "index": 2,
+      "width": 825,
+      "height": 283
+    }
+  ]
+}

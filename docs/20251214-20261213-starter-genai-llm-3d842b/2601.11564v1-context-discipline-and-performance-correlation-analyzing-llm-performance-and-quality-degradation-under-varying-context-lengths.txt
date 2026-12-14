@@ -1,0 +1,1375 @@
+Context Discipline and Performance Correlation:
+Analyzing LLM Performance and Quality
+Degradation Under Varying Context Lengths
+Ahilan Ayyachamy Nadar Ponnusamy
+ahilanp@gmail.com
+Karthic Chandran
+karthic.chandran@gmail.com
+M Maruf Hossain
+maruf.hossain.phd@gmail.com
+January 21, 2026
+Abstract
+The scaling trend in Large Language Models (LLMs) has prioritized increasing
+the maximum context window to facilitate complex, long-form reasoning and doc-
+ument analysis. However, managing this expanded context introduces severe com-
+putational overhead. This paper investigates the critical trade-off between system
+performance and model quality when dense transformer architectures–specifically
+Llama-3.1-70B and Qwen1.5-14B–are exposed to large volumes of irrelevant and
+distracting context. The research identifies a non-linear performance degradation
+tied to the growth of the Key-Value (KV) cache. Furthermore, an extended analysis
+of the Mixture-of-Experts (MoE) architecture reveals unique behavioral anomalies
+at varying context scales, suggesting that architectural benefits may be masked by
+infrastructure bottlenecks at high token volumes.
+Our code and datasets are available on GitHub: GitHub Repository.
+1
+Introduction
+The practical deployment of Large Language Models (LLMs) hinges on balancing
+model capability with serving efficiency. While models now routinely support con-
+text windows exceeding 100,000 words, system resources, particularly GPU, VRAM,
+and memory bandwidth, are directly consumed by the Key-Value (KV) cache associ-
+ated with these lengthy inputs. This inherent cost structure makes the length of the
+input context a critical performance multiplier in production environments.
+As the industry moves toward “Long-Context” applications, a fundamental ques-
+tion arises: is the impact of long context purely a matter of computational latency, or
+1
+arXiv:2601.11564v1  [cs.CL]  25 Dec 2025
+
+
+does the presence of “noise” fundamentally compromise the model’s reasoning capa-
+bilities? This study focuses on two key inquiries:
+1. Performance Impact: The severity of inference time scaling when processing
+distracting context up to 15,000 words is compounded by the fact that tokens
+are not synonymous with words, but are rather sub-word fragments that can vary
+in length. Because different models use distinct vocabularies and tokenization
+algorithms, a 15,000-word limit can represent significantly more or less actual
+text depending on whether a model’s tokenizer is optimized for efficiency or for
+specific languages.
+2. Quality Degradation: Whether reasoning accuracy and retrieval capabilities are
+compromised by the presence of long context and the positioning of the infor-
+mation in the context, even when the required information is present within the
+input.
+We address these questions by conducting a rigorous benchmarking analysis across
+dense transformer architecture LLMs: Llama-3.1-70B-Instruct and Qwen1.5-14B-
+Chat, and then attempted to replicate the experiment using a Mixture-of-Experts (MoE)
+architecture model Mixtral-8x7B-Instruct-v0.1 with approximately 13B active pa-
+rameters.
+2
+Related Work
+Optimizing LLM inference requires addressing the quadratic scaling of attention and
+the memory bottlenecks inherent to long-sequence processing. Several distinct re-
+search directions inform our work:
+• Attention Efficiency and IO-Awareness: A primary challenge in scaling con-
+text is the “memory wall”. Dao et al. [1] demonstrated that standard atten-
+tion is often bottlenecked not by compute, but by memory reads/writes between
+GPU HBM and SRAM. Their FlashAttention algorithm addresses this by tiling,
+thereby reducing I/O complexity. While our study focuses on the system-level
+impacts of context distraction, the latency floors we observe are fundamentally
+governed by these IO-aware principles.
+• KV Cache Management and Scaling: Pope et al. [2] investigated the engineer-
+ing tradeoffs for 500B+ parameter models, highlighting that multiquery atten-
+tion (MQA) enables scaling to 32x larger context lengths by reducing KV cache
+memory requirements. Furthermore, Li et al. [3] provide a comprehensive tax-
+onomy of KV cache management, from token-level quantization to system-level
+scheduling. Our research builds on these systems-level insights by empirically
+measuring how these memory-bound architectures respond when the KV cache
+is saturated with “noise”.
+• Positional Bias and Utilization: Despite the ability to process long sequences,
+models do not always utilize the context uniformly. Liu et al. [4] identified
+2
+
+
+the “Lost in the Middle” phenomenon, where performance peaks when relevant
+information is at the extreme start or end of the input but degrades significantly
+in the center. Our “Needle in a Haystack” methodology utilizes these findings
+to benchmark whether modern dense transformer models have improved their
+robustness to such positional biases.
+• Sparse Architectures and Reliability: Sparse activation models, such as the
+Switch Transformer proposed by Fedus et al. [5], aim to increase parameter
+counts while keeping compute costs constant. However, as our study reveals
+in the MoE extension, these models still face significant KV cache overheads at
+extreme context lengths. Additionally, the reliability of these models under mis-
+informed or noisy prompts, as explored by Aremu et al. [6], is a critical factor in
+deployment. We extend this by showing that “noise” is not just a qualitative risk
+but a quantifiable performance penalty.
+3
+Methodology and Experimental Focus
+The experimental framework was designed to quantify the relationship between context
+size and quality across three context regimes: 4,096, 10,000, and 15,000 words.
+3.1
+Primary Testing Methodologies
+• Context Distraction Test: Models were tasked with answering 200 diverse gen-
+eral knowledge questions. To simulate real-world data noise, each question was
+preceded by a large, irrelevant context block, forcing the model to distinguish
+relevant signals from distracting information.
+• Needle in a Haystack Test (NIAH): This measured the ability to retrieve a
+single, specific fact hidden within the “haystack” of distracting context. The
+position of the “needle” was varied to ensure results were not skewed by the
+positional biases identified by Liu et al. [4].
+3.2
+System Architecture and Environment
+Testing was performed on an AWS p4d.24xlarge instance featuring the following con-
+figuration. This is a high-performance computing instance designed for training and
+deploying large-scale machine learning models.
+Key Configuration:
+• GPUs: 8 NVIDIA A100 Tensor Core GPUs.
+• GPU Memory (VRAM): 40 GB per GPU (Total 320 GB VRAM).
+• System Memory (RAM): 1.1 TB (1,152 GB).
+• vCPUs: 96 vCPUs (Intel Xeon Scalable processors).
+3
+
+
+• Network Bandwidth: 400 Gbps.
+The models were served using the vLLM inference engine, which utilizes Page-
+dAttention to manage non-contiguous memory spaces for the KV cache [3]. To ensure
+raw performance was measured, prefix caching was disabled, and a tensor-parallel size
+of 8 was used to accommodate the 70B model’s large parameter count.
+An example configuration would look like the following:
+Llama-3.1-70B-Instruct
+python3 -m vllm.entrypoints.openai.api_server \
+--model meta-llama/Llama-3.1-70B-Instruct \
+--max-model-len 128000 \
+--host 0.0.0.0 \
+--port 8000 \
+--no-enable-prefix-caching \
+--max-num-batched-tokens 128000 \
+--tensor-parallel-size 8 \
+--kv-cache-memory-bytes 14000000000
+The details and importance of these parameters are shown in Tab. 1:
+3.3
+Generated Question Set
+The testing phase utilized custom Python scripts to automate the evaluation of model
+performance and accuracy across three specific context regimes: 4,096, 10,000, and
+15,000 words.
+3.3.1
+Core Testing Procedures:
+• Performance and Accuracy Benchmarking: Each model was presented with a
+set of 200 general knowledge questions. The scripts captured the execution time
+(latency) and the accuracy of the responses for each context length.
+• Needle-in-a-Haystack (NIAH) Analysis: Specific facts (the “needles”) were
+inserted at the beginning, middle, and end of the distracting context to test the
+model’s retrieval capabilities and identify potential positional biases.
+• Data Archiving: All results were systematically exported to output files for
+further statistical analysis.
+3.3.2
+High-Load Stress Testing
+To observe LLM behavior at peak operational capacity, specifically when GPU utiliza-
+tion exceeded 95%, two distinct stress-test methodologies were developed:
+• Multi-threaded Iteration: This approach involved increasing the number of
+concurrent threads until the maximum GPU utilization was reached. This method
+was found to be most effective for the 4,096-word context regime.
+4
+
+
+Parameter
+Explanation
+Necessity for Testing
+–model
+Model
+Identifier.
+Specifies
+the path or Hugging Face ID
+of the model to load (meta-
+llama/Llama-3.1-70B-Instruct in
+this case).
+Necessary.
+You cannot start the
+server without defining the model.
+–max-model-len
+Max Context Length.
+Defines
+the maximum number of tokens
+(input + output) the model will
+accept.
+This directly dictates
+the memory allocated for the KV
+cache per request.
+Necessary. Setting this correctly is
+fundamental to testing the context
+lengths specified in the Canvas (4k,
+10k, 15k, etc.).
+–host / –port
+Network Configuration.
+De-
+fines
+the
+network
+interface
+(0.0.0.0 or 127.0.0.1) and the port
+(8000) the API listens on.
+Necessary.
+Required to make
+the server accessible to your client
+script.
+–no-enable-
+prefix-caching
+Prefix Caching Control.
+Dis-
+ables the feature where vLLM
+caches shared prompt prefixes
+across requests.
+Recommended.
+Disabling this
+simplifies the memory manage-
+ment during testing and ensures
+each thread’s context is treated as
+unique, providing a cleaner test of
+raw concurrent load.
+–max-num-
+batched-tokens
+Maximum Batch Size. The max-
+imum number of tokens (includ-
+ing both context and generated to-
+kens) that can be processed si-
+multaneously in a single GPU
+kernel run.
+Necessary. Setting this equal to the
+–max-model-len (as done in the ex-
+ample) or slightly higher is standard
+for maximizing throughput and uti-
+lizing the GPU’s memory band-
+width efficiently for your large con-
+text tests.
+–tensor-
+parallel-size
+GPU Parallelism. Specifies the
+number of GPUs to split the
+model across using Tensor Paral-
+lelism (TP). The model weights
+and computation are distributed
+among these GPUs.
+Crucial/Necessary (If using a 70B
+model).
+For the Llama-3.1-70B-
+Instruct (as shown in the exam-
+ple), this is essential, as the model
+weights are too large for a single
+A100 (40GB VRAM). Setting it to
+8 implies you are running the exper-
+iment on an 8-GPU node. Note: If
+you run your 13B/14B models, you
+would set this to 1 on a single A100.
+–kv-cache-
+memory-bytes
+KV Cache Memory Limit. Ex-
+plicitly sets the maximum amount
+of memory (in bytes) that vLLM
+is allowed to use for the KV
+cache.
+This is a hard guardrail
+against OOM errors.
+Highly Recommended. This gives
+you precise control over memory
+usage and helps prevent the server
+from crashing.
+(14,000,000,000
+bytes ≈14 GB).
+Table 1: vLLM server parameters and their necessity for testing
+5
+
+
+• Multi-loop Execution: For larger models and higher context lengths (10,000
+and 15,000 words), the GPU utilization reached the 95% threshold almost im-
+mediately. To obtain reliable performance averages over a longer duration, we
+used a 10-loop test rather than simply increasing thread counts.
+3.3.3
+Experimental Impartiality
+To ensure the test remained unbiased, a set of 200 questions was generated by Google
+Gemini 2.5 Pro. These questions and their expected answers are cataloged in the Ap-
+pendix (Table 9). All experimental scripts and the final processed results are available
+for review in the project’s GitHub repository.
+4
+Preliminary Findings for Dense Transformer Models
+The primary focus of the research involved the Llama-3.1-70B-Instruct and Qwen1.5-
+14B-Chat models. The results across both models highlight the critical importance of
+context discipline in achieving efficient and reliable LLM performance. The analysis
+confirms a strong correlation between increased context length and significant perfor-
+mance degradation:
+• Performance Scaling: Across all models, the inference time exhibited a marked,
+non-linear increase as the context size scaled from 4,096 words to 10,000 and
+15,000 words. This increase was consistently observed in the context-search
+test, demonstrating that the time required to process the input is dominated by
+the context size, largely irrespective of the needle’s position.
+• Accuracy Resilience: The data suggests that while larger context impacts per-
+formance universally, the degradation in reasoning accuracy (Context Distraction
+Test) and retrieval reliability (Needle in a Haystack Test) begins to appear under
+maximum context loads, underscoring the risk posed by computational pressure
+on model quality.
+4.1
+Performance Impact
+4.1.1
+LLM Q&A
+For this analysis, we selected the second loop (execution) from the baseline test (zero-
+context) and the 5th execution from the 4,096-, 10,000-, and 15,000-word tests to
+obtain a like-for-like comparison and avoid initial execution anomalies. For mult-
+threaded tests, i.e., 4,096-word tests for Qwen, we chose the 2nd execution of the 3rd
+thread (3, 1) to get to the 5th execution in the following order [(1,0), (2,0), (2,1), (3,0),
+(3,1), . . .].
+Consistent performance degradation across context lengths from the baseline zero-
+context test to 4,096, 10,000, and 15,000 words is characterized by a marked, non-
+linear increase in inference time as the system becomes increasingly memory-bandwidth
+bound.
+6
+
+
+(a) Llama
+(b) Qwen
+Figure 1: Performance impact
+To calculate the percentage performance degradation, the following approach is
+used. Selected five equally distributed outputs from the execution results file, i.e.,
+questions 40, 80, 120, 160, and 200. Calculated the degradation % with the following
+formula:
+Degradation % =
+Context-length Execution Time −Zero-Context Execution Time
+Zero-Context Execution Time
+
+×100,
+7
+
+
+where Context-length execution time refers to the time taken to execute LLM queries
+for 4,096 words, 10,000 words, and 15,000 words.
+Applying the aforementioned formula, we calculated the following performance
+degradation % for all evaluated models (with the final row representing the overall
+average):
+% Degradation 4,096
+% Degradation 10,000
+% Degradation 15,000
+254.16
+641.66
+1016.66
+32.00
+216.00
+394.00
+137.93
+451.72
+758.62
+102.70
+354.05
+591.89
+225.92
+566.66
+837.03
+150.54
+446.02
+719.64
+Table 2: Degradation in Llama-3.1-70B-Instruct
+% Degradation 4,096
+% Degradation 10,000
+% Degradation 15,000
+487.50
+687.50
+1087.50
+616.66
+866.66
+1350.00
+530.00
+550.00
+870.00
+-9.25
+24.07
+85.18
+-2.08
+43.75
+112.50
+324.56
+434.39
+701.03
+Table 3: Degradation in Qwen1.5-14B-Chat
+These results indicate that the time required to process the input is dominated by
+the “prefill” stage of the context. As the context length increases, the system becomes
+memory-bandwidth bound. This suggests that in high-throughput environments, poor
+“context discipline”—sending more data than is necessary—acts as a systemic bottle-
+neck that cannot be addressed by increasing computational power alone.
+4.1.2
+LLM Context Search
+When it comes to the needle in the haystack test, where answers are randomly placed
+at the start, middle, and end of the context for various context lengths of our research,
+i.e., 4,096 words, 10,000 words, and 15,000 words, we observe that the models can find
+the needle irrespective of the context length distraction/noise. However, in terms of
+performance, a familiar pattern of longer context taking longer to execute is observed,
+as shown in Fig 2.
+The observed performance degradation in dense transformer models like Llama-
+3.1-70B and Qwen1.5-14B follows a linear-quadratic trajectory typical of standard
+8
+
+
+(a) Llama
+(b) Qwen
+Figure 2: Search impact due to context length
+Transformer architectures.
+As the context expands to 15,000 words, the attention
+mechanism must perform pairwise comparisons over the entire sequence, significantly
+increasing the “prefill” latency. This results in a “memory wall” in which the GPU
+spends more time moving KV cache data between High Bandwidth Memory (HBM)
+and SRAM than on actual arithmetic computations, leading to the substantial 719.64%
+latency spike observed in the 70B model.
+9
+
+
+4.2
+Quality Impact of LLM during Q&A
+When it comes to quality testing, we approached it as two simple tests:
+• Baseline Quality/accuracy test: In this test, all models are tested for accuracy
+against the 200 questions, and the output is compared with the expected output
+for the questions with zero-context length as baseline. Table 4 shows the model
+accuracy for the baseline test.
+Model
+Total Failures
+Accuracy %
+Llama-3.1-70B-Instruct
+3
+98.5%
+Qwen1.5-14B-Chat
+2
+99%
+Table 4: Model Accuracy and Retrieval Reliability for the Baseline Test
+• Max context-size accuracy test: Table 5 shows the failure rate for 15,000 words
+context length.
+Model
+Total Failures
+Accuracy %
+Llama-3.1-70B-Instruct
+4
+98%
+Qwen1.5-14B-Chat
+5
+97.5%
+Table 5: Model Accuracy and Error Rates at Maximum Context Capacity (15,000
+Words)
+Note that failures are not consistent across different context lengths for the same
+model. For example, for the Qwen1.5-14B-Chat model, question ID 142 failed the
+baseline test (zero-context) but passed the other context-length tests at 4,096, 10,000,
+and 15,000 words.
+The accuracy test shows minor degradation between the baseline (zero-context) and
+the max-context (15,000 words in our testing). This supports the assumption that noisy
+or invalid context affects LLM accuracy; further testing across different models, more
+powerful GPUs, and varying context lengths is required to investigate this further. A
+potential consideration for future research.
+The empirical result demonstrates that while increasing context length imposes a
+severe performance “tax” on system resources, the actual reasoning capability of dense
+transformer models remains remarkably stable. For Llama-3.1-70B, accuracy declined
+only slightly from the 98.5% baseline to 98% at 15,000 words. Similarly, Qwen1.5-
+14B maintained high performance, shifting only from 99% to 97.5%. This resilience
+suggests a fundamental distinction between the hardware cost of processing context
+and the model’s ability to maintain “context discipline”.
+10
+
+
+Analysis of Resilience and Bottlenecks
+1. IO-Awareness and Memory Walls: The stability in accuracy suggests that
+modern attention mechanisms are highly effective at filtering noise, yet the “mem-
+ory wall” increasingly governs them. Dao et al. [1] argue that the primary bottle-
+neck in long-sequence processing is not computational FLOPs but the reads and
+writes between slow High Bandwidth Memory (HBM) and fast on-chip SRAM.
+The latency observed at 15,000 words is a direct consequence of this IO com-
+plexity, which remains quadratic (O(N 2)) in standard implementations.
+2. Signal-to-Noise Robustness: Despite being saturated with 15,000 words of ir-
+relevant “distractors”, the models demonstrated an ability to rectify or ignore
+misinformation within the prompt. This aligns with the findings of Aremu et
+al. [6], who observed that LLMs can be relied upon to provide correct answers
+to factual queries even when faced with misinformed or biased prompts. In our
+tests, the models successfully prioritized the “needle” or the core question over
+the massive volume of irrelevant context.
+3. Effective Attention vs. Hardware Cost: The data implies that the “tax” for
+long context is purely operational. While the model’s attention mechanism can
+successfully “look away” from distracting noise to maintain accuracy, the un-
+derlying hardware must still load the entire KV cache for every token in the
+sequence. Consequently, even a “silent” or irrelevant token consumes the same
+memory bandwidth as a critical one, leading to the 719.64% latency increase
+observed in the 70B model.
+In summary, the models are intellectually robust but operationally expensive under
+long-context loads. They do not “lose their way” as easily as earlier architectures might
+have. Still, they require significant infrastructure optimization–such as the IO-aware
+tiling used in FlashAttention [1]–to remain viable for real-time applications.
+5
+Mixtral Anomaly Analysis
+To investigate the impact of sparse activation, the Mixtral-8x7B-Instruct-v0.1 model
+was subjected to the same benchmarking suite. However, Mistral’s MOE architecture
+exhibits an anomaly in context: 4,096- and 10,000-word models perform faster than
+the baseline test (zero-context). An anomaly is observed for the needle placed at the
+start: the 4,096-word in-context search takes longer than the 10,000- and 15,000-word
+in-context tests.
+The finding that Mixtral’s response time is slower at 4,096 words than at much
+longer contexts (10,000 and 15,000 words), while Llama-70B and Qwen-14B show
+expected scaling (latency increasing with context length), strongly suggests an archi-
+tectural dependency.
+Figure 3 shows the inconsistent performance degradation across context lengths
+from the baseline test (zero-context) to 4,096 to 10,000 to 15,000 words, revealing
+a unique “hump” where the 4,096-word regime is unexpectedly slower than longer
+context lengths due to architectural sparse-routing overhead.
+11
+
+
+Figure 3: Performance impact of Mixtral
+Table 6 highlights this performance degradation in percentage.
+% Degradation 4,096
+% Degradation 10,000
+% Degradation 15,000
+7.54
+-1.75
+43.86
+-29.23
+-24.62
+15.38
+-30.00
+-16.67
+28.33
+40.00
+4.00
+70.00
+-35.38
+-21.54
+18.46
+-7.41
+-12.11
+35.21
+Table 6: Degradation in Mixtral-8x7B-Instruct-v0.1
+Figure 4 shows the search impact due to context length for Mixtral.
+12
+
+
+Figure 4: Search impact due to context length
+Table 7 shows the accuracy of the model for increased words.
+Model
+Total Failures
+Accuracy %
+Zero-context
+1
+99.5%
+15,000 words
+3
+98.5%
+Table 7: Model performance comparison
+The observations strongly suggest that this behavior is likely due to the unique
+MoE architecture of Mixtral, combined with the vLLM serving engine’s handling of
+the initial “prefill” stage.
+Here is a detailed explanation of why this anomaly might occur.
+5.1
+The MoE Architecture and Sparse Activation
+Mistral’s Mixtral 8x7B model is an MoE, meaning:
+• Total Parameters: It has about 47 billion parameters in total.
+• Active Parameters: For any given input words, the router network activates
+only two of the eight expert layers, resulting in approximately 13 billion active
+parameters during inference.
+During inference, the initial prefill stage (which processes the input context) is the
+most computationally expensive part of the request.
+13
+
+
+5.2
+The Prefill/Decoding Trade-off
+The two phases of LLM inference are:
+Phase
+Description
+Computational Intensity
+Prefill
+Processing the input context
+tokens (e.g., 4,096 words).
+High (Dominated by matrix multi-
+plication of the full context).
+Decoding
+Generating the output tokens
+(e.g., 50 new words).
+Low
+(Dominated
+by
+memory
+bandwidth and KV cache manage-
+ment).
+Table 8: Phases of LLM inference and their computational characteristics
+5.3
+Hypothesis: MoE Prefill Penalty vs. PagedAttention Overhead
+The anomalous slowdown observed in the 4,096-word regime suggests a complex in-
+terplay between the Mixture-of-Experts (MoE) architecture and the underlying serving
+infrastructure. This section explores the two-phase transition where systemic memory
+bottlenecks eventually overtake architectural routing costs.
+5.3.1
+Architectural Routing Penalty and Initial Prefill
+The anomalous latency spike observed at the 4,096-word threshold is likely due to the
+sparse-activation routing process. During the prefill phase, the model’s gating network
+must dynamically select and activate two of the eight experts for each incoming token.
+At moderate context lengths, this routing overhead and the complexity of accessing
+non-contiguous expert weights in memory impose a significant computational “tax”.
+This penalty is evident before the system becomes entirely overwhelmed by raw data
+volume, creating a localized performance bottleneck unique to the MoE architecture.
+5.3.2
+Amortization and Infrastructure Convergence
+As the context scales to 10,000 and 15,000 words, the initial routing penalty becomes
+secondary to the KV cache’s massive resource requirements. At these extreme scales,
+the performance bottleneck shifts from model-specific routing to universal infrastruc-
+ture constraints, specifically the memory bandwidth limits of the vLLM serving engine.
+The operational cost of loading and computing the KV cache for 15,000 words even-
+tually “masks” the MoE-specific overhead. Consequently, the performance of sparse
+and dense transformer architectures begins to converge, as the same hardware-level
+“memory wall” ultimately restricts both.
+6
+Conclusion
+This research provides a definitive quantitative benchmark for the “‘context tax” in
+modern LLM serving. Our results demonstrate that while high-capacity dense trans-
+14
+
+
+former models like Llama-3.1-70B and Qwen1.5-14B exhibit remarkable intellectual
+resilience—maintaining accuracy levels between 97.5% and 98.5% even when satu-
+rated with 15,000 words of irrelevant distractors—the operational cost is severe and
+non-linear. The observed 719.64% increase in latency for the 70B model at the 15,000-
+word regime confirms that memory bandwidth and KV cache management are now the
+primary bottlenecks for long-context applications.
+The study also uncovers a critical architectural anomaly in MoE models.
+The
+Mixtral-8x7B model exhibited a unique “hump” in latency at 4,096 words, suggest-
+ing that the computational overhead of sparse routing is most prominent at moderate
+lengths. However, at extreme scales of 15,000 words, this architectural overhead is en-
+tirely masked by the systemic costs of KV cache processing, leading to a performance
+convergence between sparse and dense transformer architectures.
+Ultimately, “context engineering”, a technical subset of prompt engineering fo-
+cused on the precise curation and limitation of input data, is no longer merely an
+optimization preference but a rigorous necessity for maintaining system throughput.
+As prompt engineering evolves into a broader architectural field, context engineering
+emerges as the critical link between model performance and hardware constraints. Fu-
+ture advancements must move beyond basic scaling to prioritize IO-aware attention
+mechanisms and high-efficiency KV cache management, ensuring that model capacity
+does not outpace practical hardware efficiency.
+References
+[1] T. Dao, D. Y. Fu, S. Ermon, A. Rudra, and C. R´e, “Flashattention: fast and
+memory-efficient exact attention with io-awareness,” in Proceedings of the 36th
+International Conference on Neural Information Processing Systems, NIPS ’22,
+(Red Hook, NY, USA), Curran Associates Inc., 2022.
+[2] R. Pope, S. Douglas, A. Chowdhery, J. Devlin, J. Bradbury, A. Levskaya, J. Heek,
+K. Xiao, S. Agrawal, and J. Dean, “Efficiently scaling transformer inference,”
+2022.
+[3] H. Li, Y. Li, A. Tian, T. Tang, Z. Xu, X. Chen, N. Hu, W. Dong, Q. Li, and L. Chen,
+“A survey on large language model acceleration based on kv cache management,”
+2025.
+[4] N. F. Liu, K. Lin, J. Hewitt, A. Paranjape, M. Bevilacqua, F. Petroni, and P. Liang,
+“Lost in the middle: How language models use long contexts,” 2023.
+[5] W. Fedus, B. Zoph, and N. Shazeer, “Switch transformers: scaling to trillion pa-
+rameter models with simple and efficient sparsity,” Journal of Machine Learning
+Research, vol. 23, Jan. 2022.
+[6] T. Aremu, O. Akinwehinmi, C. Nwagu, S. I. Ahmed, R. Orji, P. A. D. Amo, and
+A. E. Saddik, “On the reliability of large language models to misinformed and
+demographically-informed prompts,” 2024.
+15
+
+
+Appendix
+vLLM Inference Configuration for Qwen and Mixtral Models
+Qwen1.5-14B-Chat
+python3 -m vllm.entrypoints.openai.api_server \
+--model Qwen/Qwen1.5-14B-Chat \
+--max-model-len 32768 \
+--host 0.0.0.0 \
+--port 8000 \
+--no-enable-prefix-caching \
+--max-num-batched-tokens 32768 \
+--tensor-parallel-size 8 \
+--kv-cache-memory-bytes 14000000000
+Mixtral-8x7B-Instruct-v0.1
+python3 -m vllm.entrypoints.openai.api_server \
+--model mistralai/Mixtral-8x7B-Instruct-v0.1 \
+--max-model-len 32768 \
+--host 0.0.0.0 \
+--port 8000 \
+--no-enable-prefix-caching \
+--max-num-batched-tokens 32768 \
+--tensor-parallel-size 8 \
+--kv-cache-memory-bytes 14000000000
+Gemini Pro 2.5 Generated Questions for Testing
+ID
+Question
+Expected Answer
+1
+What is the capital of France?
+paris
+2
+Who wrote ‘Hamlet’?
+shakespeare
+3
+What is the chemical symbol for water?
+h2o
+4
+In which year did the Titanic sink?
+1912
+5
+What planet is known as the Red Planet?
+mars
+6
+Who painted the Mona Lisa?
+vinci
+7
+What is the tallest mountain in the world?
+everest
+8
+What is the main ingredient in guacamole?
+avocado
+9
+How many continents are there?
+seven
+10
+Who was the first person to walk on the moon?
+armstrong
+11
+What is the currency of Japan?
+yen
+12
+What is the hardest natural substance on Earth?
+diamond
+13
+Which ocean is the largest?
+pacific
+14
+Who invented the telephone?
+bell
+15
+What is the square root of 64?
+8
+16
+Which country is famous for its pyramids?
+egypt
+17
+What is the primary language spoken in Brazil?
+portuguese
+16
+
+
+ID
+Question
+Expected Answer
+18
+Who discovered penicillin?
+fleming
+19
+What is the boiling point of water at sea level?
+100
+20
+Which artist cut off his own ear?
+van gogh
+21
+What is the largest animal in the world?
+blue whale
+22
+In what country would you find the Eiffel
+Tower?
+france
+23
+What is the name of the galaxy we live in?
+milky way
+24
+How many sides does a triangle have?
+three
+25
+Who is the author of the Harry Potter series?
+rowling
+26
+What is the chemical symbol for gold?
+au
+27
+What is the capital of Italy?
+rome
+28
+Who was the first President of the United
+States?
+washington
+29
+What gas do plants absorb from the atmo-
+sphere?
+carbon dioxide
+30
+In which decade was the Internet invented?
+1960s
+31
+What is the largest planet in our solar system?
+jupiter
+32
+Who wrote ‘To Kill a Mockingbird’?
+lee
+33
+What is the currency of China?
+yuan
+34
+What is the process by which plants make their
+food?
+photosynthesis
+35
+Which animal is the largest primate?
+gorilla
+36
+What is the capital of Spain?
+madrid
+37
+What color is a ruby?
+red
+38
+What is the longest river in the world?
+nile
+39
+Who developed the theory of relativity?
+einstein
+40
+How many states are there in the United States?
+50
+41
+What is the highest-grossing film of all time
+(original release)?
+avatar
+42
+What is the chemical symbol for oxygen?
+o
+43
+Which element has the atomic number 1?
+hydrogen
+44
+What is the name of the main villain in the
+‘Lord of the Rings’ trilogy?
+sauron
+45
+What is the capital of Germany?
+berlin
+46
+What is the largest organ in the human body?
+skin
+47
+Who painted the ceiling of the Sistine Chapel?
+michelangelo
+48
+What is the primary gas in Earth’s atmosphere?
+nitrogen
+49
+What year did World War I begin?
+1914
+50
+Which instrument is used to measure earth-
+quakes?
+seismograph
+51
+What is the name of the fictional detective who
+lives at 221B Baker Street?
+holmes
+52
+What is the capital of Russia?
+moscow
+17
+
+
+ID
+Question
+Expected Answer
+53
+What is the chemical symbol for salt?
+nacl
+54
+Who was the first woman to win a Nobel Prize?
+curie
+55
+What is the largest desert in the world?
+sahara
+56
+What metal is the best conductor of electricity?
+silver
+57
+What is the name of the famous clock tower in
+London?
+big ben
+58
+What is the capital of Canada?
+ottawa
+59
+Which planet is closest to the sun?
+mercury
+60
+Who wrote ‘1984’?
+orwell
+61
+What is the unit of electric current?
+ampere
+62
+What is the world’s most populous country?
+china
+63
+What is the chemical symbol for iron?
+fe
+64
+Who was the Greek god of the sea?
+poseidon
+65
+How many bones are in the adult human body?
+206
+66
+What city hosted the 2000 Summer Olympics?
+sydney
+67
+What famous German composer wrote the
+‘Ninth Symphony’?
+beethoven
+68
+What is the main chemical compound in natural
+gas?
+methane
+69
+Which war ended in 1945?
+world war ii
+70
+What is the main character’s name in ‘The Great
+Gatsby’?
+gatsby
+71
+What is the capital of Australia?
+canberra
+72
+What is the boiling point of the Celsius scale?
+100
+73
+Who invented the light bulb?
+edison
+74
+What type of star is the sun?
+g-type
+main-
+sequence
+75
+What is the formula for calculating force?
+f=ma
+76
+What is the name of the first satellite launched
+into space?
+sputnik
+77
+What is the smallest country in the world?
+vatican city
+78
+Who painted ‘The Starry Night’?
+van gogh
+79
+What is the largest country by land area?
+russia
+80
+What is the chemical symbol for silver?
+ag
+81
+Who was the Queen of England for the longest
+time?
+elizabeth ii
+82
+What is the process of a liquid turning into a
+gas?
+evaporation
+83
+What is the name of the currency used in the
+United Kingdom?
+pound sterling
+84
+What is the largest moon in our solar system?
+ganymede
+85
+Who composed ‘The Marriage of Figaro’?
+mozart
+86
+What is the capital of China?
+beijing
+18
+
+
+ID
+Question
+Expected Answer
+87
+What is the primary function of red blood cells?
+oxygen transport
+88
+What is the study of living organisms called?
+biology
+89
+What is the chemical symbol for carbon?
+c
+90
+Which mountain range runs along the western
+coast of South America?
+andes
+91
+Who wrote ‘The Odyssey’?
+homer
+92
+What is the fastest animal on Earth?
+cheetah
+93
+What is the freezing point of water in Fahren-
+heit?
+32
+94
+What major historical event occurred in 1776?
+american
+indepen-
+dence
+95
+What material is a pencil’s lead made of?
+graphite
+96
+Who discovered the laws of motion and univer-
+sal gravitation?
+newton
+97
+What is the name of the strait that separates Eu-
+rope and Africa?
+gibraltar
+98
+What is the chemical symbol for potassium?
+k
+99
+Who was the leader of the Soviet Union during
+World War II?
+stalin
+100
+What is the deepest point in the Earth’s oceans?
+mariana trench
+101
+What is the largest body of water in the world
+that is not an ocean?
+caspian sea
+102
+Who composed ‘Four Seasons’?
+vivaldi
+103
+What is the process of turning a gas directly into
+a solid called?
+deposition
+104
+Which country is home to the Kangaroo?
+australia
+105
+What is the capital of Japan?
+tokyo
+106
+What is the hardest material on the Mohs scale?
+diamond
+107
+Who was the Ancient Greek mathematician
+known as the ‘Father of Geometry’?
+euclid
+108
+What is the chemical symbol for copper?
+cu
+109
+What is the main component of Earth’s core?
+iron and nickel
+110
+What famous phrase did Julius Caesar report-
+edly say when crossing the Rubicon?
+alea iacta est
+111
+What is the name of the ship that brought the
+Pilgrims to America?
+mayflower
+112
+What is the unit of frequency?
+hertz
+113
+What planet is known for its rings?
+saturn
+114
+Who invented the printing press?
+gutenberg
+115
+What is the most abundant element in the uni-
+verse?
+hydrogen
+116
+What is the capital of Mexico?
+mexico city
+117
+Which classical composer was deaf?
+beethoven
+19
+
+
+ID
+Question
+Expected Answer
+118
+What is the name of the currency used in Rus-
+sia?
+ruble
+119
+What is the chemical formula for sulfuric acid?
+h2so4
+120
+In which city is the Colosseum located?
+rome
+121
+What are the two major components of a simple
+battery?
+anode and cathode
+122
+What city is known as ‘The Big Apple’?
+new york
+123
+What is the capital of Brazil?
+brasilia
+124
+Who wrote ‘Pride and Prejudice’?
+austen
+125
+What is the common name for sodium chloride?
+salt
+126
+How many days are in a leap year?
+366
+127
+Who was the Greek goddess of wisdom and
+war?
+athena
+128
+What is the largest lake in Africa?
+victoria
+129
+Who was the German philosopher known for
+‘Thus Spoke Zarathustra’?
+nietzsche
+130
+What is the chemical symbol for calcium?
+ca
+131
+What is the process of cell division in body cells
+called?
+mitosis
+132
+What is the main type of rock found at the bot-
+tom of the ocean?
+sedimentary
+133
+What is the capital of South Korea?
+seoul
+134
+What famous landmark was built by the Em-
+peror Shah Jahan?
+taj mahal
+135
+What is the main pigment responsible for the
+green color in plants?
+chlorophyll
+136
+Who composed the opera ‘Carmen’?
+bizet
+137
+What is the chemical symbol for tin?
+sn
+138
+What is the name of the supercontinent that ex-
+isted millions of years ago?
+pangea
+139
+Who invented the steam engine?
+watt
+140
+What is the capital of Egypt?
+cairo
+141
+What is the primary language spoken in Mex-
+ico?
+spanish
+142
+Who was the first female Prime Minister of the
+United Kingdom?
+thatcher
+143
+What is the common name for the Aurora Bo-
+realis?
+northern lights
+144
+What is the chemical symbol for lead?
+pb
+145
+What is the unit of power?
+watt
+146
+Which artist is famous for cutting his ear off?
+van gogh
+147
+What is the largest country in South America?
+brazil
+148
+What is the chemical formula for table sugar?
+c12h22o11
+20
+
+
+ID
+Question
+Expected Answer
+149
+Who was the author of ‘Moby Dick’?
+melville
+150
+What is the capital of Ireland?
+dublin
+151
+What type of rock is formed from cooling
+magma?
+igneous
+152
+Who was the first Roman Emperor?
+augustus
+153
+What is the common name for the disease po-
+liomyelitis?
+polio
+154
+What is the name of the imaginary line that di-
+vides the Earth into North and South?
+equator
+155
+What is the chemical symbol for mercury?
+hg
+156
+What is the capital of New Zealand?
+wellington
+157
+Who painted ‘Guernica’?
+picasso
+158
+What is the smallest ocean in the world?
+arctic
+159
+What is the chemical symbol for neon?
+ne
+160
+What famous document was signed in 1776?
+declaration of inde-
+pendence
+161
+What are the three primary colors of light?
+red, green, blue
+162
+Who is the author of ‘The Canterbury Tales’?
+chaucer
+163
+What is the capital of Greece?
+athens
+164
+What is the process of generating energy from
+the sun?
+solar power
+165
+What is the largest internal organ in the human
+body?
+liver
+166
+What is the name of the Russian space agency?
+roscosmos
+167
+What is the main language spoken in Portugal?
+portuguese
+168
+Who was the longest-reigning British monarch?
+elizabeth ii
+169
+What is the chemical symbol for sodium?
+na
+170
+What is the unit of resistance?
+ohm
+171
+In what country would you find Mount Kili-
+manjaro?
+tanzania
+172
+Who wrote ‘The Communist Manifesto’?
+marx
+173
+What is the process of burning fuel called?
+combustion
+174
+What is the capital of Sweden?
+stockholm
+175
+What is the smallest planet in the solar system?
+mercury
+176
+What element is denoted by the chemical sym-
+bol ‘Sn’?
+tin
+177
+Who designed the Statue of Liberty?
+bartholdi
+178
+What is the currency of India?
+rupee
+179
+What is the most widely spoken language in the
+world?
+mandarin chinese
+180
+What is the name of the imaginary line that
+passes through Greenwich?
+prime meridian
+21
+
+
+ID
+Question
+Expected Answer
+181
+What famous ship was sunk by a German U-
+boat in 1915?
+lusitania
+182
+What is the chemical symbol for chlorine?
+cl
+183
+Who invented the World Wide Web?
+tim berners-lee
+184
+What is the outer layer of the Earth called?
+crust
+185
+What is the capital of Thailand?
+bangkok
+186
+What type of energy is stored in a compressed
+spring?
+potential
+187
+What is the deepest lake in the world?
+baikal
+188
+Who painted ‘The Scream’?
+munch
+189
+What is the chemical symbol for zinc?
+zn
+190
+What is the capital of Saudi Arabia?
+riyadh
+191
+Who composed ‘Clair de Lune’?
+debussy
+192
+What is the name of the process that powers the
+sun?
+nuclear fusion
+193
+What is the capital of Nigeria?
+abuja
+194
+What is the chemical formula for methane?
+ch4
+195
+What year did the Berlin Wall fall?
+1989
+196
+Who wrote ‘War and Peace’?
+tolstoy
+197
+What is the main gas in Venus’ atmosphere?
+carbon dioxide
+198
+What is the capital of Argentina?
+buenos aires
+199
+What is the pH level of neutral water?
+7
+200
+Who developed the first successful printing
+press?
+gutenberg
+Table 9: Questions for testing
+22

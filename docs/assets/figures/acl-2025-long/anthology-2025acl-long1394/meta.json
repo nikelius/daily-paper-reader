@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "extractor": "pymupdf-images",
+  "figures": [
+    {
+      "url": "assets/figures/acl-2025-long/anthology-2025acl-long1394/fig-001.webp",
+      "caption": "",
+      "page": 3,
+      "index": 1,
+      "width": 461,
+      "height": 527
+    }
+  ]
+}

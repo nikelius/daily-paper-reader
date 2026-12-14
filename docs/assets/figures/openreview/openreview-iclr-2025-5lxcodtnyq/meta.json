@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "extractor": "pymupdf-images",
+  "figures": [
+    {
+      "url": "assets/figures/openreview/openreview-iclr-2025-5lxcodtnyq/fig-001.webp",
+      "caption": "",
+      "page": 4,
+      "index": 1,
+      "width": 512,
+      "height": 512
+    },
+    {
+      "url": "assets/figures/openreview/openreview-iclr-2025-5lxcodtnyq/fig-002.webp",
+      "caption": "",
+      "page": 4,
+      "index": 2,
+      "width": 512,
+      "height": 512
+    }
+  ]
+}

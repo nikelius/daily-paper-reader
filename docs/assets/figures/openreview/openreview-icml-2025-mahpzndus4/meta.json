@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "extractor": "pymupdf-images",
+  "figures": [
+    {
+      "url": "assets/figures/openreview/openreview-icml-2025-mahpzndus4/fig-001.webp",
+      "caption": "",
+      "page": 3,
+      "index": 1,
+      "width": 493,
+      "height": 391
+    },
+    {
+      "url": "assets/figures/openreview/openreview-icml-2025-mahpzndus4/fig-002.webp",
+      "caption": "",
+      "page": 3,
+      "index": 2,
+      "width": 499,
+      "height": 402
+    },
+    {
+      "url": "assets/figures/openreview/openreview-icml-2025-mahpzndus4/fig-003.webp",
+      "caption": "",
+      "page": 18,
+      "index": 3,
+      "width": 6240,
+      "height": 2738
+    }
+  ]
+}

@@ -1,0 +1,6174 @@
+Title: Transformers Can Learn Multiclass Classification In-Context: Isotropy Governs Generalization
+
+URL Source: https://arxiv.org/pdf/2612.12209v1
+
+Published Time: Fri, 11 Dec 2026 17:29:06 GMT
+
+Number of Pages: 62
+
+Markdown Content:
+# Transformers Can Learn Multiclass Classification In-Context: Isotropy Governs Generalization 
+
+Daehan Yoon 
+
+KAIST AI 
+
+axiom0102@kaist.ac.kr 
+
+Chulhee Yun 
+
+KAIST AI 
+
+chulheeyun@kaist.ac.kr 
+
+## Abstract 
+
+In-context learning plays a central role in transformer-based large language models, yet its theoretical understanding remains limited. In this work, we study multiclass in-context classification under more realistic settings, including anisotropic class centers and label imbalance, by introducing a spectral data generation framework that constructs class-center matrices with a prescribed singular spectrum. We first show that the isotropy of class-center vectors, as quantified by the stable rank, improves ICL generalization performance. From a meta-learning perspective, our theorem shows that linear transformers can learn multiclass in-context classification with near-optimal per-label sample complexity, extending prior guarantees beyond the binary setting. In the test label imbalance regime, our analysis reveals that queries from majority classes are easier to classify, while those from minority classes are more error-prone; moreover, robustness to this bias improves with the stable rank. Finally, we empirically demonstrate that our theory is consistent with observations on transformers and pretrained large language models. 
+
+## 1 Introduction 
+
+Transformers [Vaswani et al., 2017] have introduced a new paradigm across a broad range of machine learning domains, including natural language processing and computer vision. In particular, the in-context learning ( ICL ) phenomenon [Brown et al., 2020, Garg et al., 2022], the ability to make predictions for a given query by conditioning on a small set of input–output examples provided in the prompt, has been empirically demonstrated in transformer-based large language models (LLMs). Recent studies have made substantial progress in developing a theoretical understanding of ICL in transformer models, primarily through an optimization-based perspective. Several studies focus on linear regression settings to analyze linear attention and ICL [von Oswald et al., 2023, Ahn et al., 2023, Zhang et al., 2023, Mahankali et al., 2024]. However, such regression settings are somewhat detached from real-world applications of LLMs, since ICL can be viewed as a special case of next-token prediction, which is more closely aligned with classification tasks. Several recent works study in-context classification, mostly focusing on the binary case [Frei and Vardi, 2025, Magen and Vardi, 2025] with two class-center vectors pointing in antipodal directions. In this setting, the problem is invariant to simultaneously flipping the signs of both the data and labels; therefore, label-imbalanced situations cannot be captured. Consequently, such settings are insufficient to capture phenomena arising under label imbalance, such as majority label bias [Gupta et al., 2023], where in-context learning tends to favor the majority label in the prompt. Furthermore, as a more general setting, the multiclass regime induces a more complex geometric structure than the binary setting. Shen et al. [2025] study in-context multiclass classification, but their analysis is restricted to approximately isotropic class-center geometry, leading to an intrinsic dimension comparable to the number of classes. This contrasts with empirical observations that real-world representations, even in high-dimensional embedding spaces, often concentrate near low-
+
+> 40th Conference on Neural Information Processing Systems (NeurIPS 2026). arXiv:2612.12209v1 [cs.LG] 7 Dec 2026
+
+dimensional subspaces [Mu and Viswanath, 2018, Pope et al., 2021]. Moreover, the paper focuses on balanced test labels and thus fails to capture the majority label bias. 
+
+Our Contributions. In this paper, we study generalization in multiclass in-context classification. We introduce a spectral data-generating procedure that captures both anisotropic class-center geometry and label imbalance. We adopt a linear self-attention model widely used in prior theoretical work on ICL. Whereas classical analyses of multiclass GMMs typically focus on classification under a fixed mixture, we study how the model combines a matrix W learned across training tasks with class centers estimated from each new prompt to classify the query. We analyze the training objective, characterize the max-margin direction selected by gradient descent for W , and use this characterization to derive generalization bounds that explicitly account for both test-time label imbalance and class-center geometry. • We demonstrate that the isotropy of class-center vectors, as quantified by the stable rank, improves ICL performance for multiclass classification. We further show that transformers achieve near-optimal sample complexity in the balanced-label setting (Theorem 3.1). • In the test label imbalance regime, we show that queries that belong to the majority class are indeed easy to classify correctly, while queries from the minority class are prone to errors. Our theorem also demonstrates that robustness to this majority label bias is governed by spectral structure, with higher stable rank of the class-center matrix leading to stronger robustness (Theorem 3.3). • We empirically observe that the implications from our theory align with softmax transformers and pretrained LLMs (Section 5). 
+
+1.1 Related Work Theory of ICL. To enable tractable analysis, much of the prior work on the theory of ICL focuses on simplified architectures such as linear self-attention. Within this regime, von Oswald et al. [2023] and Ahn et al. [2023] show that ICL can be interpreted as implicitly implementing preconditioned gradient descent for linear regression tasks, thereby framing ICL as a form of meta-learning, or learning-to-learn [Tripuraneni et al., 2021]. Akyürek et al. [2023] also show that transformers can implement standard learning algorithms for linear models, including gradient descent and closed-form ridge regression. Kim et al. [2024] and Magen and Vardi [2025] mainly focus on the optimality of ICL in terms of meta-learning. Zhang et al. [2023, 2025] also study linear self-attention and provide insights into the mechanism of in-context learning by analyzing the dynamics of gradient flow. Ahn et al. [2024] demonstrate that in-context regression with linear attention can be useful for explaining the optimization of actual transformer models. Recent research also investigates classification tasks [Bai et al., 2023, Giannou et al., 2024, Li et al., 2024a,b, Magen and Vardi, 2025, Frei and Vardi, 2025, Shen et al., 2025]. Bai et al. [2023] show that transformers can perform in-context learning by implementing gradient-based algorithms for a broad class of models, including logistic regression. Giannou et al. [2024] further show that transformers can approximate higher-order optimization methods for logistic regression. Li et al. [2024a] analyze in-context learning capabilities in binary classification in nonlinear transformers. Similarly, Li et al. [2024b] study the nonlinear setting and show that a one-layer transformer can learn the binary one-nearest-neighbor problem in context. In contrast, Shen et al. [2025] study gradient flow in in-context classification in a linear attention setting, and analyze how the prompt length during both training and testing affects the inference error. 
+
+Implicit bias. In over-parameterized regimes, optimization converges to specific solutions among infinitely many interpolating ones. Implicit bias is a central concept in the theoretical study of deep learning, particularly in classification settings where the direction of the learned parameters, rather than their scale, governs generalization behavior. Classical results establish convergence of gradient descent to max-margin solutions in multiclass linear classification [Soudry et al., 2018, Ravi et al., 2024], with extensions to homogeneous neural networks [Lyu and Li, 2020]. The works most closely related to ours are Frei and Vardi [2025] and Magen and Vardi [2025], which characterize the implicit bias of the model and leverage it to derive generalization bounds. Frei and Vardi [2025] show that transformers can generalize in binary classification tasks while perfectly fitting the in-context examples, by exhibiting an implicit bias toward max-margin classifiers. Their analysis demonstrates that ICL can achieve benign overfitting, offering a principled explanation for generalization without explicit regularization. Building on a closely related perspective, Magen and 2Vardi [2025] further show that, in the same binary setting, in-context learning implements a near-optimal meta-learner. Together, these works establish implicit bias as a key mechanism underlying generalization in binary ICL. 
+
+## 2 Preliminaries 
+
+In this section, we formalize the model, data distribution, and the assumptions. 
+
+Notation. We denote the operator norm and the Frobenius norm of a matrix A by ∥A∥ and ∥A∥F ,respectively. The symbol Aij represents the (i, j )-th entry of A. We define Aa:b,c as a vector with dimension b − a + 1 , whose i-th element is the (a + i − 1, c )-th entry of A. We use a ∨ b =max {a, b }, a ∧ b = min {a, b }. We use diag( d1, . . . , d m∧n) to denote the (possibly rectangular) matrix D ∈ Rm×n whose entries are Dii = di for all i ≤ m ∧ n and Dij = 0 for i̸ = j. Standard basis vectors are denoted by ek. We use the asymptotic notations O(·), Ω( ·), and Θ( ·) for upper bounds, lower bounds, and tight bounds, respectively. We further use the notations ˜O(·), ˜Ω( ·), and 
+
+˜Θ( ·) to omit poly-logarithmic factors. We use sr( A) := ∥A∥2 
+
+> F
+
+/∥A∥2 to denote the stable rank of A.The stable rank quantifies the effective dimensionality, which captures the isotropy of the row vectors. 
+
+2.1 In-context Multiclass Classification 
+
+We consider in-context multiclass classification which aims to predict the label y(n+1) of a query 
+
+input x(n+1) given n labeled examples (x(j), y(j))nj=1 . Here, y(j) ∈ RK denotes the one-hot vector representing the class label of x(j) ∈ Rd, where K is the number of classes. The model utilizes these examples through a prompt, and we encode the data in the following form. 
+
+E =
+
+x(1) · · · x(n) x(n+1) 
+
+y(1) · · · y(n) 0
+
+
+
+∈ R(d+K)×(n+1) .
+
+Given the above data encoding, we now introduce the model. We model in-context learning using a transformer architecture, where self-attention plays a central role. The standard self-attention [Vaswani et al., 2017] is defined as Attn θ (E) = W V E Softmax 
+
+ 1√d E⊤(W K )⊤W QE
+
+
+
+.
+
+We consider a linearized version of self-attention, called Linear Self-Attention , which is defined as LinAttn θ (E) = W V EM ⋆E⊤W KQ E, M⋆ := 
+
+In 00 0
+
+
+
+, W KQ = ( W K )⊤W Q.
+
+Here, M⋆ is a masking matrix that restricts attention to the context examples and prevents the query token from attending to itself. Although this masking does not appear in the original transformer formulation, it is commonly adopted in theoretical analyses [von Oswald et al., 2023, Ahn et al., 2023] of in-context learning—particularly in ICL regression and classification models—to explicitly enforce the causal structure of the prompt. We consider a setting in which the merged matrix W KQ 
+
+is directly trained, rather than learning W K and W Q separately. Following common practice in theoretical studies of transformers, we analyze a linear attention model as a representative tractable model for understanding generalization of transformers. 1
+
+With a residual connection, the prediction by the one-layer Transformer for the query token reads 
+
+ˆy :=  E + 1 
+
+> n
+
+LinAttn θ (E) 
+
+> (d+1):( d+K),(n+1)
+
+.
+
+We adopt a parametrization similar to prior works [Ahn et al., 2023, Shen et al., 2025]. Specifically, 
+
+W V := 
+
+ ∗
+
+W V⋆
+
+
+
+, W KQ := 
+
+W ∗
+
+0 ∗
+
+
+
+, W V⋆ ∈ RK×(d+K), W ∈ Rd×d.
+
+> 1As presented in Section 5, we empirically evaluate a transformer architecture composed of a multi-head softmax attention module and a feedforward network (FFN), and observe that the results are consistent with our theory.
+
+3Note that the blocks marked with ∗ do not influence the model’s predictions. We fix W V⋆ =[0 K×d IK ], and only optimize over W . Under this choice, the prediction reads 
+
+ˆy(E; W ) = 1
+
+n
+
+> n
+
+X
+
+> i=1
+
+y(i)x(i)⊤W x (n+1) = 1
+
+n
+
+P 
+
+> j∈C 1
+
+x(j)⊤W x (n+1) 
+
+...P 
+
+> j∈C K
+
+x(j)⊤W x (n+1) 
+
+ =
+
+
+
+ˆμ⊤ 
+
+> 1
+
+W x (n+1) 
+
+...
+
+ˆμ⊤ 
+
+> K
+
+W x (n+1) 
+
+ ,
+
+where Ck := {j ∈ [n] : y(j) = ek} denotes the index set of examples belonging to class k, and 
+
+ˆμk := 1
+
+> n
+
+P 
+
+> j∈C k
+
+x(j) represents the signal vector for class k.
+
+2.2 Data Generation and Training Process 
+
+We define the following distribution for generating multiclass ICL tasks. 
+
+Definition 2.1. For a given spectrum D = diag( d1, . . . , d K ) ∈ RK×d with K ≤ d, a label allocation {Sk}Kk=1 ∈ NK with PKk=1 Sk = n, and a query class k⋆ ∈ [K], the distribution over ICL tasks D  D, {Sk}Kk=1 , k ⋆ is defined as follows: 1. There are Sk context examples belonging to class k. In other words, letting y(j) ∈ RK be the one-hot label, there are exactly Sk indices j ∈ [n] such that y(j) = ek. Note that the query label 
+
+y(n+1) = ek⋆ is independent of this class allocation. 2. Construct a class-center matrix M ∈ RK×d whose rows correspond to class centers: 
+
+M = U DV ⊤,
+
+where we sample the left and right singular vector matrices U ∈ RK×K , V ∈ Rd×d inde-pendently and uniformly at random from the set of orthogonal matrices of the corresponding dimensions. We denote by μ⊤ 
+
+> k
+
+the k-th row of M , corresponding to the center of class k.3. Given label y(j), generate the corresponding input vector according to 
+
+x(j) = M ⊤y(j) + z(j) = μk(j) + z(j),
+
+where the noise vectors z(j) ∼ N (0, Id) are independently sampled across j, and k(j) denotes the class corresponding to the j-th sample. 
+
+For fixed Σ = diag( σ1, . . . , σ K ) ∈ RK×d with σ1 ≥ · · · ≥ σK ≥ 0, we consider the balanced case 
+
+Sk = S⋆ for all k ∈ [K]. For each τ ∈ [B], we sample a task (x(j) 
+
+> τ
+
+, y(j) 
+
+> τ
+
+)N +1  
+
+> j=1
+
+∼ D  Σ, {S⋆}K , k ⋆τ
+
+
+
+in an i.i.d. manner, where each k⋆τ is independently chosen arbitrarily across tasks. We denote by N
+
+the number of context examples in each training task, so that N = S⋆K. We use the subscript τ to denote quantities associated with the task indexed by τ . Therefore, y(N +1)  
+
+> τ
+
+denotes the true label of the query token in task τ , and ˆyτ denotes the corresponding prediction as defined in Section 2.1. Given sampled tasks {(x(j) 
+
+> τ
+
+, y(j) 
+
+> τ
+
+)N +1  
+
+> j=1
+
+}Bτ =1 , we define the loss function as: 
+
+L (θ) = 1
+
+> B
+
+XBτ =1 ℓ y(N +1)  
+
+> τ
+
+, ˆyτ
+
+,
+
+where ℓ(·) denotes the standard cross-entropy loss applied to the softmax of the logits in ˆyτ , as in conventional multiclass classification. After training, we sample a test task from D  Λ, {Sk}Kk=1 , k ⋆,where the spectrum Λ = diag( λ1, . . . , λ K ) ∈ RK×d with λ1 ≥ · · · ≥ λK ≥ 0, which may differ from Σ. In the test task, the label allocation {Sk}Kk=1 is not necessarily balanced, and we denote the total number of examples by M := PKk=1 Sk (which may differ from N ). We make predictions for a test task with M examples, as ˆy = 1
+
+> M
+
+PMi=1 y(i)x(i)⊤W x (M +1) , using the hard-max output. 
+
+Motivation of Our Data Generation Process. In prior works [Frei and Vardi, 2025, Magen and Vardi, 2025], binary classification tasks are constructed by sampling a single reference vector uniformly from the hypersphere, which can be interpreted as drawing an isotropic Gaussian vector and discarding its magnitude while retaining its direction. To extend this idea to the multiclass setting, we consider generating an i.i.d. Gaussian matrix and decomposing it into magnitude and directional components via singular value decomposition. In particular, for an i.i.d. Gaussian matrix, the left and right singular vector matrices—the directional components—are distributed uniformly on the set of 4orthogonal matrices and are independent of the singular values. Therefore, Definition 2.1 provides a natural generalization of the binary, direction-based sampling scheme to the multiclass setting. Furthermore, Definition 2.1 allows us to reflect the isotropy of class-center vectors via the spectrum. In particular, we study generalization on test tasks and quantify its dependence on the stable rank of 
+
+Λ, enabling the analysis of complex multiclass geometry beyond the scope of prior works. 
+
+2.3 Assumptions 
+
+We impose the following assumptions: 
+
+Assumption 2.2. There exists 0 < c s ≤ 1 such that sr( Σ) ≥ csK (i.e. sr( Σ) = Θ( K)). 
+
+Assumption 2.3. The first singular value of training tasks is sufficiently large: σ21 ≥ cσ d for some absolute constant cσ > 0.
+
+Assumption 2.4. The ambient dimension d and the number of classes K should satisfy d ≥ K ≥
+
+3 ∨ CK log 2  B2K2/δ  for some absolute constant CK > 0.
+
+The first two assumptions ensure that the training set is non-degenerate, and are not required for the test task spectrum Λ. Assumptions 2.2, 2.3, and 2.4 guarantee that the training tasks are realizable (Assumption B.1) with high probability, which is essential for inducing an implicit bias through training. Since the stable rank is always upper bounded by K and is maximized when the row vectors are mutually orthogonal and have identical norms, it suffices to impose only a lower bound on sr( Σ).We also remark that the data generation assumptions of Shen et al. [2025] satisfy Assumptions 2.2 and 2.3 which are related to the data geometry. The largest singular value associated with the training tasks σ1 plays a role analogous to the radius of the class centers in binary classification. Magen and Vardi [2025] relax this radius assumption and require a larger number of examples per training task N . Instead, we follow Frei and Vardi [2025], which adopts a similar assumption on the singular value norm while allowing as few as one example per class in each training task (S⋆ = 1) .
+
+## 3 Main Results 
+
+In this section, we characterize the implicit bias induced by the training tasks and leverage it to analyze the generalization behavior of transformers in in-context learning. 
+
+3.1 Implicit Bias on Pre-trained Transformers 
+
+We study the implicit bias induced by the limiting dynamics of Linear Self-Attention trained via gradient descent with a fixed step size η. To facilitate the analysis, we adopt Assumptions B.1 and B.2, which are standard in the implicit bias literature [Soudry et al., 2018, Ravi et al., 2024] and are commonly imposed to make the analysis tractable. For a given task τ , recall the signal vector for class k, ˆμτ,k = 1
+
+> N
+
+P 
+
+> j∈C τ,k
+
+x(j) 
+
+> τ
+
+. Under a small step size η, the training dynamics induce an implicit bias on the attention parameters, and the solution converges in direction to the max-margin solution: 
+
+WM M := arg min ∥W ∥2 
+
+> F
+
+, s.t. ( ˆ μτ,k ⋆τ − ˆμτ,k )⊤W x (N +1)  
+
+> τ
+
+≥ 1, ∀τ, k ̸ = k⋆τ .
+
+More details can be found in Appendix B, which presents a rigorous analysis of the gradient descent dynamics and establishes the implicit max-margin bias of the attention parameters. 
+
+3.2 Transformers Can Learn Multiclass Classification In-Context via Stable Rank 
+
+In this section, we study multiclass in-context classification with transformers under a balanced test setting, where each class has exactly S examples. We also use balanced prompts during training. At test time, we adopt a hard-max output rule and denote the resulting max-margin classifier WM M 
+
+by W for simplicity. We analyze the generalization performance by bounding the classification error. We define the error event as ˆk̸ = k⋆, where ˆk := arg max k∈[K] [ ˆ y(E; W )] k. Then, 
+
+P
+
+ˆk̸ = k⋆
+
+= P
+
+
+
+∃k̸ = k⋆ s.t. ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) 
+
+= P
+
+ [  
+
+> k̸=k⋆
+
+{ ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) }
+
+
+
+≤ X 
+
+> k̸=k⋆
+
+P
+
+
+
+ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) 
+
+.
+
+We bound the generalization error by controlling the misclassification probability for each class k.5Theorem 3.1. Fix k̸ = k⋆, and let δ ∈ (0 , 16 ) be arbitrary. Suppose Assumptions 2.2, 2.3, 2.4, and B.2 hold. Let {(x(j) 
+
+> τ
+
+, y(j) 
+
+> τ
+
+)N +1  
+
+> j=1
+
+}Bτ =1 be B training tasks with (x(j) 
+
+> τ
+
+, y(j) 
+
+> τ
+
+)N +1  
+
+> j=1
+
+∼ D  Σ, {S⋆}K , k ⋆τ
+
+ for each τ ∈ [B]. The max-margin solution W satisfies the following with probability at least 1 − 6δ:when sampling a new task with a balanced prompt (x(j), y(j))M +1  
+
+> j=1
+
+∼ D  Λ, {S}K , k ⋆, we have 
+
+P
+
+
+
+ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) 
+
+≤ C exp −c d sr( Λ)
+
+ξ2K ∧√dξ ∧ sr( Λ)
+
+!
+
+· sr( Λ)
+
+K
+
+!
+
++ 6 exp 
+
+−c
+
+ λ1 sr( Λ)
+
+ξK ∧
+
+s
+
+S∥Λ∥4
+
+> F
+
+dξ 2K2
+
+
+
+for some C, c > 0, where ξ = O( dB ∨ log 2  B2K2/δ ).
+
+Specifically, the theorem provides an upper bound on the probability of misclassifying the label as a fixed class k. Extending this result to all classes via a union bound introduces a multiplicative factor of K in the error probability; however, this corresponds to only an additive log K term in the exponent. Hence, it does not significantly affect the scaling of the sample complexity. Substituting the definition of ξ into the bound, d appears in the denominator of the exponent; therefore, higher dimension d leads to poorer generalization performance when other parameters are fixed. The two terms in the bound capture different aspects of the test task. The first reflects the spectral geometry of the test class centers, while the second depends on the signal strength and the number of in-context examples per class. Controlling the overall misclassification probability therefore requires suitable conditions on both geometry and signal strength, together with sufficiently many in-context examples. The following corollary makes these sufficient conditions explicit for a prescribed target error ϵ.
+
+Corollary 3.2 (In-context sample complexity) . Under the assumptions of Theorem 3.1, fix ϵ ∈
+
+(0 , 1/2) . There exists an absolute constant C > 0 such that, if B ≥ Cd and 
+
+sr( Λ) ≥ C max 
+
+(r 
+
+K log Kϵ , ξK 
+
+√d log Kϵ
+
+)
+
+, λ1 sr( Λ)
+
+ξK ≥ C log Kϵ ,
+
+then 
+
+S ≥ C dξ 2K2
+
+∥Λ∥4
+
+> F
+
+log 2 Kϵ
+
+ensures that, with probability at least 1 − 6δ over the training data, the learned max-margin classifier has test misclassification probability at most ϵ. Here, S denotes the number of examples per class in a balanced test prompt. 
+
+With sufficiently many training tasks, the corollary allows the test class centers to exhibit more anisotropic spectral geometry than the training assumptions permit. Specifically, the sufficient stable-rank threshold is determined by both pK log( K/ϵ ) and (ξK/ √d) log( K/ϵ ). When B = Ω( d), the quantity ξ grows at most polylogarithmically; together with d ≥ K, this yields the sufficient scaling 
+
+sr( Λ) = ˜Ω( √K) for a fixed target error. Up to logarithmic factors, this threshold is substantially smaller than the training requirement sr( Σ) = Θ( K) in Assumption 2.2. Thus, provided that the signal-strength and in-context sample-size conditions also hold, the guarantee accommodates a shift toward more anisotropic class-center geometry at test time. Once the geometric and signal-strength conditions hold, the corollary quantifies the number of in-context examples needed to achieve the target error. In particular, when B = Ω( d) and ξ is at most polylogarithmic, it suffices to take S = ˜Ω( dK 2/∥Λ∥4 
+
+> F
+
+) examples per class, corresponding to a total test prompt length of M = KS . In the regime covered by the SNR-based lower bound in Appendix A, this sufficient scaling matches the necessary number of examples per class up to logarithmic factors. The resulting guarantee therefore establishes nearly optimal in-context sample complexity in this regime, extending the binary classification result of Magen and Vardi [2025] to the multiclass setting. 
+
+3.3 Multiclass In-Context Classification under Test Label Imbalance 
+
+We now consider the test-time label imbalance setting, in which different numbers of examples are sampled for each class, while using balanced prompts during training. Our bound explicitly depends 6on the class-wise label counts in the test task, unlike in prior work [Frei and Vardi, 2025, Magen and Vardi, 2025, Shen et al., 2025], thereby capturing empirical phenomena such as majority-label bias. 
+
+Theorem 3.3. Fix k̸ = k⋆, and let δ ∈ (0 , 16 ) be arbitrary. Suppose Assumptions 2.2, 2.3, 2.4, and B.2 hold. Let {(x(j) 
+
+> τ
+
+, y(j) 
+
+> τ
+
+)N +1  
+
+> j=1
+
+}Bτ =1 be B training tasks with (x(j) 
+
+> τ
+
+, y(j) 
+
+> τ
+
+)N +1  
+
+> j=1
+
+∼ D  Σ, {S⋆}K , k ⋆τ
+
+ for each τ ∈ [B]. The max-margin solution W satisfies the following with probability at least 1 − 6δ:when sampling a new task with an imbalanced prompt (x(j), y(j))M +1  
+
+> j=1
+
+∼D  Λ,{Sk}Kk=1 , k ⋆, we have 
+
+P
+
+
+
+ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) 
+
+≤ C exp 
+
+
+
+−c
+
+ dψ k,k ⋆ sr( Λ) 
+
+> ξ2K
+
+∧ √dξ ∧ ψk,k ⋆ sr( Λ)
+
+
+
+· ψk,k ⋆ sr( Λ)
+
+> K
+
+
+
++ 6 exp 
+
+
+
+−c
+
+ λ1ψk,k ⋆ sr( Λ) 
+
+> ξK
+
+∧ Sk⋆  
+
+> √Sk+Sk⋆
+
+· ∥Λ∥2
+
+> F√dξK
+
+ 
+
+for some C, c > 0, where ξ = O( dB ∨ log 2  B2K2/δ ), ψk,k ⋆ := Sk⋆ /pS2 
+
+> k
+
++ S2 
+
+> k⋆
+
+.
+
+The factor ψk,k ⋆ captures the effect of test-time label imbalance on the error bound toward class k.When class k is the majority class, ψk,k ⋆ becomes small, which makes the upper bound larger. As a result, the corresponding bound on the probability of misclassifying the label as class k becomes larger, suggesting an increased tendency toward majority-label bias in favor of class k.Importantly, this imbalance factor ψk,k ⋆ interacts multiplicatively with the stable rank sr( Λ). While a small ψk,k ⋆ reflects an adversarial label distribution, a large stable rank counteracts this effect. In this sense, the stable rank serves as a geometric buffer against label imbalance. Consequently, even under severe label imbalance, a sufficiently large stable rank can preserve a meaningful generalization guarantee. This suggests that robustness to majority-label bias improves as the stable rank increases. This interpretation is further supported by empirical evidence from prior work. In particular, Gupta et al. [2023] observe that LLMs exhibit increased robustness to majority-label bias as model size increases. Our analysis provides a possible geometric explanation for this phenomenon: larger models may induce class-center embeddings with higher stable rank sr( Λ), which in turn mitigates the adverse effects of label imbalance, leading to improved robustness against majority-label bias. 
+
+## 4 Proof Sketch 
+
+In this section, we provide a sketch of the analysis underlying the classification error bound. Our goal is to establish an upper bound on the classification error under the max-margin solution W :
+
+P
+
+
+
+ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) 
+
+.
+
+We focus on the balanced label setting; the imbalanced case can be handled similarly. In this setting, 
+
+ˆμk admits the decomposition ˆμk = SM μk + √SM zk, where zk ∼ N (0, Id) are independent. Then, 
+
+ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) 
+
+⇔ − (μk − μk⋆ )⊤W μ k⋆
+
+| {z }
+
+> X1
+
+< (μk − μk⋆ )⊤W z ′
+
+| {z }
+
+> X2
+
++ p2/S z⊤W μ k⋆
+
+| {z }
+
+> X3
+
++ p2/S z⊤W z ′
+
+| {z }
+
+> X4
+
+,
+
+for independent z, z′ ∼ N (0, Id). Therefore, for any t > 0,
+
+P
+
+
+
+ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) 
+
+≤ P (X1 ≥ − t) + P (|X2| ≥ t/ 4) + P (|X3| ≥ t/ 4) + P (|X4| ≥ t/ 4) .
+
+From Definition 2.1, the randomness of X1 arises from the uniform sampling from the set of orthogonal matrices. To analyze this term, we rely on concentration properties of random orthogonal matrices, which are formally characterized via the Haar measure on the orthogonal group: 
+
+Definition 4.1. Let O(d) denote the group of d × d orthogonal matrices, 
+
+O(d) := {Q ∈ Rd×d | Q⊤Q = QQ ⊤ = Id}.
+
+The Haar measure on O(d) is the unique probability measure μ that is invariant under left and right multiplication, i.e., μ(QA) = μ(AQ) = μ(A), for all measurable sets A ⊆ O(d) and Q ∈ O(d).
+
+7To analyze X1, we express it explicitly in terms of U and V : X1(U , V ) = (ek −
+
+ek⋆ )⊤U ΛV ⊤W V Λ⊤U ⊤ek⋆ . Here, U , V are independently sampled from the Haar measure on the orthogonal groups O(K) and O(d), respectively. To set the centering point for the con-centration analysis, we first compute the expectation of X1. By Lemma C.2, we can derive 
+
+EX1(U , V ) = − Tr( W ) 
+
+> dK
+
+∥Λ∥2 
+
+> F
+
+. Moreover, Appendix D provides a lower bound on Tr( W ), which ensures that this expectation is negative. For 0 < t < Tr( W ) 
+
+> dK
+
+∥Λ∥2 
+
+> F
+
+and s = Tr( W ) 
+
+> dK
+
+∥Λ∥2 
+
+> F
+
+− t > 0,we decompose the deviation as follows: 
+
+P (X1 ≥ − s) = P (X1(U , V ) ≥ EX1(U , V ) + t)
+
+≤ P (X1(U , V ) ≥ EV X1(U , V ) + t/ 2) + P (EV X1(U , V ) ≥ EX1(U , V ) + t/ 2) .
+
+The first term can be controlled using a generalized Hanson-Wright inequality, stated below. 
+
+Lemma 4.2 (Bilinear Hanson-Wright inequality for Haar-random matrix) . Fix v1, v2 ∈ Rd,
+
+A ∈ Rd×d and let V be drawn from the Haar measure on O(d). There exist absolute constants 
+
+C, c > 0 such that, for every t ≥ 0,
+
+P
+
+
+
+v⊤ 
+
+> 1
+
+V ⊤AV v 2 − Tr( A)
+
+d ⟨v1, v2⟩ ≥ t
+
+
+
+≤ C exp 
+
+
+
+−c min 
+
+ d2t2  
+
+> ∥A∥2
+> F∥v1∥2∥v2∥2
+
+, dt 
+
+> ∥A∥∥ v1∥∥ v2∥
+
+ 
+
+.
+
+This inequality extends classical Hanson–Wright-type results from the uniform sphere to the Haar measure on the orthogonal group; we believe this concentration result could be of independent interest. Additional details are provided in Appendix C. The second term can be bounded using Theorem 5.17 in Meckes [2019], where the randomness arises from the orthogonal group O(K). Since the result applies to connected manifolds and O(K)
+
+is not connected, the result does not directly apply. In particular, it decomposes as O(K) = 
+
+SO (K) ⊔ SO −(K), where SO (K) contains matrices with determinant 1, and SO −(K) those with determinant −1. We apply the concentration result on each component, noting that the expectation and Lipschitz constants are identical, which allows us to extend the bound to O(K).This decomposition reveals a key structural feature: the worst-case deviation of X1 is governed by the spectral norm of Λ, while its typical behavior is controlled by the Frobenius norm. As a result, the stable rank sr( Λ) = ∥Λ∥2 
+
+> F
+
+/∥Λ∥2 emerges naturally as the parameter governing the concentration. The concentration of X2, X3, and X4 can be established using arguments similar to those in Magen and Vardi [2025]. In particular, each of X2 and X3 is bounded with high probability by ˜O( λ1∥W ∥F 
+
+> √d
+
+),while X4 can be bounded by ˜O(∥W ∥F ). Since all three terms scale with ∥W ∥F , controlling their magnitudes requires an upper bound on ∥W ∥F . This motivates a careful analysis of the implicit bias of the max-margin solution, detailed in Appendix D. 
+
+## 5 Experiments and Discussion 
+
+5.1 Linear and Nonlinear Transformers under Our Data Distribution 
+
+We conduct experiments on in-context multiclass classification using both the linear self-attention model studied in our theory and nonlinear Transformers with softmax self-attention layers of varying depths. The data are generated according to Definition 2.1, which allows precise control over the geometry of the class-center matrix. We evaluate classification accuracy as a function of stable rank under different label allocation patterns while fixing the Frobenius norm of the class-center matrix. For imbalanced prompts, the query label is selected from the classes with the fewest demonstrations (bottom-3 for K = 5 and bottom-7 for K = 10 ). The figure below presents representative results for 3-layer softmax Transformers; results for linear self-attention and other model depths, together with experimental details, are provided in Appendix G.1. We observe two main trends in both linear and nonlinear models. First, classification accuracy generally improves as stable rank increases, consistent with the stronger generalization guarantees in Theorems 3.1 and 3.3. Second, more severe label imbalance generally reduces accuracy on minority-class queries. For such queries, a larger count advantage of a competing class reduces ψk,k ⋆
+
+in Theorem 3.3, weakening the corresponding error bound. The linear-model results support the qualitative predictions for the predictor analyzed in our theory, while the nonlinear results suggest that similar trends persist beyond linear self-attention. 8(a) K = 5 , 3 layers (b) K = 10 , 3 layers 
+
+Figure 1: In-context classification accuracy of 3-layer softmax Transformers versus stable rank under different label allocation patterns, for K ∈ { 5, 10 }.
+
+5.2 Pre-trained LLMs for WordNet-based Word Classification 
+
+We further conduct experiments on a real-world multiclass in-context classification task constructed from WordNet [Miller, 1995], where words are mapped to semantic labels via hypernyms to study how class-center geometry influences ICL performance. We form multiclass classification prob-lems by sampling 500 class combinations from a predefined pool of semantic categories. For each class combination, we extract input-layer token embeddings from the model, compute class cen-ter vectors by averaging them, and construct a centered matrix whose geometry is characterized by its stable rank. We conduct experiments using several transformer-based pre-trained LLMs: 
+
+Llama-3.2-1B-Instruct , Qwen2.5-3B-Instruct , and Phi-3-mini-4k-instruct . Prompts consist of (word → label) examples followed by a query, with randomized ordering to mitigate positional biases. As in Section 5.1, we evaluate performance under different label allocation patterns, where the query label is selected from the classes with the fewest demonstrations. Pattern 1 is bal-anced, while Patterns 2 and 3 are imbalanced, with Pattern 3 exhibiting a higher degree of imbalance. For each combination, we construct 200 prompts and measure accuracy, where the label allocation across classes, the sampled examples, and the query label are all randomly chosen. More details on the experimental setup are provided in Appendix G.2. Table 1: Summary statistics characterizing the relationship between stable rank (independent variable) and accuracy (dependent variable) across models and prompting patterns. For each setting, we report the linear regression slope, Pearson correlation coefficient ( rPearson ) with its p-value for testing zero slope, and Spearman rank correlation coefficient ( ρSpearman ) with its corresponding p-value. Statistically significant results are highlighted in bold. Model Pattern Slope rPearson preg (slope = 0) ρSpearman pSpearman (ρ = 0)                                                                                           
+
+> Llama 1-0.0120 -0.0556 2.14 ×10 −1-0.0628 1.61 ×10 −1
+> Llama 20.0130 0.0644 1.51 ×10 −10.0351 4.33 ×10 −1
+> Llama 30.0285 0.1468 9.98 ×10 −40.1213 6.61 ×10 −3
+> Qwen 10.0220 0.1150 1.01 ×10 −20.0898 4.48 ×10 −2
+> Qwen 20.0590 0.3033 4.22 ×10 −12 0.2566 5.84 ×10 −9
+> Qwen 30.0651 0.3114 1.06 ×10 −12 0.2790 2.15 ×10 −10
+> Phi-3 1-0.0080 -0.0350 4.34 ×10 −1-0.0624 1.64 ×10 −1
+> Phi-3 20.0300 0.1340 2.68 ×10 −30.0800 7.39 ×10 −2
+> Phi-3 30.0409 0.1708 1.24 ×10 −40.1123 1.19 ×10 −2
+
+We observe a weak but statistically significant positive correlation between the stable rank of the class center matrix and ICL performance, particularly under imbalanced regimes. The positive slope and Spearman correlation indicate that as the stable rank of the class center matrix increases, the ICL accuracy of the model increases, which is consistent with our theoretical results. We further analyze how the variation in accuracy due to label imbalance depends on the stable rank under fixed class combinations by taking the difference in accuracy between two patterns. 9Table 2: Summary statistics characterizing the relationship between stable rank and accuracy differ-ences across pairs of prompting patterns. The reported columns are defined as in Table 1. Statistically significant results are highlighted in bold. Model Pattern Pair Slope rPearson preg (slope = 0) ρSpearman pSpearman (ρ = 0)                                                             
+
+> Llama 1-2 -0.0250 -0.1409 1.59 ×10 −3-0.1515 6.77 ×10 −4
+> Llama 1-3 -0.0405 -0.2224 5.04 ×10 −7-0.2143 1.32 ×10 −6
+> Qwen 1-2 -0.0370 -0.2205 6.34 ×10 −7-0.1967 9.43 ×10 −6
+> Qwen 1-3 -0.0431 -0.2440 1.08 ×10 −8-0.2331 2.36 ×10 −7
+> Phi-3 1-2 -0.0380 -0.1965 9.63 ×10 −6-0.1848 3.21 ×10 −5
+> Phi-3 1-3 -0.0489 -0.2339 1.22 ×10 −7-0.2188 7.79 ×10 −7
+
+We also observe a weak but statistically significant negative correlation between the stable rank of the class center matrix and the accuracy difference between balanced and imbalanced patterns. The negative slope and Spearman correlation indicate that, as the stable rank of the class center matrix increases, the performance gap between balanced and imbalanced label allocation decreases, leading to improved robustness under majority label bias. Such an observation is consistent with our theoretical results. 
+
+Class-center geometry, accuracy, and robustness to label imbalance. We also compare stable rank with mean pairwise distance, mean angular separation, and entropy-based effective dimension in a separate WordNet experiment with Llama and Qwen using an independent random seed (see Appendix G.2.1). Mean pairwise distance has the strongest Spearman correlation with accuracy for both models under all three label allocations. This finding is consistent with the role of class-center magnitude in our theoretical bound, which depends explicitly on ∥Λ∥2 
+
+> F
+
+. In particular, the mean squared pairwise distance is proportional to the squared Frobenius norm of the centered class-center matrix. For the accuracy drop from balanced to imbalanced prompts, stable rank and effective dimension generally show stronger negative correlations than mean pairwise distance. Our theory offers a possible interpretation. Stable rank measures how evenly the class-center energy is distributed across directions, while the Frobenius norm measures its overall magnitude and is related to mean squared class separation. Consider a prompt with one example from the true class, Sk⋆ = 1 ,and S examples from a competing class, Sk = S. Substituting these counts into the pairwise error bound gives 
+
+P
+
+
+
+ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) 
+
+≤ C exp 
+
+
+
+−c
+
+ d sr( Λ) 
+
+> ξ2K√S2+1
+
+∧ √dξ ∧ sr( Λ)
+
+> √S2+1
+
+ sr( Λ)
+
+> K√S2+1
+
+
+
++ 6 exp 
+
+
+
+−c
+
+ λ1 sr( Λ) 
+
+> ξK √S2+1
+
+∧ ∥Λ∥2
+
+> F√d ξK √S+1
+
+ 
+
+.
+
+As imbalance increases (i.e., as S increases), the factor multiplying stable rank decreases as 1/S ,while that multiplying the squared Frobenius norm decreases as 1/√S. The stable-rank-dependent exponent can therefore shrink faster and become a bottleneck in the error bound. A larger stable rank can offset this effect, which may help explain its stronger correlation with accuracy under greater imbalance. This may also explain why isotropy measures correlate more strongly with the accuracy drop than mean pairwise distance in most comparisons. 
+
+## 6 Conclusion and Future Directions 
+
+In this work, we mainly focused on the in-context learning (ICL) capability of Transformers for multiclass classification. We showed that, under gradient descent, the implicit bias of the model enables ICL to generalize effectively. In balanced training settings, the model achieves near-optimal sample complexity, and in particular, the stable rank of the class center matrix plays a critical role in determining the generalization bound. We further showed, both theoretically and empirically, that this stable rank becomes even more important under label imbalance, and that test-time label imbalance significantly affects ICL performance. Our analysis, however, provides weaker generalization guarantees with too few training tasks relative to the input dimension, low stable rank or weak signal in class centers, or severe label imbalance favoring competing classes. In these cases, the bound may not guarantee small test error. We also rely on the max-margin solution, which describes the limiting direction of training rather than the model obtained after finitely many steps. A natural direction for future work is to extend this analysis to more complex transformer architectures, including nonlinear layers and multi-head attention, where the role of representation geometry under label imbalance remains an open question. 10 Acknowledgement 
+
+Daehan Yoon thanks Junsoo Oh for helpful discussions and insightful feedback. This work was supported by the InnoCORE program of the Ministry of Science and ICT (No. N10250156, 50%) and two Institute of Information & Communications Technology Planning & Evaluation (IITP) grants (No. RS-2024-00457882 National AI Research Lab Project, 30%; No. RS-2019-II190075 Artificial Intelligence Graduate School Program (KAIST), 20%) funded by the Korean government (MSIT). 
+
+## References 
+
+Kwangjun Ahn, Xiang Cheng, Hadi Daneshmand, and Suvrit Sra. Transformers learn to imple-ment preconditioned gradient descent for in-context learning. In Thirty-seventh Conference on Neural Information Processing Systems , 2023. URL https://openreview.net/forum?id= LziniAXEI9 .Kwangjun Ahn, Xiang Cheng, Minhak Song, Chulhee Yun, Ali Jadbabaie, and Suvrit Sra. Linear attention is (maybe) all you need (to understand transformer optimization). In The Twelfth International Conference on Learning Representations , 2024. URL https://openreview.net/ forum?id=0uI5415ry7 .Ekin Akyürek, Dale Schuurmans, Jacob Andreas, Tengyu Ma, and Denny Zhou. What learning algorithm is in-context learning? investigations with linear models, 2023. URL https://arxiv. org/abs/2211.15661 .Yu Bai, Fan Chen, Huan Wang, Caiming Xiong, and Song Mei. Transformers as statisticians: Provable in-context learning with in-context algorithm selection. In Thirty-seventh Conference on Neural Information Processing Systems , 2023. URL https://openreview.net/forum?id= liMSqUuVg9 .Tom Brown, Benjamin Mann, Nick Ryder, Melanie Subbiah, Jared D Kaplan, Prafulla Dhariwal, Arvind Neelakantan, Pranav Shyam, Girish Sastry, Amanda Askell, Sandhini Agarwal, Ariel Herbert-Voss, Gretchen Krueger, Tom Henighan, Rewon Child, Aditya Ramesh, Daniel Ziegler, Jeffrey Wu, Clemens Winter, Chris Hesse, Mark Chen, Eric Sigler, Mateusz Litwin, Scott Gray, Benjamin Chess, Jack Clark, Christopher Berner, Sam McCandlish, Alec Radford, Ilya Sutskever, and Dario Amodei. Language models are few-shot learners. In H. Larochelle, M. Ranzato, R. Hadsell, M.F. Balcan, and H. Lin, editors, Advances in Neural Information Processing Systems ,volume 33, pages 1877–1901. Curran Associates, Inc., 2020. Spencer Frei and Gal Vardi. Trained transformer classifiers generalize and exhibit benign overfitting in-context. In The Thirteenth International Conference on Learning Representations , 2025. URL 
+
+https://openreview.net/forum?id=jwsPS8yRe4 .Shivam Garg, Dimitris Tsipras, Percy S Liang, and Gregory Valiant. What can transformers learn in-context? a case study of simple function classes. In S. Koyejo, S. Mohamed, A. Agarwal, D. Belgrave, K. Cho, and A. Oh, editors, Advances in Neural Information Processing Systems ,volume 35, pages 30583–30598. Curran Associates, Inc., 2022. Angeliki Giannou, Liu Yang, Tianhao Wang, Dimitris Papailiopoulos, and Jason D. Lee. How well can transformers emulate in-context newton’s method?, 2024. URL https://arxiv.org/abs/ 2403.03183 .Christophe Giraud and Nicolas Verzelen. Partial recovery bounds for clustering with the relaxed 
+
+k-means. Mathematical Statistics and Learning , 1(3):317–374, 2019. Karan Gupta, Sumegh Roychowdhury, Siva Rajesh Kasa, Santhosh Kumar Kasa, Anish Bhanushali, Nikhil Pattisapu, and Prasanna Srinivasa Murthy. How robust are llms to in-context majority label bias?, 2023. Juno Kim, Tai Nakamaki, and Taiji Suzuki. Transformers are minimax optimal nonparametric in-context learners. In The Thirty-eighth Annual Conference on Neural Information Processing Systems , 2024. URL https://openreview.net/forum?id=hF6vatntqc .11 Hongkang Li, Meng Wang, Songtao Lu, Xiaodong Cui, and Pin-Yu Chen. How do nonlinear transformers learn and generalize in in-context learning? In Forty-first International Conference on Machine Learning , 2024a. URL https://openreview.net/forum?id=I4HTPws9P6 .Zihao Li, Yuan Cao, Cheng Gao, Yihan He, Han Liu, Jason Matthew Klusowski, Jianqing Fan, and Mengdi Wang. One-layer transformer provably learns one-nearest neighbor in context. In 
+
+The Thirty-eighth Annual Conference on Neural Information Processing Systems , 2024b. URL 
+
+https://openreview.net/forum?id=WDX45LNZXE .Kaifeng Lyu and Jian Li. Gradient descent maximizes the margin of homogeneous neural networks. In International Conference on Learning Representations , 2020. Roey Magen and Gal Vardi. Transformers are almost optimal metalearners for linear classification. In The Thirty-ninth Annual Conference on Neural Information Processing Systems , 2025. Arvind V. Mahankali, Tatsunori Hashimoto, and Tengyu Ma. One step of gradient descent is provably the optimal in-context learner with one layer of linear self-attention. In The Twelfth International Conference on Learning Representations , 2024. URL https://openreview.net/forum?id= 8p3fu56lKc .Elizabeth S. Meckes. The Random Matrix Theory of the Classical Compact Groups , volume 218 of 
+
+Cambridge Tracts in Mathematics . Cambridge University Press, 2019. ISBN 9781108419529. George A. Miller. Wordnet: a lexical database for english. Commun. ACM , 38(11):39–41, November 1995. ISSN 0001-0782. doi: 10.1145/219717.219748. URL https://doi.org/10.1145/ 219717.219748 .Jiaqi Mu and Pramod Viswanath. All-but-the-top: Simple and effective postprocessing for word representations. In International Conference on Learning Representations , 2018. Phil Pope, Chen Zhu, Ahmed Abdelkader, Micah Goldblum, and Tom Goldstein. The intrinsic dimen-sion of images and its impact on learning. In International Conference on Learning Representations ,2021. URL https://openreview.net/forum?id=XJk19XzGq2J .Hrithik Ravi, Clayton Scott, Daniel Soudry, and Yutong Wang. The implicit bias of gradient descent on separable multiclass data. In The Thirty-eighth Annual Conference on Neural Information Processing Systems , 2024. Wei Shen, Ruida Zhou, Jing Yang, and Cong Shen. On the training convergence of transformers for in-context classification of gaussian mixtures. In Forty-second International Conference on Machine Learning , 2025. URL https://openreview.net/forum?id=iSyB2yYaMx .Daniel Soudry, Elad Hoffer, Mor Shpigel Nacson, Suriya Gunasekar, and Nathan Srebro. The implicit bias of gradient descent on separable data. Journal of Machine Learning Research , 19(70):1–57, 2018. Nilesh Tripuraneni, Chi Jin, and Michael Jordan. Provable meta-learning of linear representations. In Marina Meila and Tong Zhang, editors, Proceedings of the 38th International Conference on Machine Learning , volume 139 of Proceedings of Machine Learning Research , pages 10434–10443. PMLR, 18–24 Jul 2021. Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N Gomez, Łukasz Kaiser, and Illia Polosukhin. Attention is all you need. In I. Guyon, U. Von Luxburg, S. Bengio, H. Wallach, R. Fergus, S. Vishwanathan, and R. Garnett, editors, Advances in Neural Information Processing Systems , volume 30. Curran Associates, Inc., 2017. Roman Vershynin. High-Dimensional Probability: An Introduction with Applications in Data Science ,volume 47. Cambridge University Press, 2018. Johannes von Oswald, Eyvind Niklasson, Ettore Randazzo, João Sacramento, Alexander Mordv-intsev, Andrey Zhmoginov, and Max Vladymyrov. Transformers learn in-context by gradient descent. In ICML , pages 35151–35174, 2023. URL https://proceedings.mlr.press/v202/ von-oswald23a.html .12 Ruiqi Zhang, Spencer Frei, and Peter Bartlett. Trained transformers learn linear models in-context. In R0-FoMo:Robustness of Few-shot and Zero-shot Learning in Large Foundation Models , 2023. Yedi Zhang, Aaditya K Singh, Peter E. Latham, and Andrew M Saxe. Training dynamics of in-context learning in linear attention. In Forty-second International Conference on Machine Learning , 2025. URL https://openreview.net/forum?id=aFNq67ilos .13 Contents 
+
+1 Introduction 1
+
+1.1 Related Work . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2
+
+2 Preliminaries 3
+
+2.1 In-context Multiclass Classification . . . . . . . . . . . . . . . . . . . . . . . . . 32.2 Data Generation and Training Process . . . . . . . . . . . . . . . . . . . . . . . . 42.3 Assumptions . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 5
+
+3 Main Results 5
+
+3.1 Implicit Bias on Pre-trained Transformers . . . . . . . . . . . . . . . . . . . . . . 53.2 Transformers Can Learn Multiclass Classification In-Context via Stable Rank . . . 53.3 Multiclass In-Context Classification under Test Label Imbalance . . . . . . . . . . 6
+
+4 Proof Sketch 75 Experiments and Discussion 8
+
+5.1 Linear and Nonlinear Transformers under Our Data Distribution . . . . . . . . . . 85.2 Pre-trained LLMs for WordNet-based Word Classification . . . . . . . . . . . . . 9
+
+6 Conclusion and Future Directions 10 A Sample Complexity Lower Bounds for GMM-Based Classification 15 B Proof of Our Implicit Bias Results 16 
+
+B.1 Auxiliary Lemmas . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 18 
+
+C Concentrations on the Haar-Distributed Random Matrices 20 
+
+C.1 Bilinear Hanson-Wright inequality . . . . . . . . . . . . . . . . . . . . . . . . . . 21 C.2 Concentration on (μk − μk⋆ )⊤W μ k⋆ . . . . . . . . . . . . . . . . . . . . . . . . 23 C.3 Concentration on (μk − μk⋆ )⊤W z ′, z⊤W μ k⋆ and z⊤W z ′. . . . . . . . . . . . 24 
+
+D Analysis of the Max-Margin Solution 25 
+
+D.1 Concentration Bounds for Training Tasks . . . . . . . . . . . . . . . . . . . . . . 25 D.2 KKT Conditions and Bounds . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 32 
+
+E Proof of Theorem 3.1 35 F Proof of Theorem 3.3 37 G Experiment Details 39 
+
+G.1 Linear and Nonlinear Transformers under Our Data Distribution . . . . . . . . . . 39 G.2 Pre-trained LLMs for WordNet-based Word Classification . . . . . . . . . . . . . 47 14 A Sample Complexity Lower Bounds for GMM-Based Classification 
+
+Solving a given test task in our setting can be viewed as a multiclass classification task under a Gaus-sian mixture model. In particular, Giraud and Verzelen [2019] analyze clustering and classification under a sub-Gaussian mixture model and show that the misclassification error decays exponentially with the signal-to-noise ratio 
+
+s2 = ∆2
+
+L2 max k ∥Ck∥ ∧ m∆4
+
+L4 max k ∥Ck∥2
+
+> F
+
+, ∆2 = min  
+
+> i̸=j
+
+∥μi − μj ∥2,
+
+where m denotes the minimum cluster size. Here, L denotes the sub-Gaussianity parameter, and Ck
+
+represents the noise covariance of the k-th class. In our setting, the noise is standard Gaussian with covariance Id, implying L = 1 and Ck = Id for all k. We also assume that, for a balanced test task with M examples, data points are drawn uniformly across classes, with S = MK examples per class. Under these assumptions, the signal-to-noise ratio simplifies to 
+
+s2 = ∆ 2 ∧ S∆4
+
+d .
+
+To achieve a small constant classification error, it is therefore necessary that the number of examples per class scales as S = Ω   d
+
+> ∆4
+
+. While prior work [Magen and Vardi, 2025] assumes an explicit separation parameter ∆2, this quantity is not directly specified in our setting. Nevertheless, we are able to tightly bound ∆2 using the structural properties of the class-center matrix of the test task which has singular value matrix Λ, as shown below. 
+
+Lemma A.1. ∆2 = min i̸=j ∥μi − μj ∥2 ≤ 2 
+
+> K−1
+
+∥Λ∥2 
+
+> F
+
+.Proof. Let ¯μ := 1
+
+> K
+
+PKk=1 μk.
+
+X
+
+> i̸=j
+
+∥μi − μj ∥2 = 2 K X
+
+> i
+
+∥μi − ¯μ∥2 ≤ 2K X
+
+> i
+
+∥μi∥2 = 2 K∥Λ∥2 
+
+> F
+
+.
+
+The left-hand side consists of K(K − 1) terms. By the pigeonhole principle, there exists at least one 
+
+(i, j ) such that 
+
+∥μi − μj ∥2 ≤ 2
+
+K − 1 ∥Λ∥2 
+
+> F
+
+.
+
+Combining this bound with the information-theoretic requirement on S, we obtain the following result. 
+
+Proposition A.2. Achieving constant classification error requires S = Ω 
+
+ dK 2
+
+> ∥Λ∥4
+> F
+
+
+
+.
+
+15 B Proof of Our Implicit Bias Results 
+
+Implicit bias is a theoretically powerful concept for analyzing the behavior of parameters in over-parameterized models. To characterize the limiting dynamics induced by gradient-based training, we introduce several assumptions. 
+
+Assumption B.1. There exists a matrix W⋆ such that for every τ and every k̸ = k⋆τ ,
+
+( ˆ μτ,k ⋆τ − ˆμτ,k )⊤W⋆x(N +1)  
+
+> τ
+
+> 0.
+
+Regarding Assumption B.1, since our analysis imposes a specific structural model on the data, directly assuming realizability would be potentially restrictive. Instead, under our generative assumptions, we can show that this condition holds with high probability for sufficiently large K. From the last part of Theorem D.1, with probability of at least 1 − δ,
+
+⟨ ˆμτ,k ⋆τ − ˆμτ,k , x(N +1)  
+
+> τ
+
+⟩≥ 1
+
+K2 ∥Σ∥2 
+
+> F
+
+− c0
+
+σ21
+
+K√K log 
+
+ B2K2
+
+δ
+
+
+
+= σ21
+
+K2
+
+
+
+sr( Σ) − c0
+
+√K log 
+
+ B2K2
+
+δ
+
+ 
+
+.
+
+By Assumptions 2.2, 2.3 and 2.4, the right-hand side is positive. Consequently, Assumption B.1 holds with high probability for W⋆ = Id.Starting from the output ˆy:
+
+ˆy (E; W ) = 1
+
+N
+
+P 
+
+> j∈C 1
+
+x(j)⊤W x (N +1) 
+
+...P 
+
+> j∈C K
+
+x(j)⊤W x (N +1) 
+
+ =
+
+
+
+ˆμ⊤ 
+
+> 1
+
+W x (N +1) 
+
+...
+
+ˆμ⊤ 
+
+> K
+
+W x (N +1) 
+
+
+
+For each element, we can obtain 
+
+ˆμ⊤ 
+
+> k
+
+W x (N +1) = Tr( ˆ μ⊤ 
+
+> k
+
+W x (N +1) ) = Tr( W x (N +1) ˆμ⊤ 
+
+> k
+
+) = Vec( W ⊤)⊤ Vec( x(N +1) ˆμ⊤ 
+
+> k
+
+)
+
+Using the equality Vec( uv ⊤) = ( v ⊗ Id)u, we have 
+
+Vec( x(N +1) ˆμ⊤ 
+
+> k
+
+) = ( ˆ μk ⊗ Id)x(N +1) 
+
+Let w = Vec( W ⊤), and Aτ,k = ˆ μτ,k ⊗ Id. We can re-write the loss function as follows: 
+
+L(W ) = − 1
+
+B
+
+> B
+
+X 
+
+> τ=1
+
+log exp 
+
+
+
+w⊤Aτ,k ⋆τ x(N +1) 
+
+> τ
+
+PKk=1 exp 
+
+
+
+w⊤Aτ,k x(N +1) 
+
+> τ
+
+
+
+= 1
+
+B
+
+> B
+
+X 
+
+> τ=1
+
+log 
+
+> K
+
+X
+
+> k=1
+
+exp 
+
+
+
+w⊤(Aτ,k − Aτ,k ⋆τ )x(N +1) 
+
+> τ
+
+!
+
+Define ˜xτ,k := ( Aτ,k ⋆τ − Aτ,k )x(N +1)  
+
+> τ
+
+for k̸ = k⋆τ , and consider the max-margin problem 
+
+WM M := arg min 
+
+> W
+
+12 ∥W ∥2 
+
+> F
+
+s.t. ( ˆ μτ,k ⋆τ − ˆμτ,k )⊤W x (N +1)  
+
+> τ
+
+≥ 1, ∀τ ∈ [B], k ̸ = k⋆τ .
+
+Let ˆw denote the vectorized form of WM M . For each class k ∈ [K], define the support set as the tasks for which the corresponding margin constraint is active: 
+
+Sk := τ ∈ [B] : k̸ = k⋆τ , ˜x⊤ 
+
+> τ,k
+
+ˆw = 1 .
+
+Since every non-support constraint has margin strictly greater than one, we define 
+
+θ := min    
+
+> τ∈[B], k ∈[K]
+> k̸=k⋆τ, τ / ∈S k
+
+˜x⊤ 
+
+> τ,k
+
+ˆw > 1.
+
+By the KKT conditions, there exist multipliers ατ,k ≥ 0, with ατ,k ⋆τ = 0 , such that 
+
+WM M =
+
+> B
+
+X 
+
+> τ=1
+> K
+
+X
+
+> k=1
+
+ατ,k ( ˆ μτ,k ⋆τ − ˆμτ,k )x(N +1) ⊤ 
+
+> τ
+
+.
+
+Complementary slackness implies that ατ,k = 0 whenever τ / ∈ S k. To characterize the implicit bias, we impose the following assumption on these multipliers and all constraints in the support sets. 16 Assumption B.2. There exists a vector ˜w ∈ Rd2
+
+which satisfies: 
+
+∀k ∈ [K], ∀τ ∈ S k : ηB exp  − ˜w⊤ ˜xτ,k 
+
+ = ατ,k 
+
+This assumption ensures the existence of a parameter vector that matches the effective weights induced by gradient descent dynamics. Similar assumptions play a crucial role in the analysis of implicit bias in prior works (Theorem 7 of Soudry et al. [2018], Assumption 4.1 of Ravi et al. [2024]). Here, a subtle difference is that we express this using a single ˜w ∈ Rd2
+
+, while the existing papers represent it in the form of ˜wyn − ˜wk. Since each ˜wk is a d-dimensional vector and there are K such vectors, concatenating them into a single vector gives constraints that are similar to our assumption with ˜w replaced with a dK -dimensional vector. By comparison, our assumption involves more parameters, while having the same number of equality constraints as prior works. Therefore, it is milder in that the parameter vector lies in a higher-dimensional space, yielding more degrees of freedom and thus making the existence condition less restrictive. Regarding existence, Soudry et al. [2018] establish the existence of such solutions in the binary classification setting for almost all datasets. Ravi et al. [2024] provide empirical results on existence (see Appendix H of Ravi et al. [2024]). Since our setting differs from those considered in the existing results, we also numerically examine the existence of such a solution. See Appendix B.1.1 for details. 
+
+Theorem B.3. Under Assumption B.1 and B.2, and with a sufficiently small step size η, the gradient descent iterates W (t + 1) = W (t) − η∇L (W (t)) converge in direction to the max-margin solution: 
+
+arg min  
+
+> w
+
+∥w∥2 s.t. ∀τ, ∀k̸ = k⋆τ : w⊤ ˜xτ,k ≥ 1
+
+⇔ arg min  
+
+> W
+
+∥W ∥2 
+
+> F
+
+s.t. ∀τ, ∀k̸ = k⋆τ : ˆ μ⊤ 
+
+> τ,k ⋆τ
+
+W x (N +1)  
+
+> τ
+
+− ˆμ⊤
+
+> τ,k
+
+W x (N +1)  
+
+> τ
+
+≥ 1.
+
+Proof. Define r(t) = w(t) − ˆw log t − ˜w, where ˆw is a vector representation of the max-margin solution. Our goal is to show ∥r(t)∥ is bounded. 
+
+∥r(t + 1) ∥2 = ∥r(t + 1) − r(t)∥2 + 2( r(t + 1) − r(t)) ⊤r(t) + ∥r(t)∥2.
+
+Consider the first term of the right-hand side and let ∇L (w(t)) = Vec  ∇L (W (t)) ⊤,
+
+∥r(t + 1) − r(t)∥2 = ∥w(t + 1) − ˆw log( t + 1) − w(t) + ˆ w log( t)∥2
+
+= ∥ − η∇L (w(t)) − ˆw[log( t + 1) − log( t)] ∥2
+
+= η2∥∇L (w(t)) ∥2 + ∥ ˆw∥2 log 2(1 + t−1) + 2 η ˆw⊤∇L (w(t)) log(1 + t−1)
+
+≤ η2∥∇L (w(t)) ∥2 + ∥ ˆw∥2t−2.
+
+The last inequality is due to Lemma B.4, and ∀x > 0 : x ≥ log(1 + x) > 0. By Lemma B.5, we know that 
+
+∥∇L (w(t)) ∥2 = o(1) and 
+
+> ∞
+
+X
+
+> t=0
+
+∥∇L (w(t)) ∥2 < ∞.
+
+Since P∞ 
+
+> t=1
+
+t−2 < ∞, we can obtain 
+
+∥r(t + 1) − r(t)∥2 = o(1) and 
+
+> ∞
+
+X
+
+> t=1
+
+∥r(t + 1) − r(t)∥2 = C0 < ∞.
+
+Note that this implies that ∀ϵ > 0, there exists t0 such that for all t > t 0,
+
+|∥ r(t + 1) ∥ − ∥ r(t)∥| < ϵ. 
+
+By Lemma B.6, we can find t1, C 1, C 2 such that ∀t > t 1:
+
+(r(t + 1) − r(t)) ⊤r(t) ≤ C1t−θ + C2t−2.
+
+Thus, 
+
+∥r(t)∥2 − ∥ r(t1)∥2 =
+
+> t−1
+
+X
+
+> u=t1
+
+[∥r(u + 1) ∥2 − ∥ r(u)∥2] ≤ C0 + 2 
+
+> t−1
+
+X
+
+> u=t1
+
+[C1u−θ + C2u−2].
+
+Since θ > 1, r(t) is bounded. 17 B.1 Auxiliary Lemmas Lemma B.4. Under Assumption B.1 and for an arbitrary W , ⟨∇L (W ), W⋆⟩ < 0.Proof. 
+
+L(W ) = − 1
+
+B
+
+> B
+
+X 
+
+> τ=1
+
+log 
+
+
+
+exp( ˆ μ⊤ 
+
+> τ,k ⋆τ
+
+W x (N +1)  
+
+> τ
+
+)
+
+> K
+
+P
+
+> k=1
+
+exp( ˆ μ⊤
+
+> τ,k
+
+W x (N +1)  
+
+> τ
+
+)
+
+
+
+= 1
+
+B
+
+> B
+
+X 
+
+> τ=1
+
+log 
+
+> K
+
+X
+
+> k=1
+
+exp(( ˆ μτ,k − ˆμτ,k ⋆τ )⊤W x (N +1)  
+
+> τ
+
+)
+
+!
+
+The gradient can be calculated as follows: 
+
+∇L (W ) = 1
+
+B
+
+> B
+
+X 
+
+> τ=1
+> K
+
+X
+
+> k=1
+
+pτ,k (W )( ˆ μτ,k − ˆμτ,k ⋆τ )x(N +1) ⊤ 
+
+> τ
+
+,
+
+where 
+
+pτ,k (W ) = exp(( ˆ μτ,k − ˆμτ,k ⋆τ )⊤W x (N +1)  
+
+> τ
+
+)
+
+PKr=1 exp(( ˆ μτ,r − ˆμτ,k ⋆τ )⊤W x (N +1)  
+
+> τ
+
+) .
+
+⟨∇L (W ), W⋆⟩ = 1
+
+B
+
+> B
+
+X 
+
+> τ=1
+> K
+
+X
+
+> k=1
+
+pτ,k (W )⟨( ˆ μτ,k − ˆμτ,k ⋆τ )x(N +1) ⊤ 
+
+> τ
+
+, W⋆⟩
+
+= 1
+
+B
+
+> B
+
+X 
+
+> τ=1
+> K
+
+X
+
+> k=1
+
+pτ,k (W ) Tr 
+
+
+
+x(N +1)  
+
+> τ
+
+( ˆ μτ,k − ˆμτ,k ⋆τ )⊤W⋆
+
+
+
+= 1
+
+B
+
+> B
+
+X 
+
+> τ=1
+> K
+
+X
+
+> k=1
+
+pτ,k (W )( ˆ μτ,k − ˆμτ,k ⋆τ )⊤W⋆x(N +1)  
+
+> τ
+
+< 0
+
+The last inequality is due to Assumption B.1, and pτ,k (W ) > 0.
+
+Lemma B.5 (Lemma 10 in Soudry et al. [2018]) . Let L(w) be a β-smooth non-negative objective. If 
+
+η < 2β−1, then for any w(0) with the GD sequence 
+
+w(t + 1) = w(t) − η∇L (w(t)) 
+
+we have that P∞ 
+
+> u=0
+
+∥∇L (w(u)) ∥2 < ∞ and therefore lim t→∞ ∥∇L (w(t)) ∥2 = 0 .
+
+Since we assume the cross-entropy loss, we can easily verify that this lemma holds for our setting. 
+
+Lemma B.6 (Lemma 20 in Soudry et al. [2018]) . Let θ = min τ ∈[B], k ∈[K]  
+
+> k̸=k⋆τ, τ / ∈S k
+
+˜x⊤ 
+
+> τ,k
+
+ˆw > 1. We have 
+
+∃C1, C 2, t 1 : ∀t > t 1 : ( r(t + 1) − r(t)) ⊤r(t) ≤ C1t−θ + C2t−2.
+
+Although the setting of this lemma is slightly different, by substituting ˜xτ,k := ( Aτ,k ⋆τ −Aτ,k )x(N +1) 
+
+> τ
+
+into the original proof and applying Assumption B.2 and Lemma B.5, we obtain the same result. 18 B.1.1 Numerical Experiments on B.2 
+
+The existing theory characterizes the max-margin solution under Assumption B.2, which requires the existence of a vector ew satisfying the corresponding linear system over the support constraints. Since this existence condition is not guaranteed a priori for arbitrary support sets and multipliers, we numerically examine whether it holds in the parameter regime relevant to our theoretical analysis. Let 
+
+S := {(τ, k ) : ατ,k > 0} =
+
+> K
+
+[
+
+> k=1
+
+(Sk × { k})
+
+denote the set of support pairs of the max-margin solution, and let XS ∈ R|S|× d2
+
+be the matrix obtained by stacking the corresponding vectors exτ,k ∈ Rd2
+
+row-wise, where (τ, k ) ∈ S . Taking logarithms, Assumption B.2 is equivalent to 
+
+XS ew = bS , bS = log( η/B )1 − log αS ,
+
+where αS is the vector of multipliers ατ,k indexed by S. We verify existence using the relative residual 
+
+r := 
+
+
+
+I − XS X†S
+
+
+
+bS 2
+
+∥bS ∥2
+
+.
+
+A value of r ≈ 0 indicates that the system of equations in Assumption B.2 is numerically feasible. We additionally examine 
+
+∆rank := |S| − rank( XS )
+
+and the condition number κ(XS ). If ∆rank = 0 , then XS has full row rank, and the system in Assumption B.2 is feasible for every positive support-multiplier vector. The condition number characterizes the numerical stability of the system. Our numerical experiments are conducted under 
+
+σ1 = 2 √d, sr( Σ) = 0 .6K, σ2: K = 2 √d
+
+r 0.6K − 1
+
+K − 1 , B = 4 d, 
+
+using five different random seeds and varying d and K. These choices of stable rank and B correspond to the regime of primary interest in our theoretical framework. Table 3: Numerical verification of Assumption B.2. Results are reported as the mean and standard deviation over five random seeds.                                                                                                          
+
+> dKBTotal constraints Support constraints |S| /d 2r∆rank κ(XS)
+> 20 380 160 95 .6±3.80.239 ±0.009 2.35 ×10 −15 04.99 ±0.33
+> 20 580 320 136 .8±5.30.342 ±0.013 1.47 ×10 −15 06.41 ±0.69
+> 40 3160 320 210 .2±8.20.131 ±0.005 1.55 ×10 −15 04.20 ±0.25
+> 40 5160 640 337 .0±12 .10.211 ±0.008 1.77 ×10 −15 05.37 ±0.20
+> 80 3320 640 442 .4±5.80.069 ±0.001 1.55 ×10 −15 03.98 ±0.33
+> 80 5320 1280 780 .8±5.10.122 ±0.001 1.35 ×10 −15 04.72 ±0.07
+
+The residual r is consistently on the order of 10 −15 , indicating that bS lies in the column space of 
+
+XS up to machine precision, and hence that the required solution numerically exists. Moreover, 
+
+∆rank = 0 in every configuration shows that XS has full row rank. Consequently, the system remains feasible for any perturbation of bS , including perturbations of the positive support multipliers. Finally, the moderate condition numbers, ranging approximately from 4 to 6, indicate that the resulting solutions are not excessively sensitive to small perturbations. 19 C Concentrations on the Haar-Distributed Random Matrices 
+
+Before proceeding with the analysis, we introduce two lemmas concerning Haar-distributed random matrices. 
+
+Lemma C.1 (Theorem 5.17 of Meckes [2019]) . Let S be either SO (d) or SO −(d). Let f : S → R
+
+be an L-Lipschitz function with respect to the Hilbert-Schmidt metric on the S, and let U be a Haar-distributed random matrix on S. Then for each t > 0, there exists a constant c > 0 such that 
+
+P (f (U ) ≥ Ef (U ) + t) ≤ exp 
+
+
+
+− cdt 2
+
+L2
+
+
+
+.
+
+Due to the disconnectedness of the orthogonal group, the lemma cannot be applied directly. 
+
+Lemma C.2. Assume that S is either SO (d) or SO −(d) with d ≥ 3, and let U ∈ S be a random matrix sampled from the uniform measure on S. For an arbitrary matrix B ∈ Rd×d,
+
+E[U BU ⊤] = Tr( B)
+
+d Id
+
+Proof. Let A ∈ SO (d) be an arbitrary orthogonal matrix with determinant 1. By the translation invariance of the Haar measure, we have 
+
+AEU
+
+U BU ⊤ A⊤ = EU
+
+AU B (AU )⊤ = EU
+
+U BU ⊤
+
+Hence, D = E U BU ⊤ commutes with every matrix in SO (d). Decompose D into symmetric and anti-symmetric parts, Ds, Da. ( Ds = D+D⊤ 
+
+> 2
+
+, Da = D−D⊤ 
+
+> 2
+
+)
+
+AD s = A D + D⊤
+
+2 = 12
+
+ AD + AD ⊤ = 12
+
+ DA + ( DA ⊤)⊤
+
+= 12
+
+ DA + ( A⊤D)⊤ = 12
+
+ DA + D⊤A = DsA.
+
+Likewise, we can claim that AD a = DaA. Consider a matrix form of 
+
+P =
+
+1
+
+Rθ
+
+Id−3
+
+!
+
+(d > 3) ,
+
+ 1 01×2
+
+02×1 Rθ
+
+
+
+(d = 3) 
+
+where Rθ is a 2D rotation matrix associated with an angle θ. This matrix represents a rotation acting on the subspace spanned by e2 and e3. Note that P ⊤P = Id, and det( P ) = 1 , so P ∈ SO (d).
+
+e⊤ 
+
+> 1
+
+Da(cos θe2 + sin θe3) = e⊤ 
+
+> 1
+
+DaP e 2 = e⊤ 
+
+> 1
+
+P D ae2 = ( P ⊤e1)⊤Dae2 = e⊤ 
+
+> 1
+
+Dae2
+
+Since this expression does not depend on θ, we have e⊤ 
+
+> 1
+
+Dae2 = 0 , and e⊤ 
+
+> 1
+
+Dae3 = 0 . This can be generalized to any basis vector orthogonal to e1. Since Da is antisymmetric, we have e⊤ 
+
+> 1
+
+Dae1 = 0 ,and hence we can conclude that e⊤ 
+
+> 1
+
+Dav = 0 for every vector v ∈ Rd. Replacing e1 by any other basis e2, · · · , ed yields Da = 0 . We now move on to Ds, the symmetric part. Let λi be eigenvalues of Ds, and vi be corresponding eigenvectors which are normalized. There exists P ∈ SO (d) such that P v i = vj .
+
+λivj = P λivi = P D svi = DsP v i = λj vj
+
+Therefore, λi = λj ; likewise, all eigenvalues are identical. Ds is λI for some λ ∈ R, and hence 
+
+D = λI.
+
+EU
+
+U BU ⊤ = λId, Tr( EU
+
+U BU ⊤) = λd, λ = Tr( B)
+
+d .
+
+Hence, EU
+
+U BU ⊤ = Tr( B) 
+
+> d
+
+Id.20 C.1 Bilinear Hanson-Wright inequality Lemma C.3 (Hanson-Wright inequality for the uniform distribution on the sphere) . Let r > 0 and 
+
+A ∈ Rd×d be a matrix. If v ∼ Unif (r · Sd−1), then for any t ≥ 0,
+
+P
+
+
+
+v⊤Av − r2 Tr( A)
+
+d ≥ t
+
+
+
+≤ 2 exp 
+
+
+
+−c min 
+
+ d2t2
+
+r4∥A∥2
+
+> F
+
+, dt r2∥A∥
+
+ 
+
+We generalize the Hanson–Wright inequality to random matrices. 
+
+Lemma C.4 (Bilinear Hanson-Wright inequality for Haar-random matrix) . Fix v1, v2 ∈ Rd,
+
+A ∈ Rd×d and let V ∈ O(d) be a Haar-distributed random matrix. Then there exist absolute constants C, c > 0 such that 
+
+P
+
+
+
+v⊤ 
+
+> 1
+
+V ⊤AV v 2 − Tr( A) 
+
+> d
+
+⟨v1, v2⟩ ≥ t
+
+
+
+≤ C exp 
+
+
+
+−c min 
+
+ d2t2  
+
+> ∥A∥2
+> F∥v1∥2∥v2∥2
+
+, dt 
+
+> ∥A∥∥ v1∥∥ v2∥
+
+ 
+
+Proof. Let Pv1 denote the orthogonal projection onto the space spanned by v1.
+
+P
+
+
+
+v⊤ 
+
+> 1
+
+V ⊤AV v 2 − Tr( A)
+
+d ⟨v1, v2⟩ ≥ t
+
+
+
+≤ P
+
+
+
+v⊤ 
+
+> 1
+
+V ⊤AV P v1 v2 − Tr( A)
+
+d ⟨v1, v2⟩ ≥ t
+
+2
+
+
+
++ P
+
+
+
+v⊤ 
+
+> 1
+
+V ⊤AV (I − Pv1 )v2 ≥ t
+
+2
+
+
+
+.
+
+The first term is equivalent to a Hanson-Wright inequality for uniform on the sphere; in other words, 
+
+P
+
+
+
+v⊤ 
+
+> 1
+
+V ⊤AV P v1 v2 − Tr( A)
+
+d ⟨v1, v2⟩ ≥ t
+
+2
+
+
+
+≤ 2 exp 
+
+
+
+−c min 
+
+ d2t2
+
+∥A∥2 
+
+> F
+
+∥v1∥2∥v2∥2 , dt 
+
+∥A∥∥ v1∥∥ v2∥
+
+ 
+
+.
+
+In the second term, Y = V (I − Pv1 )v2 is orthogonal to X = V v 1. Without loss of generality, assume that ∥X∥ = ∥Y ∥ = 1 . Let g1, g2 be i.i.d. sampled from N (0 , Id). We can rewrite 
+
+X = g1
+
+∥g1∥ , Y = PX⊥ g2
+
+∥PX⊥ g2∥ .
+
+Consider the events 
+
+E1 =
+
+(
+
+∥g1∥ ≥ 
+
+r d
+
+2
+
+)
+
+, E2 =
+
+(
+
+∥PX⊥ g2∥ ≥ 
+
+r d − 12
+
+)
+
+.
+
+Then, 
+
+P   X⊤AY ≥ t′
+
+≤ P   X⊤AY ≥ t′ ∩ E 1 ∩ E 2
+
+ + P(Ec
+
+> 1
+
+) + P(Ec
+
+> 2
+
+).
+
+Each of the last two terms is bounded by exp( −cd ), by Theorem 3.1.1 of Vershynin [2018]. 
+
+X⊤AY = g⊤ 
+
+> 1
+
+Ag 2 − g⊤ 
+
+> 1
+
+AXX ⊤g2
+
+∥g1∥∥ PX⊥ g2∥ .
+
+Therefore, 
+
+P   X⊤AY ≥ t′ ∩ E 1 ∩ E 2
+
+
+
+≤ P |g⊤ 
+
+> 1
+
+Ag 2| ≥ 
+
+pd(d − 1) t′
+
+4
+
+!
+
++ P
+
+ (g⊤ 
+
+> 1
+
+Ag 1)( g⊤ 
+
+> 1
+
+g2)
+
+∥g1∥3∥PX⊥ g2∥ ≥ t′
+
+2
+
+
+
+∩ E 1 ∩ E 2
+
+
+
+.
+
+21 By following the proof of Theorem 6.2.1 of Vershynin [2018], we can easily verify that 
+
+P |g⊤ 
+
+> 1
+
+Ag 2| ≥ 
+
+pd(d − 1) t′
+
+4
+
+!
+
+≤ 2 exp 
+
+
+
+−c min 
+
+ d2t′2
+
+∥A∥2
+
+> F
+
+, dt ′
+
+∥A∥
+
+ 
+
+for some constant c > 0. For the second term, 
+
+P
+
+ 
+
+(X⊤AX ) X⊤g2
+
+∥PX⊥ g2∥ ≥ t′
+
+2
+
+
+
+∩ E 1 ∩ E 2
+
+
+
+≤ P
+
+  
+
+X⊤AX − Tr( A)
+
+d
+
+ X⊤g2
+
+∥PX⊥ g2∥ ≥ t′
+
+4
+
+
+
+∩ E 1 ∩ E 2
+
+| {z }
+
+> (1)
+
++ P
+
+ Tr( A)
+
+d
+
+X⊤g2
+
+∥PX⊥ g2∥ ≥ t′
+
+4
+
+
+
+∩ E 1 ∩ E 2
+
+| {z }
+
+> (2)
+
+.
+
+Consider the event E3 =
+
+n
+
+|X⊤g2| ≤ p(d − 1) /2
+
+o
+
+. Then the first term is bounded by 
+
+(1) 
+
+≤ P
+
+  
+
+X⊤AX − Tr( A)
+
+d
+
+ X⊤g2
+
+∥PX⊥ g2∥ ≥ t′
+
+4
+
+
+
+∩ E 1 ∩ E 2 ∩ E 3
+
+
+
++ P(Ec 
+
+> 3
+
+∩ E 1 ∩ E 2).
+
+Note that X⊤g2 ∼ N (0 , 1) ; hence, P(Ec 
+
+> 3
+
+∩ E 1 ∩ E 2) ≤ P(Ec 
+
+> 3
+
+) ≤ exp( −cd ). Under E2 and E3,
+
+|X⊤g2|/∥PX⊥ g2∥ ≤ 1, so we can apply the Hanson-Wright inequality for uniform on the unit sphere. To sum up, 
+
+(1) ≤ 2 exp 
+
+
+
+−c min 
+
+ d2t′2
+
+∥A∥2
+
+> F
+
+, dt ′
+
+∥A∥
+
+ 
+
++ exp( −cd ).
+
+Note that | Tr( A)|/d ≤ ∥ A∥F /√d holds by the Cauchy-Schwarz inequality. From E2, we can conclude that 
+
+(2) ≤ 2 exp 
+
+
+
+−c d2t′2
+
+∥A∥2
+
+> F
+
+
+
+.
+
+To sum up, 
+
+P  |X⊤AY | ≥ t′
+
+≤ C1 exp 
+
+
+
+−c min 
+
+ d2t′2
+
+∥A∥2
+
+> F
+
+, dt ′
+
+∥A∥
+
+ 
+
++ C2 exp 
+
+
+
+−c d2t′2
+
+∥A∥2
+
+> F
+
+
+
++ C3 exp( −cd ).
+
+For t′ ≤ ∥ A∥, the first term dominates the remaining terms. For t′ > ∥A∥, we have P(|X⊤AY | ≥ 
+
+t′) = 0 , since |X⊤AY | ≤ ∥ A∥. Therefore, we can conclude that 
+
+P
+
+
+
+v⊤ 
+
+> 1
+
+V ⊤AV v 2 − Tr( A)
+
+d ⟨v1, v2⟩ ≥ t
+
+
+
+≤ C exp 
+
+
+
+−c min 
+
+ d2t2
+
+∥A∥2 
+
+> F
+
+∥v1∥2∥v2∥2 , dt 
+
+∥A∥∥ v1∥∥ v2∥
+
+ 
+
+for some constants C, c > 0.
+
+Lemma C.5. Assume U , V are independent Haar-distributed random matrices on O(K) and O(d)
+
+respectively. Let μ⊤ 
+
+> k
+
+and μ⊤ 
+
+> k⋆
+
+be arbitrary row vectors from μ = U ΛV ⊤, and z, z′ be i.i.d. random 
+
+22 vectors which are sampled from N (0 , Id). Then, there exist absolute constants C, c > 0 such that 
+
+P  (μk − μk⋆ )⊤W μ k⋆ − E (μk − μk⋆ )⊤W μ k⋆
+
+ ≥ t
+
+≤ C exp 
+
+
+
+−c min 
+
+ d2t2
+
+λ41∥W ∥2
+
+> F
+
+, dt λ21∥W ∥
+
+ 
+
++ exp 
+
+
+
+− cd 2Kt 2
+
+λ41 Tr( W )2
+
+
+
+,
+
+P  |(μk − μk⋆ )⊤W z ′| ≥ t ≤ 2 exp − ct √dλ1∥W ∥F
+
+!
+
+,
+
+P  |z⊤W μ k⋆ | ≥ t ≤ 2 exp − ct √dλ1∥W ∥F
+
+!
+
+P  |z⊤W z ′| ≥ t ≤ 2 exp 
+
+
+
+− ct 
+
+∥W ∥F
+
+
+
+.
+
+C.2 Concentration on (μk − μk⋆ )⊤W μ k⋆ .
+
+Let X1(U , V ) = ( ek − ek⋆ )⊤U ΛV ⊤W V Λ⊤U ⊤ek⋆ Then 
+
+P (X1(U , V ) ≥ EX1(U , V ) + t)
+
+≤ P
+
+
+
+X1(U , V ) ≥ EV X1(U , V ) + t
+
+2
+
+
+
++ P
+
+
+
+EV X1(U , V ) ≥ EX1(U , V ) + t
+
+2
+
+
+
+By Lemma 4.2, 
+
+P
+
+
+
+X1(U , V ) ≥ EV X1(U , V ) + t
+
+2 | U
+
+
+
+≤ C exp 
+
+
+
+−c min 
+
+ d2t2
+
+∥μk − μk⋆ ∥2∥μk⋆ ∥2∥W ∥2
+
+> F
+
+, dt 
+
+∥μk − μk⋆ ∥∥ μk⋆ ∥∥ W ∥
+
+ 
+
+≤ C exp 
+
+
+
+−c min 
+
+ d2t2
+
+λ41∥W ∥2
+
+> F
+
+, dt λ21∥W ∥
+
+ 
+
+.
+
+Hence, 
+
+P
+
+
+
+X1(U , V ) ≥ EV X1(U , V ) + t
+
+2
+
+
+
+≤ C exp 
+
+
+
+−c min 
+
+ d2t2
+
+λ41∥W ∥2
+
+> F
+
+, dt λ21∥W ∥
+
+ 
+
+Note that g(U ) = EV X1(U , V ) = Tr( W ) 
+
+> d
+
+(ek − ek⋆ )⊤U ΛΛ ⊤U ⊤ek⋆ ,
+
+|g(U ) − g(U ′)|≤ Tr( W )
+
+d
+
+ |(ek − ek⋆ )⊤(U − U ′)ΛΛ ⊤U ⊤ek⋆ | + |(ek − ek⋆ )⊤U ′ΛΛ ⊤(U − U ′)⊤ek⋆ |
+
+≤ Tr( W )
+
+d 2√2λ21∥U − U ′∥ ≤ Tr( W )
+
+d 2√2λ21∥U − U ′∥F .
+
+The second term can be written as 
+
+P
+
+
+
+EV X1(U , V ) ≥ EX1(U , V ) + t
+
+2
+
+
+
+= X 
+
+> S∈{ SO (K),SO −(K)}
+
+P
+
+
+
+EV X1(U , V ) ≥ EX1(U , V ) + t
+
+2 | U ∈ S
+
+
+
+P (U ∈ S) .
+
+By Lemma C.2, we have 
+
+EX1(U , V ) = E [X1(U , V ) | U ∈ S] , S ∈ { SO (K), SO −(K)}.
+
+23 Note that the Lipschitz constant for each subset is also bounded by   
+
+> √2 Tr( W)λ21
+> d
+
+. Then, by Lemma C.1, for some constant c > 0,
+
+P
+
+
+
+EV X1(U , V ) ≥ EX1(U , V ) + t
+
+2 | U ∈ S
+
+
+
+= P
+
+
+
+EV X1(U , V ) ≥ E [X1(U , V ) | U ∈ S] + t
+
+2 | U ∈ S
+
+
+
+≤ exp 
+
+
+
+− cd 2Kt 2
+
+λ41 Tr( W )2
+
+
+
+.
+
+Therefore, we can obtain the concentration. 
+
+C.3 Concentration on (μk − μk⋆ )⊤W z ′, z⊤W μ k⋆ and z⊤W z ′.
+
+In order to derive the inequality, we first calculate the sub-Gaussian norm of μk − μk⋆ . Recall the definition of the sub-Gaussian norm of a random vector, 
+
+∥(ek − ek⋆ )⊤U ΛV ⊤∥ψ2 = sup 
+
+> ∥w∥2=1
+
+∥(ek − ek⋆ )⊤U ΛV ⊤w∥ψ2
+
+Note that V ⊤w is a random vector that is uniformly distributed on the unit sphere Sd−1 in Rd. By Theorem 3.4.6 from Vershynin [2018], there exists a constant C > 0 such that ∥V ⊤w∥ψ2 ≤ C√d .Hence, 
+
+∥(ek − ek⋆ )⊤U ΛV ⊤w∥ψ2 ≤ ∥ (ek − ek⋆ )⊤U Λ∥2∥V ⊤w∥ψ2 ≤√2C
+
+√d λ1.
+
+Following the proof of Lemma C.4 of Frei and Vardi [2025], we get 
+
+P  |(μk − μk⋆ )⊤W z ′| ≥ t ≤ 2 exp − c1t√dλ1∥W ∥F
+
+!
+
+where c1 is an absolute constant. Similarly, 
+
+P  |z⊤W μ k⋆ | ≥ t ≤ 2 exp − c2t√dλ1∥W ∥F
+
+!
+
+Finally, the concentration on P  |z⊤W z ′| ≥ t is a special case of Lemma C.5 of Frei and Vardi [2025]. Thus 
+
+P  |z⊤W z ′| ≥ t ≤ 2 exp 
+
+
+
+− c3t
+
+∥W ∥F
+
+
+
+.
+
+24 D Analysis of the Max-Margin Solution 
+
+We lower-bound the ratio Tr( WM M )/∥WM M ∥F to derive the generalization guarantee. We first prove concentration bounds for the context statistics and query vectors. Following Frei and Vardi [2025], Magen and Vardi [2025], we start by using the KKT conditions of the max-margin solution: 
+
+WM M =
+
+> K
+
+X
+
+> k=1
+
+X 
+
+> τ∈S k
+
+ατ,k ( ˆ μτ,k ⋆τ − ˆμτ,k )x(N +1) ⊤ 
+
+> τ
+
+, ατ,k ≥ 0.
+
+D.1 Concentration Bounds for Training Tasks 
+
+In order to derive the inequality of the max-margin solution, we need to establish concentration bounds for several random variables. A notable aspect is that there are 3 different types of inner products of vectors: 1. different tasks, 2. same task but different clusters, 3. same task and same cluster. We assume the balanced regime throughout this section, with S⋆ examples per class in each task. 
+
+Theorem D.1. Under the training-task data-generation model, assume that d ≥ K ≥ 3 and that each task contains S⋆ ≥ 1 context examples from each class, so that N = KS ⋆. There exists an absolute constant C > 0 such that, for every δ ∈ (0 , 1/6) , with probability at least 1 − 6δ over 
+
+{Uτ , Vτ , (x(j) 
+
+> τ
+
+, y(j) 
+
+> τ
+
+)N +1  
+
+> j=1
+
+}Bτ =1 , the following inequalities hold simultaneously: 1. Cross-task bounds: for all distinct τ, τ ′ ∈ [B] and all k1, k 2 ∈ [K],
+
+D
+
+ˆμτ,k ⋆τ − ˆμτ,k 1 , ˆμτ ′,k ⋆τ ′ − ˆμτ ′,k 2
+
+E
+
+≤ C S2 
+
+> ⋆
+
+σ21
+
+N 2√d + σ1S⋆
+
+√S⋆
+
+N 2 + S⋆
+
+√dN 2
+
+!
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+2. Same-task cross-class bounds: for all τ ∈ [B] and distinct k1, k 2 ∈ [K] \ { k⋆τ },
+
+ˆμτ,k ⋆τ − ˆμτ,k 1 , ˆμτ,k ⋆τ − ˆμτ,k 2 − S2
+
+> ⋆
+
+N 2K ∥Σ∥2
+
+> F
+
+≤ dS ⋆
+
+N 2 + C S2 
+
+> ⋆
+
+σ21
+
+N 2√K + σ1S⋆
+
+√S⋆
+
+N 2 + S⋆
+
+√dN 2
+
+!
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+3. Same-task norm bounds: for all τ ∈ [B] and k ∈ [K] \ { k⋆τ },
+
+ˆμτ,k ⋆τ − ˆμτ,k  
+
+> 22
+
+− 2S2
+
+> ⋆
+
+N 2K ∥Σ∥2
+
+> F
+
+≤ 2dS ⋆
+
+N 2 + C S2 
+
+> ⋆
+
+σ21
+
+N 2√K + σ1S⋆
+
+√S⋆
+
+N 2 + S⋆
+
+√dN 2
+
+!
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+4. Query norm and query inner-product bounds. For all distinct τ, τ ′ ∈ [B],
+
+D
+
+x(N +1)  
+
+> τ
+
+, x(N +1)  
+
+> τ′
+
+E
+
+≤ C
+
+ σ21
+
+√d + σ1 + √d
+
+
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+For all τ ∈ [B],
+
+∥x(N +1)  
+
+> τ
+
+∥22 − 1
+
+K ∥Σ∥2 
+
+> F
+
+≤ d + C
+
+ σ21
+
+√K + σ1 + √d
+
+
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+For all τ ∈ [B] and k ∈ [K] \ { k⋆τ },
+
+D
+
+ˆμτ,k ⋆τ − ˆμτ,k , x(N +1) 
+
+> τ
+
+E
+
+− S⋆
+
+N K ∥Σ∥2
+
+> F
+
+≤ C
+
+ S⋆σ21
+
+N √K + S⋆σ1
+
+N +
+
+√dS ⋆
+
+N
+
+
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+25 The same constant C applies to all six inequalities and is independent of B, K, d, S ⋆, Σ, and δ.Proof. Throughout the proof, c, C > 0 denote universal constants whose values may change from line to line. Each elementary concentration estimate is made uniform over its task and class indices, with failure probability at most δ/ 8. At the end of the proof, we choose a single fixed constant large enough for all six inequalities in the theorem. 1. Bound on |⟨ ˆμτ,k ⋆τ − ˆμτ,k 1 , ˆμτ ′,k ⋆τ ′ − ˆμτ ′,k 2 ⟩| .We condition on all context labels and query classes, which are independent of the Haar matrices and Gaussian noises under the data-generation model. Recall that the context statistics can be jointly written as 
+
+ˆμτ,k = 1
+
+N
+
+X
+
+> j∈C τ,k
+
+x(j) 
+
+> τ
+
+= S⋆
+
+N μτ,k +
+
+√S⋆
+
+N zτ,k , μτ,k = Vτ Σ⊤U ⊤ 
+
+> τ
+
+ek,
+
+where the vectors zτ,k are mutually independent standard Gaussian vectors, independent of the class centers. The desired bound is trivial if k1 = k⋆τ or k2 = k⋆τ ′ . Otherwise, for fixed τ̸ = τ ′ and competitor classes k1, k 2, define 
+
+z := zτ,k ⋆τ − zτ,k 1
+
+√2 , z′ := zτ ′,k ⋆τ ′ − zτ ′,k 2
+
+√2 .
+
+These are independent standard Gaussian vectors, independent of the class centers. Expanding the inner product gives 
+
+D
+
+ˆμτ,k ⋆τ − ˆμτ,k 1 , ˆμτ ′,k ⋆τ ′ − ˆμτ ′,k 2
+
+E
+
+= S2
+
+> ⋆
+
+N 2
+
+D
+
+μτ,k ⋆τ − μτ,k 1 , μτ ′,k ⋆τ ′ − μτ ′,k 2
+
+E| {z }
+
+> (1)
+
++
+
+√2S⋆
+
+√S⋆
+
+N 2 μτ,k ⋆τ − μτ,k 1 , z′
+
+| {z }
+
+> (2)
+
++
+
+√2S⋆
+
+√S⋆
+
+N 2
+
+D
+
+z, μτ ′,k ⋆τ ′ − μτ ′,k 2
+
+E| {z }
+
+> (3)
+
++ 2S⋆
+
+N 2 ⟨z, z′⟩
+
+| {z } 
+
+> (4)
+
+.
+
+Rewriting (1) in terms of the Haar matrices, we obtain 
+
+(1) = ( ek⋆τ − ek1 )⊤Uτ ΣV ⊤ 
+
+> τ
+
+Vτ ′ Σ⊤U ⊤  
+
+> τ′
+
+(ek⋆τ ′ − ek2 ).
+
+We first verify that its expectation remains zero after conditioning on the determinant components of the Haar matrices. Let S be either SO (K) or SO −(K). By Haar invariance, for every 
+
+R ∈ SO (K),
+
+R E[Uτ | Uτ ∈ S] = E[Uτ | Uτ ∈ S].
+
+Each column of this conditional expectation is therefore invariant under every rotation and must be zero. Consequently, independence of the Haar matrices gives the following remark. 
+
+Remark D.2. Let S1, S 3 be either SO (K) or SO −(K), and let S2, S 4 be either SO (d) or SO −(d).For τ̸ = τ ′, suppose that Uτ , Vτ , Uτ ′ , Vτ ′ are mutually independent Haar-distributed orthogonal matrices. Then 
+
+E
+
+hD 
+
+μτ,k ⋆τ − μτ,k 1 , μτ ′,k ⋆τ ′ − μτ ′,k 2
+
+E
+
+Uτ ∈ S1, Vτ ∈ S2, Uτ ′ ∈ S3, Vτ ′ ∈ S4
+
+i
+
+= 0 .
+
+Conditionally on Uτ , Uτ ′ , the two center differences are independent and uniformly distributed on spheres with fixed radii at most √2σ1. If either radius is zero, their inner product vanishes. Otherwise, sphere concentration gives, for t > 0,
+
+P
+
+ D 
+
+μτ,k ⋆τ − μτ,k 1 , μτ ′,k ⋆τ ′ − μτ ′,k 2
+
+E
+
+≥ t Uτ , Uτ ′
+
+
+
+≤ 2 exp 
+
+
+
+− cdt 2
+
+σ41
+
+
+
+.
+
+26 Averaging over the left Haar matrices and applying a union bound over the task and class indices yields 
+
+P
+
+[   
+
+> τ,τ ′∈[B], τ ̸=τ′
+> k1,k 2∈[K]
+
+n D 
+
+μτ,k ⋆τ − μτ,k 1 , μτ ′,k ⋆τ ′ − μτ ′,k 2
+
+E
+
+≥ t
+
+o
+
+≤ 2B2K2 exp 
+
+
+
+− cdt 2
+
+σ41
+
+
+
+.
+
+Choosing t = Cσ 21
+
+plog(16 B2K2/δ )/d with a sufficiently large universal constant gives failure probability at most δ/ 8. Since log(16 B2K2/δ ) ≤ 2 log( B2K2/δ ), with probability at least 
+
+1 − δ/ 8, uniformly over the relevant indices, 
+
+D
+
+μτ,k ⋆τ − μτ,k 1 , μτ ′,k ⋆τ ′ − μτ ′,k 2
+
+E
+
+≤ C σ21
+
+√d
+
+s
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+For (2) and (3) , condition on the class centers and use ∥μτ,k ⋆τ − μτ,k 1 ∥2 ≤ √2σ1. Conditional Gaussian tails and a union bound give each of the two elementary uniform estimates with failure probability at most δ/ 8. Thus, with probability at least 1 − δ/ 4, both bounds hold simultaneously: 
+
+μτ,k ⋆τ − μτ,k 1 , z′ ∨
+
+D
+
+z, μτ ′,k ⋆τ ′ − μτ ′,k 2
+
+E
+
+≤ Cσ 1
+
+s
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+Here and below, z, z′ denote the normalized noises associated with each indexed tuple; indepen-dence across different tuples is not needed for the union bound. For (4) , the inner product of two independent standard Gaussian vectors satisfies 
+
+P (|⟨ z, z′⟩| ≥ t) ≤ 2 exp 
+
+
+
+−c min 
+
+ t2
+
+d , t 
+
+ 
+
+.
+
+Applying a union bound with the same probability allocation, with probability at least 1 − δ/ 8,uniformly over the relevant indices, 
+
+|⟨ z, z′⟩| ≤ C
+
+s
+
+d log 
+
+ B2K2
+
+δ
+
+
+
++ log 
+
+ B2K2
+
+δ
+
+!
+
+≤ C√d log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+Combining the four elementary estimates and using plog( B2K2/δ ) ≤ log( B2K2/δ ), we obtain, with probability at least 1 − δ/ 2, uniformly over all τ̸ = τ ′ and k1, k 2 ∈ [K],
+
+D
+
+ˆμτ,k ⋆τ − ˆμτ,k 1 , ˆμτ ′,k ⋆τ ′ − ˆμτ ′,k 2
+
+E
+
+≤ C S2 
+
+> ⋆
+
+σ21
+
+N 2√d + σ1S⋆
+
+√S⋆
+
+N 2 + S⋆
+
+√dN 2
+
+!
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+The conditional probability bounds are uniform in the labels, so averaging over the labels gives the same unconditional guarantee. In particular, this conclusion has failure probability at most δ,as required. 2. Bound on |⟨ ˆμτ,k ⋆τ − ˆμτ,k 1 , ˆμτ,k ⋆τ − ˆμτ,k 2 ⟩ − S2  
+
+> ⋆
+> N2K
+
+∥Σ∥2 
+
+> F
+
+|.Fix τ ∈ [B] and distinct k1, k 2 ∈ [K] \ { k⋆τ }. Using the joint Gaussian representation introduced above, recall that 
+
+ˆμτ,k = 1
+
+N
+
+X
+
+> j∈C τ,k
+
+x(j) 
+
+> τ
+
+= S⋆
+
+N μτ,k +
+
+√S⋆
+
+N zτ,k .
+
+27 For this calculation, set z := zτ,k ⋆τ , z1 := −zτ,k 1 , and z2 := −zτ,k 2 . These are mutually independent standard Gaussian vectors, independent of the class centers. Expanding gives 
+
+ˆμτ,k ⋆τ − ˆμτ,k 1 , ˆμτ,k ⋆τ − ˆμτ,k 2 = S2
+
+> ⋆
+
+N 2 μτ,k ⋆τ − μτ,k 1 , μτ,k ⋆τ − μτ,k 2
+
+| {z }
+
+> (1)
+
++ S⋆
+
+√S⋆
+
+N 2 μτ,k ⋆τ − μτ,k 1 , z + z2
+
+| {z }
+
+> (2)
+
++ S⋆
+
+√S⋆
+
+N 2 z + z1, μτ,k ⋆τ − μτ,k 2
+
+| {z }
+
+> (3)
+
++ S⋆
+
+N 2 ⟨z + z1, z + z2⟩
+
+| {z }
+
+> (4)
+
+.
+
+For (1) , set v := ek⋆τ − ek1 and w := ek⋆τ − ek2 . Since the three class indices are distinct, 
+
+∥v∥2 = ∥w∥2 = √2 and v⊤w = 1 . Using V ⊤ 
+
+> τ
+
+Vτ = Id, we obtain 
+
+(1) = f (Uτ ) := v⊤Uτ ΣΣ ⊤U ⊤ 
+
+> τ
+
+w.
+
+For either S = SO (K) or S = SO −(K), Lemma C.2 gives 
+
+E[Uτ ΣΣ ⊤U ⊤ 
+
+> τ
+
+| Uτ ∈ S] = ∥Σ∥2
+
+> F
+
+K IK ,
+
+E[f (Uτ ) | Uτ ∈ S] = ∥Σ∥2
+
+> F
+
+K .
+
+Moreover, for orthogonal matrices U , U ′,
+
+|f (U ) − f (U ′)| ≤ v⊤(U − U ′)ΣΣ ⊤U ⊤w + v⊤U ′ΣΣ ⊤(U − U ′)⊤w
+
+≤ 2σ21 ∥v∥2∥w∥2∥U − U ′∥op ≤ 4σ21 ∥U − U ′∥F .
+
+Applying Lemma C.1 to f and −f on each determinant component gives a two-sided concentration bound around the same conditional mean. A union bound over at most BK 2 index tuples, with the probability allocation specified above, therefore gives, with probability at least 1 − δ/ 8,
+
+μτ,k ⋆τ − μτ,k 1 , μτ,k ⋆τ − μτ,k 2 − ∥Σ∥2
+
+> F
+
+K ≤ C σ21
+
+√K
+
+s
+
+log 
+
+ B2K2
+
+δ
+
+
+
+uniformly over all τ ∈ [B] and distinct k1, k 2̸ = k⋆τ .For (2) and (3) , condition on the class centers. Each noise sum has distribution N (0 , 2Id), and each center difference has norm at most √2σ1. Conditional Gaussian tails and union bounds give the two elementary uniform estimates, each with failure probability at most δ/ 8. Thus, with probability at least 1 − δ/ 4,
+
+μτ,k ⋆τ − μτ,k 1 , z + z2 ∨ z + z1, μτ,k ⋆τ − μτ,k 2 ≤ Cσ 1
+
+s
+
+log 
+
+ B2K2
+
+δ
+
+
+
+uniformly over the same indices. Independence between these two mixed terms is not required. For (4) , the shared Gaussian vector z contributes the nonzero mean E[⟨z + z1, z + z2⟩] = d.Centering at this mean gives 
+
+|⟨ z + z1, z + z2⟩ − d| ≤ |∥ z∥22 − d| + |⟨ z, z1⟩| + |⟨ z, z2⟩| + |⟨ z1, z2⟩| .
+
+The chi-square tail bound 
+
+P  |∥ z∥22 − d| ≥ t ≤ 2 exp 
+
+
+
+−c min 
+
+ t2
+
+d , t 
+
+ 
+
+and a union bound imply, with probability at least 1 − δ/ 8, the uniform estimate 
+
+|∥ z∥22 − d| ≤ C
+
+s
+
+d log 
+
+ B2K2
+
+δ
+
+
+
++ log 
+
+ B2K2
+
+δ
+
+!
+
+≤ C√d log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+28 Each of the three Gaussian inner products satisfies the same final bound, with failure probability at most δ/ 8 after taking a union bound over the indices. Consequently, with probability at least 
+
+1 − δ/ 2,
+
+|⟨ z + z1, z + z2⟩ − d| ≤ C√d log 
+
+ B2K2
+
+δ
+
+
+
+uniformly over the relevant indices. Combining the seven elementary estimates gives, with probability at least 1 − 7δ/ 8,
+
+ˆμτ,k ⋆τ − ˆμτ,k 1 , ˆμτ,k ⋆τ − ˆμτ,k 2 − S2
+
+> ⋆
+
+N 2K ∥Σ∥2 
+
+> F
+
+− dS ⋆
+
+N 2
+
+≤ C S2 
+
+> ⋆
+
+σ21
+
+N 2√K + σ1S⋆
+
+√S⋆
+
+N 2 + S⋆
+
+√dN 2
+
+!
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+By the triangle inequality, this implies the desired bound 
+
+ˆμτ,k ⋆τ − ˆμτ,k 1 , ˆμτ,k ⋆τ − ˆμτ,k 2 − S2
+
+> ⋆
+
+N 2K ∥Σ∥2
+
+> F
+
+≤ dS ⋆
+
+N 2 + C S2 
+
+> ⋆
+
+σ21
+
+N 2√K + σ1S⋆
+
+√S⋆
+
+N 2 + S⋆
+
+√dN 2
+
+!
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+The conditional estimates are uniform in the labels, so the same guarantee holds unconditionally. Since 7δ/ 8 ≤ δ, this conclusion has the required failure probability. 3. Bound on |∥ ˆμτ,k ⋆τ − ˆμτ,k ∥22 − 2S2  
+
+> ⋆
+> N2K
+
+∥Σ∥2 
+
+> F
+
+|.Fix τ ∈ [B] and k̸ = k⋆τ , and define z := ( zτ,k ⋆τ − zτ,k )/√2. This is a standard Gaussian vector independent of the class centers. Therefore, 
+
+∥ ˆμτ,k ⋆τ − ˆμτ,k ∥22 = S2
+
+> ⋆
+
+N 2 ∥μτ,k ⋆τ − μτ,k ∥22
+
++ 2√2S⋆
+
+√S⋆
+
+N 2 μτ,k ⋆τ − μτ,k , z + 2S⋆
+
+N 2 ∥z∥22.
+
+For the center term, apply the argument in part 2 with v = w = ek⋆τ − ek. The conditional mean on either determinant component is now 2∥Σ∥2 
+
+> F
+
+/K , while the Lipschitz constant remains at most 
+
+4σ21 . Hence, with probability at least 1 − δ/ 8, uniformly over all τ ∈ [B] and k̸ = k⋆τ ,
+
+∥μτ,k ⋆τ − μτ,k ∥22 − 2
+
+K ∥Σ∥2 
+
+> F
+
+≤ C σ21
+
+√K
+
+s
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+Conditional Gaussian tails give, with failure probability at most δ/ 8, the uniform estimate 
+
+μτ,k ⋆τ − μτ,k , z ≤ Cσ 1
+
+s
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+Likewise, the chi-square tail bound gives, with failure probability at most δ/ 8, the uniform estimate 
+
+|∥ z∥22 − d| ≤ C√d log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+Combining these three estimates and using plog( B2K2/δ ) ≤ log( B2K2/δ ), with probability at least 1 − 3δ/ 8,
+
+∥ ˆμτ,k ⋆τ − ˆμτ,k ∥22 − 2S2
+
+> ⋆
+
+N 2K ∥Σ∥2 
+
+> F
+
+− 2dS ⋆
+
+N 2
+
+≤ C S2 
+
+> ⋆
+
+σ21
+
+N 2√K + σ1S⋆
+
+√S⋆
+
+N 2 + S⋆
+
+√dN 2
+
+!
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+29 Consequently, 
+
+∥ ˆμτ,k ⋆τ − ˆμτ,k ∥22 − 2S2
+
+> ⋆
+
+N 2K ∥Σ∥2
+
+> F
+
+≤ 2dS ⋆
+
+N 2 + C S2 
+
+> ⋆
+
+σ21
+
+N 2√K + σ1S⋆
+
+√S⋆
+
+N 2 + S⋆
+
+√dN 2
+
+!
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+The factor 2 in the deterministic noise term arises because the difference of two independent class noises has covariance 2Id. Averaging over the labels preserves the probability bound, and 
+
+3δ/ 8 ≤ δ gives the required failure probability. 4. Bound on |∥ x(N +1)  
+
+> τ
+
+∥22 − 1 
+
+> K
+
+∥Σ∥2 
+
+> F
+
+|.Recall that x(N +1)  
+
+> τ
+
+= μτ,k ⋆τ + zτ , where zτ is standard Gaussian and independent of the class centers. Thus, 
+
+∥x(N +1)  
+
+> τ
+
+∥22 = ∥μτ,k ⋆τ ∥22 + 2 ⟨μτ,k ⋆τ , zτ ⟩ + ∥zτ ∥22.
+
+The center norm is a Haar quadratic form: 
+
+∥μτ,k ⋆τ ∥22 = e⊤ 
+
+> k⋆τ
+
+Uτ ΣΣ ⊤U ⊤ 
+
+> τ
+
+ek⋆τ .
+
+By Lemma C.2, its conditional mean on either determinant component is ∥Σ∥2 
+
+> F
+
+/K . Its Lipschitz constant with respect to the Frobenius metric is at most 2σ21 . Applying Lemma C.1 on each component and taking a union bound over τ ∈ [B] therefore gives the first estimate below. Conditional Gaussian tails, using ∥μτ,k ⋆τ ∥2 ≤ σ1, give the second estimate, and chi-square tails give the third. Each estimate holds uniformly over τ ∈ [B] with failure probability at most δ/ 8:
+
+∥μτ,k ⋆τ ∥22 − 1
+
+K ∥Σ∥2 
+
+> F
+
+≤ C σ21
+
+√K
+
+s
+
+log 
+
+ B2K2
+
+δ
+
+
+
+,
+
+|⟨ μτ,k ⋆τ , zτ ⟩| ≤ Cσ 1
+
+s
+
+log 
+
+ B2K2
+
+δ
+
+
+
+,
+
+∥zτ ∥22 − d ≤ C
+
+"s 
+
+d log 
+
+ B2K2
+
+δ
+
+
+
++ log 
+
+ B2K2
+
+δ
+
+#
+
+.
+
+Combining these three estimates by a union bound and using log( B2K2/δ ) > 1, with probability at least 1 − 3δ/ 8, uniformly over τ ∈ [B],
+
+∥x(N +1)  
+
+> τ
+
+∥22 − 1
+
+K ∥Σ∥2
+
+> F
+
+≤ d + ∥μτ,k ⋆τ ∥22 − 1
+
+K ∥Σ∥2 
+
+> F
+
++ 2 |⟨ μτ,k ⋆τ , zτ ⟩| + ∥zτ ∥22 − d
+
+≤ d + C
+
+ σ21
+
+√K + σ1 + √d
+
+
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+The conditional estimates are uniform in the labels, so averaging over the labels preserves this guarantee. Since 3δ/ 8 ≤ δ, the conclusion has the required failure probability. 5. Bound on |⟨ ˆμτ,k ⋆τ − ˆμτ,k , x(N +1)  
+
+> τ
+
+⟩ − S⋆ 
+
+> N K
+
+∥Σ∥2 
+
+> F
+
+|.Fix τ ∈ [B] and k̸ = k⋆τ . Set z := ( zτ,k ⋆τ − zτ,k )/√2, and let z′ := x(N +1)  
+
+> τ
+
+− μτ,k ⋆τ be the query noise. These are independent standard Gaussian vectors, independent of the class centers. Expanding gives D
+
+ˆμτ,k ⋆τ − ˆμτ,k , x(N +1) 
+
+> τ
+
+E
+
+= S⋆
+
+N μτ,k ⋆τ − μτ,k , μτ,k ⋆τ + S⋆
+
+N μτ,k ⋆τ − μτ,k , z′
+
++
+
+√2S⋆
+
+N ⟨z, μτ,k ⋆τ ⟩ +
+
+√2S⋆
+
+N ⟨z, z′⟩.
+
+30 For the center term, apply the argument in part 2 with v := ek⋆τ − ek and w := ek⋆τ . Since 
+
+v⊤w = 1 , Lemma C.2 gives conditional mean ∥Σ∥2 
+
+> F
+
+/K on either determinant component. The Lipschitz constant is at most 2σ21 ∥v∥2∥w∥2 = 2 √2σ21 . Lemma C.1 and a union bound therefore give the first estimate below. Conditional Gaussian tails give the two mixed-term estimates, and the Gaussian inner-product tail bound gives the last estimate. Each of these four elementary estimates holds uniformly over τ ∈ [B] and k̸ = k⋆τ with failure probability at most δ/ 8:
+
+μτ,k ⋆τ − μτ,k , μτ,k ⋆τ − 1
+
+K ∥Σ∥2 
+
+> F
+
+≤ C σ21
+
+√K
+
+s
+
+log 
+
+ B2K2
+
+δ
+
+
+
+,
+
+μτ,k ⋆τ − μτ,k , z′ ≤ Cσ 1
+
+s
+
+log 
+
+ B2K2
+
+δ
+
+
+
+,
+
+|⟨ z, μτ,k ⋆τ ⟩| ≤ Cσ 1
+
+s
+
+log 
+
+ B2K2
+
+δ
+
+
+
+,
+
+|⟨ z, z′⟩| ≤ C√d log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+Combining these estimates gives, with probability at least 1 − δ/ 2, uniformly over the relevant indices, D
+
+ˆμτ,k ⋆τ − ˆμτ,k , x(N +1) 
+
+> τ
+
+E
+
+− S⋆
+
+N K ∥Σ∥2
+
+> F
+
+≤ C
+
+ S⋆σ21
+
+N √K + S⋆σ1
+
+N +
+
+√S⋆σ1
+
+N
+
+ s
+
+log 
+
+ B2K2
+
+δ
+
+
+
++ C
+
+√dS ⋆
+
+N log 
+
+ B2K2
+
+δ
+
+
+
+≤ C
+
+ S⋆σ21
+
+N √K + S⋆σ1
+
+N +
+
+√dS ⋆
+
+N
+
+
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+The last inequality uses S⋆ ≥ 1 and log( B2K2/δ ) > 1. The conditional estimates are uniform in the labels, so averaging over the labels preserves this guarantee. In particular, the failure probability is at most δ.6. Bound on |⟨ x(N +1)  
+
+> τ
+
+, x(N +1)   
+
+> τ′
+
+⟩| for τ̸ = τ ′.Write x(N +1)  
+
+> τ
+
+= μτ,k ⋆τ + zτ , where the noise vectors zτ ∼ N (0, Id) are independent across tasks and independent of the class centers. Then, 
+
+⟨x(N +1)  
+
+> τ
+
+, x(N +1)   
+
+> τ′
+
+⟩
+
+= ⟨μτ,k ⋆τ , μτ ′,k ⋆τ ′ ⟩ + ⟨μτ,k ⋆τ , zτ ′ ⟩
+
++ ⟨zτ , μτ ′,k ⋆τ ′ ⟩ + ⟨zτ , zτ ′ ⟩.
+
+Conditional on Uτ and Uτ ′ , the two class centers are independent random rotations of fixed vectors with norms at most σ1. Applying spherical concentration, conditional Gaussian concentration, and Gaussian inner-product concentration, followed by union bounds over the task and class indices, gives the following estimates. Each estimate holds uniformly over τ̸ = τ ′ with failure probability at most δ/ 8:
+
+|⟨ μτ,k ⋆τ , μτ ′,k ⋆τ ′ ⟩| ≤ C σ21
+
+√d
+
+s
+
+log 
+
+ B2K2
+
+δ
+
+
+
+,
+
+|⟨ μτ,k ⋆τ , zτ ′ ⟩| ≤ Cσ 1
+
+s
+
+log 
+
+ B2K2
+
+δ
+
+
+
+,
+
+|⟨ zτ , μτ ′,k ⋆τ ′ ⟩| ≤ Cσ 1
+
+s
+
+log 
+
+ B2K2
+
+δ
+
+
+
+,
+
+|⟨ zτ , zτ ′ ⟩| ≤ C
+
+"s 
+
+d log 
+
+ B2K2
+
+δ
+
+
+
++ log 
+
+ B2K2
+
+δ
+
+#
+
+.
+
+31 By a union bound, these four estimates hold simultaneously with probability at least 1 − δ/ 2.Since d ≥ 1 and log( B2K2/δ ) ≥ 1, the triangle inequality yields, uniformly over τ̸ = τ ′,
+
+|⟨ x(N +1)  
+
+> τ
+
+, x(N +1)   
+
+> τ′
+
+⟩| ≤ C
+
+ σ21
+
+√d + σ1 + √d
+
+
+
+log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+Each of the six conclusions has failure probability at most δ. A union bound therefore shows that all six hold simultaneously with probability at least 1 − 6δ. We now fix a single absolute constant C ≥ 1
+
+large enough that all six inequalities in Theorem D.1 hold with this same constant. Using N = KS ⋆, S⋆ ≥ 1, d ≥ K, and σ21 ≥ cσ d, define the fixed constant 
+
+c0 := C
+
+
+
+1 + c−1/2 
+
+> σ
+
++ c−1
+
+> σ
+
+
+
+.
+
+The preceding bounds then imply the following inequalities on the same event. For all distinct 
+
+τ, τ ′ ∈ [B] and all k1, k 2 ∈ [K],
+
+D
+
+ˆμτ,k ⋆τ − ˆμτ,k 1 , ˆμτ ′,k ⋆τ ′ − ˆμτ ′,k 2
+
+E
+
+≤ c0
+
+σ21
+
+K2√d log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+For all τ ∈ [B] and distinct k1, k 2 ∈ [K] \ { k⋆τ },
+
+ˆμτ,k ⋆τ − ˆμτ,k 1 , ˆμτ,k ⋆τ − ˆμτ,k 2 − 1
+
+K3 ∥Σ∥2 
+
+> F
+
+≤ dS⋆K2 + c0
+
+σ21
+
+K2√K log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+For all τ ∈ [B] and k ∈ [K] \ { k⋆τ },
+
+∥ ˆμτ,k ⋆τ − ˆμτ,k ∥22 − 2
+
+K3 ∥Σ∥2 
+
+> F
+
+≤ 2dS⋆K2 + c0
+
+σ21
+
+K2√K log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+For all distinct τ, τ ′ ∈ [B],
+
+|⟨ x(N +1)  
+
+> τ
+
+, x(N +1)   
+
+> τ′
+
+⟩| ≤ c0
+
+σ21
+
+√d log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+For all τ ∈ [B],
+
+∥x(N +1)  
+
+> τ
+
+∥22 − 1
+
+K ∥Σ∥2 
+
+> F
+
+≤ d + c0
+
+σ21
+
+√K log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+Finally, for all τ ∈ [B] and k ∈ [K] \ { k⋆τ },
+
+D
+
+ˆμτ,k ⋆τ − ˆμτ,k , x(N +1) 
+
+> τ
+
+E
+
+− 1
+
+K2 ∥Σ∥2 
+
+> F
+
+≤ c0
+
+σ21
+
+K√K log 
+
+ B2K2
+
+δ
+
+
+
+.
+
+The constant c0 depends only on the fixed assumption constant cσ and remains fixed throughout the subsequent analysis. 
+
+D.2 KKT Conditions and Bounds 
+
+The quantity of interest is Tr( WM M )/∥WM M ∥F , which is scale-invariant. We focus on establishing a lower bound for it. For convenience, let ατ,k ⋆τ = 0 . By the KKT conditions, the max-margin solution satisfies: 
+
+WM M =
+
+> B
+
+X 
+
+> τ=1
+> K
+
+X
+
+> k=1
+
+ατ,k ( ˆ μτ,k ⋆τ − ˆμτ,k )x(N +1) ⊤ 
+
+> τ
+
+.
+
+Hence, 
+
+Tr( WM M ) = Tr 
+
+X
+
+> τ,k
+
+ατ,k ( ˆ μτ,k ⋆τ − ˆμτ,k )x(N +1) ⊤
+
+> τ
+
+
+
+= X
+
+> τ,k
+
+ατ,k ⟨ ˆμτ,k ⋆τ − ˆμτ,k , x(N +1)  
+
+> τ
+
+⟩.
+
+32 Recall the last part of Theorem D.1, 
+
+⟨ ˆμτ,k ⋆τ − ˆμτ,k , x(N +1)  
+
+> τ
+
+⟩ ≥ 1
+
+K2 ∥Σ∥2 
+
+> F
+
+− c0
+
+σ21
+
+K√K log 
+
+ B2K2
+
+δ
+
+
+
+= σ21
+
+K2
+
+
+
+sr( Σ) − c0
+
+√K log 
+
+ B2K2
+
+δ
+
+ 
+
+.
+
+From Assumption 2.2 and 2.4, we can obtain 
+
+Tr( WM M ) = Ω 
+
+ σ21
+
+K
+
+X
+
+> τ,k
+
+ατ,k 
+
+ .
+
+By feasibility of WM M , for every q ∈ [B] and s ∈ [K] \ { k⋆q },
+
+1 ≤ ( ˆ μq,k ⋆q − ˆμq,s )⊤
+
+> B
+
+X 
+
+> τ=1
+> K
+
+X
+
+> k=1
+
+ατ,k ( ˆ μτ,k ⋆τ − ˆμτ,k )x(N +1) ⊤ 
+
+> τ
+
+x(N +1) 
+
+> q
+
+= αq,s ∥ ˆμq,k ⋆q − ˆμq,s ∥22∥x(N +1)  
+
+> q
+
+∥22 + X 
+
+> k̸=s
+
+αq,k 
+
+D
+
+ˆμq,k ⋆q − ˆμq,s , ˆμq,k ⋆q − ˆμq,k 
+
+E
+
+∥x(N +1)  
+
+> q
+
+∥22
+
++ X 
+
+> τ̸=qK
+
+X
+
+> k=1
+
+ατ,k 
+
+D
+
+ˆμq,k ⋆q − ˆμq,s , ˆμτ,k ⋆τ − ˆμτ,k 
+
+E D 
+
+x(N +1)  
+
+> τ
+
+, x(N +1) 
+
+> q
+
+E
+
+.
+
+Averaging over the B(K − 1) valid task-class pairs (q, s ) yields 
+
+1 ≤ 1
+
+B(K − 1) 
+
+X 
+
+> q∈[B]
+> s∈[K]\{ k⋆q}
+
+αq,s ∥ ˆμq,k ⋆q − ˆμq,s ∥22∥x(N +1)  
+
+> q
+
+∥22
+
+| {z }
+
+> (1)
+
++ 1
+
+B(K − 1) 
+
+X 
+
+> q∈[B]
+> s∈[K]\{ k⋆q}
+
+X 
+
+> k̸=s
+
+αq,k 
+
+D
+
+ˆμq,k ⋆q − ˆμq,s , ˆμq,k ⋆q − ˆμq,k 
+
+E
+
+∥x(N +1)  
+
+> q
+
+∥22
+
+| {z }
+
+> (2)
+
++ 1
+
+B(K − 1) 
+
+X 
+
+> q∈[B]
+> s∈[K]\{ k⋆q}
+
+X 
+
+> τ̸=qK
+
+X
+
+> k=1
+
+ατ,k 
+
+D
+
+ˆμq,k ⋆q − ˆμq,s , ˆμτ,k ⋆τ − ˆμτ,k 
+
+E D 
+
+x(N +1)  
+
+> τ
+
+, x(N +1) 
+
+> q
+
+E| {z }
+
+> (3)
+
+.
+
+We next derive uniform upper bounds on the three products (1) , (2) , and (3) using the simplified concentration bounds following Theorem D.1. 1. Bounds on (1) and (2) .We bound both products using the norm estimates and Cauchy–Schwarz. By the simplified concentration bounds, sr( Σ) ≤ K, σ21 ≥ cσ d, and S⋆ ≥ 1, for every τ ∈ [B] and k̸ = k⋆τ ,
+
+∥ ˆμτ,k ⋆τ − ˆμτ,k ∥22
+
+≤ σ21
+
+K3
+
+
+
+2 sr( Σ) + 2dK S⋆σ21
+
++ c0
+
+√K log 
+
+ B2K2
+
+δ
+
+ 
+
+≤ σ21
+
+K2
+
+
+
+2 + 2
+
+cσ
+
++ c0
+
+√K log 
+
+ B2K2
+
+δ
+
+ 
+
+.
+
+Likewise, for every τ ∈ [B],
+
+∥x(N +1)  
+
+> τ
+
+∥22
+
+≤ σ21
+
+K
+
+
+
+sr( Σ) + dK σ21
+
++ c0
+
+√K log 
+
+ B2K2
+
+δ
+
+ 
+
+≤ σ21
+
+
+
+1 + 1
+
+cσ
+
++ c0
+
+√K log 
+
+ B2K2
+
+δ
+
+ 
+
+.
+
+33 Therefore, for all k1, k 2 ∈ [K] \ { k⋆τ }, including k1 = k2, Cauchy–Schwarz gives 
+
+ˆμτ,k ⋆τ − ˆμτ,k 1 , ˆμτ,k ⋆τ − ˆμτ,k 2 ∥x(N +1)  
+
+> τ
+
+∥22
+
+≤ ∥ ˆμτ,k ⋆τ − ˆμτ,k 1 ∥2∥ ˆμτ,k ⋆τ − ˆμτ,k 2 ∥2∥x(N +1)  
+
+> τ
+
+∥22
+
+≤ σ41
+
+K2
+
+
+
+2 + 2
+
+cσ
+
++ c0
+
+√K log 
+
+ B2K2
+
+δ
+
+  
+
+1 + 1
+
+cσ
+
++ c0
+
+√K log 
+
+ B2K2
+
+δ
+
+ 
+
+.
+
+This provides a common upper bound for (1) and the absolute value of (2) . Define the fixed constants A1 := 2(1 + c−1 
+
+> σ
+
+)2 and A2 := 3(1 + c−1 
+
+> σ
+
+). Expanding the preceding product gives the following common upper bound for (1) and the absolute value of (2) :
+
+σ41
+
+K2
+
+
+
+A1 + A2c0
+
+√K log 
+
+ B2K2
+
+δ
+
+
+
++ c20
+
+K log 2
+
+ B2K2
+
+δ
+
+ 
+
+.
+
+2. Bound of (3). For τ̸ = τ ′, the cross-task concentration bounds give 
+
+D
+
+ˆμτ,k ⋆τ − ˆμτ,k 1 , ˆμτ ′,k ⋆τ ′ − ˆμτ ′,k 2
+
+E D
+
+x(N +1)  
+
+> τ
+
+, x(N +1)  
+
+> τ′
+
+E
+
+≤ c20
+
+σ41
+
+dK 2 log 2
+
+ B2K2
+
+δ
+
+
+
+.
+
+This bounds the absolute value of (3) .Each multiplier ατ,k with k̸ = k⋆τ appears once in (1) , K − 2 times in (2) , and (B − 1)( K − 1) times in (3) . Combining these contributions and using (B − 1) /B ≤ 1 yields 
+
+1 ≤
+
+X
+
+> τ,k
+
+ατ,k 
+
+ σ41
+
+dK 2
+
+"
+
+dB
+
+
+
+A1 + A2c0
+
+√K log 
+
+ B2K2
+
+δ
+
+
+
++ c20
+
+K log 2
+
+ B2K2
+
+δ
+
+ 
+
++ B − 1
+
+B c20 log 2
+
+ B2K2
+
+δ
+
+#
+
+≤
+
+X
+
+> τ,k
+
+ατ,k 
+
+ σ41 ξdK (K − 1) .
+
+where we define 
+
+ξ := dB A1 + dB√K A2c0 log 
+
+ B2K2
+
+δ
+
+
+
++ c20
+
+
+
+1 + dBK 
+
+
+
+log 2
+
+ B2K2
+
+δ
+
+
+
+.
+
+Therefore, 
+
+X
+
+> τ,k
+
+ατ,k ≥ dK (K − 1) 
+
+σ41 ξ , Tr( WM M ) = Ω 
+
+ dK σ21 ξ
+
+
+
+.
+
+We can observe that ξ = O
+
+ dB ∨ log 2  B2K2
+
+> δ
+
+ 
+
+. Since ⟨ ˆμτ,k ⋆τ − ˆμτ,k , x(N +1)  
+
+> τ
+
+⟩ ≥
+
+> σ21
+> K
+
+
+
+cs − c0√K log 
+
+ B2K2
+
+> δ
+
+ 
+
+, we can easily verify that W0 = Kσ21    
+
+> 
+> cs−c0√Klog
+> B2K2
+> δ
+> 
+
+Id satisfies the condition of the max-margin problem. Hence, 
+
+∥WM M ∥F ≤ ∥ W0∥F = O K√dσ21
+
+!
+
+.
+
+Therefore, Tr( WM M )/∥WM M ∥F = Ω( √dξ −1).34 E Proof of Theorem 3.1 
+
+For notational simplicity, denote the max-margin solution by W . Our goal is to upper bound 
+
+P   ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) . Note that ˆμkd
+
+= SM μk + √SM zk where the zk are i.i.d. Gaussian random vectors from N (0 , Id). Hence, 
+
+MS ( ˆ μk − ˆμk⋆ )⊤W x (M +1) = μk − μk⋆ +
+
+r 2
+
+S z
+
+!⊤
+
+W (μk⋆ + z′)= ( μk − μk⋆ )⊤W μ k⋆ + ( μk − μk⋆ )⊤W z ′ +
+
+r 2
+
+S z⊤W μ k⋆ +
+
+r 2
+
+S z⊤W z ′.
+
+Therefore, 
+
+ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) 
+
+⇔ − (μk − μk⋆ )⊤W μ k⋆ < (μk − μk⋆ )⊤W z ′ +
+
+r 2
+
+S z⊤W μ k⋆ +
+
+r 2
+
+S z⊤W z ′.
+
+Remark E.1. For any t > 0, and random variables X1, X2, X3, and X4,
+
+P (−X1 < X2 + X3 + X4) ≤ P
+
+
+
+−X1 < t ∪ | X2| ≥ t
+
+4 ∪ | X3| ≥ t
+
+4 ∪ | X4| ≥ t
+
+4
+
+
+
+≤ P (X1 > −t) + P(|X2| ≥ t
+
+4 ) + P(|X3| ≥ t
+
+4 ) + P(|X4| ≥ t
+
+4 )
+
+By Remark E.1, 
+
+P
+
+
+
+ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) 
+
+≤ P
+
+
+
+(μk − μk⋆ )⊤W μ k⋆ ≥ − Tr( W )2dK ∥Λ∥2
+
+> F
+
+
+
++ P
+
+
+
+|(μk − μk⋆ )⊤W z ′| ≥ Tr( W )8dK ∥Λ∥2
+
+> F
+
+
+
++ P
+
+r 2
+
+S |z⊤W μ k⋆ | ≥ Tr( W )8dK ∥Λ∥2
+
+> F
+
+!
+
++ P
+
+r 2
+
+S |z⊤W z ′| ≥ Tr( W )8dK ∥Λ∥2
+
+> F
+
+!
+
+.
+
+Applying Lemma C.2, we can obtain: 
+
+E (μk − μk⋆ )⊤W μ k⋆
+
+ = − Tr( W )
+
+dK ∥Λ∥2 
+
+> F
+
+.
+
+We can re-write 
+
+P
+
+
+
+(μk − μk⋆ )⊤W μ k⋆ ≥ − Tr( W )2dK ∥Λ∥2
+
+> F
+
+
+
+= P
+
+
+
+(μk − μk⋆ )⊤W μ k⋆ ≥ E (μk − μk⋆ )⊤W μ k⋆
+
+ + Tr( W )2dK ∥Λ∥2
+
+> F
+
+
+
+.
+
+Therefore, by applying Lemma C.5, 
+
+P
+
+
+
+(μk − μk⋆ )⊤W μ k⋆ ≥ − Tr( W )2dK ∥Λ∥2
+
+> F
+
+
+
+≤ C exp 
+
+
+
+−c′ min 
+
+ Tr( W )2 sr( Λ)2
+
+∥W ∥2 
+
+> F
+
+K2 , Tr( W ) sr( Λ)
+
+∥W ∥F K
+
+ 
+
++ exp 
+
+
+
+− c′ sr( Λ)2
+
+K
+
+
+
+.
+
+Using the fact that Tr( W )  
+
+> ∥W∥F
+
+= Ω 
+
+√dξ −1
+
+
+
+, we obtain the following upper bound: 
+
+C exp −c d sr( Λ)
+
+ξ2K ∧√dξ ∧ sr( Λ)
+
+!
+
+· sr( Λ)
+
+K
+
+!
+
+.
+
+35 The last three terms can be bounded by 
+
+P
+
+
+
+|(μk − μk⋆ )⊤W z ′| ≥ Tr( W )8dK ∥Λ∥2
+
+> F
+
+
+
+≤ 2 exp 
+
+
+
+− cλ 1 sr( Λ)
+
+ξK 
+
+
+
+,
+
+P
+
+r 2
+
+S |z⊤W μ k⋆ | ≥ Tr( W )8dK ∥Λ∥2
+
+> F
+
+!
+
+≤ 2 exp − c√Sλ 1 sr( Λ)
+
+ξK 
+
+!
+
+,
+
+P
+
+r 2
+
+S |z⊤W z ′| ≥ Tr( W )8dK ∥Λ∥2
+
+> F
+
+!
+
+≤ 2 exp − c√S∥Λ∥2
+
+> F
+
+ξK √d
+
+!
+
+.
+
+To sum up, 
+
+P
+
+
+
+ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) 
+
+≤ C exp −c d sr( Λ)
+
+ξ2K ∧√dξ ∧ sr( Λ)
+
+!
+
+· sr( Λ)
+
+K
+
+!
+
++ 6 exp 
+
+−c
+
+ λ1 sr( Λ)
+
+ξK ∧
+
+s
+
+S∥Λ∥4
+
+> F
+
+dξ 2K2
+
+ .
+
+36 F Proof of Theorem 3.3 
+
+Recall that Sk is the number of samples for a corresponding cluster k, and recall that ˆμkd
+
+= Sk 
+
+> M
+
+μk + 
+
+> √Sk
+> M
+
+zk. We want to derive the upper bound of the failure probability, that is 
+
+P
+
+
+
+ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) 
+
+under the max-margin solution W . Therefore, the condition ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) is equivalent to 
+
+−(Skμk − Sk⋆ μk⋆ )⊤W μ k⋆ < (Skμk − Sk⋆ μk⋆ )⊤W z ′ + pSk + Sk⋆ z⊤W μ k⋆
+
++ pSk + Sk⋆ z⊤W z ′.
+
+By Lemma C.2, 
+
+E (Skμk − Sk⋆ μk⋆ )⊤W μ k⋆
+
+ = − Sk⋆ Tr( W )
+
+dK ∥Λ∥2 
+
+> F
+
+.
+
+Therefore, 
+
+P
+
+
+
+ˆμ⊤ 
+
+> k
+
+W x (M +1) > ˆμ⊤ 
+
+> k⋆
+
+W x (M +1) 
+
+≤ P
+
+
+
+(Skμk − Sk⋆ μk⋆ )⊤W μ k⋆ ≥ − Sk⋆ Tr( W )2dK ∥Λ∥2
+
+> F
+
+
+
++ P
+
+
+
+|(Skμk − Sk⋆ μk⋆ )⊤W z ′| ≥ Sk⋆ Tr( W )8dK ∥Λ∥2
+
+> F
+
+
+
++ P
+
+
+
+|pSk + Sk⋆ z⊤W μ k⋆ | ≥ Sk⋆ Tr( W )8dK ∥Λ∥2
+
+> F
+
+
+
++ P
+
+
+
+|pSk + Sk⋆ z⊤W z ′| ≥ Sk⋆ Tr( W )8dK ∥Λ∥2
+
+> F
+
+
+
+.
+
+For the first term, define X1(U , V ) := (Skμk − Sk⋆ μk⋆ )⊤W μ k⋆ = (Skek −
+
+Sk⋆ ek⋆ )⊤U ΛV ⊤W V Λ⊤U ⊤ek⋆ .
+
+P (X1(U , V ) ≥ EX1(U , V ) + t)
+
+≤ P
+
+
+
+X1(U , V ) ≥ EV X1(U , V ) + t
+
+2
+
+
+
++ P
+
+
+
+EV X1(U , V ) ≥ EX1(U , V ) + t
+
+2
+
+
+
+.
+
+By Lemma 4.2, 
+
+P
+
+
+
+X1(U , V ) ≥ EV X1(U , V ) + t
+
+2 | U
+
+
+
+≤ C exp 
+
+
+
+−c min 
+
+ d2t2
+
+∥Skμk − Sk⋆ μk⋆ ∥2∥μk⋆ ∥2∥W ∥2
+
+> F
+
+, dt 
+
+∥Skμk − Sk⋆ μk⋆ ∥∥ μk⋆ ∥∥ W ∥
+
+ 
+
+≤ C exp −c min d2t2
+
+(S2 
+
+> k
+
++ S2 
+
+> k⋆
+
+)λ41∥W ∥2
+
+> F
+
+, dt 
+
+pS2 
+
+> k
+
++ S2 
+
+> k⋆
+
+λ21∥W ∥
+
+!! 
+
+.
+
+Note that EV X1(U , V ) = Tr( W ) 
+
+> d
+
+(Skek − Sk⋆ ek⋆ )⊤U ΛΛ ⊤U ⊤ek⋆ has a Lipschitz constant which is upper bounded by 2pS2 
+
+> k
+
++ S2  
+
+> k⋆
+> Tr( W)
+> d
+
+λ21; hence, 
+
+P
+
+
+
+EV X1(U , V ) ≥ EX1(U , V ) + t
+
+2
+
+
+
+≤ exp 
+
+
+
+−c d2Kt 2
+
+4( S2 
+
+> k
+
++ S2 
+
+> k⋆
+
+)λ41 Tr( W )2
+
+
+
+.
+
+Let t = Sk⋆ Tr( W )2dK ∥Λ∥2 
+
+> F
+
+. Using Tr( W )  
+
+> ∥W∥F
+
+= Ω 
+
+√dξ −1
+
+
+
+, we obtain the following concentration bound for the first term: 
+
+P (X1(U , V ) ≥ EX1(U , V ) + t)
+
+≤ C exp −c Sk⋆ d sr( Λ)
+
+pS2 
+
+> k
+
++ S2 
+
+> k⋆
+
+ξ2K ∧√dξ ∧ Sk⋆ sr( Λ)
+
+pS2 
+
+> k
+
++ S2
+
+> k⋆
+
+!
+
+· Sk⋆ sr( Λ)
+
+pS2 
+
+> k
+
++ S2 
+
+> k⋆
+
+K
+
+!
+
+37 for some constants C, c > 0. For the other terms, 
+
+P  |(Skμk − Sk⋆ μk⋆ )⊤W z ′| ≥ t ≤ 2 exp − ct √d
+
+pS2 
+
+> k
+
++ S2 
+
+> k⋆
+
+λ1∥W ∥F
+
+!
+
+,
+
+P
+
+
+
+|pSk + Sk⋆ z⊤W μ k⋆ | ≥ t
+
+
+
+≤ 2 exp − ct √d
+
+√Sk + Sk⋆ λ1∥W ∥F
+
+!
+
+,
+
+P
+
+
+
+|pSk + Sk⋆ z⊤W z ′| ≥ t
+
+
+
+≤ 2 exp 
+
+
+
+− ct 
+
+√Sk + Sk⋆ ∥W ∥F
+
+
+
+.
+
+Substituting t = Sk⋆ Tr( W )8dK ∥Λ∥2 
+
+> F
+
+gives the following bound on the sum of the last three terms: 
+
+6 exp −c Sk⋆ λ1 sr( Λ)
+
+pS2 
+
+> k
+
++ S2 
+
+> k⋆
+
+ξK ∧ Sk⋆
+
+√Sk + Sk⋆
+
+· ∥Λ∥2
+
+> F
+
+√dξK 
+
+!! 
+
+.
+
+38 G Experiment Details 
+
+We perform experiments using NVIDIA GeForce RTX 3090 GPUs. 
+
+G.1 Linear and Nonlinear Transformers under Our Data Distribution 
+
+We conduct experiments on in-context multiclass classification using synthetic data generated accord-ing to Definition 2.1. We consider an input dimension of d = 20 and K ∈ { 5, 10 } classes. We evaluate both the linear self-attention model studied in our theory and nonlinear Transformers. For the linear model, we use the parameterization in Section 2.1, fixing the label-readout block 
+
+W V⋆ = [0 K×d IK ] and directly training W . The nonlinear models use 2 attention heads and a model dimension of 128, without positional encoding. We vary their depth across 1, 3, and 5 layers. Each layer contains a feedforward network with hidden dimension 512, GELU activations, and dropout with rate 0.1. For training, we use a batch size of 128 and train for 10,000 steps using the AdamW optimizer with a learning rate of 10 −4. The singular values of the training class-center matrix are set to 
+
+(σ1, . . . , σ K ) = 
+
+√20 (2 , √2, √2, √2, √2) , K = 5 ,√20 (2 , 2, 2, 1.5, 1.5, 1.5, 1.5, 1, 1, 1) , K = 10 .
+
+These choices yield stable ranks of 3 and 6, respectively, consistent with Assumption 2.2. The noise is sampled from N (0 , I d), and each training prompt contains 10 demonstrations per class. For evaluation, we vary the stable rank while fixing the squared Frobenius norm of the class-center matrix to 120 for K = 5 and 480 for K = 10 . Given a target stable rank r, we set 
+
+λ21 = ∥Λ∥2
+
+> F
+
+r , λ2 
+
+> j
+
+= ∥Λ∥2 
+
+> F
+
+− λ21
+
+K − 1 , j = 2 , . . . , K. 
+
+For K = 5 , the stable rank ranges from 1.5 to 3.5 in increments of 0.5; for K = 10 , it ranges from 1.5 to 6 with the same increment. Each evaluation consists of 1,000 test queries, and results are averaged over 10 independent runs with different random seeds. We evaluate different degrees of label imbalance using the allocation patterns in Table 4. Table 4: Label allocation patterns for different numbers of classes K. Each pattern specifies the number of demonstrations per class in the test prompt. 
+
+Pattern K = 5 K = 10 
+
+Pattern 1 [3,3,3,3,3] [3,3,3,3,3,3,3,3,3,3] Pattern 2 [4,3,3,3,2] [4,4,4,3,3,3,3,2,2,2] Pattern 3 [5,4,3,2,1] [6,5,4,4,3,3,2,1,1,1] Pattern 4 [6,4,2,2,1] [8,5,4,3,3,2,2,1,1,1] Pattern 5 [7,3,2,2,1] [9,6,4,3,2,2,1,1,1,1] For imbalanced prompts, the query label is sampled from the bottom 3 classes for K = 5 and the bottom 7 classes for K = 10 , ranked by their demonstration counts. For example, under Pattern 3 with K = 5 , the query label is selected from the classes with 3, 2, or 1 demonstrations. Figure 2 shows classification accuracy as a function of stable rank for the linear model and nonlinear Transformers. The linear-model results examine the predictor analyzed in our theory, while the nonlinear-model results assess whether similar trends persist in more expressive architectures. Across these models, accuracy generally improves with stable rank, while more severe imbalance reduces performance on minority-class queries. These observations qualitatively support our generalization analysis; the use of finite-step AdamW training does not directly test the asymptotic gradient-descent characterization. 39 Results                     
+
+> (a) K= 5 , linear self-attention (b) K= 10 , linear self-attention
+> (c) K= 5 , 1 layer (d) K= 10 , 1 layer
+> (e) K= 5 , 3 layers (f) K= 10 , 3 layers
+> (g) K= 5 , 5 layers (h) K= 10 , 5 layers
+
+Figure 2: Classification accuracy versus stable rank under different label allocation patterns. The first row shows linear self-attention; the remaining rows show nonlinear Transformers with 1, 3, and 5 layers. Shaded bands indicate one standard deviation across runs. 40 G.1.1 Additional discussions on Linear Attention vs (Softmax) Transformer 
+
+We examine the learned attention matrices in the K = 10 experiments described above. For the one-layer linear attention model, we visualize the learned WKQ in Figure 3. 
+
+Figure 3: Heatmap of WKQ for linear attention after training In linear attention, we empirically observe a concentration of positive entries along the diagonal. Our theoretical analysis establishes a lower bound on the trace-to-Frobenius ratio of the max-margin solution (Section D.2). We observe a qualitatively similar pattern in nonlinear Transformers, where at least one attention head in each layer exhibits predominantly positive diagonal entries (Figure 4). These observations motivate the following conditional analysis, although the heatmaps alone do not establish the corresponding trace-to-Frobenius bound for nonlinear models. Consider a simplified single-head softmax attention model with the same fixed label readout and context-only attention mask as in our linear model. We absorb the attention temperature into W and take W to be fixed independently of the new test task, with Tr( W ) > 0. To isolate the interaction between class geometry and label allocation, we consider the noiseless setting x(j) = μk(j) and 
+
+x(M +1) = μk⋆ . The class-k output is then 
+
+ˆyk = 1
+
+M
+
+P 
+
+> j∈C k
+
+exp  x(j)⊤W x (M +1) PMj=1 exp  x(j)⊤W x (M +1) 
+
+= 1
+
+MSk exp  μ⊤ 
+
+> k
+
+W μ k⋆
+
+PKℓ=1 Sℓ exp  μ⊤ 
+
+> ℓ
+
+W μ k⋆
+
+ .
+
+Since the denominator is shared across classes, prediction is equivalent to maximizing 
+
+μ⊤ 
+
+> k
+
+W μ k⋆ + log Sk.
+
+Thus, label imbalance contributes an additive term to the log-score. In particular, the correct class outranks class k if and only if 
+
+μ⊤ 
+
+> k⋆
+
+W μ k⋆ − μ⊤ 
+
+> k
+
+W μ k⋆ > log 
+
+ Sk
+
+Sk⋆
+
+
+
+.
+
+This illustrates how a geometric margin can counteract the count advantage of a majority class. For a competing class k̸ = k⋆, our class-center generation process gives 
+
+E (μk − μk⋆ )⊤W μ k⋆
+
+ = − Tr( W )
+
+dK ∥Λ∥2 
+
+> F
+
+.
+
+Consequently, 
+
+P(ˆ yk ≥ ˆyk⋆ )= P
+
+
+
+(μk − μk⋆ )⊤W μ k⋆ ≥ log 
+
+ Sk⋆
+
+Sk
+
+ 
+
+= P
+
+
+
+(μk − μk⋆ )⊤W μ k⋆ − E (μk − μk⋆ )⊤W μ k⋆
+
+ ≥ (1 + ϕk,k ⋆ ) Tr( W )
+
+dK ∥Λ∥2
+
+> F
+
+
+
+,
+
+41 where 
+
+ϕk,k ⋆ := dK 
+
+Tr( W )∥Λ∥2
+
+> F
+
+log 
+
+ Sk⋆
+
+Sk
+
+
+
+.
+
+For fixed W and Λ, a smaller ϕk,k ⋆ corresponds to a larger count advantage for the competing class. We assume ϕk,k ⋆ > −1, ensuring that the threshold lies above the mean and that an upper-tail concentration bound is informative. Applying the same class-center concentration argument gives 
+
+P(ˆ yk ≥ ˆyk⋆ ) ≤ C exp 
+
+
+
+−c min 
+
+ Tr( W )2(1 + ϕk,k ⋆ )2 sr( Λ)2
+
+∥W ∥2 
+
+> F
+
+K2 , Tr( W )(1 + ϕk,k ⋆ ) sr( Λ)
+
+∥W ∥F K
+
+ 
+
++ exp 
+
+
+
+− c′(1 + ϕk,k ⋆ )2 sr( Λ)2
+
+K
+
+
+
+.
+
+Motivated by the property established for the linear model, suppose additionally that 
+
+Tr( W )
+
+∥W ∥F
+
+≥ c0
+
+√dξ
+
+for an absolute constant c0 > 0. Then, after adjusting absolute constants, the preceding bound implies 
+
+P(ˆ yk ≥ ˆyk⋆ )
+
+≤ C exp −c d(1 + ϕk,k ⋆ ) sr( Λ)
+
+ξ2K ∧√dξ ∧ (1 + ϕk,k ⋆ ) sr( Λ)
+
+!
+
+(1 + ϕk,k ⋆ ) sr( Λ)
+
+K
+
+!
+
+.
+
+This conditional bound shows how the spectrum of the class-center matrix and the number of examples from each class together affect classification in the noiseless softmax model. With the other quantities fixed, a higher stable rank gives a tighter error bound and can offset a smaller imbalance factor. This may help explain the trends we observe in our nonlinear experiments. Two questions remain open: whether softmax training yields the assumed trace-to-Frobenius bound and whether the analysis extends to Transformers with noisy inputs, multiple heads, and multiple layers. 42 Figure 4: Heatmaps of WKQ for each layer and attention head. Each row corresponds to a layer, and each column corresponds to a head. These heatmaps suggest that a similar pattern also emerges in softmax attention, beyond the linear attention setting considered in our analysis. 43 G.1.2 Controlling Minimum Class Separation 
+
+Prior work on multiclass GMMs identifies the minimum pairwise class-center distance as a key quantity governing recovery performance [Giraud and Verzelen, 2019]. In our original experiments in Appendix G.1, we vary the stable rank of the class-center matrix while fixing its Frobenius norm. However, this does not necessarily control the minimum pairwise distance, raising the question of whether changes in minimum separation alone can explain the observed accuracy trend. To address this question, we conduct an additional experiment in which every task is normalized to have the same minimum pairwise class-center distance while retaining its target stable rank. This allows us to examine whether the relationship between stable rank and accuracy persists after controlling for minimum separation. 
+
+Data generation with fixed minimum distance. Following Appendix G.1, we construct a singular-value matrix Λr for each target stable rank r ∈ (1 , K ]. For a fixed initial Frobenius norm F0 > 0, its singular values satisfy 
+
+
+
+λ(r)1
+
+2
+
+= F 20
+
+r ,
+
+
+
+λ(r)
+
+> k
+
+2
+
+= F 20 (r − 1) 
+
+r(K − 1) , k = 2 , . . . , K. 
+
+For each task τ , we independently sample Haar-distributed orthogonal matrices Uτ and Vτ and form 
+
+M (0)  
+
+> τ,r
+
+= Uτ Λr V ⊤ 
+
+> τ
+
+.
+
+Let (μ(0) 
+
+> τ,r,k
+
+)⊤ denote the k-th row of M (0)  
+
+> τ,r
+
+. We define 
+
+∆(0)  
+
+> τ,r
+
+:= min   
+
+> k̸=ℓ
+
+μ(0)  
+
+> τ,r,k
+
+− μ(0)  
+
+> τ,r,ℓ 2
+
+.
+
+We then rescale each task separately to a common target distance ∆0 > 0:
+
+cτ,r := ∆0
+
+∆(0) 
+
+> τ,r
+
+, fMτ,r := cτ,r M (0)  
+
+> τ,r
+
+.
+
+This ensures that every task has the same minimum pairwise class-center distance while preserving its target stable rank: 
+
+min   
+
+> k̸=ℓ
+
+∥ eμτ,r,k − eμτ,r,ℓ ∥2 = ∆ 0, sr( fMτ,r ) = sr( M (0)  
+
+> τ,r
+
+) = r. 
+
+Finally, inputs are generated as in Appendix G.1: 
+
+x(j) 
+
+> τ
+
+= fM ⊤ 
+
+> τ,r
+
+y(j) 
+
+> τ
+
++ z(j) 
+
+> τ
+
+, z(j) 
+
+> τ
+
+∼ N (0, Id).
+
+Thus, the minimum class separation and noise distribution are held fixed across stable-rank settings. The Frobenius norm after normalization is allowed to vary. 
+
+Results. We evaluate a one-layer linear self-attention model and softmax Transformers with L ∈{1, 3, 5} layers for K ∈ { 5, 10 }. For each class count, we consider five label-allocation patterns ranging from balanced to strongly imbalanced, keeping the total number of demonstrations fixed at 15 for K = 5 and 30 for K = 10 . For each class count K, we use a common target minimum distance 
+
+∆0 across all tasks and stable-rank settings. Specifically, ∆20 = 48 for K = 5 and ∆20 = 96 for 
+
+K = 10 . These values satisfy ∆20 = 2 F 20 /K , where the squared Frobenius norm before normalization is F 20 = 120 and F 20 = 480 , respectively. Each configuration is evaluated on 1,000 examples per seed, and the results are averaged over 10 random seeds. Figures 5 and 6 present the results, with each legend specifying the number of demonstrations from each class. Lines show mean accuracy over 10 random seeds, and shaded regions indicate one standard deviation. The results exhibit the same qualitative trend as our original experiments in Appendix G.1: accuracy generally improves with stable rank under both balanced and imbalanced label allocations. This trend is observed in both linear self-attention and softmax Transformers, even when the minimum pairwise class-center distance is held fixed. Minimum pairwise class separation plays a central role in classical error bounds for multiclass GMMs. When a Transformer solves this classification problem in context, it uses a matrix W learned across 44 training tasks to compare the query with demonstrations from a new task. In the linear attention model we analyze, aggregating the bilinear terms x⊤ 
+
+> i
+
+W x q by class yields the score ˆμ⊤ 
+
+> k
+
+W x q , where 
+
+ˆμk is computed from the current prompt . Our concentration bound for the difference between two such scores depends on the spectrum of the class-center matrix through quantities such as stable rank. In our additional experiments, accuracy generally improves with stable rank for both linear attention and softmax Transformers even when the minimum pairwise class-center distance is held fixed. This suggests that spectral geometry helps explain in-context classification performance beyond what minimum separation alone can capture. 45 Figure 5: Accuracy versus stable rank with fixed minimum pairwise class-center distance for K = 5 .The panels show one-layer linear self-attention (top left) and softmax Transformers with one (top right), three (bottom left), and five (bottom right) layers. 
+
+Figure 6: Accuracy versus stable rank with fixed minimum pairwise class-center distance for K = 10 .The panels show one-layer linear self-attention (top left) and softmax Transformers with one (top right), three (bottom left), and five (bottom right) layers. 46 G.2 Pre-trained LLMs for WordNet-based Word Classification 
+
+We further conduct experiments on real-world natural language datasets. We construct a multiclass classification task based on WordNet [Miller, 1995], defining a word-to-label mapping via hypernyms (e.g., lion → animal). Since WordNet is organized as a tree, we collect words by restricting the hyponym depth to at most 2 from each hypernym. We sample multiple 7-class subsets from a pool of 13 semantic classes (action, animal, food, group, location, object, person, plant, process, property, relation, state, substance), and evaluate performance across diverse class combinations. For each subset, we extract token embeddings from the model’s input layer, group them by label, and average them to obtain class cluster center vectors. Stacking these vectors and centering the rows forms a matrix, whose geometry is quantified via the stable rank. We then examine how this geometric property relates to downstream ICL performance. To control for the correlation between the Frobenius norm and stable rank, we restrict sampled class subsets to those within one standard deviation of the empirical mean, thereby isolating the effect of stable rank from magnitude variations. We conduct experiments using the following three pre-trained LLMs: Llama-3.2-1B-Instruct ,
+
+Qwen2.5-3B-Instruct , and Phi-3-mini-4k-instruct . Note that, since embeddings differ across models, the class-center matrix may vary even for the same combination. Prompts consist of (word → label) demonstrations followed by a query (word →), with disjoint query sets and shuffled ordering in order to mitigate positional biases such as recency effects. For each prompt, we sample a fixed number of demonstrations per class according to predefined label allocation patterns: Pattern 1 (balanced) [5, 5, 5, 5, 5, 5, 5], Pattern 2 (imbalanced) [9, 8, 6, 5, 4, 2, 1], and Pattern 3 (imbalanced) [12, 9, 6, 4, 2, 1, 1]. In addition, even within the same class subset, we reshuffle the label-to-class assignments for each query, resulting in diverse prompt configurations. To evaluate the imbalanced-label scenario, the query label is preferentially selected from the bottom-5 classes (i.e., those with the fewest demonstrations) in the current prompt. For example, under Pattern 3, we allocate demonstrations as follows: food (12), location (9), object (6), plant (4), property (2), relation (1), and state (1). The query word is then sampled from the bottom-5 classes: object, plant, property, relation, and state. We perform classification using constrained decoding, restricting the output space to valid label token sequences to prevent predictions outside the label set. We sample 500 class combinations, and for each combination and label-allocation pattern, we measure accuracy over 200 prompts, analyzing the relationship between stable rank and classification accuracy. The plots below show scatter plots of stable rank versus accuracy over 500 combinations, together with linear fits and binned averages. We also present analogous plots for each pattern, illustrating the differences across patterns using scatter plots with linear fits and binning. The bin plot below shows the mean and the 1-sigma interval. 47 Results on Llama 
+
+(a) Llama Pattern 1 
+
+(b) Llama Pattern 2 
+
+(c) Llama Pattern 3 
+
+48 (a) Llama Difference between Patterns 1 and 2 
+
+(b) Llama Difference between Patterns 1 and 3 
+
+49 Results on Qwen 
+
+(a) Qwen Pattern 1 
+
+(b) Qwen Pattern 2 
+
+(c) Qwen Pattern 3 
+
+50 (a) Qwen Difference between Patterns 1 and 2 
+
+(b) Qwen Difference between Patterns 1 and 3 
+
+51 Results on Phi-3 
+
+(a) Phi-3 Pattern 1 
+
+(b) Phi-3 Pattern 2 
+
+(c) Phi-3 Pattern 3 
+
+52 (a) Phi-3 Difference between Patterns 1 and 2 
+
+(b) Phi-3 Difference between Patterns 1 and 3 
+
+53 G.2.1 Comparison with Other Geometric Quantities 
+
+We repeat the WordNet experiment with an independent random seed to compare stable rank with three other measures of class-center geometry: mean pairwise distance, mean angular separation, and entropy-based effective dimension. We use Llama-3.2-1B-Instruct and Qwen2.5-3B-Instruct 
+
+and follow the evaluation protocol described above. All four measures are evaluated within the same run for each model. 
+
+Geometric quantities. For each subset of K = 7 classes, let mk ∈ Rd denote the average input embedding of the WordNet words belonging to class k. We stack the class centers as rows of 
+
+M ∈ RK×d and center them across classes: 
+
+¯m := 1
+
+K
+
+> K
+
+X
+
+> k=1
+
+mk, X := M − 1 ¯m⊤.
+
+Let x⊤ 
+
+> i
+
+denote the i-th row of X, and let σ1 ≥ · · · ≥ σr > 0 denote its nonzero singular values. We compute the stable rank, mean pairwise distance, and mean angular separation as 
+
+sr( X) := ∥X∥2
+
+> F
+
+σ21
+
+,
+
+¯d := 2
+
+K(K − 1) 
+
+X
+
+> i<j
+
+∥xi − xj ∥2,
+
+¯θ := 2
+
+K(K − 1) 
+
+X
+
+> i<j
+
+arccos 
+
+ x⊤ 
+
+> i
+
+xj
+
+∥xi∥2∥xj ∥2
+
+
+
+.
+
+To quantify how evenly the squared singular values are distributed, we also compute the spectral entropy H(X) and the corresponding effective dimension deff (X):
+
+pi := σ2
+
+> i
+
+Prj=1 σ2
+
+> j
+
+, H(X) := −
+
+> r
+
+X
+
+> i=1
+
+pi log pi, deff (X) := exp  H(X).
+
+Since exponentiation preserves the ordering of class subsets, spectral entropy and effective dimension give identical Spearman rank correlations. 
+
+Accuracy and imbalance gaps. For each class subset, let Acc j denote classification accuracy under Pattern j. Pattern 1 uses balanced prompts, while Patterns 2 and 3 use imbalanced prompts. We define the accuracy gaps as 
+
+∆1,2 := Acc 1 − Acc 2, ∆1,3 := Acc 1 − Acc 3 .
+
+For each model, we compute the Spearman rank correlation across class subsets between each geometric quantity and each of the five outcomes. A negative correlation with ∆1,j indicates that subsets with larger values of the geometric quantity tend to have a smaller accuracy drop from Pattern 1 to Pattern j.
+
+Classification accuracy and class-center magnitude. Mean pairwise distance has the largest observed correlation with accuracy for both models under all three label allocations, with Spearman coefficients ranging from 0.457 to 0.556 (Table 5). This finding is consistent with the role of class-center magnitude in our theoretical bound, which depends explicitly on ∥Λ∥2 
+
+> F
+
+. The connection is exact for the mean squared pairwise distance of the empirical class centers. Since PKi=1 xi = 0,
+
+2
+
+K(K − 1) 
+
+X
+
+> i<j
+
+∥xi − xj ∥22 = 2
+
+K − 1 ∥X∥2 
+
+> F
+
+.
+
+The squared Frobenius norm is proportional to the mean squared pairwise distance, while Table 5 reports the mean pairwise distance. Although squaring gives more weight to larger distances, both measures tend to increase as the class centers become more spread out. 54 Table 5: Spearman rank correlations across WordNet class subsets in the additional run with an independent random seed. The first three outcomes are accuracies under individual label allocations, and the last two are balanced-to-imbalanced accuracy gaps. Parentheses give unadjusted p-values for tests of zero Spearman correlation. Bold entries indicate p < 0.05 .
+
+Outcome Stable rank Mean distance Mean angle Effective dimension 
+
+Llama-3.2-1B-Instruct 
+
+Acc 1 −0.030 (0 .496) 0.457 ( < 0.0001) 0.274 ( < 0.0001) 0.114 (0 .011) 
+
+Acc 2 0.022 (0 .619) 0.533 ( < 0.0001) 0.281 ( < 0.0001) 0.225 ( < 0.0001) 
+
+Acc 3 0.072 (0 .108) 0.509 ( < 0.0001) 0.289 ( < 0.0001) 0.219 ( < 0.0001) 
+
+∆1,2 −0.079 (0 .077) −0.117 (0 .009) −0.032 (0 .479) −0.161 (0 .0003) 
+
+∆1,3 −0.098 (0 .028) −0.074 (0 .098) −0.012 (0 .783) −0.131 (0 .003) 
+
+Qwen2.5-3B-Instruct 
+
+Acc 1 0.061 (0 .173) 0.508 ( < 0.0001) 0.125 (0 .005) 0.156 (0 .0004) 
+
+Acc 2 0.278 ( < 0.0001) 0.556 ( < 0.0001) 0.111 (0 .013) 0.400 ( < 0.0001) 
+
+Acc 3 0.250 ( < 0.0001) 0.555 ( < 0.0001) 0.103 (0 .021) 0.380 ( < 0.0001) 
+
+∆1,2 −0.257 ( < 0.0001) −0.065 (0 .146) 0.020 (0 .659) −0.276 ( < 0.0001) 
+
+∆1,3 −0.226 ( < 0.0001) −0.072 (0 .105) 0.029 (0 .519) −0.268 ( < 0.0001) 
+
+Accuracy gaps and spectral geometry. Effective dimension has the largest absolute correlation with the accuracy gap in all four comparisons across the two models and two imbalanced patterns. Its coefficients range from −0.276 to −0.131 , indicating that class subsets with more evenly distributed spectral energy tend to have smaller accuracy drops. Stable rank also correlates negatively with both gaps for both models. Its correlations are stronger for Qwen ( −0.257 and −0.226 ) than for Llama (−0.079 and −0.098 ), and exceed those of mean pairwise distance in absolute value in three of the four comparisons. 55 NeurIPS Paper Checklist 
+
+1. Claims 
+
+Question: Do the main claims made in the abstract and introduction accurately reflect the paper’s contributions and scope? Answer: [Yes] Justification: The abstract and introduction clearly state the main contributions of the paper. Guidelines: • The answer [N/A] means that the abstract and introduction do not include the claims made in the paper. • The abstract and/or introduction should clearly state the claims made, including the contributions made in the paper and important assumptions and limitations. A [No] or [N/A] answer to this question will not be perceived well by the reviewers. • The claims made should match theoretical and experimental results, and reflect how much the results can be expected to generalize to other settings. • It is fine to include aspirational goals as motivation as long as it is clear that these goals are not attained by the paper. 2. Limitations 
+
+Question: Does the paper discuss the limitations of the work performed by the authors? Answer: [Yes] Justification: We discuss limitation of our results in Section 6. Guidelines: • The answer [N/A] means that the paper has no limitation while the answer [No] means that the paper has limitations, but those are not discussed in the paper. • The authors are encouraged to create a separate “Limitations” section in their paper. • The paper should point out any strong assumptions and how robust the results are to violations of these assumptions (e.g., independence assumptions, noiseless settings, model well-specification, asymptotic approximations only holding locally). The authors should reflect on how these assumptions might be violated in practice and what the implications would be. • The authors should reflect on the scope of the claims made, e.g., if the approach was only tested on a few datasets or with a few runs. In general, empirical results often depend on implicit assumptions, which should be articulated. • The authors should reflect on the factors that influence the performance of the approach. For example, a facial recognition algorithm may perform poorly when image resolution is low or images are taken in low lighting. Or a speech-to-text system might not be used reliably to provide closed captions for online lectures because it fails to handle technical jargon. • The authors should discuss the computational efficiency of the proposed algorithms and how they scale with dataset size. • If applicable, the authors should discuss possible limitations of their approach to address problems of privacy and fairness. • While the authors might fear that complete honesty about limitations might be used by reviewers as grounds for rejection, a worse outcome might be that reviewers discover limitations that aren’t acknowledged in the paper. The authors should use their best judgment and recognize that individual actions in favor of transparency play an impor-tant role in developing norms that preserve the integrity of the community. Reviewers will be specifically instructed to not penalize honesty concerning limitations. 3. Theory assumptions and proofs 
+
+Question: For each theoretical result, does the paper provide the full set of assumptions and a complete (and correct) proof? Answer: [Yes] 56 Justification: We provide our assumptions in Section 2, Appendix B. In addition we provide complete proof of our theoretical findings in the appendix. Guidelines: • The answer [N/A] means that the paper does not include theoretical results. • All the theorems, formulas, and proofs in the paper should be numbered and cross-referenced. • All assumptions should be clearly stated or referenced in the statement of any theorems. • The proofs can either appear in the main paper or the supplemental material, but if they appear in the supplemental material, the authors are encouraged to provide a short proof sketch to provide intuition. • Inversely, any informal proof provided in the core of the paper should be complemented by formal proofs provided in appendix or supplemental material. • Theorems and Lemmas that the proof relies upon should be properly referenced. 4. Experimental result reproducibility 
+
+Question: Does the paper fully disclose all the information needed to reproduce the main ex-perimental results of the paper to the extent that it affects the main claims and/or conclusions of the paper (regardless of whether the code and data are provided or not)? Answer: [Yes] Justification: We provide details of our experiments in Appendix G. Guidelines: • The answer [N/A] means that the paper does not include experiments. • If the paper includes experiments, a [No] answer to this question will not be perceived well by the reviewers: Making the paper reproducible is important, regardless of whether the code and data are provided or not. • If the contribution is a dataset and/or model, the authors should describe the steps taken to make their results reproducible or verifiable. • Depending on the contribution, reproducibility can be accomplished in various ways. For example, if the contribution is a novel architecture, describing the architecture fully might suffice, or if the contribution is a specific model and empirical evaluation, it may be necessary to either make it possible for others to replicate the model with the same dataset, or provide access to the model. In general. releasing code and data is often one good way to accomplish this, but reproducibility can also be provided via detailed instructions for how to replicate the results, access to a hosted model (e.g., in the case of a large language model), releasing of a model checkpoint, or other means that are appropriate to the research performed. • While NeurIPS does not require releasing code, the conference does require all submis-sions to provide some reasonable avenue for reproducibility, which may depend on the nature of the contribution. For example (a) If the contribution is primarily a new algorithm, the paper should make it clear how to reproduce that algorithm. (b) If the contribution is primarily a new model architecture, the paper should describe the architecture clearly and fully. (c) If the contribution is a new model (e.g., a large language model), then there should either be a way to access this model for reproducing the results or a way to reproduce the model (e.g., with an open-source dataset or instructions for how to construct the dataset). (d) We recognize that reproducibility may be tricky in some cases, in which case authors are welcome to describe the particular way they provide for reproducibility. In the case of closed-source models, it may be that access to the model is limited in some way (e.g., to registered users), but it should be possible for other researchers to have some path to reproducing or verifying the results. 5. Open access to data and code 
+
+Question: Does the paper provide open access to the data and code, with sufficient instruc-tions to faithfully reproduce the main experimental results, as described in supplemental material? 57 Answer: [Yes] Justification: Our experiments use synthetic data, the publicly available WordNet dataset, and open-source models. We provide full experimental details, ensuring full reproducibility. Guidelines: • The answer [N/A] means that paper does not include experiments requiring code. • Please see the NeurIPS code and data submission guidelines ( https://neurips.cc/ public/guides/CodeSubmissionPolicy ) for more details. • While we encourage the release of code and data, we understand that this might not be possible, so [No] is an acceptable answer. Papers cannot be rejected simply for not including code, unless this is central to the contribution (e.g., for a new open-source benchmark). • The instructions should contain the exact command and environment needed to run to reproduce the results. See the NeurIPS code and data submission guidelines ( https: //neurips.cc/public/guides/CodeSubmissionPolicy ) for more details. • The authors should provide instructions on data access and preparation, including how to access the raw data, preprocessed data, intermediate data, and generated data, etc. • The authors should provide scripts to reproduce all experimental results for the new proposed method and baselines. If only a subset of experiments are reproducible, they should state which ones are omitted from the script and why. • At submission time, to preserve anonymity, the authors should release anonymized versions (if applicable). • Providing as much information as possible in supplemental material (appended to the paper) is recommended, but including URLs to data and code is permitted. 6. Experimental setting/details 
+
+Question: Does the paper specify all the training and test details (e.g., data splits, hyperpa-rameters, how they were chosen, type of optimizer) necessary to understand the results? Answer: [Yes] Justification: We provide experimental setting and details in Appendix G. Guidelines: • The answer [N/A] means that the paper does not include experiments. • The experimental setting should be presented in the core of the paper to a level of detail that is necessary to appreciate the results and make sense of them. • The full details can be provided either with the code, in appendix, or as supplemental material. 7. Experiment statistical significance 
+
+Question: Does the paper report error bars suitably and correctly defined or other appropriate information about the statistical significance of the experiments? Answer: [Yes] Justification: We present 1-sigma error bars for the results in Appendices G.1 and G.2, and report the results of statistical significance tests in Section 5.2. Guidelines: • The answer [N/A] means that the paper does not include experiments. • The authors should answer [Yes] if the results are accompanied by error bars, confidence intervals, or statistical significance tests, at least for the experiments that support the main claims of the paper. • The factors of variability that the error bars are capturing should be clearly stated (for example, train/test split, initialization, random drawing of some parameter, or overall run with given experimental conditions). • The method for calculating the error bars should be explained (closed form formula, call to a library function, bootstrap, etc.) • The assumptions made should be given (e.g., Normally distributed errors). 58 • It should be clear whether the error bar is the standard deviation or the standard error of the mean. • It is OK to report 1-sigma error bars, but one should state it. The authors should preferably report a 2-sigma error bar than state that they have a 96% CI, if the hypothesis of Normality of errors is not verified. • For asymmetric distributions, the authors should be careful not to show in tables or figures symmetric error bars that would yield results that are out of range (e.g., negative error rates). • If error bars are reported in tables or plots, the authors should explain in the text how they were calculated and reference the corresponding figures or tables in the text. 8. Experiments compute resources 
+
+Question: For each experiment, does the paper provide sufficient information on the com-puter resources (type of compute workers, memory, time of execution) needed to reproduce the experiments? Answer: [Yes] Justification: We provide details on the computational resources in Appendix G. Guidelines: • The answer [N/A] means that the paper does not include experiments. • The paper should indicate the type of compute workers CPU or GPU, internal cluster, or cloud provider, including relevant memory and storage. • The paper should provide the amount of compute required for each of the individual experimental runs as well as estimate the total compute. • The paper should disclose whether the full research project required more compute than the experiments reported in the paper (e.g., preliminary or failed experiments that didn’t make it into the paper). 9. Code of ethics 
+
+Question: Does the research conducted in the paper conform, in every respect, with the NeurIPS Code of Ethics https://neurips.cc/public/EthicsGuidelines ?Answer: [Yes] Justification: This paper does not violate the NeurIPS Code of Ethics. Guidelines: • The answer [N/A] means that the authors have not reviewed the NeurIPS Code of Ethics. • If the authors answer [No], they should explain the special circumstances that require a deviation from the Code of Ethics. • The authors should make sure to preserve anonymity (e.g., if there is a special consid-eration due to laws or regulations in their jurisdiction). 10. Broader impacts 
+
+Question: Does the paper discuss both potential positive societal impacts and negative societal impacts of the work performed? Answer: [N/A] Justification: The paper is theoretical. Guidelines: • The answer [N/A] means that there is no societal impact of the work performed. • If the authors answer [N/A] or [No], they should explain why their work has no societal impact or why the paper does not address societal impact. • Examples of negative societal impacts include potential malicious or unintended uses (e.g., disinformation, generating fake profiles, surveillance), fairness considerations (e.g., deployment of technologies that could make decisions that unfairly impact specific groups), privacy considerations, and security considerations. 59 • The conference expects that many papers will be foundational research and not tied to particular applications, let alone deployments. However, if there is a direct path to any negative applications, the authors should point it out. For example, it is legitimate to point out that an improvement in the quality of generative models could be used to generate Deepfakes for disinformation. On the other hand, it is not needed to point out that a generic algorithm for optimizing neural networks could enable people to train models that generate Deepfakes faster. • The authors should consider possible harms that could arise when the technology is being used as intended and functioning correctly, harms that could arise when the technology is being used as intended but gives incorrect results, and harms following from (intentional or unintentional) misuse of the technology. • If there are negative societal impacts, the authors could also discuss possible mitigation strategies (e.g., gated release of models, providing defenses in addition to attacks, mechanisms for monitoring misuse, mechanisms to monitor how a system learns from feedback over time, improving the efficiency and accessibility of ML). 11. Safeguards 
+
+Question: Does the paper describe safeguards that have been put in place for responsible release of data or models that have a high risk for misuse (e.g., pre-trained language models, image generators, or scraped datasets)? Answer: [N/A] Justification: The paper is theoretical. Guidelines: • The answer [N/A] means that the paper poses no such risks. • Released models that have a high risk for misuse or dual-use should be released with necessary safeguards to allow for controlled use of the model, for example by requiring that users adhere to usage guidelines or restrictions to access the model or implementing safety filters. • Datasets that have been scraped from the Internet could pose safety risks. The authors should describe how they avoided releasing unsafe images. • We recognize that providing effective safeguards is challenging, and many papers do not require this, but we encourage authors to take this into account and make a best faith effort. 12. Licenses for existing assets 
+
+Question: Are the creators or original owners of assets (e.g., code, data, models), used in the paper, properly credited and are the license and terms of use explicitly mentioned and properly respected? Answer: [N/A] Justification: Our experiments use publicly available datasets and open-source models. Guidelines: • The answer [N/A] means that the paper does not use existing assets. • The authors should cite the original paper that produced the code package or dataset. • The authors should state which version of the asset is used and, if possible, include a URL. • The name of the license (e.g., CC-BY 4.0) should be included for each asset. • For scraped data from a particular source (e.g., website), the copyright and terms of service of that source should be provided. • If assets are released, the license, copyright information, and terms of use in the package should be provided. For popular datasets, paperswithcode.com/datasets 
+
+has curated licenses for some datasets. Their licensing guide can help determine the license of a dataset. • For existing datasets that are re-packaged, both the original license and the license of the derived asset (if it has changed) should be provided. 60 • If this information is not available online, the authors are encouraged to reach out to the asset’s creators. 13. New assets 
+
+Question: Are new assets introduced in the paper well documented and is the documentation provided alongside the assets? Answer: [N/A] Justification: This paper does not release new assets. Guidelines: • The answer [N/A] means that the paper does not release new assets. • Researchers should communicate the details of the dataset/code/model as part of their submissions via structured templates. This includes details about training, license, limitations, etc. • The paper should discuss whether and how consent was obtained from people whose asset is used. • At submission time, remember to anonymize your assets (if applicable). You can either create an anonymized URL or include an anonymized zip file. 14. Crowdsourcing and research with human subjects 
+
+Question: For crowdsourcing experiments and research with human subjects, does the paper include the full text of instructions given to participants and screenshots, if applicable, as well as details about compensation (if any)? Answer: [N/A] Justification: This paper is theoretical and does not involve crowdsourcing nor research with human subjects. Guidelines: • The answer [N/A] means that the paper does not involve crowdsourcing nor research with human subjects. • Including this information in the supplemental material is fine, but if the main contribu-tion of the paper involves human subjects, then as much detail as possible should be included in the main paper. • According to the NeurIPS Code of Ethics, workers involved in data collection, curation, or other labor should be paid at least the minimum wage in the country of the data collector. 15. Institutional review board (IRB) approvals or equivalent for research with human subjects 
+
+Question: Does the paper describe potential risks incurred by study participants, whether such risks were disclosed to the subjects, and whether Institutional Review Board (IRB) approvals (or an equivalent approval/review based on the requirements of your country or institution) were obtained? Answer: [N/A] Justification: This paper is theoretical and does not involve crowdsourcing nor research with human subjects. Guidelines: • The answer [N/A] means that the paper does not involve crowdsourcing nor research with human subjects. • Depending on the country in which research is conducted, IRB approval (or equivalent) may be required for any human subjects research. If you obtained IRB approval, you should clearly state this in the paper. • We recognize that the procedures for this may vary significantly between institutions and locations, and we expect authors to adhere to the NeurIPS Code of Ethics and the guidelines for their institution. • For initial submissions, do not include any information that would break anonymity (if applicable), such as the institution conducting the review. 61 16. Declaration of LLM usage 
+
+Question: Does the paper describe the usage of LLMs if it is an important, original, or non-standard component of the core methods in this research? Note that if the LLM is used only for writing, editing, or formatting purposes and does not impact the core methodology, scientific rigor, or originality of the research, declaration is not required. Answer: [N/A] Justification: We used LLMs only for writing and editing. Guidelines: • The answer [N/A] means that the core method development in this research does not involve LLMs as any important, original, or non-standard components. • Please refer to our LLM policy in the NeurIPS handbook for what should or should not be described. 62

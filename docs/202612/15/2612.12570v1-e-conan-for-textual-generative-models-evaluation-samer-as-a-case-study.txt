@@ -1,0 +1,950 @@
+Title: Date of publication xxxx 00, 0000, date of current version xxxx 00, 0000
+
+URL Source: https://arxiv.org/pdf/2612.12570v1
+
+Published Time: Wed, 09 Dec 2026 02:22:09 GMT
+
+Number of Pages: 34
+
+Markdown Content:
+E-CONAN Framework for Textual Generative Models Evaluation, SAMER as a Case Study. 
+
+Khloud AL Jallad 1* , Nada Ghneim 2, Ghaida Rebdawi 1
+
+> 1
+
+Higher Institute for Applied Sciences and Technology, Damascus, Syria. 
+
+> 2
+
+Arab International University, Daraa, Syria. 
+
+> *
+
+khloud.aljallad@hiast.edu.sy 
+
+ABSTRACT 
+
+Text simplification is a generative AI task for rewriting a text into easier to understand text while keeping its overall meaning. On the other hand, Textual Entailment (TE) is the task that determine if two input texts have the same meaning or not. In this paper, we propose E-CONAN, a semantic evaluation framework that use the Entailment Task to evaluate the Simplification Task, inspired by the fact that paraphrasing can be seen as bidirectional textual entailment. Traditional evaluation metrics (ROUGE, BLEU, …) rely primarily on lexical or syntactic overlaps and fail to account for semantic consistency. Furthermore, modern simplification assessment methodologies are often task-specific and frequently require extensive parameter tuning. One contribution of our proposed methodology is its ability to evaluate without need to tuning and without being restricted to a given dataset, using the concept of semantically equivalent texts rather than forcing the generated text to be lexically or syntactically equivalent to a reference text. In short, we are trying to simulate the human evaluation process by using the reasoning capabilities of the entailment task. But humans usually evaluate texts from their own point of view, as human perception is governed by relativity and human reasoning processes vary from one person to another. Even on an individual level, agreement is rarely absolute; rather than viewing concepts in binary terms of black and white, humans typically align with ideas in varying shades of gray. As there are many degrees of semantic equivalence, we proposed using the classifier's confidence scores to capture this graded agreement. Therefore, we have established two distinct semantic evaluation methodologies: a binary metric, Semantic Logical Accuracy, for models’ production quality assurance, and a confidence-based metric, Soft Semantic Logical Accuracy, which offers potential for optimizing and monitoring the training phase through semantic feedback. Experiments were conducted on SAMER corpus using 4 LLMs. Comparisons between BLEU, ROUGE and Semantic Evaluation, shows that there is no correlation between them, while there is a correlation between semantic evaluation and human evaluation. Our proposed semantic evaluation will enable researchers to evaluate simplification models on unlabeled datasets, as it only needs the resulted text and the source text, unlike traditional metrics which need further a reference text. Comparisons between Semantic Evaluation and Soft Semantic Evaluation show that soft evaluation results are more reliable in error analysis and investigation. 
+
+1. INTRODUCTION 
+
+Paraphrasing is the method of generating a new text that convey the same, or almost the same information of a given text. Simplification is a form of paraphrasing where generated text is easier to understand than the given text. 
+
+Paraphrasing methods may operate using natural language templates that uses lexical, syntactic or semantic levels. For instance, having the same verb core arguments in sentences convey the same meaning (see Table 1). TABLE 1                 
+
+> An Example of Paraphrasing Templates Level
+> Level Arabic English
+> Lexical  المرج ي يلهو ف يصب A boy is frolicking in grassland.
+> الحديقة يطفل يلعب ف A child is playing in the garden.
+> Syntactic
+> زيد تزوج هندا X is married to Y.
+> هند تزوجت زيدا Y is married to X.
+> تزوج زيد وهند X, Y are married.
+> Semantic  المرج وكهل ينظر إليه ي يلهو ف يصب A boy frolicking in grassland and an old man is looking at him
+> شخص يلعب وشخص يراه A person is playing and a person is watching
+
+In generative texts tasks, such as paraphrasing or simplification, there are many correct answers, not only the unique reference text given in the corpus. It is commonly discussed that calculating scores, such as BLEU, ROUGE will lead to being stick to a corpus reference text 
+
+and limit the creativity of the evaluated model. This limitation has a negative impact on the model evaluation effectiveness, especially in the current era of large language models which have temperature parameters to tune the model creativity level. As a result, there is an essential need for the concept of evaluating based on semantically equivalent texts rather than forcing the generated text to be lexically or syntactically equivalent to a reference text . As shown in Table 2, evaluating state-of-the-art (SoTA) LLMs simplification and paraphrasing on an Arabic sentence from the dataset example yields near-zero n-gram scores. LLM zero-shot evaluations often yield low scores on specialized paraphrase generation tasks due to lexical divergence rather than logical failure. Operating in an out-of-distribution (OOD) context without fine-tuning, the models generate semantically valid but syntactically distinct outputs that do not align with the strict templates of the ground-truth references.                                               
+
+> Table 2: Examples of N-Gram Traditional Metrics Evaluation
+> Original:  الذي كنت أعده لعظائم األمور سدى يذهب شباب
+> Translation: My youth, which I had prepared for great matters, has passed in vain.
+> Type System (version) Output BLEU ROUGE-1 ROUGE-2 ROUGE-L
+> Simpler
+> Claude Sonnet 4.5  كنت أحلم فيه راح بال فايدة ي الل يراح شباب 0.0567 0.236 00.235
+> GPT-5.3 Instant كنت أطمح إليه  بال أن أحقق ما يضاع شباب 0.0567 0.235 00.235
+> Gemini 3.1 Flash  كنت أجهزها لأليام العظيمة، بال فائدة ي ، الب يانتهت سنوات قوب 0.0420 0.111 00.111
+> Similar
+> Claude Sonnet 4.5  هباء ي الذي كنت أهيّئه للمعال يراح ريعان شباب 0.2056 0.375 0.286 0.375
+> GPT-5.3 Instant مض ريعان عمري الذي كنت أهيئه لعظيم الغايات هباء 0.0954 0.235 0.133 0.235
+> Gemini 3.1 Flash تبدد ربيع عمري الذي كنت أخبئه لعظام المقاصد هباء منثورا 0.0839 0.222 0.125 0.222
+
+Entailment, on the other hand, is the process of detecting whether two texts entail the same meaning or not. Inspired by the fact that, paraphrasing can be seen as bidirectional textual entailment [1] , we propose a framework to evaluate the paraphrasing task based on the results of the entailment task. 
+
+It is worth clarifying the relationship between semantic equivalence, paraphrasing, simplification, and entailment. Semantic equivalence means that two texts express the same meaning, even when they use different words or sentence structures. Paraphrasing aims to preserve this meaning by expressing it differently, while simplification aims to make the text easier to read and understand without losing its essential meaning. Entailment, however, checks whether the meaning of one text implies the meaning of another. Therefore, paraphrasing can be viewed as a bidirectional entailment task, since the meaning should be preserved in both directions. In contrast, entailment in text simplification is not necessarily bidirectional, as the simplified text may preserve the essential meaning of the original without retaining every detail. In this context, evaluating entailment from the original text to the simplified text helps assess whether the generated content is supported by the source. However, this directional relationship alone cannot guarantee complete semantic equivalence, since an overly general simplification may still be entailed by the original despite omitting important information. Similarly, an unchanged output may satisfy the entailment criterion without demonstrating actual simplification. Therefore, entailment should be considered a complementary measure of semantic preservation rather than a standalone measure of simplification quality, and should be combined with readability metrics, structural complexity measures, or human evaluation for a more comprehensive assessment. 
+
+In this work, we are trying to simulate the human evaluation process by using the reasoning capabilities of the entailment task. People judge what they read based on their own experiences, which means everyone sees things a bit differently. We usually don't see things in "black and white”, most of our opinions fall somewhere in the middle. Humans rarely think in binary (0 or 1). For example, if you ask ten people if a generated text was good or not, you won't get ten "yes" or "no" answers; you will get a range of ratings (e.g., 6/10, 8/10). Therefore, we proposed using probabilistic confidence concepts to represent this scale of varying degrees. Moreover, we proposed to use this confidence values as an optimizer indicator to optimize model performance in the training phase. To summarize, we have established two distinct semantic evaluation methodologies: a binary metric for production phase as a quality assurance score, and a confidence-based metric as a potential for optimizing the training phase. 
+
+The main contributions of the paper are: 
+
+• Building E-CONAN framework for generative-AI-based text simplification sematic evaluation with two metrics, one specifically for the production phase and another tailored for the development phase. 
+
+• Evaluation of 4 LLMs on SAMER Dataset for simplification generation. 
+
+• Comparisons of traditional, semantic evaluation and soft semantic evaluations of 4 LLMs on SAMER Dataset. 
+
+This paper is organized as follows. Section 1 is introduction. Section 2 is related works, and Section 3 is the used dataset. Our proposed solution is shown in Section 4. Results & discussions are in Section 5. Error analysis and conclusion are in Sections 6,7, respectively. 
+
+2. RELATED WORKS 
+
+In this section, we will discuss three main topics, text simplification, text simplification metrics, and textual entailment. 
+
+2.1. TEXT SIMPLIFICATION 
+
+Text simplification aims to reduce the linguistic complexity of an original text while preserving its original meaning and core informational content by transforming complex structures and difficult vocabulary into easier ones [2]. Text simplification serves as a crucial assistive technology, enhancing content accessibility for individuals with cognitive or reading disorders [3] [4], [5], non-native speakers [6], and native speakers with limited literacy [7]. Text simplification researches are generally categorized into two main types, Extensive and Intensive reading. Moreover, Text simplification methods are generally divided into three main strategies; syntactic, lexical, and end-to-end models [8] 
+
+• Lexical Simplification: Focus on substituting complex words with simpler synonyms that fit the context, such as: [9], [10], [11]. 
+
+• Syntactic Simplification: Alter sentence structures (e.g., converting passive to active voice or splitting long, nested sentences), such as [12], [13], [14], [15], [16]. 
+
+• End-to-End Simplification Models: Perform multiple simplification transformations simultaneously, while learning very specific and complex rewriting pattern, such as [17], [18], [19], [20], [21]. 
+
+The progress in text simplification researches is primarily driven by the availability of parallel corpora for pairs of original and simplified text. English remains the most resource-rich language in this domain, benefiting from large-scale parallel corpora such as Newsela and Wikipedia-based datasets [22]. While Arabic simplification has historically lagged behind English due to morphological complexity and diglossia, recent efforts have focused on bridging this gap. In this context, we study SAMER 1 (Simplification of Arabic Masterpieces for Extensive 
+
+Reading) as a case study for intensive reading applications. Unlike extensive reading, which focuses on general comprehension of large volumes of text, intensive reading that targets specific educational school-age learners with precise linguistic support. SAMER includes the following: The Readability Lexicon 2[23] that contains 26,578 lemma leveled readability for Modern Standard Arabic (MSA), and The Readability Leveled Thesaurus 3, an online thesaurus that integrates several Arabic natural language processing tools and databases to provide rich lexical and readability information for a given Arabic word, and a Simplification Corpus 4 [8] that is the first manually annotated Arabic parallel corpus for text simplification targeting school-aged learners. This corpus was used in our experiments. 
+
+2.2. TEXTUAL OUTPUT METRICS 
+
+In general, traditional metrics such as ROUGE [24] and BLEU [25] are commonly used to evaluate text-to-text generative models. Traditional metrics are based on lexical or syntactic levels, without taking semantic level into consideration. On the other hand, LLMs are more and more producing creative texts that convey the same meaning of a reference text without being restricted by its specific lexical or syntactic structure. Consequently, current traditional metrics are no longer enough for a comprehensive quantitative assessment of generated text, as they are insufficient for capturing the true quality of generated text meaning that are based on lexical or syntactic levels, without taking semantic level into consideration. 
+
+In addition to these standard traditional metrics, specialized semantic evaluation metrics have been developed to better assess specific tasks. For example, several metrics have been proposed for the semantic evaluation of automated image captions, such as: CIDEr [26] , CIDEr-R [26], [27], SPICE [28]. Similarly, for the evaluation of machine-generated translations, a range of semantic evaluation metrics have been introduced, such as: METEOR [29], chrF-S [30], COMET[31] ,MENLI [32]. 
+
+Additionally, generalized metrics for cross-task semantic evaluation have gained a lot of interest as it can be applied across more than one task, such as BERTScore [33], it uses contextual embeddings from pre-trained language models (like BERT) to compute token     
+
+> 1http://samer.camel-lab.com/
+> 2https://camel.abudhabi.nyu.edu/samer-readability-lexicon/
+> 3http://samer-thesaurus.camel-lab.com/
+> 4https://camel.abudhabi.nyu.edu/samer-simplification-corpus/
+
+similarity score for each token in the candidate sentence with each token in the reference sentence. But the main limitation that it is token similarity, thus it is token-based not sentence based, Moreover, it correlates poorly with human evaluation [34], [35]. 
+
+As for human evaluation, it is sometimes used as an alternative solution for taking semantic into consideration, but it is not a practical solution as it is a time-consuming process, and not applicable in large datasets, time-consuming, and laborious [36], [37]. Moreover, the main problem of human evaluation is the absence of the quantized comparable optimizer value that is needed to train models as it cannot be done in training phase. Moreover, human evaluation often lacks consistency due to individual subjectivity, since the criteria used by human judges are often implicit and case-specific, and quantifying the exact standards for every sentence is a complex task. Therefore, human evaluation is subjective and often suffers from inter-annotator agreement and intra-annotator agreement. 
+
+Due to all human evaluation challenges and costs, using LLM-as-a-Judge has become a good choice. With appropriate prompt design, the quality of evaluation and agreement to human judgment can be promising [36] [38] [39] [40]. 
+
+Finally, modern evaluation frameworks special for text simplification have been studied recently, shifting toward semantic preservation and human-alignment. For instance, SARI [41] is a reference-based evaluation metric with ability to quantify addition, deletion, and retention operations. However, to overcome the limitations of N-gram overlaps, more sophisticated learnable metrics like LENS[34] have emerged, demonstrating a higher correlation with human judgment by utilizing cross-encoder architectures. Furthermore, the field is increasingly adopting reference-free paradigms to bypass the scarcity of high-quality parallel data, metrics such as REFeREE[42] now allow for the multidimensional assessment of adequacy, fluency, and simplicity without requiring gold-standard references. This transition reflects a broader SOTA trend to move away from rigid string matching toward models that understand the underlying quality of the simplified transformation. 
+
+Despite these advancements, the application of such metrics to Arabic text simplification remains an open challenge. Furthermore, modern simplification assessment methodologies are often task-specific and frequently require extensive parameter tuning. 
+
+2.3. NLI 
+
+An essential part of our understanding of natural language is the ability to infer from a statement or a larger piece of text what other things a reader would be entitled or inclined to conclude about what the author believes in addition to what she actually says. This Task is called Recognizing Textual Entailment (RTE). 
+
+Having this high level of abstraction in RTE facilitates evaluation, a crucial component of any technological advancement program [43]. 
+
+While NLP systems might be trained to perform different tasks, such as translating, answering questions, or extracting information from text, most NLP systems require understanding and making inferences from text. 
+
+As humans we know, without having been taught, that if A entails C and B entails ¬C, then A contradicts B, and vice versa. We want to create a model that could do the same for paraphrase evaluating. We want to create an evaluation framework that will make use of semantic and entailment to evaluate a model, not only using syntax based generated text scores such as ROUGE [24] and BLEU [25] scores. In 2023 Verma et. al [44] developed PaRTE, a collection of 1,126 pairs of Recognizing Textual Entailment (RTE) examples to evaluate whether models are robust to paraphrasing [45]. 
+
+In English, numerous NLI datasets were published in the last few years, such as WNLI [46], SNLI [47], MultiNLI [48]. Moreover, GLUE proposed RTE dataset [49] which is acombination of RTE1 [50], RTE2 [51], RTE3 [52], and RTE5 [53]. Some of these datasets were automatically translated to 15 languages including Arabic, such as XNLI [54] and SNLI [55]. However, this automatic translation introduced errors in meaning of pairs that affects labels and thus models’ performance. 
+
+Using these datasets, many state-of-the-art models were proposed such as: PaLM 540B[56], Vega_v2_6B[57], RoBERTa [58], SemBERT[59], XLNET[60], AlexaTM_20B[61], 
+
+BloombergGPT  and  GPT-NeoX  and BLOOM_176B [62], UnitedSynT5[63], ByT5[64] , Rethinking Coupling[65], mGPT[66], DeBERTa[67], SpanBERT[68], SqueezeBERT[69], DistilBERT[70]. 
+
+As for Arabic NLI. there are still few available datasets: ArbTEDS [71], ArNLI [72], XNLI dataset [54], ArEntail Dataset [73] , and E-CONAN [74] . 
+
+Some state-of-the-art models that contain Arabic language are: Facebook Bart Large MNLI [75], [76], Facebook RoBERTa-Large-MNLI [58] , Microsoft Multilingual MiniLM [77], Microsoft XLM-RoBERTa [77], Microsoft DeBERTaV3 [78]. Moreover, Laurer et al. tuned many versions of pretrained multilingual models such as, mDeBERTa-V3-Base-XNLI-Multilingual-NLI-2mil7 [79],Moritzlaurer Ernie-M-Base-MNLI-XNLI [79], Moritzlaurer Multilingual-MiniLMv2-L6-MNLI-XNL [79], Moritzlaurer Multilingual-MiniLMv2-L12-MNLI-XNLI[79]. 
+
+3. USED DATASETS 
+
+SAMER Simplification Corpus 5 [8] is the first manually annotated Arabic parallel corpus for text simplification targeting school-aged learners. This corpus comprises texts of 159K words selected from 15 publicly available Arabic fiction novels from the online catalog of the Hindawi Foundation6, most of them were published between 1865 and 1955 and one philosophical novel was from the 12th century. The corpus includes readability level annotations at both the document and word levels, as well as two simplified parallel versions for each text targeting learners at two different readability levels. This corpus focuses on lexical simplification, i.e., replacing complex words in a given text with simpler alternatives of equivalent meaning, so they do a paraphrasing into a controlled language with a vocabulary that is anchored in a readability-leveled lexicon. An example from SAMER simplification corpus is shown in Figure 1. Moreover, we conducted statistical analysis on corpus words frequencies as shown in Figure 2.   
+
+> 5https://camel.abudhabi.nyu.edu/samer-simplification-corpus/
+> 6http://www.hindawi.org/
+
+FIGURE 1. Example of SAMER Corpus. 
+
+FIGURE 2. SAMER Word Cloud 4. PROPOSED SOLUTION 
+
+In our proposed solution,  we propose a generalized framework designed for GenAI textual evaluation in which we are trying to simulate the human evaluation of Generative AI (GenAI) texts by using the reasoning capabilities of the entailment task. To demonstrate the efficiency of the proposed solution, we utilize simplification task as a primary case study. Although we validate our approach through the lens of text simplification, the framework is designed for cross-domain generalization. Our framework is built for generative-AI-based text simplification sematic evaluation, offering a scalable path toward universal evaluation framework across all textual generative AI applications. 
+
+Text simplification is used for rewriting a text while keeping its overall meaning. Simplification is a form of paraphrasing where generated text is easier to understand than the given text. Our work is inspired by the fact that paraphrasing can be seen as bidirectional textual entailment [45]. On the other hand, Textual Entailment (TE) is the task that determine if two input texts have the same meaning or not. In this paper, we propose  E-CONAN,  a semantic evaluation framework that use the Entailment Task to evaluate the Simplification Task. 
+
+Based on the previously mentioned n-gram metrics limitations, we believe that current researches should focus on using logical or semantic equivalence to evaluate a model based on results meaning instead of relying on lexical or syntactic levels of a specific reference text in a given dataset. For that reason, we proposed semantic evaluation metrics for textual generative-AI-based text simplification task. These metrics would be basically used in two main scenarios: in production phase and in development phase, as follows: 
+
+• For production phase: a binary metric of human acceptance to determine the acceptability of model output texts for the end user. Developers can validate whether the generated texts align with human expectations or not. 
+
+• For development phase: a quantitative metric for model training and optimization, measuring the semantic equivalence between the meaning of model’s output text and the 
+
+reference text .
+
+In this paper, we propose  E-CONAN  framework for semantic evaluating of generative-AI-based text simplification task in both production phase and training phase. We evaluated our framework on simplification task as a case study of generative tasks. The proposed methodology is based on semantically comparing reference text with model output to determine if they are paraphrased or not using Textual Entailment (TE) task. Traditional TE task uses binary classification to determine if a text has the same meaning as another text or not. We propose incorporating confidence-based (soft) scoring concepts to compute numeric scores of semantic equivalences instead of relying solely on binary classification. The main contribution of our proposed methodology is its ability to evaluate models without being restricted to a reference text , allowing having more creative results, rather than measuring how much the results are similar or identical to the reference text .
+
+Our evaluation proposed solution is inspired by textual entailment LLM-as-a-Judge and 
+
+probability theory concepts. As for textual entailment, paraphrasing can be seen as bidirectional textual entailment [45], and tasks like sentiment analysis, event factuality, or even question-answering can be viewed as forms of natural language inference without having to convert them into the sentence pair classification format used in RTE. Earlier works used the term natural language inference in this way [80] [81] [82] [83]. As for probabilistic (soft) classification, it differs from standard binary classification. In binary classification, an instance can only be assigned one of two discrete labels: True (1) or False (0). However, in probabilistic classification, the model outputs a confidence score that reflects the degree to which an instance belongs to each class. This means a prediction can be partially True and partially False simultaneously, represented as a continuous value between 0 and 1 rather than a discrete binary label. 
+
+In this section, we introduce our proposed framework stages in detail. The system consists of three primary stages, each detailed in the subsequent subsections. The first stage is Text Preparation for structuring raw input (See Section 4.1.1). The second stage is LLM Processing 
+
+where the prepared text is fed into a logical Large Language Model to generate responses that mirror human-like reasoning (See Section 4.1.2). Finally, the third stage is Metrics Evaluation ,which calculates scores of two distinct semantic evaluation methodologies: a binary metric for production quality assurance and acceptance testing, and a confidence-based metric as a potential for optimizing and monitoring the training phase. (See Section 4.1.3). 
+
+4.1. PROPOSED TEXT PREPARATION 
+
+As a logical LLM classifies the relation of (T, H) pairs (where T is the Text and H is the Hypothesis) into a logical relation class (entail, not-entail), in this stage, the inputs were organized in (T, H) pairs to be fed into a logical LLM in the second stage. 
+
+Depending on the mode we want to have in evaluation, T can be one of the following: 
+
+• The reference text: that is the target output or the Ground Truth in our used corpus or the Expected Response from the GenAI model that we want to evaluate. In simplification case, there are several types of reference texts based on the level of simplification we want from the model. For instance, in SAMER we have L3 and L4 as a ground truth. 
+
+• The original text: that is the GenAI model input, in other words, the complicated text that we want to simplify it by the simplification model. The main advantage of using the GenAI model input in this stage, is to perform an automated semantic validation to assess whether the generated output maintains contextual alignment with the source input, that allows a rapid detection of contextual drift and model hallucination. We can make use of this validation score in scenarios involving vast quantities of unlabeled data where manual verification is often infeasible. Instead of a labor-intensive manual review, our framework provides a scalable mechanism to verify the logical coherence and contextual relevance of large-scale results by ensuring that the generated outputs remain logically consistent with the input while significantly reducing the time and resources required for quality assurance. 
+
+4.2. PROPOSED LLM PROCESSING 
+
+In this stage, we used two distinct types of LLMs, one as a GenAI task LLM to generate simplified responses and the other is for the logical LLM to generate logical evaluations. 
+
+As for the GenAI task LLM, the original text is fed into a Large Language Model to generate responses for simplification task. We have used zero-shot of the following LLMs: 
+
+• ALLAM [84] ALLaM stands for Arabic Large Language Model, a series of large language models to support the ecosystem of Arabic Language Technologies (ALT). ALLAM models are based on an autoregressive decoder-only architecture and are pretrained on a mixture of Arabic and English texts via vocabulary expansion. 
+
+• Gemma3 [85]: an open-weight, multimodal model developed by Google. Ranging in size from 1 to 27 billion parameters. It has 128K-token context window. It supports multilingual (140+ languages) and multimodal input (text and images). 
+
+• Command R7B Arabic [86] 7-billion parameter, open-weights, multilingual LLM by Cohere Labs The model has been trained and evaluated for performance in Arabic and English, but its training data includes samples from other languages. Command R7B Arabic supports a context length of 128,000 tokens. It has been trained specifically for tasks such as the generation step of Retrieval Augmented Generation (RAG) in Arabic and English. 
+
+• DeepSeek-R1 [87]: A large-scale, open-weight Mixture-of-Experts model from DeepSeek AI (with 671B total parameters and ≈37B active per query). It is optimized for complex reasoning and logical tasks (e.g., math, coding, scientific reasoning). The maximum generation length is set to 32,768 tokens. Its pipeline incorporates two RL stages aimed at discovering improved reasoning patterns and aligning with human preferences. 
+
+As for the logical LLM, the prepared text is fed into a logical Large Language Model to generate responses that mirror human-like reasoning. We have used zero-shot of Qwen2.5 [88], [89] that is a comprehensive series of large language models (LLMs) developed by Alibaba Cloud, based on a Transformer-based decoder-only architecture. The series includes both open-weight dense models (0.5B to 72B parameters) and proprietary Mixture-of-Experts (MoE) variants (Qwen2.5-Turbo and Qwen2.5-Plus). 
+
+4.3. PROPOSED EVALUATION METRICS 
+
+In this stage, we explain our proposed  semantic  evaluation methodologies in detail. First, we discuss the objective of the two distinct evaluation metrics. Then, we explain the detailed steps of the proposed methodologies. 
+
+4.3.1. Objective: 
+
+As for the binary logical semantic metric for production phase: the primary objective is to conduct a quality assurance and acceptance testing to determine the acceptability of model output texts for the end user. By implementing this metric in the production phase, developers can validate whether the generated texts align with human expectations and satisfaction. 
+
+The main advantage of this binary metric is  to perform an automated semantic validation to assess whether the generated output maintains contextual alignment with the reference text ,allowing detection of contextual drift to mitigate hallucinations, an example of DeepSeek Hallucination is shown in Figure 7 in appendix. We can make use of it in scenarios involving large datasets where manual verification is often infeasible. Instead of a time-consuming expensive frequently manual human evaluation, our framework could verify the logical consistency and contextual relevance of results while significantly reducing the time and resources required for quality assurance. 
+
+As for the soft logical semantic metric for training phase, the primary objective of this evaluation is to have a quantitative metric for monitoring model optimization in the training phase by 
+
+measuring the semantic equivalence confidence between the meaning of model’s output text and the reference text . Our intention is to use the proposed metric as a soft evaluation measure for monitoring semantic equivalence during the training phase, rather than interpreting classifier confidence as the degree of semantic preservation. It is important to note that this confidence score should not be interpreted as the percentage of meaning preserved in the output or as a guarantee of the correctness of its judgment, but rather as an indication of the classifier's confidence in its prediction, thus providing a quantitative metric to support the training process. 
+
+4.3.2. Methodology: 
+
+Inspired by the idea of LLM as a judge, we will make use of the a logical LLM to evaluate our GenAI model results (See Figures 5,6). The input text will be fed into the GenAI model (simplification model in our case), then the output of the GenAI model will be considered as H (Hypothesis) and will be fed into the logical LLM (Qwen in our case). The reference text in our dataset will be considered as T (Text) and will be fed into the logical LLM (Qwen in our case). The reason behind considering the GenAI model output as H and the reference text as T, is the idea that logical LLMs, in general, compare a target text (T) against a hypothesis (H) to verify how well the hypothesis matches the original content. The logical LLM model will predict the logical relation between our used model output text as H and the target output text as T, as shown in Figures 3, 4. 
+
+FIGURE 3. Logical Semantic Accuracy Examples    
+
+> FIGURE 4. Soft Accuracy Examples
+> 1
+> 0
+> 0.8
+> 00
+> 1
+> 0.2
+> 1
+> 0
+> 0.2
+> 0.4
+> 0.6
+> 0.8
+> 1
+> سكت لفترة قصيرة، ثم أجاب وهو ينظر لأل سفل :"ال أعلم "
+> أجاب بسرعة وهو ينظر في عيني " : أعلم "سكت ثم قال " : ال أعلم "متى جاء أخى فأطلعيه على الحقيقة وهوني ع ليه األمر ما استطعت
+
+T H E S A M P L E        
+
+> م ط ر ق ف ص م ت ب ر ه ة و ق ا ل و ه و " : ال أ د ر ي "
+> H e w a s s i l e n t f o r a m o m e n t a n d s a i d w h i l e l o o k i n g d o w n : " I d o n ' t k n o w "
+> Entail Not-Entail
+> 11
+> 000
+> 1
+> 0
+> 0.2
+> 0.4
+> 0.6
+> 0.8
+> 1
+> عندما يحضر أخي، أخبريه بالحقيقة، وحاولي أن تخففي عنه الصدمة
+> وتواسيه قدر إمكانك
+> عندما يأتي أخي، أخبريه بالحقيقة وسهّلي عليه األمور بقد ر
+> استطاعتك
+> أجاب بسرعة وهو ينظر في عيني " : أعلم ."
+
+T H E S A M P L E           
+
+> ا س ت ط ع ت ا أل م ر م ا ا ل ح ق ي ق ة و ه و ن ي ع ل ي ه أ خ ى ف أ ط ل ع ي ه ع ل ى ج ا ء م ت ى
+> W h e n m y b r o t h e r a r r i v e s , t e l l h i m t h e t r u t h a n d s o f t e n t h e b l o w a s m u c h a s y o u p o s s i b l y c a n .
+> Entail Not-Entail
+> Looking me in the eye, he replied quickly, 'I know'.
+> He fell silent, then said: "I don't know." When my brother comes, let him know the truth and comfort him.
+> He was silent for a while, then answered while looking down: "I don't know." FIGURE 5. Logical Semantic Evaluation for Production Phase
+> FIGURE 6. Soft Logical Semantic Accuracy for Training Phase
+
+The output of the logical LLM will be either entail or not-entail. Entail means that (T, H) pairs have the same logical meaning, thus we consider this result as an accepted result. As for the Not-Entail class, it means that GenAI model output is either contradicted with the target text (i.e., delivering the opposite of target meaning) or have no relation with it (i.e., talking about a different topic). Moreover, we may configure the logical LLM to work as either 2-way (entail, not-entail), or 3-way (entailment, contradiction, neutral) which enables us to distinguish between contradiction and neutral for in-depth error analysis if a case-by-case investigation is needed. 
+
+The whole pipeline for the binary logical semantic metric and soft logical semantic metrics is shown in Figure 5, and Figure 6 respectively. Where the soft metric is calculated by averaging the confidence scores of instances within each class separately. Specifically, 𝑃 𝑖 𝐸 and 
+
+𝑃 𝑖 𝑁𝐸 represent the confidence scores of the (i)-th Entailment and Not-Entailment instances, respectively. The sum of these scores is divided by the number of instances in the corresponding class. 
+
+T                  
+
+> He was silent for amoment and said while looking down: "I don't know"
+> سكت وهو أجاب ً ثم قليال أعلم" "ال لألسفل: ينظر
+
+Reference Text                
+
+> أدري" "ال مطرق: وهو ًّ قال ً ثم برهة فصمت
+> قال ثم قصيرة لفترة سكت
+> أعرف "ال لألرض: ينظر وهو "
+
+T
+
+Entail 
+
+Not -Entail 
+
+H
+
+Input Text 
+
+Simplified Text 
+
+T1 T2 T3 Tn…
+
+H1 H2 H3 Hn…
+
+P(True) =  1
+
+𝑁 𝑇𝑟𝑢𝑒 
+
+# σ 𝑝 𝑖 
+
+𝐸 𝑁 𝑇𝑟𝑢𝑒 
+
+𝑖=1 
+
+P(False) =  1𝑁 𝐹𝑎𝑙𝑠𝑒 
+
+# σ 𝑝 𝑖 𝑁𝐸 𝑁 𝐹𝑎𝑙𝑠𝑒 
+
+𝑖=1 4.4. EXPERIMENTS SETUP :
+
+We conducted all experiments using a zero-shot inference.  To ensure fairness and consistency, all four LLMs were evaluated using the same task-specific prompts and evaluation procedure, without fine-tuning, few-shot examples, or task-specific adaptations. All models were accessed through OpenRouter using the preconfigured inference interface, without manually specifying or modifying generation parameters. Accordingly, the generation settings were determined by the interface and underlying inference providers rather than explicitly controlled by us. The outputs were evaluated as returned by the inference interface. We acknowledge that provider-specific defaults and decoding configurations may affect output characteristics and reproducibility, and therefore interpret the results within the scope of the configurations actually used. LLMs checkpoints and parameters are shown in Table 3           
+
+> Table 3:
+> LLM Checkpoints
+> Model Ollama Checkpoint Identifier Params
+> Gemma 3 Gemma3:27b 27B
+> Command R7B Arabic Command-R7b-Arabic:Latest 7B
+> Allam-Thinking Almaghrabima/Allam-Thinking:Latest 7B
+> Deepseek-R1 Deepseek-R1:14b 14B
+
+As for LLMs prompt, the inference was driven by a structured zero-shot prompt command provided to the models together with each text pair. The exact prompt template employed for the evaluation is formulated as follows: “Having the following sentences Text: {t} and Hypothesis {h}, Answer: classify the NLI relation as one of the following ['entailment', 'contradiction', 'neutral'] with your classification confidence score”. 
+
+5. RESULTS AND DISCUSSIONS 
+
+5.1. AUTOMATIC EVALUATION 
+
+To evaluate our proposed solution, we conducted several experiments using the previously selected LLMs to generate the simplification of SAMER dataset sentences, then we evaluated LLMs results using traditional and semantic logical metrics. 
+
+Results on n-gram based traditional metrics (BLEU, ROUGE, and Exact Match (EM)) were calculated for comparing the LLMs output with the reference texts (levels 3,4). In addition, we compared the LLMs output with the original text (Level 5). Results are shown in Table 4. The ROUGE-1, ROUGE-2, and ROUGE-L metrics were calculated using the Python rouge-score package version 0.1.2. The evaluation was performed using Python version 3.13.18. A custom Arabic-aware tokenizer was  used to preprocess the texts before scoring. Specifically, Arabic diacritics and tatweel characters were removed using regular expressions. The tokenizer extracted Arabic words, English words, and numerical tokens, while punctuation marks were excluded. No stemming was applied during the evaluation (use_stemmer=False). ROUGE-1 measures unigram overlap, ROUGE-2 measures bigram overlap, and ROUGE-L evaluates the longest common subsequence between the generated and reference texts. The F-measure was used to report the ROUGE scores for each sample, and the final results were obtained by averaging the scores across all evaluated samples. Table 4: N-Gram Traditional Metrics Evaluation of LLMs Results                                                                             
+
+> LEVEL LLM BLEU ROUGE 1ROUGE 2ROUGE LEXACT MATCH
+> L3
+> ALLAM 7.881590 0.231172 0.095411 0.223947 0.000000
+> GEMMA 4.406700 0.262153 0.076177 0.249435 0.000000
+> DEEP SEEK 1.265526 0.043855 0.033026 0.043339 0.000000
+> COMMAND R7B ARABIC 7.520305 0.294396 0.108891 0.282690 0.000049
+> L4
+> ALLAM 9.161108 0.239516 0.104888 0.231937 0.000000
+> GEMMA 4.232617 0.260435 0.073751 0.247701 0.000000
+> DEEP SEEK 1.562391 0.047475 0.039173 0.047120 0.000000
+> COMMAND R7B ARABIC 8.051134 0.300525 0.113929 0.288481 0.000049
+> L5
+> ALLAM 9.706949 0.242196 0.108752 0.234562 0.000000
+> GEMMA 4.129076 0.258442 0.072037 0.245779 0.000000
+> DEEP SEEK 1.724170 0.049301 0.042456 0.049025 0.000000
+> COMMAND R7B ARABIC 8.297172 0.302296 0.115567 0.290189 0.000049
+
+As detailed in Table 4, the LLMs zero-shot traditional evaluation results are low or near-zero scores across all n-gram-based metrics, as there are low counts overlaps of 1-gram, 2-gram, 3-grams and 4-grams. These results are characteristic of zero-shot inference with LLMs on specialized tasks, with the absence of task-specific fine-tuning to strictly align with lexical and syntactic templates of the ground-truth references. Thus, the model is not trained to match the exact vocabulary or syntactic structures of the reference set. Instead, the model shows significant linguistic variability, producing outputs that can be are logically and semantically valid, but syntactically distinct from the gold standard. As we are testing the model generation in zero-shot where the model operates in an out-of-distribution (OOD) context, it relies on general-purpose internal knowledge rather than the specific stylistic templates of the target dataset. Consequently, the observed scores do not signify a failure of model logic or task competency, but rather reflect a high degree of lexical divergence. Results indicate a lexical divergence and paraphrasing rather than a systemic failure to generate appropriate content. We argue that these low values should be interpreted as a measure of semantic-to-lexical mismatch rather than a deficiency in model reasoning. By penalizing synonymous phrasing and creative paraphrasing, traditional n-gram metrics fail to take logic and semantic into account in the zero-shot generalization. Thus, these results highlight the limitations of traditional n-gram based metrics in capturing the semantic accuracy of zero-shot generalization and emphasize the necessity for alternative evaluation paradigms that prioritize conceptual alignment over rigid string-matching in zero-shot contexts. 
+
+Moreover, a comparative statistical analysis was performed on the LLMs output length relative to the reference texts to evaluate structural alignment (see Table 5). The reference text indicates a distribution ranging from 1 to 76 words, with a mean length of 8.19 words per response. The majority of the evaluated LLMs demonstrated significant structural similarity with the benchmark, producing outputs ranging from 1 to 68 words with mean lengths ranging between 8 and 12 words. These statistics indicate successful length generalization across most models despite the lack of n-gram overlap. On the other hand, DeepSeek model was characterized by high-length outliers, showing cases of linguistic 'hallucination' with a maximum word count of 3,257. In these instances, the model generated excessive content far beyond the scope of the reference. Despite these outliers, the proximity of the overall average length to the target distribution indicates that most studied LLMs maintain a balanced output density appropriate for the task. Table 5: Comparative Statistical Analysis of LLM Results Relative to Reference Texts                        
+
+> MIN AVG MAX
+> L5 18.19 76
+> L4 18.17 76
+> L3 18.15 76
+> ALLAM Result 19.28 63
+> GEMMA Result 310.9 68
+> DeepSeek Result 211.17 3257
+> Command R7B Arabic Result 210.45 58
+
+We used Qwen as a logical evaluation LLM for calculating the logical semantic accuracy for the previously evaluated LLMs. As shown in Table 6, the minimum entailment percentage were %54 indicating that all LLMs output were expressing the correct meaning for more than 50% of dataset samples. The highest results were achieved by COMMAND R7B ARABIC with %77 entailment on L3, %80 entailment of L4 and %81 entailment on L5. Gemma achieved the second-best results with %76 on L3, %78 on L4 and %79 on L5. The worst results were by Deepseek with %54, %54, %55 on L3, L4, L5 respectively. 
+
+> Table 6: Semantic Logical Metrics Evaluation of LLMs Results
+
+Using our logical LLM (Qwen), we calculated the average confidence scores across all logical classes to obtain the soft logical semantic accuracy for the previously evaluated LLMs. As shown in Table 7, all entailment average confidence scores results were approximately %95. The not-entail average confidence scores were between %82 and %89 showing that few samples may have been misclassified by the logical LLM, indicating that they are mostly wrong but can be entailed in %15 and that could be investigated for complicated samples only using instance-based evaluation. We believe that instance-based evaluation is recommended for practical, real-world deployment of soft logical semantic accuracy. Instance-based evaluation provides a fine-grained diagnosis of error causes, enabling a detailed investigation of error sources. Furthermore, Instance-based evaluation can be used in many use cases, such as validating data augmentation effectiveness and informing sample selection within an active learning framework.                             
+
+> Level LLM ENTAIL NOT ENTAIL
+> L3
+> ALLAM %68 %32
+> GEMMA %76 %24
+> DeepSeek %54 %46
+> Command R7B Arabic %77 %23
+> L4
+> ALLAM %71 %29
+> GEMMA %78 %22
+> DeepSeek %54 %46
+> Command R7B Arabic %80 %20
+> L5
+> ALLAM %72 %28
+> GEMMA %79 %21
+> DeepSeek %55 %45
+> Command R7B Arabic %81 %19 Table 7: Soft Semantic Logical Metrics Evaluation of LLMs Results
+
+As part of the cost-efficiency analysis, traditional automated evaluation metrics such as ROUGE and BLEU are computationally inexpensive and can be executed within a few minutes on standard CPU hardware. However, their reliance on surface-level n-gram overlap limits their ability to capture deep semantic.  In contrast, employing Qwen2.5 as an LLM-as-a-judge introduces additional computational overhead due to the requirement for inference on dedicated GPU resources. Nevertheless, since the model can be deployed locally, it does not acquire external API costs, thereby remaining a cost-effective alternative to human evaluation, which is typically both expensive and time-consuming.  Importantly, as LLM-based evaluation correlates more strongly with human judgments than traditional n-gram-based metrics. Consequently, the additional computational cost represents a justified trade-off for obtaining more reliable, fine-grained, and semantically grounded evaluation results. 
+
+5.2. HUMAN EVALUATION 
+
+5.2.1. Human Evaluation Protocol 
+
+To validate the effectiveness of our proposed logical semantic evaluation methodology, we conducted a human evaluation on a randomly sampled subset of 200 source–simplification sentence pairs generated in our experiments. Each pair consists of a source sentence (L3) and its corresponding generated simplification (LLM Result). The human evaluation samples were randomly selected from the L3 dataset using the Pandas DataFrame.sample() function. The selected samples were then independently evaluated by three human annotators. 
+
+Three independent annotators, all fluent Arabic speakers from different academic backgrounds, independently evaluated each sentence pair. Annotators were asked to assess whether the simplified sentence preserved the meaning of the source sentence according to the following three-point scale: 2 (entailed), indicating complete semantic preservation with no omission, addition, or alteration of meaning; 1 (partially entailed), indicating that the simplification preserved most of the meaning but introduced ambiguity, omitted information, or added unverifiable content; and 0 (not entailed), indicating that the simplification failed to preserve the source meaning. 
+
+Since our evaluation framework considers only complete semantic preservation as a successful simplification, the annotations were converted into binary labels by mapping score 2 to entail and scores 0 and 1 to not-entail . The final human reference label for each sentence pair was determined using majority voting across the three annotators.                            
+
+> Level LLM Entail Not Entail
+> L3
+> ALLAM 0.95 0.86
+> GEMMA 0.95 0.87
+> DeepSeek 0.94 0.82
+> Command R7B Arabic 0.95 0.87
+> L4
+> ALLAM 0.95 0.86
+> GEMMA 0.95 0.88
+> DeepSeek 0.94 0.82
+> Command R7B Arabic 0.95 0.87
+> L5
+> ALLAM 0.95 0.86
+> GEMMA 0.95 0.89
+> DeepSeek 0.94 0.82
+> Command R7B Arabic 0.95 0.88
+
+5.2.2. Human Annotation Reliability 
+
+To assess the reliability of the collected annotations, we measured inter-annotator agreement using both pairwise Cohen’s κ and Fleiss’ κ. The human annotators initially assigned labels of 0, 1, and 2. For the agreement analysis, these labels were converted into two categories: 2 was mapped to Entail, while 0 and 1 were mapped to Not-Entail. All agreement statistics were calculated using these binary labels. Table 8 summarizes the resulting inter-annotator agreement statistics. Pairwise agreement ranges from 95.5% to 96.5%, with Cohen’s κ values between 0.89 and 0.915, indicating strong consistency between individual annotators. The overall agreement among the three annotators, measured using Fleiss’ κ, is 0.91, corresponding to almost perfect agreement according to the commonly adopted interpretation of κ coefficients. These indicate that the annotation guidelines were sufficiently well defined and that the resulting majority-vote labels provide a reliable human reference for evaluating automatic semantic judgments.              
+
+> Table 8: Inter-annotator agreement
+> Rater Pair Agreement (%)
+> Cohen's Kappa
+> Pearson r
+> (φ)
+> H1 vs H2 95.5 0.894 0.895
+> H1 vs H3 96.5 0.915 0.916
+> H2 vs H3 96 0.905 0.907
+> Fleiss’ κ
+> (all three raters) -0.905 -
+
+5.2.3. Our Methodology Reliability 
+
+We further investigated whether a logical LLM can approximate human evaluation under the proposed methodology. As we employed Qwen as a logical LLM to predict a binary entailment label along with a confidence score for each source–simplification pair, Qwen predictions were compared against individual annotators and the human majority vote using agreement metrics. 
+
+To provide a broader comparison, we also evaluated three widely used Natural Language Inference (NLI) models on the same evaluation subset, as follows: 
+
+• Moritzlaurer-mDeBERTa-V3-Base-MNLI-XNLI 7[79]: a tuned version of a Microsoft mDeBERTa-v3-base [78] model, which was trained on CC100 multilingual dataset [90][91] with 100 different languages, tuned on both MNLI [92] and XNLI [54] datasets. 
+
+• FacebookAI RoBERTa-Large-MNLI 8[58]: which was trained on MNLI dataset [92]. 
+
+Although FacebookAI RoBERTa-Large-MNLI was fine-tuned on the English MNLI dataset, its associated research also evaluated the model on the XNLI benchmark, which covers 15 languages, including Arabic. This multilingual evaluation motivated its inclusion as a comparative baseline in our study. Nevertheless, since the model was trained in an English-language setting, its direct application to Arabic text may be affected by linguistic limitations. Therefore, its results are interpreted with caution and are considered supplementary comparative evidence rather than definitive evidence of its effectiveness for Arabic semantic evaluation.   
+
+> 7https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-mnli-xnli
+> 8https://huggingface.co/FacebookAI/roberta-large-mnli
+
+• Moritzlaurer-mDeBERTa-V3-Base-XNLI-Multilingual-NLI-2mil7 9 [79]: a tuned version of a Microsoft mDeBERTa-v3-base [78] model, which was trained on CC100 multilingual dataset [90][91], tuned on both MNLI [92] and multilingual-NLI-26lang-2mil7 [79]datasets. 
+
+Model performance was assessed using Accuracy, Cohen’s κ, Matthews Correlation Coefficient (MCC), and per-class F1 scores. (See Table 8) 
+
+As shown in Table 9, Qwen achieves the highest agreement with the human reference among all evaluated automatic judges, achieving a moderate agreement with human judgments, obtaining 72% agreement and a Cohen's κ of 0.437 against the human majority vote. While this agreement is lower than the consistency observed among human annotators, it indicates that an off-the-shelf LLM judge can capture a meaningful portion of the human evaluation signal without task-specific adaptation. The remaining gap suggests that further improvements may be achieved by adopting a stronger judge model or by adapting the judge through task-specific prompting, calibration, or fine-tuning. 
+
+DeBERTa and mDeBERTa obtain comparable accuracies (68.0%) but show weaker agreement with human judgments, while RoBERTa performs close to chance level (39.0% accuracy), suggesting limited suitability for evaluating literary Arabic simplification. 
+
+Moreover, to assess whether model confidence can serve as a meaningful soft metric, we evaluated the correspondence between predicted entailment probabilities and the human majority-vote annotations (see Table 9). We report Expected Calibration Error (ECE), Brier score, log loss, ROC-AUC, and the distribution of predicted entailment probabilities across multiple confidence thresholds. The entailment probability was obtained directly from the model's output probability distribution over the three classes (entailment, contradiction, and neutral). Specifically, we extracted the probability assigned to the entailment class from the softmax output. Thus, each sentence was assigned an entailment probability independently of whether the model's highest-probability prediction was entailment, contradiction, or neutral. These entailment probabilities were subsequently used in the calibration and evaluation analyses reported in Table 9.                                                                            
+
+> Table 9:
+> Calibration & Reliability Comparisons
+> Qwen2.5 (Ours) DeBERTa mDeBERTa RoBERTa
+> Accuracy 0.715 0.680 0.680 0.365
+> Precision 0.761 0.724 0.709 0.659
+> Recall 0.864 0.879 0.921 0.193
+> F1 (entail) 0.809 0.794 0.801 0.298
+> F1 (not-entail) 0.436 0.289 0.179 0.420
+> Cohen's κ 0.254 0.111 0.048 −0.028
+> MCC 0.262 0.122 0.061 −0.046
+> Mean P(entail) 0.779 0.796 0.901 0.347
+> ECE ↓ 0.201 0.216 0.314 0.376
+> Brier ↓ 0.230 0.260 0.311 0.391
+> Log loss ↓ 0.755 0.949 1.737 1.061
+> ROC-AUC 0.684 0.576 0.622 0.403
+> P ≥ 0.50 79.5 85.0 91.0 20.5
+> P ≥ 0.60 79.5 81.5 90.0 12.5
+> P ≥ 0.70 75.5 76.5 89.5 3.5
+> P ≥ 0.80 73.5 71.0 88.5 0.5
+> 9https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7 P ≥ 0.90 73.5 59.0 88.5 0.0
+> P ≥ 0.95 11.0 44.0 85.5 0.0
+
+Despite achieving the highest overall accuracy among the evaluated models, Qwen2.5 exhibits limitations that should be considered when interpreting its practical reliability. In particular, its specificity of 36.7% indicates a limited ability to correctly identify outputs that do not satisfy the entailment criterion. Furthermore, although Qwen achieves better Brier and log loss scores than the other evaluated models, its scores remain higher than those of the constant-probability baseline, suggesting that its confidence estimates should not be interpreted as reliably calibrated probabilities. These findings indicate that the selected model is not necessarily optimal for all aspects of the proposed evaluation framework and should not be regarded as a fully reliable standalone evaluator. Importantly, the primary contribution of this study lies in the proposed E-CONAN methodology rather than in the selection of a particular underlying language model. Qwen2.5 serves as an initial implementation of this methodology, and alternative models with stronger discrimination and calibration capabilities could potentially improve its practical reliability. Investigating and identifying more suitable models therefore remains an important direction for future work. 
+
+Among the four evaluated models, Qwen achieved the lowest ECE (0.2012) and Brier score (0.2304), as well as the lowest log loss (0.7552) and highest ROC-AUC (0.6843). Its mean estimated probability of entailment was 0.7792, compared with an observed binary accuracy of 0.715. These results indicate, relative to the other evaluated models, that Qwen's confidence estimates show a closer correspondence to human-annotated outcomes. Nevertheless, the non-negligible ECE and its performance relative to the constant-probability baseline indicate that these probabilities should not be interpreted as fully reliable or well-calibrated estimates. 
+
+The confidence distribution further provides evidence that Qwen does not simply assign uniformly extreme confidence to its predictions. Specifically, 75.5% of the samples received an estimated entailment probability of at least 0.70, 73.5% received at least 0.80, and 73.5% received at least 0.90, whereas only 11.0% reached the 0.95 threshold. This distribution contrasts with the highly concentrated high-confidence behavior observed in the other evaluated models. Overall, these findings suggest that Qwen's entailment probabilities may provide useful supplementary information for a confidence-weighted assessment of semantic accuracy. Accordingly, Soft Semantic Logical Accuracy should be interpreted as a confidence-weighted semantic measure rather than as a measure based on inherently reliable or fully calibrated probabilities. 
+
+Finally, we manually analyzed all disagreement cases between Qwen and the human majority labels. Among the 57 disagreements, 38 cases (67%) are false positives, where Qwen predicts entailment for simplifications that human annotators judge as not preserving the original meaning. The remaining 19 cases (33%) are false negatives, where Qwen rejects paraphrases that humans consider semantically equivalent. Representative examples are shown in Table 10. The false-negative cases primarily involve lexical synonymy, clause restructuring, and syntactic reformulation, whereas the false-positive cases typically arise from accepting semantically related but non-equivalent paraphrases as valid entailments. 
+
+Overall, these results demonstrate that Qwen is the most reliable automatic judge among the evaluated models while still exhibiting a noticeable gap with respect to human evaluation. This finding supports the effectiveness of the proposed evaluation framework and suggests that further improvements can be achieved through stronger judge models, domain-specific prompting strategies, calibration techniques, or task-specific fine-tuning. Therefore, the reported results should be viewed as a validation of the proposed evaluation formulation rather than a limitation of the formulation itself, as the choice and adaptation of the underlying LLM judge can further improve alignment with human judgments. 
+
+To further investigate the validity of E-CONAN as an automatic evaluation metric, we compare its agreement with human judgments against several established evaluation metrics, including BERTScore (Precision, Recall, and F1) and SARI. The comparison is conducted using the same human-annotated evaluation data to ensure that the correlations obtained by different metrics are directly comparable. 
+
+Two complementary analyses are presented in Tables 10 ,11. Table 10 provides an overall assessment of the relationship between each metric and human judgments, reporting correlation coefficients, statistical significance, confidence intervals, and AUC-ROC scores. Table 11 extends this analysis by examining whether the observed differences between E-CONAN and the competing metrics are statistically significant using Steiger's test for dependent correlations. 
+
+Although both tables examine the agreement between automatic metrics and human judgments, they use different evaluation subsets. Table 10 includes all 200 evaluated instances, whereas Table 11 is based on a restricted subset of 194 instances, following the exclusion of six cases involving exact reproduction of the source text. These cases were excluded because they did not involve any actual simplification. Although reproducing the source exact may result in high similarity scores, particularly for BERTScore, such outputs do not fulfill the fundamental objective of text simplification, which is to reformulate the original content in a simpler and more accessible way while preserving its essential meaning. Under the evaluation criteria adopted in this study, literal reproduction is therefore not considered a successful simplification. Furthermore, since E-CONAN is intended not only as an automatic evaluation metric but also as a potential component in the training and optimization of text simplification models, retaining such cases could inadvertently encourage models to reproduce the original input rather than generate genuinely simplified outputs. Excluding these cases therefore helps ensure that the pairwise analysis focuses on genuine simplification attempts and avoids favoring metrics that may assign high scores to unchanged source text without demonstrating actual simplification. Accordingly, both tables serve different but complementary purposes: Table 10 reports the overall performance and association of the metrics across the complete evaluation set, while Table 11 examines the statistical reliability of the differences between their correlations using a common subset of eligible observations. 
+
+Table 10 shows the Pearson point-biserial correlation, Spearman's rank correlation, associated significance tests, 95% confidence intervals, and AUC-ROC obtained on this human-annotated subset. E-CONAN achieves a Pearson correlation of r=0.3192 and a Spearman correlation of 0.3192, both statistically significant (p<0.001). E-CONAN also obtains an AUC-ROC of 0.6458, indicating discriminative performance above the random baseline. The BERTScore variants show positive but weaker correlations with human evaluation. BERTScore-F1, BERTScore-R, and BERTScore-P obtain Pearson correlations of 0.1640, 0.1703, and 0.1329, respectively, while their Spearman correlations are 0.1827, 0.1776, and 0.1478. SARI, in contrast, show near-zero or negative correlations, with Pearson correlations of -0.0250.  Overall, E-CONAN achieves the strongest observed association with human judgments and the BERTScore variants also demonstrate positive but weaker correlations, whereas SARI exhibits a near-zero negative correlation. These findings indicate that E-CONAN provides a stronger observed alignment with human judgments suggesting that an entailment-oriented approach may provide a more suitable perspective for assessing meaning preservation in the evaluated text simplification setting. 
+
+To determine whether the observed differences betweenE-CONAN and the SoTA metrics are statistically reliable, we apply Steiger's test for comparing dependent correlations, with results shown in Table 11. While Table 10 establishes the observed correlations between the different metrics and human judgments, higher correlation coefficients alone do not necessarily indicate statistically significant improvements. Therefore, Table 11 presents a pairwise statistical comparison using Steiger's test for dependent correlations. This test is appropriate because the correlations being compared are calculated using the same human judgments and overlapping observations. The analysis is conducted on the restricted subset of 194 instances described above, ensuring that each pairwise comparison is based on the same eligible observations. The resulting correlation coefficients may therefore differ slightly from those reported in Table 10, which uses the complete set of 200 instances. The results show that E-CONAN has a significantly stronger correlation with human judgments than SARI. 
+
+E-CONAN exhibits a significantly stronger correlation with human judgments than SARI. In contrast, the differences between E-CONAN and the BERTScore variants (BERTScore-P, BERTScore-R, and BERTScore-F1) do not reach the conventional threshold for statistical significance. These results provide a direct empirical comparison between E-CONAN and contemporary SOTA evaluation metrics on the same human-annotated instances. E-CONAN obtains the highest observed correlation among the evaluated metrics, with statistically significant improvements over SARI. Although its correlations are numerically higher than those of the BERTScore variants, the corresponding pairwise differences are not statistically significant. Thus, the results support a stronger observed alignment of E-CONAN with human annotations on this evaluation subset, while indicating that its advantage over BERTScore is not statistically conclusive. 
+
+Taken together, the findings demonstrate that E-CONAN has the strongest observed association with human judgments among the evaluated metrics and significantly outperforms SARI in the pairwise correlation comparisons. However, its advantage over BERTScore remains statistically inconclusive. This distinction is important when interpreting the results, as it supports the potential value of entailment-based evaluation without overstating the statistical evidence. 
+
+It is also worth noting that some simplification instances may originate from the same source sentence. Consequently, the observations may not be fully independent, which should be considered when interpreting the statistical comparisons and their generalizability. The reported findings should therefore be understood as evidence of the observed relationships within the evaluated dataset rather than definitive proof of generalizable superiority. 
+
+LENS and REFeREE were not included in this comparison as their evaluation settings are restricted to English, whereas our evaluation data (SAMER) is Arabic. Consequently, these metrics are not directly applicable to our evaluation setting.                                                                         
+
+> Table 10:
+> E-CONAN Correlation with Human EVALUATION COMPARISONS with SoTA
+> Metric Auc_Roc Pearson_R_Pointbiserial Pearson_P Pearson_95ci Spearman_Rho Spearman_P Kendall_Tau
+> E-CONAN 0.6458 0.3192 0[0.179, 0.449] 0.3192 00.3192
+> BERTScore_F1 [33] 0.6151 0.164 0.0203 [0.030, 0.303] 0.1827 0.0096 0.1496
+> BERTScore_R [33] 0.6119 0.1703 0.0159 [0.035, 0.309] 0.1776 0.0118 0.1454
+> BERTScore_P [33] 0.5931 0.1329 0.0607 [-0.000, 0.271] 0.1478 0.0368 0.121
+> SARI [41] 0.485 -0.025 0.7255 [-0.156, 0.114] -0.0238 0.7379 -0.0195 Table 11:
+> E-CONAN Comparisions woth SoTA
+> Comparison R_ECONAN R_Other R_ECONAN_Other ZP_Value Significant_P<.05
+> E-CONAN vs SARI [41] 0.3192 -0.0314 0.0267 3.5412 0.0004 TRUE
+> E-CONAN vs BERTScore_P [33] 0.3192 0.1433 0.109 1.8986 0.0576 FALSE
+> E-CONAN vs BERTScore_R [33] 0.3192 0.183 0.1708 1.5338 0.1251 FALSE
+> E-CONAN vs BERTScore_F1 [33] 0.3192 0.1767 0.1511 1.5841 0.1132 FALSE
+
+6. QUALITATIVE ERROR ANALYSIS 
+
+The qualitative analysis reveals two distinct sources of error: simplification models failures and evaluation failures (see Tables 12, 13). 
+
+Simplification models failures primarily arise from multilingual interference. When simplifying classical Arabic passages, models occasionally introduce English, Chinese, Russian, or Korean tokens, partially translate the text, or produces malformed outputs containing mixed scripts. These cases are frank generation errors and are correctly identified as not-entail by both E-CONAN and the human annotators. 
+
+In contrast, evaluation failures expose limitations of the automatic evaluator rather than the generated hypotheses. Our logical LLM, Qwen, frequently fails to recognize valid entailments when semantic equivalence is conveyed through grammatical reformulation, some lexical paraphrasing, dialectal variants. For example, synonymous expressions ( 
+
+إنك  vs. 
+
+أنت ), syntactic restructuring ( 
+
+قيود العادة  vs. 
+
+القيود التي فرضتها العادات ), and dialect-to-MSA substitutions ( 
+
+أيوة  vs. 
+
+نعم ) are consistently judged as entailments by human annotators but are incorrectly classified as non-entailments by Qwen. These observations suggest that automatic evaluation alone may underestimate the quality of generated hypotheses, highlighting the importance of complementary human assessment when evaluating Arabic systems. 
+
+A special case arises when the hypothesis is identical to the source text (i.e., T = H). In such cases, Qwen classifies the pair as not-entail, reasoning that the hypothesis does not create a simplification of the source text. Human judgments, however, were divided. Two annotators labeled these instances as entailment because the hypothesis faithfully conveys the same meaning as the source, whereas the other agreed with Qwen that an unchanged output should not be considered a successful simplification. This disagreement highlights the ambiguity of evaluating identity cases, where semantic preservation and simplification objectives may lead to different interpretations of entailment. Moreover, this disagreement highlights an important distinction between semantic preservation and simplification success. While an identical hypothesis can preserve the source meaning perfectly, it does not necessarily demonstrate that simplification has taken place. Therefore, E-CONAN should primarily be interpreted as a measure of semantic preservation/faithfulness, rather than as a complete measure of simplification quality. Evaluation of overall simplification quality may additionally require measures of readability, simplicity, or other surface-level changes. 
+
+It worth mentioning that information omission is not necessarily an error in text simplification. Simplification may legitimately involve removing details that are redundant, overly specific, or not essential for conveying the core meaning, particularly when such removal improves readability and accessibility. This principle is also reflected in human evaluation of simplification, where judgments typically focus on whether the resulting text remains faithful to the essential content while being clearer and easier to understand, rather than requiring a word-for-word preservation of all details from the source. Therefore, the omission of non-essential information should not, by itself, be considered a failure of the simplification system. Our evaluation follows this understanding of simplification and focuses on preserving the central meaning while allowing appropriate reduction of unnecessary detail. 
+
+Table 12: Error Examples 
+
+Source Sentence  LLM Simplification Result  Human Label 
+
+Qwen Label  Error type 
+
+ومنعت الذكرى أن تحرك األسف عىل فائت ،
+
+(memory prevented regret over what had passed from stirring) 
+
+ولم تسمح الذكرى باألسف عىل ما فات .(memory did not allow regret over what had passed) 
+
+Entail (3/3)  Not-Entail 
+
+False negative valid syntactic paraphrase penalized as contradictory. 
+
+من كنت تحسبن ؟
+
+(Who did you I am?) 
+
+من تظن أنن؟ 
+
+(Who do you think I am?) 
+
+Entail (3/3)  Not-Entail 
+
+False negative near-synonymous verbs with tense shift confuse the judge. 
+
+ اه سيده بخمسي دينارا رفما هو إال مملوك اشت ،
+
+(he was but a slave [mamlūk] his 
+
+master bought for fifty dinars) 
+
+ اه سيدة بخمسي دينارا رما هو إال عبد اشت 
+
+(he was but a slave [ʿabd]…) 
+
+Entail (3/3)  Not-Entail 
+
+False negative near-synonym lexical substitution over-penalized. 
+
+بل كنتم ترتبطون بالذوق السليم والرأي الصحيح ،
+
+(rather you were bound by sound taste and correct opinion) 
+
+كنتم تترصفون بحكمة وروية .
+
+(you acted with wisdom and deliberation) 
+
+Not-Entail (3/3) 
+
+Entail 
+
+False positive related-but-non-equivalent concept accepted as paraphrase. 
+
+Table 13: 
+
+Qualitative Error Taxonomy for Simplification Errors & 
+
+Evaluation Errors 
+
+Category  T (Source Text)  H (Generated Hypothesis)  E-CONAN  Human 
+
+Simplification Models Failures 
+
+Multilingual Hallucination /Code-Switching 
+
+ عل هذا التعبي ي ال تؤاخذب  ال reproach me for this word  Not-Entail  Not-Entail 
+
+وكر به الفكر إل ماري … ال Thoughts Came To Mariam.  Not-Entail  Not-Entail 
+
+ ء حب تتصور رس المراد من هذا يوال تعجل بش العمل،  ال ت Rush  ء حب تفهم الغرض من هذا العمل ي أي ش ي ف Not-Entail  Not-Entail 
+
+وال أعرف كيف أكافئكم عل معروفكم،  وال أعرف كيف أ .report  Not-Entail  Not-Entail 
+
+جريء الجنان  الج смела الجنان  Not-Entail  Not-Entail 
+
+فال يعيش هذا الحيوان إال بضع ساعات،  هذا الحيوان ال يعيش exept قليل  Not-Entail  Not-Entail 
+
+وتأخذهم بجريرة محمد بن قايتباي ! وتأخذهم ل 탓محمد بن قايتباي ! Not-Entail  Not-Entail 
+
+كان «نتيش» يحتل مكانته الفتية رغم تقدم سنه،  رغم تقدم سنه، كان «نتيش » Still young  منصبه ي ف Not-Entail  Not-Entail 
+
+ بحور االندهاش والذهول ملتطما بأمواج الهذيان ي فيغرق ف والبحران، 
+
+ بحور الت ي فيغرق ف Shock والدهشة، مبتل ب agues of Madness and Dizziness  Not-Entail  Not-Entail 
+
+Unintended Translation 
+
+ ة، رفيحكم عل ذاته بالكي  He considers himself abundant.  Not-Entail  Not-Entail 
+
+ولكنها ال تستطيع  Она не может.  Not-Entail  Not-Entail 
+
+فوهبت لها موالتها حريتها وأنبأتها النبأ،  给了她自由并告诉她好消息。  Not-Entail  Not-Entail 
+
+ عينيها ي ولمع الغيظ ف  anger appeared in her eyes  Not-Entail  Not-Entail 
+
+Semantic Deviation 
+
+من أين لك هذه اليتيمة العصماء؟  تعلم العربية بنفسك  Not-Entail  Not-Entail 
+
+كل إنسان بل هو يغر  بل هو يضب المثل لكل إنسان  Not-Entail  Not-Entail 
+
+كأنها تريد أن تستنطقهما عن حقيقة أمري،  كأنها تريد معرفة الحقيقة عنهما  Not-Entail  Not-Entail 
+
+وما أحل السكر تحت الظالم،   ظلمة الليل ي اللقاء الحلو ف  Not-Entail  Not-Entail 
+
+ حياته ي  حياته الخاصة ما يعظ به الناس ف ي ألنه يخالف ف العامة،   عالنيتهم ي  خصوصيته ما ينكره الناس ف ي ألنه يعيش ف  Not-Entail  Not-Entail 
+
+ قائل: موالنا ي وسألب ! و سألكم: يا سيدي ! Not-Entail  Not-Entail 
+
+Sentence Compression / Multilingual Noise 
+
+وال يتغي إال األسماء . غي األسماء فقط  Not-Entail  Not-Entail 
+
+كل ما نراه اليوم من أعمال األجيال الغابرة كان قبل ظهوره  صدر امرأة ي  عاقلة رجل أو عاطفة لطيفة ف ي فكرا خفيا ف …
+
+كل ما نراه اليوم من أعمال  رأس ي كفكرة ف األجيال الماضية بدأ 
+
+男人  قلب امرأة ي أو شعور ف . Not-Entail  Not-Entail 
+
+ويتلقن منه مع الشبان آراء سخيفة ما سمعنا بها،  ويسمع من الشبان آراء سخيفة 没见过 . Not-Entail  Not-Entail 
+
+نحن نسلحهم بطيشنا وهم يقاتلونا باتحادهم،  نحن نسلحهم بأخطائنا وهم يقاتلونا United  Not-Entail  Not-Entail 
+
+ضحك القديس وقال أجل  ضحك 那个人 وقال: أجل  Not-Entail  Not-Entail  العش عندما ي فرفعت سلىم رأسها مثلما تفعل الفراخ ف تسمع حفيف أجنحة العصفورة بي القضبان،                                                   
+
+> رفعت سلىم رأسها ك 动物  العش عند سماع صوت يفالجناح Not-Entail Not-Entail
+> كانت جولتنا حافلة بالمشاكل والمعارك مع مختلف الباعة والتجار؛
+> كانت جولتنا مليئة بالمشكالت والمخاصم مع التجار والم 供
+> 货商 Not-Entail Not-Entail
+> Simplification & Evaluation Failures
+> Exact / Minor Lexical Variation
+> إنك فظيع أنت فظيع Not-Entail Entail
+> ، يولكن سلىم صاحت بها: عل رسلك يا سيدب ، يولكن سلىم صاحت بها: عل رسلك يا سيدب Not-Entail Entail
+> ومضت بضعة أشهر منذ غاب زوجها ومضت بضعة أشهر منذ غاب زوجها Not-Entail Entail
+> عل بسالته يسمعتك تثب  عل بسالته يسمعتك تثب Not-Entail Entail
+> Prepositional / Syntactic Reformulation
+> قيود العادة  فرضتها العادات يالقيود الب Not-Entail Entail
+> حب ضحكوا منه بقية النهار،  الضحك عليه بقية النهار ياستمروا ف Not-Entail Entail
+> والعيد أهو فاضل عليه ثالثة أيام .والعيد فاضل ثالثة أيام .Not-Entail Not-Entail
+> مصالحه، يليحتكر وحده نفوذ األستاذ ف  مصالحه يليحتكر األستاذ نفوذه ف Not-Entail Not-Entail
+> Dialect → MSA قال: أيوة قال: نعم Not-Entail Entail
+> Hypernymic Generalization
+> سكت الشاب صمت اإلنسان Not-Entail Entail
+> بل هناك الحكام والقضاة والموظفون، المسؤولون هناك Not-Entail Not-Entail
+> وابتسم وضحك Not-Entail Not-Entail
+
+7. CONCLUSION 
+
+Generative AI is one of the hot research topics in the last few years and generative AI tools are more and more becoming an essential part of our lives as large language models are creating creative texts more than before. Thus, we do not have only one correct answer, there are many possible correct answers, as humans accept any generated text that convey the same meaning covered in target text even with different synonym words. Thus, evaluating the resulted text by existing traditional metrics are now not enough for quantified evaluation of the resulted text meaning as they are based on lexical matchings. Although human evaluation is sometimes used as an alternative solution for taking semantic into consideration, but it is not practical solution as it is a time-consuming process and not suitable for large datasets and the main problem for human evaluation is the absence of the optimizer value that is needed to train the model. For that reason, we believe that there is a need for developing semantic evaluation metrics for generative-AI-based text simplification task. In this paper, we propose a methodology of semantic evaluating and use simplification as a case study of the generative AI tasks. As there are many degrees of semantic equivalence, we proposed using probability theory concepts to represent models’ confidences. Therefore, we have established two distinct semantic evaluation methodologies: a binary metric for models’ production quality assurance, and a confidence-based metric as a potential for optimizing and monitoring the training phase. Experiments were conducted on SAMER corpus using 5 LLMs. N-gram based metrics (ROUGE, BLEU, and EM) results were low or near-zeros, primarily due to the absence of task-specific fine-tuning, which results in a lack of lexical and syntactic alignment between the model’s generative output and the reference labels. On the other hand, results show a moderate correlation between human evaluation and Semantic Accuracy, thus providing a zero-shot methodology to provide human-like evaluation with avoiding human labor time and cost. 
+
+A key limitation of using Natural Language Inference (NLI) for text simplification evaluation is that logical entailment alone does not inherently measure linguistic simplicity or structural appropriateness. To address this, our framework evaluates the relationship from the original text to the model-generated text (Original Text → Model-Generated Text). This directional constraint helps identify excessive generalization, unsupported information, or changes in meaning, which may be classified as Neutral (Not-Entailed). However, entailment should not be considered a standalone measure of simplification, but rather a complementary safeguard for semantic accuracy and hallucination detection. Although our results demonstrate promising performance, they also highlight a broader challenge: simplification cannot be adequately assessed through 25 
+
+semantic similarity or textual inference metrics alone. High scores do not necessarily indicate that the generated text is simpler, as it may still contain complex sentence structures or remain at the same level of difficulty as the original. Therefore, linguistic features, particularly those related to readability and complexity, must be incorporated alongside semantic measures. Our approach represents a step towards addressing this challenge, however, identifying a reliable evaluation standard that captures both meaning preservation and the actual degree of simplification remains an open research problem. Consequently, NLI is not intended to replace traditional readability measures, but to complement them within a multidimensional evaluation framework that balances semantic accuracy and linguistic simplicity. 
+
+Although this case study demonstrates the effectiveness of our approach, further validation is required. Our current work is limited to text simplification in Arabic language. Therefore, future work will extend the use cases for our evaluation framework by incorporating a wider array of datasets and NLP tasks, as well as testing a more comprehensive set of Large Language Models across an expanded list of languages. 
+
+FUNDING 
+
+The authors declare that they have no funding. 
+
+REFERENCES 
+
+[1] I. Androutsopoulos and P. Malakasiotis, “A Survey of Paraphrasing and Textual Entailment Methods,” Journal of Artificial Intelligence Research , vol. 38, pp. 135–187, Nov. 2010, doi: 10.1613/jair.2985. 
+
+[2] R. Chandrasekar and S. Bangalore, “Automatic induction of rules for text simplification,” Knowl. Based Syst. , vol. 10, pp. 183–190, 1997, [Online]. Available: https://api.semanticscholar.org/CorpusID:10067966 
+
+[3] J. Carroll, G. Minnen, Y. Canning, S. Devlin, and J. Tait, “Practical Simplification of English Newspaper Text to Assist Aphasic Readers,” Proc. of AAAI-98 Workshop on Integrating Artificial Intelligence and Assistive Technology , Apr. 1998. 
+
+[4] R. Evans, C. Orăsan, and I. Dornescu, “An evaluation of syntactic simplification rules for people with autism,” in Proceedings of the 3rd Workshop on Predicting and Improving Text Readability for Target Reader Populations (PITR) , S. Williams, A. Siddharthan, and A. Nenkova, Eds., Gothenburg, Sweden: Association for Computational Linguistics, Apr. 2014, pp. 131–140. doi: 10.3115/v1/W14-1215. 
+
+[5] L. Rello, R. Baeza-Yates, L. Dempere-Marco, and H. Saggion, “Frequent Words Improve Readability and Short Words Improve Understandability for People with Dyslexia,” Apr. 2013. doi: 10.1007/978-3-642-40498-6_15. 
+
+[6] G. Paetzold and L. Specia, “Understanding the Lexical Simplification Needs of Non-Native Speakers of English,” in Proceedings of COLING 2016, the 26th International Conference on Computational Linguistics: Technical Papers , Y. Matsumoto and R. Prasad, Eds., Osaka, Japan: The COLING 2016 Organizing Committee, Dec. 2016, pp. 717–727. [Online]. Available: https://aclanthology.org/C16-1069/ 
+
+[7] W. M. Watanabe, A. C. Junior, V. R. Uzêda, R. P. de M. Fortes, T. A. S. Pardo, and S. M. Alu\’{\i}sio, “Facilita: reading assistance for low-literacy readers,” in Proceedings of the 27th ACM International Conference on Design of Communication , in SIGDOC ’09. New York, NY, USA: Association for Computing Machinery, 2009, pp. 29–36. doi: 10.1145/1621995.1622002. 26 
+
+[8] B. Alhafni, R. Hazim, J. P. Liberato, M. Al Khalil, and N. Habash, “The SAMER Arabic Text Simplification Corpus,” in In Proceedings of the 2024 Joint International Conference on Computational Linguistics, Language Resources and Evaluation , Turin, Italy., 2024. 
+
+[9] N. Elhadad and K. Sutaria, “Mining a Lexicon of Technical Terms and Lay Equivalents,” in 
+
+Biological, translational, and clinical language processing , K. B. Cohen, D. Demner-Fushman, C. Friedman, L. Hirschman, and J. Pestian, Eds., Prague, Czech Republic: Association for Computational Linguistics, Jun. 2007, pp. 49–56. [Online]. Available: https://aclanthology.org/W07-1007/ 
+
+[10] M. Shardlow, “Out in the Open: Finding and Categorising Errors in the Lexical Simplification Pipeline,” in Proceedings of the Ninth International Conference on Language Resources and Evaluation (LREC’14) , N. Calzolari, K. Choukri, T. Declerck, H. Loftsson, B. Maegaard, J. Mariani, A. Moreno, J. Odijk, and S. Piperidis, Eds., Reykjavik, Iceland: European Language Resources Association (ELRA), May 2014, pp. 1583–1590. [Online]. Available: https://aclanthology.org/L14-1403/ 
+
+[11] T. Kajiwara, H. Matsumoto, and K. Yamamoto, “Selecting Proper Lexical Paraphrase for Children,” in Proceedings of the 25th Conference on Computational Linguistics and Speech Processing (ROCLING 2013) , H.-D. Yang, W.-L. Hsu, and C.-P. Chen, Eds., Kaohsiung, Taiwan: The Association for Computational Linguistics and Chinese Language Processing (ACLCLP), Oct. 2013, pp. 59–73. [Online]. Available: https://aclanthology.org/O13-1007/ 
+
+[12] R. Chandrasekar, C. Doran, and B. Srinivas, “Motivations and Methods for Text Simplification,” in COLING 1996 Volume 2: The 16th International Conference on Computational Linguistics ,1996. [Online]. Available: https://aclanthology.org/C96-2183/ 
+
+[13] C. V. Gasperin, E. G. Maziero, L. Specia, T. A. S. Pardo, and S. M. Aluísio, “Natural language processing for social inclusion: a text simplification architecture for different literacy levels,” in 
+
+Congresso da Sociedade Brasileira de Computação - CSBC , SBC, 2009. 
+
+[14] S. Wubben, A. den Bosch, and E. Krahmer, “Sentence Simplification by Monolingual Machine Translation,” in Proceedings of the 50th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , H. Li, C.-Y. Lin, M. Osborne, G. G. Lee, and J. C. Park, Eds., Jeju Island, Korea: Association for Computational Linguistics, Jul. 2012, pp. 1015–1024. [Online]. Available: https://aclanthology.org/P12-1107/ 
+
+[15] Z. Zhu, D. Bernhard, and I. Gurevych, “A Monolingual Tree-based Translation Model for Sentence Simplification,” in Proceedings of the 23rd International Conference on Computational Linguistics (Coling 2010) , C.-R. Huang and D. Jurafsky, Eds., Beijing, China: Coling 2010 Organizing Committee, Aug. 2010, pp. 1353–1361. [Online]. Available: https://aclanthology.org/C10-1152/ 
+
+[16] L. Specia, “Translating from complex to simplified sentences,” in Proceedings of the 9th International Conference on Computational Processing of the Portuguese Language , in PROPOR’10. Berlin, Heidelberg: Springer-Verlag, 2010, pp. 30–39. doi: 10.1007/978-3-642-12320-7_5. 
+
+[17] K. C. Sheang, D. Ferrés, and H. Saggion, “Controllable Lexical Simplification for English,” in 
+
+Proceedings of the Workshop on Text Simplification, Accessibility, and Readability (TSAR-2022) , S. Štajner, H. Saggion, D. Ferrés, M. Shardlow, K. C. Sheang, K. North, M. Zampieri, and W. Xu, Eds., Abu Dhabi, United Arab Emirates (Virtual): Association for Computational Linguistics, Dec. 2022, pp. 199–206. doi: 10.18653/v1/2022.tsar-1.19. 
+
+[18] X. Zhang and M. Lapata, “Sentence Simplification with Deep Reinforcement Learning,” in 
+
+Proceedings of the 2017 Conference on Empirical Methods in Natural Language Processing , M. Palmer, R. Hwa, and S. Riedel, Eds., Copenhagen, Denmark: Association for Computational Linguistics, Sep. 2017, pp. 584–594. doi: 10.18653/v1/D17-1062. 
+
+[19] M. Maddela, F. Alva-Manchego, and W. Xu, “Controllable Text Simplification with Explicit Paraphrasing,” in Proceedings of the 2021 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies , K. Toutanova, A. Rumshisky, L. Zettlemoyer, D. Hakkani-Tur, I. Beltagy, S. Bethard, R. Cotterell, T. Chakraborty, 27 
+
+and Y. Zhou, Eds., Online: Association for Computational Linguistics, Jun. 2021, pp. 3536–3553. doi: 10.18653/v1/2021.naacl-main.277. 
+
+[20] S. Nisioi, S. Štajner, S. P. Ponzetto, and L. P. Dinu, “Exploring Neural Text Simplification Models,” in Proceedings of the 55th Annual Meeting of the Association for Computational Linguistics (Volume 2: Short Papers) , R. Barzilay and M.-Y. Kan, Eds., Vancouver, Canada: Association for Computational Linguistics, Jul. 2017, pp. 85–91. doi: 10.18653/v1/P17-2014. 
+
+[21] L. Martin, É. la Clergerie, B. Sagot, and A. Bordes, “Controllable Sentence Simplification,” in 
+
+Proceedings of the Twelfth Language Resources and Evaluation Conference , N. Calzolari, F. Béchet, P. Blache, K. Choukri, C. Cieri, T. Declerck, S. Goggi, H. Isahara, B. Maegaard, J. Mariani, H. Mazo, A. Moreno, J. Odijk, and S. Piperidis, Eds., Marseille, France: European Language Resources Association, May 2020, pp. 4689–4698. [Online]. Available: https://aclanthology.org/2020.lrec-1.577/ 
+
+[22] F. Alva-Manchego, C. Scarton, and L. Specia, “Data-Driven Sentence Simplification: Survey and Benchmark,” Computational Linguistics , vol. 46, no. 1, pp. 135–187, 2020, doi: 10.1162/coli_a_00370. 
+
+[23] M. Al Khalil, N. Habash, and Z. Jiang, “A Large-Scale Leveled Readability Lexicon for Standard Arabic,” 2020. [Online]. Available: http://resources.camel-lab.com/ 
+
+[24] C.-Y. Lin, “ROUGE: A Package for Automatic Evaluation of Summaries,” in Annual Meeting of the Association for Computational Linguistics , 2004. [Online]. Available: https://api.semanticscholar.org/CorpusID:964287 
+
+[25] K. Papineni, S. Roukos, T. Ward, and W.-J. Zhu, “Bleu: a Method for Automatic Evaluation of Machine Translation,” in Proceedings of the 40th Annual Meeting of the Association for Computational Linguistics , P. Isabelle, E. Charniak, and D. Lin, Eds., Philadelphia, Pennsylvania, USA: Association for Computational Linguistics, Jul. 2002, pp. 311–318. doi: 10.3115/1073083.1073135. 
+
+[26] R. Vedantam, C. L. Zitnick, and D. Parikh, “CIDEr: Consensus-based image description evaluation,” 2015 IEEE Conference on Computer Vision and Pattern Recognition (CVPR) , pp. 4566–4575, 2014, [Online]. Available: https://api.semanticscholar.org/CorpusID:9026666 
+
+[27] G. dos Santos, E. L. Colombini, and S. Avila, “CIDEr-R: Robust Consensus-based Image Description Evaluation,” in Proceedings of the Seventh Workshop on Noisy User-generated Text (W-NUT 2021) , W. Xu, A. Ritter, T. Baldwin, and A. Rahimi, Eds., Online: Association for Computational Linguistics, Nov. 2021, pp. 351–360. doi: 10.18653/v1/2021.wnut-1.39. 
+
+[28] P. Anderson, B. Fernando, M. Johnson, and S. Gould, “SPICE: Semantic Propositional Image Caption Evaluation,” ArXiv , vol. abs/1607.08822, 2016, [Online]. Available: https://api.semanticscholar.org/CorpusID:11933981 
+
+[29] S. Banerjee and A. Lavie, “METEOR: An Automatic Metric for MT Evaluation with Improved Correlation with Human Judgments,” in Proceedings of the ACL Workshop on Intrinsic and Extrinsic Evaluation Measures for Machine Translation and/or Summarization , J. Goldstein, A. Lavie, C.-Y. Lin, and C. Voss, Eds., Ann Arbor, Michigan: Association for Computational Linguistics, Jun. 2005, pp. 65–72. [Online]. Available: https://aclanthology.org/W05-0909/ 
+
+[30] A. Mukherjee and M. Shrivastava, “chrF-S: Semantics Is All You Need,” in Proceedings of the Ninth Conference on Machine Translation , B. Haddow, T. Kocmi, P. Koehn, and C. Monz, Eds., Miami, Florida, USA: Association for Computational Linguistics, Nov. 2024, pp. 470–474. doi: 10.18653/v1/2024.wmt-1.33. 
+
+[31] R. Rei, C. Stewart, A. C. Farinha, and A. Lavie, “COMET: A Neural Framework for MT Evaluation,” in Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing (EMNLP) , B. Webber, T. Cohn, Y. He, and Y. Liu, Eds., Online: Association for Computational Linguistics, Nov. 2020, pp. 2685–2702. doi: 10.18653/v1/2020.emnlp-main.213. 
+
+[32] Y. Chen and S. Eger, “MENLI: Robust Evaluation Metrics from Natural Language Inference,” 
+
+Trans. Assoc. Comput. Linguist. , vol. 11, pp. 804–825, 2023, doi: 10.1162/tacl_a_00576. 28 
+
+[33] T. Zhang, V. Kishore, F. Wu, K. Q. Weinberger, and Y. Artzi, “BERTScore: Evaluating Text Generation with BERT,” ArXiv , vol. abs/1904.09675, 2019, [Online]. Available: https://api.semanticscholar.org/CorpusID:127986044 
+
+[34] M. Maddela, Y. Dou, D. Heineman, and W. Xu, “LENS: A Learnable Evaluation Metric for Text Simplification,” in Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , A. Rogers, J. Boyd-Graber, and N. Okazaki, Eds., Toronto, Canada: Association for Computational Linguistics, Jul. 2023, pp. 16383–16408. doi: 10.18653/v1/2023.acl-long.905. 
+
+[35] F. Alva-Manchego, C. Scarton, and L. Specia, “The (Un)Suitability of Automatic Evaluation Metrics for Text Simplification,” Computational Linguistics , vol. 47, no. 4, pp. 861–889, Dec. 2021, doi: 10.1162/coli_a_00418. 
+
+[36] L. Zheng et al. , “Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena,” in Advances in Neural Information Processing Systems , A. Oh, T. Naumann, A. Globerson, K. Saenko, M. Hardt, and S. Levine, Eds., Curran Associates, Inc., 2023, pp. 46595–46623. [Online]. Available: https://proceedings.neurips.cc/paper_files/paper/2023/file/91f18a1287b398d378ef22505bf41832 -Paper-Datasets_and_Benchmarks.pdf 
+
+[37] L. Ouyang et al. , “Training language models to follow instructions with human feedback,” in 
+
+Advances in Neural Information Processing Systems , S. Koyejo, S. Mohamed, A. Agarwal, D. Belgrave, K. Cho, and A. Oh, Eds., Curran Associates, Inc., 2022, pp. 27730–27744. [Online]. Available: https://proceedings.neurips.cc/paper_files/paper/2022/file/b1efde53be364a73914f58805a00173 1-Paper-Conference.pdf 
+
+[38] Y. Dubois et al. , “AlpacaFarm: A Simulation Framework for Methods that Learn from Human Feedback,” in Advances in Neural Information Processing Systems , A. Oh, T. Naumann, A. Globerson, K. Saenko, M. Hardt, and S. Levine, Eds., Curran Associates, Inc., 2023, pp. 30039– 30069. [Online]. Available: https://proceedings.neurips.cc/paper_files/paper/2023/file/5fc47800ee5b30b8777fdd30abcaaf3b -Paper-Conference.pdf 
+
+[39] P. Wang et al. , “Large Language Models are not Fair Evaluators,” in Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , L.-W. Ku, A. Martins, and V. Srikumar, Eds., Bangkok, Thailand: Association for Computational Linguistics, Aug. 2024, pp. 9440–9450. doi: 10.18653/v1/2024.acl-long.511. 
+
+[40] X. Zhang et al. , “Wider and Deeper LLM Networks are Fairer LLM Evaluators,” 2023. [Online]. Available: https://arxiv.org/abs/2308.01862 
+
+[41] W. Xu, C. Napoles, E. Pavlick, Q. Chen, and C. Callison-Burch, “Optimizing Statistical Machine Translation for Text Simplification,” Trans. Assoc. Comput. Linguist. , vol. 4, pp. 401–415, 2016, doi: 10.1162/tacl_a_00107. 
+
+[42] Y. Huang and E. Kochmar, “REFeREE: A REference-FREE Model-Based Metric for Text Simplification,” in Proceedings of the 2024 Joint International Conference on Computational Linguistics, Language Resources and Evaluation (LREC-COLING 2024) , N. Calzolari, M.-Y. Kan, V. Hoste, A. Lenci, S. Sakti, and N. Xue, Eds., Torino, Italia: ELRA and ICCL, May 2024, pp. 13740–13753. [Online]. Available: https://aclanthology.org/2024.lrec-main.1200/ 
+
+[43] I. Dagan, D. Roth, M. Sammons, and F. M. Zanzotto, “Recognizing Textual Entailment: Models and Applications,” Synthesis Lectures on Human Language Technologies , vol. 6, pp. 1–220, Jul. 2013, doi: 10.2200/S00509ED1V01Y201305HLT023. 
+
+[44] D. Verma, Y. K. Lal, S. Sinha, B. Van Durme, and A. Poliak, “Evaluating Paraphrastic Robustness in Textual Entailment Models,” in Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 2: Short Papers) , A. Rogers, J. Boyd-Graber, and N. Okazaki, Eds., Toronto, Canada: Association for Computational Linguistics, Jul. 2023, pp. 880–892. doi: 10.18653/v1/2023.acl-short.76. 29 
+
+[45] I. Androutsopoulos and P. Malakasiotis, “A Survey of Paraphrasing and Textual Entailment Methods,” J. Artif. Intell. Res. , vol. 38, pp. 135–187, 2009, [Online]. Available: https://api.semanticscholar.org/CorpusID:9234833 
+
+[46] H. J. Levesque, E. Davis, and L. Morgenstern, “The Winograd Schema Challenge,” in AAAI Spring Symposium: Logical Formalizations of Commonsense Reasoning , 2011. [Online]. Available: https://api.semanticscholar.org/CorpusID:15710851 
+
+[47] S. R. Bowman, G. Angeli, C. Potts, and C. D. Manning, “A large annotated corpus for learning natural language inference,” in Proceedings of the 2015 Conference on Empirical Methods in Natural Language Processing , L. Màrquez, C. Callison-Burch, and J. Su, Eds., Lisbon, Portugal: Association for Computational Linguistics, Sep. 2015, pp. 632–642. doi: 10.18653/v1/D15-1075. 
+
+[48] A. Williams, N. Nangia, and S. R. Bowman, “A Broad-Coverage Challenge Corpus for Sentence Understanding through Inference,” in Proceedings of the 2018 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies, Volume 1 (Long Papers) , M. Walker, H. Ji, and A. Stent, Eds., New Orleans, Louisiana: Association for Computational Linguistics, Jun. 2018, pp. 1112–1122. doi: 10.18653/v1/N18-1101. 
+
+[49] A. Wang, A. Singh, J. Michael, F. Hill, O. Levy, and S. Bowman, “GLUE: A Multi-Task Benchmark and Analysis Platform for Natural Language Understanding,” in Proceedings of the 2018 EMNLP Workshop BlackboxNLP: Analyzing and Interpreting Neural Networks for NLP ,Brussels, Belgium: Association for Computational Linguistics, Nov. 2018, pp. 353–355. doi: 10.18653/v1/W18-5446. 
+
+[50] I. Dagan, O. Glickman, and B. Magnini, “The PASCAL Recognising Textual Entailment Challenge,” 2005, pp. 177–190. doi: 10.1007/11736790_9. 
+
+[51] R. Bar-Haim et al. , “The Second PASCAL Recognising Textual Entailment Challenge,” 2006. [Online]. Available: https://api.semanticscholar.org/CorpusID:13385138 
+
+[52] D. Giampiccolo, B. Magnini, I. Dagan, and B. Dolan, “The Third PASCAL Recognizing Textual Entailment Challenge,” in Proceedings of the ACL-PASCAL Workshop on Textual Entailment and Paraphrasing , S. Sekine, K. Inui, I. Dagan, B. Dolan, D. Giampiccolo, and B. Magnini, Eds., Prague: Association for Computational Linguistics, Jun. 2007, pp. 1–9. [Online]. Available: https://aclanthology.org/W07-1401 
+
+[53] L. Bentivogli, B. Magnini, I. Dagan, H. T. Dang, and D. Giampiccolo, “The Fifth PASCAL Recognizing Textual Entailment Challenge,” in Proceedings of the Second Text Analysis Conference, TAC 2009, Gaithersburg, Maryland, USA, November 16-17, 2009 , NIST, 2009. [Online]. Available: https://tac.nist.gov/publications/2009/additional.papers/RTE5_overview.proceedings.pdf 
+
+[54] A. Conneau et al. , “XNLI: Evaluating Cross-lingual Sentence Representations,” in Proceedings of the 2018 Conference on Empirical Methods in Natural Language Processing , Brussels, Belgium: Association for Computational Linguistics, Oct. 2018, pp. 2475–2485. doi: 10.18653/v1/D18-1269. 
+
+[55] Ž. Agić and N. Schluter, “Baselines and Test Data for Cross-Lingual Inference,” in Proceedings of the Eleventh International Conference on Language Resources and Evaluation (LREC 2018) ,N. Calzolari, K. Choukri, C. Cieri, T. Declerck, S. Goggi, K. Hasida, H. Isahara, B. Maegaard, J. Mariani, H. Mazo, A. Moreno, J. Odijk, S. Piperidis, and T. Tokunaga, Eds., Miyazaki, Japan: European Language Resources Association (ELRA), May 2018. [Online]. Available: https://aclanthology.org/L18-1614 
+
+[56] A. Chowdhery et al. , “PaLM: Scaling Language Modeling with Pathways,” ArXiv , vol. abs/2204.02311, 2022, [Online]. Available: https://api.semanticscholar.org/CorpusID:247951931 
+
+[57] Q. Zhong et al. , “Toward Efficient Language Model Pretraining and Downstream Adaptation via Self-Evolution: A Case Study on SuperGLUE,” ArXiv , vol. abs/2212.01853, 2022, [Online]. Available: https://api.semanticscholar.org/CorpusID:254246784 
+
+[58] Y. Liu et al. , “RoBERTa: A Robustly Optimized BERT Pretraining Approach,” ArXiv , vol. abs/1907.11692, 2019, [Online]. Available: https://api.semanticscholar.org/CorpusID:198953378 30 
+
+[59] Z. Zhang et al. , “Semantics-aware BERT for Language Understanding,” in AAAI Conference on Artificial Intelligence , 2019. [Online]. Available: https://api.semanticscholar.org/CorpusID:202539891 
+
+[60] Z. Yang, Z. Dai, Y. Yang, J. Carbonell, R. R. Salakhutdinov, and Q. V Le, “XLNet: Generalized Autoregressive Pretraining for Language Understanding,” in Advances in Neural Information Processing Systems , H. Wallach, H. Larochelle, A. Beygelzimer, F. d Alché-Buc, E. Fox, and R. Garnett, Eds., Curran Associates, Inc., 2019. [Online]. Available: https://proceedings.neurips.cc/paper_files/paper/2019/file/dc6a7e655d7e5840e66733e9ee67cc6 9-Paper.pdf 
+
+[61] S. Soltan et al. , “AlexaTM 20B: Few-Shot Learning Using a Large-Scale Multilingual Seq2Seq Model,” ArXiv , vol. abs/2208.01448, 2022, [Online]. Available: https://api.semanticscholar.org/CorpusID:251253416 
+
+[62] S. Wu et al. , “BloombergGPT: A Large Language Model for Finance,” ArXiv , vol. abs/2303.17564, 2023, [Online]. Available: https://api.semanticscholar.org/CorpusID:257833842 
+
+[63] S. Banerjee, A. Mahajan, A. Agarwal, and E. Singh, “First Train to Generate, then Generate to Train: UnitedSynT5 for Few-Shot NLI,” CoRR , vol. abs/2412.09263, 2024, doi: 10.48550/ARXIV.2412.09263. 
+
+[64] L. Xue et al. , “ByT5: Towards a Token-Free Future with Pre-trained Byte-to-Byte Models,” Trans. Assoc. Comput. Linguist. , vol. 10, pp. 291–306, 2022, doi: 10.1162/tacl_a_00461. 
+
+[65] H. W. Chung, T. Févry, H. Tsai, M. Johnson, and S. Ruder, “Rethinking embedding coupling in pre-trained language models,” ArXiv , vol. abs/2010.12821, 2020, [Online]. Available: https://api.semanticscholar.org/CorpusID:225067567 
+
+[66] O. Shliazhko, A. Fenogenova, M. Tikhonova, A. Kozlova, V. Mikhailov, and T. Shavrina, “mGPT: Few-Shot Learners Go Multilingual,” Trans. Assoc. Comput. Linguist. , vol. 12, pp. 58–79, 2024, doi: 10.1162/tacl_a_00633. 
+
+[67] P. He, X. Liu, J. Gao, and W. Chen, “DeBERTa: Decoding-enhanced BERT with Disentangled Attention,” 2021. 
+
+[68] M. Joshi, D. Chen, Y. Liu, D. S. Weld, L. Zettlemoyer, and O. Levy, “SpanBERT: Improving Pre-training by Representing and Predicting Spans,” Trans. Assoc. Comput. Linguist. , vol. 8, pp. 64– 77, 2020, doi: 10.1162/tacl_a_00300. 
+
+[69] F. Iandola, A. Shaw, R. Krishna, and K. Keutzer, “SqueezeBERT: What can computer vision teach NLP about efficient neural networks?,” in Proceedings of SustaiNLP: Workshop on Simple and Efficient Natural Language Processing , N. S. Moosavi, A. Fan, V. Shwartz, G. Glavaš, S. Joty, A. Wang, and T. Wolf, Eds., Online: Association for Computational Linguistics, Nov. 2020, pp. 124–135. doi: 10.18653/v1/2020.sustainlp-1.17. 
+
+[70] V. Sanh, L. Debut, J. Chaumond, and T. Wolf, “DistilBERT, a distilled version of BERT: smaller, faster, cheaper and lighter,” ArXiv , vol. abs/1910.01108, 2019, [Online]. Available: https://api.semanticscholar.org/CorpusID:203626972 
+
+[71] M. Alabbas, “A Dataset for Arabic Textual Entailment,” in Proceedings of the Student Research Workshop associated with RANLP 2013 , I. Temnikova, I. Nikolova, and N. Konstantinova, Eds., Hissar, Bulgaria: INCOMA Ltd. Shoumen, BULGARIA, Sep. 2013, pp. 7–13. [Online]. Available: https://aclanthology.org/R13-2002 
+
+[72] K. Al Jallad and N. Ghneim, “ARNLI: ARABIC NATURAL LANGUAGE INFERENCE ENTAILMENT AND CONTRADICTION DETECTION,” Computer Science , vol. 24, no. 2, Mar. 2023, doi: 10.7494/csci.2023.24.2.4378. 
+
+[73] R. Obeidat, Y. Al-Harahsheh, M. Al-Ayyoub, and M. Gharaibeh, “ArEntail: manually-curated Arabic natural language inference dataset from news headlines,” Lang. Resour. Eval. , vol. 59, no. 1, pp. 509–535, 2025, doi: 10.1007/s10579-024-09731-1. 
+
+[74] K. A. L. Jallad, N. Ghneim, and G. Rebdawi, “E-CONAN (Entailment, CONtradition And Neutral) Benchmarks: Arabic Textual Entailment and Natural Inference Datasets.,” IEEE Access , p. 1, 2026, doi: 10.1109/access.2026.3732060. 31 
+
+[75] W. Yin, J. Hay, and D. Roth, “Benchmarking Zero-shot Text Classification: Datasets, Evaluation and Entailment Approach,” in Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing and the 9th International Joint Conference on Natural Language Processing (EMNLP-IJCNLP) , K. Inui, J. Jiang, V. Ng, and X. Wan, Eds., Hong Kong, China: Association for Computational Linguistics, Nov. 2019, pp. 3914–3923. doi: 10.18653/v1/D19-1404. 
+
+[76] M. Lewis et al. , “BART: Denoising Sequence-to-Sequence Pre-training for Natural Language Generation, Translation, and Comprehension,” in Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics , D. Jurafsky, J. Chai, N. Schluter, and J. Tetreault, Eds., Online: Association for Computational Linguistics, Jul. 2020, pp. 7871–7880. doi: 10.18653/v1/2020.acl-main.703. 
+
+[77] W. Wang, F. Wei, L. Dong, H. Bao, N. Yang, and M. Zhou, “MiniLM: Deep Self-Attention Distillation for Task-Agnostic Compression of Pre-Trained Transformers,” ArXiv , vol. abs/2002.10957, 2020, [Online]. Available: https://api.semanticscholar.org/CorpusID:211296536 
+
+[78] P. He, J. Gao, and W. Chen, “DeBERTaV3: Improving DeBERTa using ELECTRA-Style Pre-Training with Gradient-Disentangled Embedding Sharing,” ArXiv , vol. abs/2111.09543, 2021, [Online]. Available: https://api.semanticscholar.org/CorpusID:244346093 
+
+[79] M. Laurer, W. van Atteveldt, A. Casas, and K. Welbers, “Less annotating, more classifying: Addressing the data scarcity issue of supervised machine learning with deep transfer learning and BERT-NLI,” Political Analysis , vol. 32, no. 1, pp. 84–100, Jan. 2024, doi: 10.1017/pan.2023.20. 
+
+[80] R. M. Schwarcz, J. F. Burger, and R. F. Simmons, “A Deductive Question-Answerer for Natural Language Inference,” Commun. ACM , vol. 13, no. 3, pp. 167–183, 1970, doi: 10.1145/362052.362058. 
+
+[81] Y. Wilks, “A Preferential, Pattern-Seeking, Semantics for Natural Language Inference,” Artif. Intell. , vol. 6, pp. 53–74, 1975, [Online]. Available: https://api.semanticscholar.org/CorpusID:20577265 
+
+[82] V. Punyakanok, D. Roth, and W. Yih, “Natural Language Inference via Dependency Tree Mapping: An Application to Question Answering,” 2004. [Online]. Available: https://api.semanticscholar.org/CorpusID:10921562 
+
+[83] A. Poliak, “A survey on Recognizing Textual Entailment as an NLP Evaluation,” in Proceedings of the First Workshop on Evaluation and Comparison of NLP Systems , S. Eger, Y. Gao, M. Peyrard, W. Zhao, and E. Hovy, Eds., Online: Association for Computational Linguistics, Nov. 2020, pp. 92–109. doi: 10.18653/v1/2020.eval4nlp-1.10. 
+
+[84] M. S. Bari et al. , “ALLaM: Large Language Models for Arabic and English,” in The Thirteenth International Conference on Learning Representations , 2025. [Online]. Available: https://openreview.net/forum?id=MscdsFVZrN 
+
+[85] G. Team, “Gemma 3,” 2025, [Online]. Available: https://goo.gle/Gemma3Report 
+
+[86] Y. Alnumay et al. , “Command R7B Arabic: A Small, Enterprise Focused, Multilingual, and Culturally Aware Arabic LLM,” 2025. [Online]. Available: https://arxiv.org/abs/2503.14603 
+
+[87] DeepSeek-AI et al. , “DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning,” 2025. [Online]. Available: https://arxiv.org/abs/2501.12948 
+
+[88] A. Yang et al. , “Qwen2 Technical Report,” arXiv preprint arXiv:2407.10671 , 2024. 
+
+[89] A. Yang et al. , “Qwen2.5 Technical Report,” arXiv preprint arXiv:2412.15115 , 2024. 
+
+[90] G. Wenzek et al. , “CCNet: Extracting High Quality Monolingual Datasets from Web Crawl Data,” in Proceedings of the Twelfth Language Resources and Evaluation Conference , N. Calzolari, F. Béchet, P. Blache, K. Choukri, C. Cieri, T. Declerck, S. Goggi, H. Isahara, B. Maegaard, J. Mariani, H. Mazo, A. Moreno, J. Odijk, and S. Piperidis, Eds., Marseille, France: European Language Resources Association, May 2020, pp. 4003–4012. [Online]. Available: https://aclanthology.org/2020.lrec-1.494 
+
+[91] A. Conneau et al. , “Unsupervised Cross-lingual Representation Learning at Scale,” in 
+
+Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics , D. 32 
+
+Jurafsky, J. Chai, N. Schluter, and J. Tetreault, Eds., Online: Association for Computational Linguistics, Jul. 2020, pp. 8440–8451. doi: 10.18653/v1/2020.acl-main.747. 
+
+[92] N. and B. S. Williams Adina and Nangia, “A Broad-Coverage Challenge Corpus for Sentence Understanding through Inference,” in Proceedings of the 2018 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies, Volume 1 (Long Papers) , Association for Computational Linguistics, 2018, pp. 1112–1122. [Online]. Available: http://aclweb.org/anthology/N18-1101 
+
+APPENDIX 
+
+An example of Deepseek hallucination result is shown in Figure 7: 
+
+“<think> 
+
+Okay, so I'm trying to understand what the user is asking for. They provided a sentence in Arabic and asked for a simpler version with the same meaning, but only in Arabic. The original sentence is "  تياها شديد الغرور بنفسه والزهو بها، ". 
+
+First, let me parse this sentence. It seems like it's describing someone who is very proud or arrogant. Breaking it down: 
+
+- " تياها ": This might be a typo or incorrect word. In Arabic, " تياه " isn't a standard word. Maybe the user meant " تيه  himself"? Or perhaps it's " tiener" which doesn't make sense either. Alternatively, maybe it's supposed to be " تياها " which still doesn't ring a bell. I think there might be an error here, or perhaps it's a dialect term. 
+
+- " شديد الغرور بنفسه ": This part translates to "very proud of himself". 
+
+- " والزهو بها ": "and his arrogance with her/himself." Wait, the pronoun here is ambiguous. It could be referring back to " עצמו " (himself) or maybe another person. Since the sentence structure might be a bit off, I need to clarify. 
+
+Assuming the first part " تياها شديد الغرور بنفسه " means "he considers himself very proud", and the second part is adding that he's arrogant about it. So putting it together, it could mean "He is extremely proud of himself and arrogant about it." 
+
+But I'm not entirely sure because of the first word. Maybe " تياها " isn't correct, and perhaps it should be something else. Alternatively, maybe it's a name or a specific term that I'm not familiar with. 
+
+If I simplify this sentence, I need to make it clearer and more straightforward in Arabic while keeping the same meaning. So instead of using complex words or structures, I can use simpler ones. 
+
+So, " شديد الغرور " is clear enough, but maybe replace " بنفسه " with just " في himself" for simplicity. As for "والزهو بها ", perhaps rephrase it to something like " وي  inflate his ego" or " و ي 誇 himself." 
+
+Wait, but I need to keep it in Arabic and simpler. So perhaps: 33 
+
+"он думает, что он очень гордый и возвышенный" 
+
+But wait, the user wants the answer only in Arabic, so let me think again. 
+
+Maybe rephrase it as " 考え ывает ки си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей ей си ей си ей си ей си ей 34 
+
+си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си ей си си ей си ей си ей ей 
+
+FIGURE 7. DeepSeek Hallucination Example

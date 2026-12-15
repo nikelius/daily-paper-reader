@@ -1,0 +1,1675 @@
+Title: Residual-Aware Sparsification and Pruning: Protecting Principal Subspaces During Sparsification or Pruning
+
+URL Source: https://arxiv.org/pdf/2612.12340v1
+
+Published Time: Fri, 11 Dec 2026 17:29:23 GMT
+
+Number of Pages: 29
+
+Markdown Content:
+# Residual-Aware Sparsification and Pruning: Protecting Principal Subspaces During Sparsification or Pruning 
+
+Jonathan Pilault 1, Atah Nuh Mih 1, Filip Grigorov 1, Zhan Su 1,2*
+
+> 1
+
+Prizmal AI, 2Halmstad University 
+
+jonathan.pilault@prizmal.ai 
+
+Abstract 
+
+Linear layers account for much of the param-eter count and memory traffic in large lan-guage models (LLMs). Pruning and activation-sparsity methods reduce these costs, but channel-level masks can disrupt dominant sin-gular directions of the original projection. We propose Residual-Aware Sparsification and Pruning (R A S P ), a training-free wrapper that protects a low-rank principal component and confines sparsification to the residual. For each targeted weight matrix W = Lr + Rr, R A S P 
+
+replaces direct masking W M with Lr + Rr M .The resulting linear approximation error is bounded by the residual singular-value tail, pro-viding an explicit rank-controlled trade-off. At 50% equivalent sparsity, R A S P improves aver-age generation scores by up to 7.33 points over GRIFFIN , 7.93 over W ANDA , and 2.10 over TEAL across the evaluated Llama and Gemma models. On Gemma 2 9B IT, T EAL +R A S P 
+
+also exceeds dense inference on four individ-ual generation benchmarks. A custom sparse kernel combines sparse weight loading with a low-rank correction and reduces latency by ap-proximately 40%–46% relative to the dense baseline in an H100 projection benchmark. Code is available at https://github.com/ PrizmalAi/RASP .
+
+1 Introduction 
+
+Structured pruning and activation sparsity promise cheaper large language model (LLM) inference by removing or skipping feed-forward network (FFN) channels. However, channel-level sparsification is a coordinate-wise operation, while the transforma-tions learned by MLP projections are organized in global directions. A channel can receive a low magnitude, weight–activation, or prompt-level top-
+
+k score while still participating in a dominant sin-gular direction of the projection. Removing such channels can damage the principal subspace of the  
+
+> *Corresponding author: zhan.su@hh.se .
+
+Figure 1: Direct pruning and activation-sparsity masks remove energy from the principal subspace, measured as ∥Lr (I − M )∥2 
+
+> F
+
+/∥Lr ∥2 
+
+> F
+
+. Preserving residual-aware structure with R A S P improves relative performance. As sparsity increases, direct pruning yields exponentially increasing relative perplexity, whereas R A S P degrades more linearly. 
+
+layer, introducing approximation error that com-pounds across transformer blocks and decoding steps. Figure 1 illustrates this failure mode: direct masks remove substantial principal-subspace en-ergy, and the resulting performance degradation becomes increasingly severe at high sparsity. Prior work has addressed LLM inference cost through post-training weight pruning and activation sparsity. SparseGPT showed that massive GPT-family models can be pruned in one shot using layer-wise second-order reconstruction, achieving high unstructured sparsity without retraining (Fran-tar and Alistarh, 2023). W ANDA later showed that a simple weight–activation score can prune pre-trained LLMs without retraining or weight updates, avoiding the expensive reconstruction step (Sun et al., 2023). More recent inference-time sparsifi-cation methods reduce FFN computation through structured channel selection or activation masking: GRIFFIN uses prompt-conditioned activation statis-arXiv:2612.12340v1 [cs.LG] 8 Dec 2026 tics to select sequence-level FFN experts during generation (Dong et al., 2024), while T EAL applies training-free magnitude-based activation sparsity throughout the model (Liu et al., 2024). We propose Residual-Aware Sparsification and Pruning (R A S P ), a training-free wrapper for pruning and activation-sparsity methods. Rather than introducing a new saliency score or threshold, RA S P changes the object being pruned. For each targeted projection W , R A S P computes an SVD decomposition W = Lr + Rr, where Lr contains the top-r singular directions and Rr is the residual. Given any diagonal keep-mask M selected by an existing pruning or activation-sparsity rule, R A S P 
+
+replaces the usual direct approximation W M with 
+
+fWr,M = Lr + RrM. Thus, the principal compo-nent is always evaluated densely, while sparsifica-tion is confined to the residual branch. This makes RA S P complementary to G RIFFIN , W ANDA , T EAL ,and other channel-selection rules: the same mask can be used, and its destructive effect is restricted to the lower-energy residual correction. The resulting linear form also recovers R-Sparse for matching masks and low-rank factors (Zhang et al., 2025); Section 4 and Appendix C discuss this relationship. This simple change yields a direct approximation guarantee. For the linear surrogate, W − fWr,M =
+
+Rr(I − M ), and therefore 
+
+∥W − fWr,M ∥2 ≤ ∥ Rr∥2 = σr+1 (W ).
+
+The rank r is an explicit error-control knob: in-creasing r shrinks the component exposed to prun-ing. Empirically, this structural protection consis-tently improves training-free sparsification. Across Llama and Gemma models at various sparsities and ranks, R A S P generally improves generation, reasoning, and classification over other methods. At 50% equivalent sparsity, T EAL +R A S P also ex-ceeds dense inference on four individual generation benchmarks for Gemma 2 9B IT. We also imple-ment a sparse residual-only GEMV (RGEMV) ker-nel, combining a dense low-rank path with sparse residual computation during autoregressive decod-ing. In summary, this paper makes the following contributions: • We identify a structural failure mode of direct sparsification: channel-saliency masks can re-move energy from dominant singular subspaces. • We propose R A S P , a training-free wrapper that preserves a dense low-rank principal component, sparsifies only the residual, and supports sparse decoding with our RGEMV kernel. • We prove that the linear R A S P error is bounded by the residual singular tail, σr+1 (W ), yielding a rank-controlled sparsity trade-off. • We show that R A S P improves G RIFFIN , W ANDA ,and T EAL across generation, classification, and reasoning benchmarks. 
+
+2 Background and Preliminaries 
+
+We use a column-vector convention. For an input activation x ∈ Rdin and projection W ∈ Rdout ×din ,the dense linear output is y = W x. During autore-gressive decoding, applying such projections across all transformer MLP blocks incurs substantial mem-ory traffic. Structured pruning and activation spar-sity reduce this cost by constructing a binary chan-nel keep-mask M = diag( m), with mj ∈ { 0, 1},so that masked channels can be skipped. For a column mask, direct sparsification uses 
+
+Wdirect = W M, W − Wdirect = W (I − M ).
+
+This formulation is efficient, but it treats coordinate directions as the unit of pruning. Let 
+
+W = Lr + Rr
+
+be a rank-r truncated-SVD decomposition, where 
+
+Lr is the principal low-rank component and Rr is the residual. Then direct masking gives 
+
+W (I − M ) = Lr(I − M ) + Rr(I − M ).
+
+Thus, a direct mask can remove energy from the principal component Lr, not only from the residual correction. R A S P is designed to avoid this failure by preserving Lr and applying masks only to Rr.
+
+3 Methodology 
+
+We now describe Residual-Aware Sparsification and Pruning (R A S P ). As illustrated in Figure 2, RA S P is a wrapper around an existing pruning or activation-sparsity rule. R A S P changes where that mask is applied. Instead of masking the full projec-tion, R A S P preserves a dense principal component and applies the mask only to the residual branch. 
+
+3.1 Problem Statement Problem. Consider a linear projection W ∈
+
+Rdout ×din and an input activation x ∈ Rdin . Achannel-selection method produces a diagonal keep-mask M = diag( m), where mj ∈ { 0, 1}.Figure 2: Overview of the R A S P structure. Each projection matrix is decomposed into a dense low-rank principal component and a residual component. Existing pruning or activation-sparsity masks are then applied only to the residual component, preserving the principal subspace densely. 
+
+Direct sparsification applies this mask to the orig-inal projection, ydirect = W M x , which gives ap-proximation error 
+
+W x − ydirect = W (I − M )x. 
+
+As discussed in Section 2, this error can include components from the principal subspace of W . Our goal is to use the same mask M while preventing it from directly removing the dominant singular directions. 
+
+3.2 Residual-Aware Masking 
+
+For each targeted projection, R A S P computes a rank-r truncated-SVD decomposition 
+
+W = Lr + Rr,Lr = UrΣrV ⊤ 
+
+> r
+
+, Rr = W − Lr.
+
+The low-rank component Lr contains the top-r
+
+singular directions and is kept dense. The residual component Rr is exposed to sparsification. Given the same keep-mask M that would be used by the underlying pruning rule, R A S P computes 
+
+yRA S P = ( Lr + RrM )x. 
+
+Equivalently, the residual-aware surrogate weight is fWr,M = Lr + RrM . Thus, M = I recovers the dense projection, while M = 0 reduces the layer to the protected rank-r backbone Lr. For intermediate sparsity levels, the principal component remains dense and only the residual correction is pruned. When useful for inference, the dense principal component can be parameterized as 
+
+Lr = ArBr, Ar = UrΣ1/2 
+
+> r
+
+, Br = Σ 1/2 
+
+> r
+
+V ⊤ 
+
+> r
+
+.
+
+3.3 Properties of the R A S P Operator 
+
+We now state the key properties of the residual-aware operator. These results explain why apply-ing an existing mask to Rr, rather than directly to 
+
+W , changes the error structure and gives a budget-aware justification for residual-aware pruning. 
+
+Lemma 1 (Residual-only approximation error) .
+
+Let W = Lr + Rr, where Lr is the rank-r SVD approximation of W and Rr = W − Lr. For any binary diagonal keep-mask M , define 
+
+fWr,M = Lr + RrM. 
+
+Then the pruning error is confined to the residual branch: 
+
+W − fWr,M = Rr(I − M ).
+
+Consequently, 
+
+∥W − fWr,M ∥2 ≤ σr+1 (W ).
+
+Proof. See Appendix A.1. Increasing r directly shrinks the part of the projection that can be damaged by pruning. 
+
+Lemma 2 (Rank–sparsity interpolation) . Let Mρ
+
+denote a mask with residual sparsity ρ, where 
+
+M0 = I and M1 = 0 , and define 
+
+fWr,ρ = Lr + RrMρ.
+
+Then RA S P interpolates between direct pruning, dense inference, and low-rank approximation: 
+
+r = 0 ⇒ fW0,ρ = W M ρ,ρ = 0 ⇒ fWr, 0 = W, ρ = 1 ⇒ fWr, 1 = Lr.
+
+Proof. See Appendix A.6. RA S P acts as a continuum between the under-lying pruning method and a protected low-rank approximation. 
+
+Theorem 1 (When R A S P beats equal-budget direct pruning) . Let W ∈ Rm×n, and let W = Lr + Rr,where Lr = ArBr is the rank-r SVD approxima-tion of W . Let P (Rr, q ) be a residual column-pruning operator that keeps q columns of Rr, and define the RA S P approximation fWr,q = ArBr +
+
+P (Rr, q ). Ignoring support-index metadata, fWr,q 
+
+has parameter count r(m + n) + mq . Let P (W, k )
+
+be a direct column-pruning operator on W with the same parameter budget, so that 
+
+mk = r(m + n) + mq, k = q + r(m + n)
+
+m .
+
+Assume q, k ∈ { 0, . . . , n } are integers. Let c(1) ≥· · · ≥ c(n) denote the sorted column norms of W .If 
+
+∥Rr − P (Rr, q )∥2 
+
+> F
+
+< X
+
+> j>k
+
+c2(j),
+
+then 
+
+∥W − fWr,q ∥2 
+
+> F
+
+< ∥W − P (W, k )∥2
+
+> F
+
+for every direct top-k column-pruning rule 
+
+P (W, k ).Proof. See Appendix A.5. When the residual pruning error is smaller than the unavoidable dropped energy of direct prun-ing, residual-aware pruning is strictly better at the same parameter count. The same parameter accounting defines equivalent sparsity . For a projection with q retained residual columns and rank r,
+
+ρeq = 1 − r(m + n) + mq mn .
+
+Thus, matching equivalent sparsity accounts for the low-rank overhead as well as the retained residual columns. 
+
+3.4 RA S P for Gated MLPs 
+
+Modern LLMs typically use gated MLPs such as SwiGLU. Let x ∈ Rdmodel , and let 
+
+W1, W 3 ∈ Rdff ×dmodel , W2 ∈ Rdmodel ×dff 
+
+denote the gate-, up-, and down-projection matri-ces, respectively. The dense block computes 
+
+h = σ(W1x) ⊙ (W3x), y = W2h. 
+
+RA S P decomposes each projection, 
+
+Wi = Li,r + Ri,r , i ∈ { 1, 2, 3}.
+
+An existing sparsification rule then produces FFN-channel scores s. For a target sparsity ρ, we keep 
+
+k = (1 − ρ)dff channels and construct M =diag( m), where 
+
+mj =
+
+(
+
+1, if sj ∈ TopK( s, k ),
+
+0, otherwise .
+
+Since M acts on the FFN channel dimension, it left-multiplies the residual branches of the up and gate projections and right-multiplies the residual branch of the down projection: 
+
+bh = σ (L1,r + M R 1,r )x ⊙  (L3,r + M R 3,r )x,yRA S P = L2,r h + R2,r Mbh. 
+
+The low-rank paths remain dense, while the se-lected mask affects only the residual corrections. This is the forward-pass structure shown in Fig-ure 2. 
+
+3.5 RA S P Theoretical GFLOPs Reduction 
+
+We estimate the theoretical decoding-time GFLOPs reduction obtained by wrapping G RIFFIN and TEAL with R A S P . We count the dense matrix-vector cost as 2mn FLOPs. For residual sparsity ρ
+
+and rank-r, the R A S P -wrapped projection cost is therefore approximated as 
+
+FLOPs RASP (W ) = 2(1 − ρ)mn 
+
++ 2 r(m + n). (1) 
+
+3.6 Hardware-efficient Customized Kernels 
+
+We implement a Triton-based (Tillet et al., 2019) sparse Residual-GEMV (RGEMV) kernel for the equivalent R A S P forward form yRASP = W M x +
+
+ArBr(I − M )x. The first term, W M x , reuses the T EAL -style sparse activation path: the ker-nel thresholds the input activation, identifies the retained coordinates, selectively loads the corre-sponding column-major weight columns, and ac-cumulates the sparse matrix-vector product during autoregressive decoding. The second term is im-plemented as a lightweight low-rank correction: the dropped coordinates (I − M )x are first com-pressed by Br into a rank-r vector, which is then expanded by Ar and fused into the sparse GEMV epilogue. This implementation avoids materializ-ing the dense residual matrix Rr = W − ArBr,preserves the optimized sparse weight-loading be-havior of the T EAL kernel, and adds only a small low-rank correction for channels removed by the activation mask. 
+
+4 Related Work 
+
+Pruning and activation sparsity. SparseGPT and W ANDA reduce post-training compression error through second-order reconstruction and weight–activation saliency, respectively (Frantar and Alistarh, 2023; Sun et al., 2023). LLM-Pruner, FLAP, and SliceGPT target structured compres-sion (Ma et al., 2023; An et al., 2024; Ashkboos et al., 2024). For sparse inference, DejaVu predicts contextual sparsity, PowerInfer exploits activation locality, and G RIFFIN selects prompt-conditioned FFN channels (Liu et al., 2023; Song et al., 2024; Dong et al., 2024). T EAL and CATS use activa-tion thresholding, while LaRoSA sparsifies rotated activations (Liu et al., 2024; Lee et al., 2024; Liu et al., 2025). WINA and WiSparse incorporate weight information into channel selection; WiS-parse also allocates sparsity across blocks and lay-ers (Chen et al., 2026b,a). SparseInfer studies sentence-conditioned neuron selection (Wang et al., 2026), while Szatkowski et al. (2026) characterize activation-sparsity tolerance across modern LLMs. These selection rules motivate separating mask con-struction from the weight component exposed to sparsification. 
+
+Rank-aware sparse inference. R-Sparse com-bines a full-weight projection of retained input channels with a low-rank projection of dropped channels (Zhang et al., 2025). For the same mask 
+
+M and low-rank component Lr, its linear form 
+
+W M x +Lr(I −M )x equals (Lr +RrM )x. R A S P 
+
+adopts a residual-aware wrapper formulation for channel-mask rules and analyzes the approxima-tion error of a protected principal component. Ap-pendix C states the exact linear equivalence and distinguishes it from whole-MLP equivalence. 
+
+Sparse-plus-low-rank compression. LoSparse combines low-rank and sparse weight components (Li et al., 2023). OATS, HASSLE-free, SSLC, and 3BASiL optimize composite approximations through alternating decomposition, output recon-struction, or ADMM-based updates (Zhang and Pa-pyan, 2025; Makni et al., 2025a; Zong et al., 2025; Makni et al., 2025b). CAP couples RPCA decom-position with global rank and sparsity allocation, whereas SALAAD induces sparse and low-rank structure during training (Zhou et al., 2026; Ma et al., 2026). R A S P fixes the principal component of the original projection and applies a selected channel mask to its residual, providing a different construction from jointly fitting both components. PRISM also uses principal-subspace and residual-derived signals to guide importance scoring and sparsity allocation (Wen et al., 2026). 
+
+Low-rank approximation and compensation. 
+
+ASVD, SVD-LLM, and Swift-SVD study low-rank weight approximation; PiSSA uses princi-pal components to initialize fine-tuning adapters (Yuan et al., 2023; Wang et al., 2025; Qi et al., 2026; Meng et al., 2024). EoRA adds low-rank compensation to compressed models, while SPON learns input-independent activations to stabilize sparse representations (Liu et al., 2026; Xu et al., 2026). A geometric perspective on coordinate prun-ing and low-rank folding is developed by Saukh et al. (2026). These works distinguish fitting com-pression errors, learning compensatory activations, and preserving a chosen principal projection, as detailed in Appendix C. 
+
+5 Experimental Results 
+
+We evaluate R A S P on generation, classification, and reasoning benchmarks, then analyze its com-putational cost and sensitivity to rank and prefill sparsification. 
+
+5.1 Experimental setup Backbone Models. We evaluate RA S P on several decoder-only language models, includ-ing Llama-family models (3B, 8B, and 70B) (Grattafiori et al., 2024), Gemma 2 models (2B and 9B) (Team et al., 2024), and DeepSeek-R1-distilled Qwen models (Guo et al., 2025). For the Llama and Gemma models, we use instruction-tuned variants for our experiments. 
+
+Tasks. We evaluate on generation, reasoning, classification, code, and reading comprehension benchmarks. Representative tasks include GSM8K (Cobbe et al., 2021), MATH500 (Lightman et al., 2024), CoQA (Reddy et al., 2019), HumanEval (Chen et al., 2021), Qasper (Dasigi et al., 2021), ARC (Clark et al., 2018), HellaSwag (Zellers et al., 2019), WinoGrande (Sakaguchi et al., 2021), and MMLU (Hendrycks et al., 2020).              
+
+> Method Weight/channel pruning Activation sparsity Structured mask Calibration data
+> WANDA ✓✗✗✓
+> GRIFFIN ✓✗✓✗
+> TEAL ✗✓✓✓
+
+Table 1: Taxonomy of representative post-training spar-sification methods used as base methods in our experi-ments. 
+
+Baselines. We compare dense inference against the underlying pruning or sparsification methods and their R A S P -wrapped variants that are summa-rized in Table 1. G RIFFIN (Dong et al., 2024) treats standard MLP layers as a pseudo-Mixture of Ex-perts (MoE). It uses prompt-phase activation statis-tics to select channels that remain active during sub-sequent generation. When combined with G RIFFIN ,RA S P preserves the dominant FFN subspace while using prompt-level statistics to select residual ex-perts. When combined with W ANDA (Sun et al., 2023), it restricts weight-activation pruning to the residual correction. When combined with T EAL 
+
+(Liu et al., 2024), it turns magnitude-based activa-tion sparsity into residual-only activation sparsity. 
+
+Implementation. We use LM Evaluation Har-ness for all experiments (Gao et al., 2024). We report task accuracy or task-specific score, aver-age benchmark score, equivalent sparsity (defined in Section 3.3), perplexity where applicable, and wall-clock decoding latency. Implementation and evaluation details are provided in Appendix B.1. 
+
+5.2 Main results Generation Tasks Table 2 reports average scores over six generation benchmarks at 50% equiva-lent sparsity. R A S P improves the average score for every base method and model in the table. On Llama 3.2 3B Instruct, it raises the G RIFFIN score from 23.70 to 31.03 and the W ANDA score from 23.95 to 31.88, gains of 7.33 and 7.93 points, re-spectively. The largest gain over T EAL is 2.10 points on Llama 3 8B Instruct. On Gemma 2 9B IT, T EAL +R A S P exceeds dense inference on MATH500, CoQA, Qasper, and XSum, although Llama 3 (Instruct) Gemma 2 (IT) Method / Model 3.2 3B 3 8B 3 70B 2B 9B Dense 43.95 44.90 53.84 34.69 44.86 GRIFFIN 23.70 22.89 38.85 15.94 31.60 + R A S P 31.03 27.15 44.79 20.02 38.69                     
+
+> WANDA 23.95 23.92 38.81 15.55 32.80 + R A S P 31.88 29.65 45.23 20.04 38.76
+> TEAL 42.01 39.90 52.06 31.79 44.41 + R A S P 42.54 42.00 52.44 32.50 44.47
+
+Table 2: Results on six generation-style benchmarks: GSM8K, MATH500, CoQA, HumanEval, Qasper, and XSum. Reported values are averages over the six tasks; full per-task results are in Appendix B. Dense rows are not sparse. All other rows use equivalent sparsity = 0 .5,and all R A S P variants use rank r = 256 .
+
+its six-task average remains below dense inference (44.47 versus 44.86). These results show that pro-tecting the principal component improves average generation performance across the evaluated spar-sification rules. 
+
+Classification Tasks We next evaluate the effec-tiveness of R A S P on downstream classification objectives, reporting both the average accuracy across six 0-shot tasks and performance on the 5-shot MMLU benchmark. The results across the Llama model family are summarized in Table 3. RA S P generally improves classification perfor-mance, with the most consistent gains on MMLU. In Table 3, R A S P improves 5-shot MMLU for ev-ery base method and model size, while the six-task 0-shot average improves in most settings. This suggests R A S P is especially useful for recover-ing performance on knowledge-heavy classification benchmarks under 50% sparsity. The largest MMLU gain is 7.23 percentage points for G RIFFIN +R A S P on Llama 3.2 3B In-struct. R A S P also improves MMLU when paired with the stronger T EAL baseline; on Llama 3 8B In-struct, accuracy increases from 61.41% to 62.85%. The six-task zero-shot average improves in eight of nine settings, with a 0.30-point decrease for TEAL +R A S P on Llama 3 8B Instruct. Thus, the classification gains are most consistent on MMLU, while aggregate zero-shot gains depend on the base method and model. 
+
+Reasoning Tasks We further evaluate R A S P on DeepSeek-R1-distilled Qwen 1.5B and 7B models, using T EAL as the base sparsification method. As shown in Table 4, R A S P improves the average rea-soning score over T EAL on both model sizes. On DeepSeek-R1-Distill-Qwen 1.5B, R A S P raises the Model Method Avg Acc (0-shot) MMLU (5-shot) Llama 3.2 3B Instruct Dense 65.95 60.76 GRIFFIN 62.64 45.07 + R A S P 63.61 52.30 
+
+WANDA 62.88 46.21 + R A S P 64.04 53.17 
+
+TEAL 63.74 55.31 + R A S P 64.18 56.94 
+
+Llama 3 8B Instruct Dense 71.24 66.77 GRIFFIN 66.89 51.20 + R A S P 67.89 57.58 
+
+WANDA 67.20 52.15 + R A S P 67.90 58.65 
+
+TEAL 69.22 61.41 + R A S P 68.92 62.85 
+
+Llama 3 70B Instruct Dense 77.48 80.22 GRIFFIN 75.34 72.38 + R A S P 76.35 76.65 
+
+WANDA 75.63 72.60 + R A S P 76.04 77.05 
+
+TEAL 75.97 77.99 + R A S P 76.50 78.69 
+
+Table 3: Classification results at sparsity = 0 .5. Avg. is the mean accuracy over six zero-shot tasks: Hel-laSwag (HS), PIQA, BoolQ, ARC-Easy (ARC-e), ARC-Challenge (ARC-c), and WinoGrande (WinoG). MMLU is evaluated 5-shot and reported separately. Dense rows are not sparse, and all R A S P variants use rank r = 256 .Higher is better for all metrics. 
+
+average score from 35.09 to 40.21, with gains on all three benchmarks. On the 7B model, R A S P also improves all three benchmarks. R A S P increases the average score from 57.20 to 60.33 with a gain on AIME24 from 36.67 to 43.33. This suggests that residual-aware sparsification improves reasoning performance on average. 
+
+Model Method GSM8K MATH AIME Avg. DS-R1 Distill Qwen 1.5B Dense 54.59 55.40 26.67 45.55 TEAL 47.08 48.20 10.00 35.09 + R A S P 50.95 53.00 16.67 40.21 
+
+DS-R1 Distill Qwen 7B Dense 76.04 64.60 56.67 65.77 TEAL 74.53 60.40 36.67 57.20 + R A S P 76.27 61.40 43.33 60.33 
+
+Table 4: Reasoning results on DeepSeek-R1-Distill-Qwen 1.5B and 7B. Dense rows are not sparse; T EAL 
+
+and T EAL +R A S P rows use sparsity = 0 .5. MATH denotes MATH500, and AIME denotes AIME24. All RA S P variants use rank r = 256 .
+
+Inference Efficiency. As described in Sec-tion 3.5, we calculate the GFLOPs reduction com-pared to a dense model. For G RIFFIN +R A S P , we apply this accounting only to the MLP projec-tions, since G RIFFIN selects FFN experts during generation. For T EAL +R A S P , we apply it to all transformer-block linear projections, since T EAL 
+
+targets activation sparsity across the model’s linear layers. As shown in Figure 3, R A S P reduces the transformer-block linear GFLOPs by up to 60.4% on Llama-3 8B, 59.6% on Gemma-2 9B and 60.1% on DeepSeek-R1 7B. 0% 10% 20% 30% 40% 50% 60% 70% Reduction vs. dense GFLOPs 
+
+> 17.7% 20.4% 16.4% 19.6% 18.8% 20.1%
+> 30% sparsity
+> 33.9% 40.4% 31.9% 39.6% 36.3% 40.1%
+> 50% sparsity
+> 50.0%  60.4% 47.5%  59.6% 53.8% 60.1%
+> 70% sparsity
+> Llama-3 8B GRIFFIN + RASP Llama-3 8B TEAL + RASP Gemma-2 9B GRIFFIN + RASP Gemma-2 9B TEAL + RASP DS-R1 7B GRIFFIN + RASP DS-R1 7B TEAL + RASP
+
+Figure 3: GFLOPs reduction for R A S P -wrapped meth-ods at 30%, 50%, and 70% sparsity. Each panel reports the reduction relative to dense transformer-block linear GFLOPs. 
+
+As described in Section 3.6, we implement a RGEMV Triton kernel and report its decoding latency in Figure 4. We benchmark a Llama-3 8B MLP projection with X ∈ RB×T ×4096 ,
+
+W ∈ R4096 ×14336 , and sequence length T = 128 .TEAL +R A S P closely tracks T EAL across sparsity levels while preserving the residual-aware low-rank path. At batch size B = 1 , RGEMV reduces la-tency by approximately 46% at 65% equivalent sparsity and 40% at 50% equivalent sparsity rela-tive to the dense projection baseline. These mea-surements characterize the projection kernel rather than end-to-end model latency. 0.0 0.1 0.2 0.3 0.4 0.5 0.6               
+
+> Sparsity (%)
+> 0.05 0.06 0.07 0.08
+> Time (ms)
+> B=1
+> 0.0 0.1 0.2 0.3 0.4 0.5 0.6
+> Sparsity (%)
+> 0.17 0.18 0.19 0.20
+> B=64
+> 0.0 0.1 0.2 0.3 0.4 0.5 0.6
+> Sparsity (%)
+> 0.56 0.57 0.58 0.59
+> B=256
+> TEAL+RASP TEAL Dense
+
+Figure 4: H100 latency for TEAL+RASP and TEAL across equivalent sparsity levels and batch sizes B ∈{1, 64 , 256 } on a Llama 3 8B MLP projection. 
+
+6 Ablations and Analysis 
+
+We analyze how rank, spectral structure, and prefill sparsification affect R A S P performance. 
+
+6.1 How does rank affect performance? 
+
+Appendix B.6 evaluates rank using WikiText per-plexity at fixed equivalent sparsity. Intermediate Figure 5: Structural diagnostics of RASP lift. Each point is a model–method–layer measurement at fixed sparsity and task aggregation. RASP lift is larger when spectral tail mass is smaller, residual-column coherence is lower, and prefill/decoding masks are more stable. All three trends have the predicted sign and remain significant under Spearman correlation and model/base-method fixed-effect controls. 
+
+ranks give the best perplexity, reflecting the trade-off between protecting the principal component and retaining residual computation. This experiment measures model-level performance, whereas the singular-value-tail bound controls the local linear approximation error. 
+
+What structural conditions favor RASP? We next test whether the empirical gains from RASP follow the structural conditions suggested by the theory (see experimental setup in Section B.2). Fig-ure 5 reports model–method–layer measurements at fixed sparsity and task aggregation. R A S P lift is largest when the singular spectrum has a smaller tail, when residual columns are less coherent, and when masks selected during prefill remain sta-ble during decoding. The observed correlations are strong and have the predicted signs: spectral tail ratio is negatively correlated with RASP lift (r = −0.92 ), residual-column coherence is also negatively correlated with lift ( r = −0.89 ), and prefill/decoding mask overlap is positively corre-lated with lift ( r = 0 .89 ), with all relationships significant at p < 0.001 . These trends persist un-der rank-based correlation and after controlling for model and base-method fixed effects across the evaluated settings. RA S P is most beneficial when the protected low-rank component captures the dominant projection structure and the residual branch is both diffuse and mask-stable. 
+
+6.2 How does prefill sparsification affect performance? 
+
+We study the effect of prefill sparsification on gen-eration tasks for T EAL and R A S P + T EAL with Llama 3.2 3B Instruct and present the results in Figure 6. Our comparison includes the perfor-mance relative to the dense model when we do not sparsify the prefill (0% prefill sequence) and when we apply sparsity = 0.5 to half of the pre-fill sequence (50%) and the full prefill sequence (100%). Figure 6 shows that R A S P reduces the degradation associated with sparsifying prefill to-kens. Appendix 10 provides the per-task scores and aggregate differences from dense inference. TEAL + RASP TEAL + RASP TEAL + RASP 0.75 0.80 0.85 0.90 0.95 1.00 1.05     
+
+> % of Dense Perf.
+> 0.95 0.93 0.83 0.98 0.98 0.90
+> 0% Sparse 50% Sparse 100% Sparse
+
+Figure 6: Relative performance on generation tasks at various % prefill sparsification for T EAL and T EAL +RA S P .
+
+RA S P reduces the performance loss from pre-fill sparsification in the evaluated settings, while preserving the dense low-rank path. 
+
+6.3 Additional generation results Performance at higher sparsity. Table 5 sum-marizes the six-task averages for Llama 3.2 3B Instruct across sparsity levels ranging from 50% to 90%. R A S P consistently improves performance across all three sparsification methods and sparsity levels. At 70% sparsity, R A S P improves G RIF -
+
+> FIN
+
+, W ANDA , and T EAL by 10.50, 10.50, and 6.00 points, respectively. At 90% sparsity, wrapping TEAL with R A S P yields an improvement of 11.00 points, from 13.50 to 24.50, corresponding to an 81.5% relative improvement. As sparsity increases, conventional sparsification methods discard an in-creasingly large fraction of the original model pa-rameters, making the preservation of salient infor-mation particularly important. By restricting sparsi-fication to the residual component, R A S P mitigates the resulting performance degradation while pre-serving the principal subspace. The improvements across all three baselines highlight the potential of R A S P to achieve a more favorable trade-off be-tween sparsity and model capabilities, particularly under aggressive computational constraints. Ap-pendix B.4 provides the task-level breakdown. 
+
+Method 50% 60% 70% 80% 90% GRIFFIN 23.70 19.00 14.00 10.50 8.00 GRIFFIN + R A S P 31.03 28.50 24.50 19.00 13.50 
+
+WANDA 23.95 19.50 14.80 11.00 8.50 WANDA + R A S P 31.88 29.30 25.30 19.80 14.20 
+
+TEAL 42.01 38.00 31.50 22.50 13.50 TEAL + R A S P 42.54 41.00 37.50 31.50 24.50   
+
+> Table 5: Six-task average scores for Llama 3.2 3B Instruct across sparsity levels ranging from 50% to 90%. R A S P consistently improves performance across all sparsity levels and methods, with increasingly pro-nounced gains under more aggressive sparsification.
+
+Additional sparsification baselines. Table 6 extends our evaluation to SliceGPT (Ashkboos et al., 2024) and WINA (Chen et al., 2026b) un-der the same experimental protocol. R A S P im-proves SliceGPT by 6.0 and 5.0 points on the 3B and 8B backbones, respectively, while improving WINA by 0.3 and 1.0 points. While the magni-tude of the improvement varies across methods, the gains are consistent across both model scales. Notably, the benefits of R A S P extend to sparsifica-tion methods with fundamentally different pruning mechanisms, from structured dimensionality reduc-tion in SliceGPT to activation-aware sparsification in WINA. These findings suggest that preserving the principal subspace provides a complementary mechanism for mitigating performance degrada-tion, rather than being tied to a particular sparsifi-cation strategy. This further supports the versatility of R A S P as a general-purpose framework for en-hancing existing sparsification methods. 
+
+7 Conclusion 
+
+We proposed R A S P , a residual-aware structured pruning framework that preserves the principal low-rank component of MLP weights and applies pruning only to the residual branch. The the-Method Llama 3.2 3B Instruct Llama 3 8B Instruct SliceGPT 24.5 28.0 SliceGPT + R A S P 30.5 33.0 
+
+WINA 42.6 41.3 WINA + R A S P 42.9 42.3   
+
+> Table 6: Six-task average scores for SliceGPT and WINA with and without R A S P , following the same experimental protocol as the other sparsification meth-ods. The consistent performance gains demonstrate the applicability of R A S P across diverse sparsification ap-proaches.
+
+ory predicts that R A S P should be most effective when the singular spectrum decays rapidly, when residual columns have low coherence, and when prefill-selected masks remain stable during decod-ing. Across pruning rules and model families, RA S P provides a simple drop-in mechanism for improving accuracy–sparsity trade-offs while re-maining compatible with sparse inference kernels. 
+
+Limitations 
+
+Our theoretical guarantees are derived for the lin-ear R A S P surrogate and local residual-output per-turbations. Full gated MLPs introduce nonlinear interactions through SiLU and multiplicative gat-ing, which are not fully captured by this analysis. Practical speedups also depend on efficient kernels and consistent realized sparsity. Therefore, nom-inal sparsity alone does not guarantee wall-clock acceleration. 
+
+Potential Risks 
+
+While R A S P aims to reduce the computational cost of language model inference, increased accessibil-ity and lower deployment costs may also facilitate malicious applications. Sparsification may dispro-portionately degrade capabilities that are not cap-tured by standard benchmarks, including fairness, factual reliability, and safety alignment. Further-more, although more efficient inference can reduce energy consumption per generated token, increased overall usage may offset these environmental bene-fits. We therefore recommend evaluating safety and reliability after sparsification, particularly before deployment in high-stakes applications. References 
+
+Yongqi An, Xu Zhao, Tao Yu, Ming Tang, and Jinqiao Wang. 2024. Fluctuation-based adaptive structured pruning for large language models. Proceedings of the AAAI Conference on Artificial Intelligence ,38(10):10865–10873. Saleh Ashkboos, Maximilian L. Croci, Marcelo Gennari do Nascimento, Torsten Hoefler, and James Hensman. 2024. SliceGPT: Compress large language models by deleting rows and columns. In The Twelfth Inter-national Conference on Learning Representations .Lei Chen, Yuan Meng, Xiaoyu Zhan, Zhi Wang, and Wenwu Zhu. 2026a. WiSparse: Boosting LLM infer-ence efficiency with weight-aware mixed activation sparsity. arXiv preprint arXiv:2602.14452 .Mark Chen, Jerry Tworek, Heewoo Jun, Qiming Yuan, Henrique Ponde De Oliveira Pinto, Jared Ka-plan, Harri Edwards, Yuri Burda, Nicholas Joseph, Greg Brockman, et al. 2021. Evaluating large language models trained on code. arXiv preprint arXiv:2107.03374 .Sihan Chen, Dan Zhao, Jongwoo Ko, Colby Banbury, Huiping Zhuang, Luming Liang, Pashmina Cameron, and Tianyi Chen. 2026b. WINA: Weight informed neuron activation for accelerating large language model inference. In The Fourteenth International Conference on Learning Representations .Peter Clark, Isaac Cowhey, Oren Etzioni, Tushar Khot, Ashish Sabharwal, Carissa Schoenick, and Oyvind Tafjord. 2018. Think you have solved question an-swering? try arc, the ai2 reasoning challenge. arXiv preprint arXiv:1803.05457 .Karl Cobbe, Vineet Kosaraju, Mohammad Bavarian, Mark Chen, Heewoo Jun, Lukasz Kaiser, Matthias Plappert, Jerry Tworek, Jacob Hilton, Reiichiro Nakano, et al. 2021. Training verifiers to solve math word problems. arXiv preprint arXiv:2110.14168 .Pradeep Dasigi, Kyle Lo, Iz Beltagy, Arman Cohan, Noah A Smith, and Matt Gardner. 2021. A dataset of information-seeking questions and answers an-chored in research papers. In Proceedings of the 2021 Conference of the North American Chapter of the Association for Computational Linguistics: Hu-man Language Technologies , pages 4599–4610. Harry Dong, Beidi Chen, and Yuejie Chi. 2024. Prompt-prompted adaptive structured pruning for efficient llm generation. arXiv preprint arXiv:2404.01365 .Elias Frantar and Dan Alistarh. 2023. Sparsegpt: Mas-sive language models can be accurately pruned in one-shot. arXiv preprint arXiv:2301.00774 .Leo Gao, Jonathan Tow, Baber Abbasi, Stella Bider-man, Sid Black, Anthony DiPofi, Charles Foster, Laurence Golding, Jeffrey Hsu, Alain Le Noac’h, Haonan Li, Kyle McDonell, Niklas Muennighoff, Chris Ociepa, Jason Phang, Laria Reynolds, Hailey Schoelkopf, Aviya Skowron, Lintang Sutawika, and 5 others. 2024. The language model evaluation har-ness. Aaron Grattafiori, Abhimanyu Dubey, Abhinav Jauhri, Abhinav Pandey, Abhishek Kadian, Ahmad Al-Dahle, Aiesha Letman, Akhil Mathur, Alan Schelten, Alex Vaughan, et al. 2024. The llama 3 herd of mod-els. arXiv preprint arXiv:2407.21783 .Daya Guo, Dejian Yang, Haowei Zhang, Junxiao Song, Peiyi Wang, Qihao Zhu, Runxin Xu, Ruoyu Zhang, Shirong Ma, Xiao Bi, et al. 2025. Deepseek-r1: In-centivizing reasoning capability in llms via reinforce-ment learning. arXiv preprint arXiv:2501.12948 .Dan Hendrycks, Collin Burns, Steven Basart, Andy Zou, Mantas Mazeika, Dawn Song, and Jacob Steinhardt. 2020. Measuring massive multitask language under-standing. arXiv preprint arXiv:2009.03300 .Donghyun Lee, Jaeyong Lee, Genghan Zhang, Mo Ti-wari, and Azalia Mirhoseini. 2024. CATS: Context-aware thresholding for sparsity in large language models. In First Conference on Language Model-ing .Yixiao Li, Yifan Yu, Qingru Zhang, Chen Liang, Pengcheng He, Weizhu Chen, and Tuo Zhao. 2023. LoSparse: Structured compression of large language models based on low-rank and sparse approximation. In Proceedings of the 40th International Conference on Machine Learning , volume 202 of Proceedings of Machine Learning Research , pages 20336–20350. PMLR. Hunter Lightman, Vineet Kosaraju, Yuri Burda, Harri-son Edwards, Bowen Baker, Teddy Lee, Jan Leike, John Schulman, Ilya Sutskever, and Karl Cobbe. 2024. Let’s verify step by step. In International Conference on Learning Representations , volume 2024, pages 39578–39601. James Liu, Pragaash Ponnusamy, Tianle Cai, Han Guo, Yoon Kim, and Ben Athiwaratkun. 2024. Training-free activation sparsity in large language models. 
+
+arXiv preprint arXiv:2408.14690 .Kai Liu, Bowen Xu, Shaoyu Wu, Xin Chen, Hao Zhou, Yongliang Tao, and lulu hu. 2025. La roSA: En-hancing LLM efficiency via layerwise rotated sparse activation. In Forty-second International Conference on Machine Learning .Shih-Yang Liu, Maksim Khadkevich, Nai Chit Fung, Charbel Sakr, Chao-Han Huck Yang, Chien-Yi Wang, Saurav Muralidharan, Hongxu Yin, Kwang-Ting Cheng, Jan Kautz, Yu-Chiang Frank Wang, Pavlo Molchanov, and Min-Hung Chen. 2026. EoRA: Fine-tuning-free compensation for compressed LLM with eigenspace low-rank approximation. arXiv preprint arXiv:2410.21271 . Version 6; presented at ICLR 2026 workshops. Zichang Liu, Jue Wang, Tri Dao, Tianyi Zhou, Binhang Yuan, Zhao Song, Anshumali Shrivastava, Ce Zhang, Yuandong Tian, Christopher Re, and Beidi Chen. 2023. Deja vu: Contextual sparsity for efficient LLMs at inference time. In Proceedings of the 40th International Conference on Machine Learning , vol-ume 202 of Proceedings of Machine Learning Re-search , pages 22137–22176. PMLR. Hao Ma, Melis Ilayda Bal, Liang Zhang, Bingcong Li, Niao He, Melanie Zeilinger, and Michael Muehle-bach. 2026. SALAAD: Sparse And Low-Rank Adap-tation via ADMM for Large Language Model In-ference. In Proceedings of the 43rd International Conference on Machine Learning , volume 306 of 
+
+Proceedings of Machine Learning Research , pages 84055–84075. Xinyin Ma, Gongfan Fang, and Xinchao Wang. 2023. LLM-pruner: On the structural pruning of large lan-guage models. In Thirty-seventh Conference on Neu-ral Information Processing Systems .Mehdi Makni, Kayhan Behdin, Zheng Xu, Natalia Pono-mareva, and Rahul Mazumder. 2025a. A unified framework for Sparse plus Low-Rank Matrix Decom-position for LLMs. In Conference on Parsimony and Learning , volume 280 of Proceedings of Machine Learning Research , pages 484–499. Mehdi Makni, Xiang Meng, and Rahul Mazumder. 2025b. 3BASiL: An Algorithmic Framework for Sparse plus Low-Rank Compression of LLMs. In 
+
+Advances in Neural Information Processing Systems ,volume 38. Fanxu Meng et al. 2024. Pissa: Principal singular values and singular vectors adaptation of large language models. arXiv preprint arXiv:2404.02948 .Ruoling Qi, Yirui Liu, Xuaner Wu, Xiangyu Wang, Ming Li, Chen Chen, Jian Chen, Yin Chen, and Qizhen Weng. 2026. Swift-SVD: Theoretical Opti-mality Meets Practical Efficiency in Low-Rank LLM Compression. In Proceedings of the 43rd Interna-tional Conference on Machine Learning , volume 306 of Proceedings of Machine Learning Research , pages 100459–100478. Siva Reddy, Danqi Chen, and Christopher D Manning. 2019. Coqa: A conversational question answering challenge. Transactions of the Association for Com-putational Linguistics , 7:249–266. Keisuke Sakaguchi, Ronan Le Bras, Chandra Bhagavat-ula, and Yejin Choi. 2021. Winogrande: An adver-sarial winograd schema challenge at scale. Commu-nications of the ACM , 64(9):99–106. Olga Saukh, Dong Wang, Haris Šiki´ c, Yun Cheng, and Lothar Thiele. 2026. Cut Less, Fold More: Model Compression through the Lens of Projection Geome-try. In International Conference on Learning Repre-sentations .Yixin Song, Zeyu Mi, Haotong Xie, and Haibo Chen. 2024. Powerinfer: Fast large language model serv-ing with a consumer-grade gpu. In Proceedings of the ACM SIGOPS 30th Symposium on Operating Systems Principles , pages 590–606. Association for Computing Machinery. Mingjie Sun, Zhuang Liu, Anna Bair, and J. Zico Kolter. 2023. A simple and effective pruning ap-proach for large language models. arXiv preprint arXiv:2306.11695 .Filip Szatkowski, Patryk B˛ edkowski, Alessio Devoto, Jan Dubi´ nski, Pasquale Minervini, Mikołaj Piór-czy´ nski, Simone Scardapane, and Bartosz Wójcik. 2026. Universal Properties of Activation Sparsity in Modern Large Language Models. In International Conference on Learning Representations .Gemma Team, Morgane Riviere, Shreya Pathak, Pier Giuseppe Sessa, Cassidy Hardin, Surya Bhupati-raju, Léonard Hussenot, Thomas Mesnard, Bobak Shahriari, Alexandre Ramé, et al. 2024. Gemma 2: Improving open language models at a practical size. 
+
+arXiv preprint arXiv:2408.00118 .Philippe Tillet, H. T. Kung, and David Cox. 2019. Tri-ton: an intermediate language and compiler for tiled neural network computations. In Proceedings of the 3rd ACM SIGPLAN International Workshop on Ma-chine Learning and Programming Languages , MAPL 2019, page 10–19, New York, NY, USA. Association for Computing Machinery. Qinsi Wang, Saeed Vahidian, Hancheng Ye, Jianyang Gu, Jianyi Zhang, and Yiran Chen. 2026. SparseInfer: Accelerating Large Language Model Inference with Semantics-Inspired Adaptive Sparse Activation. In 
+
+Proceedings of the 43rd International Conference on Machine Learning , volume 306 of Proceedings of Machine Learning Research , pages 130236–130256. Xin Wang, Samiul Alam, Zhongwei Wan, Hui Shen, and Mi Zhang. 2025. SVD-LLM v2: Optimizing singular value truncation for large language model compres-sion. In Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers) , pages 4287– 4296, Albuquerque, New Mexico. Association for Computational Linguistics. Keyu Wen, Jianing Zhu, Kaiyang Hu, Lijun Yang, and Rui Lin. 2026. PRISM: Post-training LLM prun-ing via residual importance signal merging and intra-block sparsity allocation. In Findings of the Associ-ation for Computational Linguistics: EMNLP 2026 ,pages 12779–12795. Association for Computational Linguistics. Haotian Xu, Jiannan Yang, Tian Gao, Tsui-Wei Weng, and Tengfei Ma. 2026. Resting Neurons, Active In-sights: Robustifying Activation Sparsity in LLMs via Spontaneity. In Proceedings of the 43rd Inter-national Conference on Machine Learning , volume 306 of Proceedings of Machine Learning Research ,pages 142442–142464. Zhihang Yuan, Yuzhang Shang, Yue Song, Dawei Yang, Qiang Wu, Yan Yan, and Guangyu Sun. 2023. Asvd: Activation-aware singular value de-composition for compressing large language models. 
+
+Preprint , arXiv:2312.05821. Rowan Zellers, Ari Holtzman, Yonatan Bisk, Ali Farhadi, and Yejin Choi. 2019. Hellaswag: Can a machine really finish your sentence? In Proceed-ings of the 57th annual meeting of the association for computational linguistics , pages 4791–4800. Stephen Zhang and Vardan Papyan. 2025. OATS: Outlier-Aware Pruning Through Sparse and Low Rank Decomposition. In International Conference on Learning Representations .Zhenyu Zhang, Zechun Liu, Yuandong Tian, Harshit Khaitan, Zhangyang Wang, and Steven Li. 2025. R-Sparse: Rank-Aware Activation Sparsity for Effi-cient LLM Inference. In International Conference on Learning Representations .Changhai Zhou, Qian Qiao, Yuhua Zhou, Yuxin Wu, Shichao Weng, Weizhong Zhang, and Cheng Jin. 2026. Large Language Model Compression with Global Rank and Sparsity Optimization. In Interna-tional Conference on Learning Representations .Zeliang Zong, Kai Zhang, Zheyang Li, Wenming Tan, Ye Ren, Yiyan Zhai, and Jilin Hu. 2025. 1+1>2: A Synergistic Sparse and Low-Rank Compression Method for Large Language Models. In Findings of the Association for Computational Linguistics: EMNLP 2025 , pages 14206–14220. Appendix Overview 
+
+This appendix provides additional theoretical and experimental details that supplement the main text. Appendix A gives the full theoretical analysis of RA S P , including the residual-only approximation and expected-error bounds, budget-matched com-parisons with direct column pruning, operator-norm and column-spread conditions, rank–sparsity interpolation, and counterexamples that clarify the limits of the theory. Appendix B reports expanded experimental results, including full benchmark ta-bles, prefill-sparsification experiments, LaRoSA experiments, and additional rank and sparsity analy-ses. Appendix C compares the wrapper formulation with rank-aware inference, composite compression, and compensation methods. 
+
+A Theoretical Analysis 
+
+We analyze RASP through the lens of low-rank approximation and structured column pruning. The goal is to formalize when preserving a dense low-rank component and pruning only residual structure is preferable to directly pruning the full weight matrix. Throughout this section, let 
+
+W ∈ Rm×n
+
+denote a dense projection matrix. Let its singular value decomposition be 
+
+W = U ΣV ⊤,
+
+with singular values 
+
+σ1(W ) ≥ σ2(W ) ≥ · · · ≥ 0.
+
+For a target rank r, define the truncated-SVD ap-proximation 
+
+Lr = UrΣrV ⊤ 
+
+> r
+
+,
+
+and the residual 
+
+Rr = W − Lr.
+
+We let: 
+
+Ar = UrΣ1/2 
+
+> r
+
+, Br = Σ 1/2 
+
+> r
+
+V ⊤ 
+
+> r
+
+,
+
+so that 
+
+ArBr = UrΣrV ⊤ 
+
+> r
+
+= Lr.
+
+Here 
+
+Ar ∈ Rm×r, Br ∈ Rr×n.
+
+Thus the low-rank representation has a nominal parameter count 
+
+params( Ar) + params( Br) = r(m + n).
+
+Let M = diag( m1, . . . , m n) be a diagonal keep-mask with mj ∈ { 0, 1}. For a kept-column set 
+
+S ⊆ [n], we also write MS for the corresponding diagonal mask. A top-k column pruning operator keeps k columns of W and zeroes the rest: 
+
+P (W, k ) = W M S , |S| = k. 
+
+The parameter count of this pruned representation, ignoring support-index metadata, is 
+
+params( P (W, k )) = mk. 
+
+A.1 Residual-only approximation bound 
+
+RA S P decomposes the weight matrix into a dense low-rank component and a residual component, then applies pruning only to the residual. The cor-responding linear surrogate is 
+
+fWr,M = Lr + RrM. 
+
+This differs from direct pruning W M because the low-rank component Lr is never masked. 
+
+Theorem 2 (Residual-only approximation error) .
+
+Let W = Lr + Rr, where Lr is the rank-r
+
+truncated-SVD approximation of W and Rr =
+
+W −Lr. Let M be any diagonal keep-mask. Define 
+
+fWr,M = Lr + RrM. 
+
+Then 
+
+W − fWr,M = Rr(I − M ).
+
+Consequently, 
+
+∥W − fWr,M ∥2 = ∥Rr(I − M )∥2
+
+≤ ∥ Rr∥2 = σr+1 (W ).
+
+and 
+
+∥W − fWr,M ∥F = ∥Rr(I − M )∥F ≤ ∥ Rr∥F
+
+= X
+
+> i>r
+
+σi(W )2
+
+!1/2
+
+.
+
+Moreover, for any input x ∈ Rn,
+
+∥W x − fWr,M x∥2 ≤ σr+1 (W )∥x∥2.Proof. By direct expansion, 
+
+W − fWr,M = ( Lr + Rr) − (Lr + RrM )= Rr − RrM = Rr(I − M ).
+
+This proves the exact residual-only error identity. Since M is a diagonal projector, I − M is also a diagonal projector and 
+
+∥I − M ∥2 ≤ 1.
+
+Therefore, 
+
+∥W − fWr,M ∥2 = ∥Rr(I − M )∥2
+
+≤ ∥ Rr∥2∥I − M ∥2 ≤ ∥ Rr∥2.
+
+Similarly, 
+
+∥W − fWr,M ∥F = ∥Rr(I − M )∥F
+
+≤ ∥ Rr∥F ∥I − M ∥2 ≤ ∥ Rr∥F .
+
+Because Lr is the rank-r truncated-SVD approxi-mation, the Eckart–Young–Mirsky theorem gives 
+
+∥Rr∥2 = σr+1 (W ), ∥Rr∥2 
+
+> F
+
+= X
+
+> i>r
+
+σi(W )2.
+
+Finally, for any x,
+
+∥W x − fWr,M x∥2 = ∥Rr(I − M )x∥2
+
+≤ ∥ Rr(I − M )∥2∥x∥2 ≤ σr+1 (W )∥x∥2.
+
+Remark 1. The theorem shows that RA S P exposes only the residual Rr to pruning. Thus the pruning error is controlled by the singular-value tail of W ,not by the norm of the full matrix. Increasing r
+
+monotonically shrinks the residual tail and there-fore tightens the worst-case approximation bound. 
+
+Corollary 1 (Expected residual-only error) . Let x
+
+be a random vector with second-moment matrix 
+
+Σx = E[xx ⊤].
+
+Then 
+
+E∥W x − fWr,M x∥22 =tr 
+
+
+
+(I − M )R⊤ 
+
+> r
+
+Rr(I − M ) Σx) .
+
+Moreover, 
+
+E∥W x − fWr,M x∥22 ≤ σr+1 (W )2 tr(Σ x).
+
+Proof. Let 
+
+E = Rr(I − M ).
+
+Then 
+
+W x − fWr,M x = Ex. 
+
+Therefore, 
+
+E∥Ex ∥22 = E[x⊤E⊤Ex ] = tr( E⊤EΣx).
+
+Substituting E = Rr(I − M ) gives 
+
+E⊤E = ( I − M )R⊤ 
+
+> r
+
+Rr(I − M ),
+
+and hence 
+
+E∥W x − fWr,M x∥22 =tr 
+
+
+
+(I − M )R⊤ 
+
+> r
+
+Rr(I − M ) Σx) .
+
+For the upper bound, 
+
+tr( E⊤EΣx) ≤ ∥ E⊤E∥2tr(Σ x) = ∥E∥22tr(Σ x).
+
+Using 
+
+∥E∥2 = ∥Rr(I − M )∥2 ≤ σr+1 (W )
+
+finishes the proof. 
+
+A.2 Equal-budget low-rank versus top-k
+
+column pruning 
+
+We next compare low-rank approximation and top-
+
+k column pruning under equal nominal parameter count. This comparison is not meant to claim that low-rank always beats pruning. Rather, it identifies an exact and measurable condition under which the low-rank approximation is strictly better. 
+
+Lemma 3 (Budget equality) . Let Ar ∈ Rm×r and 
+
+Br ∈ Rr×n. Then 
+
+params( Ar) + params( Br) = r(m + n).
+
+If P (W, k ) is a pruning function that keeps exactly 
+
+k columns of W ∈ Rm×n, then, ignoring support-index metadata, 
+
+params( P (W, k )) = mk. 
+
+Therefore, 
+
+params( P (W, k )) = params( Ar) + params( Br)
+
+if and only if 
+
+mk = r(m + n).
+
+Equivalently, 
+
+k = r(m + n)
+
+m
+
+must be an integer in {0, . . . , n }.Proof. The factor Ar contains mr entries and Br
+
+contains rn entries. Therefore the low-rank repre-sentation stores 
+
+mr + rn = r(m + n)
+
+floating-point values. A pruned matrix keeping k
+
+full columns stores 
+
+mk 
+
+floating-point values. Equating these counts gives 
+
+mk = r(m + n),
+
+and solving for k gives 
+
+k = r(m + n)
+
+m .
+
+The value of k must be an integer between 0 and n
+
+for exact budget matching to be feasible. 
+
+Theorem 3 (When low-rank beats equal-budget top-k column pruning) . Let W ∈ Rm×n and let 
+
+Lr = ArBr be its rank-r SVD approximation. Let 
+
+P (W, k ) be any top-k column pruning operator that keeps k columns and zeroes the rest. Suppose the parameter budgets match: 
+
+mk = r(m + n).
+
+Let 
+
+cj = ∥wj ∥2
+
+denote the norm of column j of W , and let 
+
+c(1) ≥ c(2) ≥ · · · ≥ c(n)
+
+denote the sorted column norms. If 
+
+X
+
+> i>r
+
+σi(W )2 < X
+
+> j>k
+
+c2(j),
+
+then 
+
+∥W − ArBr∥F < ∥W − P (W, k )∥F
+
+for every score-based top-k column pruning rule 
+
+P .Proof. Since Lr = ArBr is the rank-r SVD ap-proximation of W , the Eckart–Young–Mirsky the-orem gives 
+
+∥W − ArBr∥2 
+
+> F
+
+= ∥W − Lr∥2 
+
+> F
+
+= X
+
+> i>r
+
+σi(W )2.
+
+Now consider any kept-column set S ⊆ [n] with 
+
+|S| = k. Let MS be the corresponding diagonal mask, so that 
+
+PS (W ) = W M S .
+
+Then 
+
+W − PS (W ) = W − W M S = W (I − MS ).
+
+The matrix W (I − MS ) contains exactly the dropped columns of W and zeros in the kept-column positions. Therefore, by additivity of the Frobenius norm over columns, 
+
+∥W − PS (W )∥2 
+
+> F
+
+= X
+
+> j / ∈S
+
+∥wj ∥22.
+
+Among all subsets S of size k, this dropped-column energy is minimized by keeping the k
+
+columns with largest column norms. Hence the best possible k-column pruning error is 
+
+min  
+
+> |S|=k
+
+∥W − PS (W )∥2 
+
+> F
+
+= X
+
+> j>k
+
+c2(j).
+
+Therefore, for any score-based top-k pruning rule 
+
+P ,
+
+∥W − P (W, k )∥2 
+
+> F
+
+≥ X
+
+> j>k
+
+c2(j).
+
+By assumption, 
+
+X
+
+> i>r
+
+σi(W )2 < X
+
+> j>k
+
+c2(j).
+
+Combining the inequalities gives 
+
+∥W − ArBr∥2 
+
+> F
+
+< ∥W − P (W, k )∥2 
+
+> F
+
+.
+
+Taking square roots proves 
+
+∥W − ArBr∥F < ∥W − P (W, k )∥F .
+
+Remark 2. The theorem is exact and sharp. It does not say that low-rank approximation always beats pruning. It says that low-rank beats every top-k
+
+column pruning rule whenever the singular-value tail beyond rank r is smaller than the unavoidable energy of the dropped columns at budget-matched 
+
+k. This condition is directly measurable for each LLM weight matrix. A.3 Operator-norm comparison 
+
+The Frobenius result compares total matrix energy. A complementary spectral-norm result compares worst-case input perturbation. 
+
+Theorem 4 (Operator-norm comparison) . Let W ∈
+
+Rm×n and let Lr be its rank-r truncated-SVD ap-proximation. Let 0 ≤ k < n , and let P (W, k )
+
+be any top-k column pruning operator. Let c(k+1) 
+
+denote the (k + 1) -st largest column norm of W . If 
+
+σr+1 (W ) < c (k+1) ,
+
+then 
+
+∥W − Lr∥2 < ∥W − P (W, k )∥2.
+
+Proof. By the Eckart–Young–Mirsky theorem, 
+
+∥W − Lr∥2 = σr+1 (W ).
+
+Now consider any kept-column set S with |S| =
+
+k. The pruned error is 
+
+W − PS (W ) = W (I − MS ).
+
+For any dropped column j / ∈ S,
+
+(W − PS (W )) ej = wj ,
+
+where ej is the j-th standard basis vector. Since 
+
+∥ej ∥2 = 1 ,
+
+∥W −PS (W )∥2 ≥ ∥ (W −PS (W )) ej ∥2 = ∥wj ∥2.
+
+Thus, 
+
+∥W − PS (W )∥2 ≥ max  
+
+> j / ∈S
+
+∥wj ∥2.
+
+Any set S of size k must drop at least one column whose norm is at least c(k+1) . Therefore, 
+
+∥W − PS (W )∥2 ≥ c(k+1) .
+
+The same lower bound applies to every score-based top-k pruning rule. Therefore, if 
+
+σr+1 (W ) < c (k+1) ,
+
+then 
+
+∥W − Lr∥2 = σr+1 (W ) < c (k+1) 
+
+≤ ∥ W − P (W, k )∥2.
+
+Corollary 2 (Worst-case input perturbation) . Un-der the assumptions of Theorem 4, the rank-r
+
+truncated-SVD approximation has smaller worst-case unit-input error than any top-k column-pruned approximation: 
+
+sup 
+
+> ∥x∥2=1
+
+∥(W − Lr)x∥2
+
+< sup 
+
+> ∥x∥2=1
+
+∥(W − P (W, k )) x∥2.
+
+Proof. For any matrix E,
+
+∥E∥2 = sup 
+
+> ∥x∥2=1
+
+∥Ex ∥2.
+
+Apply this identity to E = W − Lr and E =
+
+W − P (W, k ), then use Theorem 4. 
+
+A.4 A column-spread sufficient condition 
+
+The comparison theorem above is exact but de-pends on the sorted column-norm tail. We now give a simpler sufficient condition that is easier to interpret. It captures a regime in which the matrix is not column-sparse: its energy is spread across many columns. This is the regime in which coordi-nate pruning is structurally disadvantaged relative to low-rank approximation. 
+
+Assumption 1 (Column-energy spread) . There ex-ists α ∈ (0 , 1] such that every column of W satis-fies 
+
+∥wj ∥22 ≥ α ∥W ∥2
+
+> F
+
+n , j = 1 , . . . , n. 
+
+Theorem 5 (Spectral decay plus column spread implies low-rank advantage) . Assume W ∈ Rm×n
+
+satisfies Assumption 1. Let Lr = ArBr be the rank-r truncated-SVD approximation of W . Let 
+
+P (W, k ) be any top-k column pruning operator. Suppose the budgets match: 
+
+mk = r(m + n).
+
+If X
+
+> i>r
+
+σi(W )2 < α 
+
+
+
+1 − kn
+
+
+
+∥W ∥2 
+
+> F
+
+,
+
+then 
+
+∥W − ArBr∥F < ∥W − P (W, k )∥F
+
+for every score-based top-k column pruning rule 
+
+P .Proof. By Assumption 1, every dropped column contributes at least 
+
+α ∥W ∥2
+
+> F
+
+n
+
+to the squared Frobenius error. Since any top-k
+
+column pruning rule drops n − k columns, 
+
+∥W − P (W, k )∥2 
+
+> F
+
+≥ (n − k)α ∥W ∥2
+
+> F
+
+n
+
+= α
+
+
+
+1 − kn
+
+
+
+∥W ∥2 
+
+> F
+
+.
+
+The SVD approximation satisfies 
+
+∥W − ArBr∥2 
+
+> F
+
+= X
+
+> i>r
+
+σi(W )2.
+
+By assumption, 
+
+X
+
+> i>r
+
+σi(W )2 < α 
+
+
+
+1 − kn
+
+
+
+∥W ∥2 
+
+> F
+
+.
+
+Therefore, 
+
+∥W − ArBr∥2 
+
+> F
+
+< ∥W − P (W, k )∥2 
+
+> F
+
+,
+
+and taking square roots gives the desired result. 
+
+Remark 3. This theorem gives an interpretable sufficient condition for LLM weight matrices: low-rank approximation is favored when the singular spectrum decays rapidly while column energy re-mains diffuse. Equivalently, low-rank wins when the matrix is close to a low-dimensional shared subspace but not close to being column-sparse. 
+
+A.5 RA S P can beat equal-budget direct pruning Theorem 6 (When R A S P beats equal-budget direct pruning) . Let W ∈ Rm×n, and let W = Lr + Rr,where Lr = ArBr is the rank-r truncated-SVD approximation of W . Let P (Rr, q ) = RrMS be a residual column-pruning operator that keeps q
+
+columns of Rr. The corresponding RA S P approxi-mation is 
+
+fWr,S = ArBr + P (Rr, q ).
+
+Ignoring support-index metadata, its parameter count is 
+
+r(m + n) + mq. 
+
+Let P (W, K ) be a direct column-pruning operator on W with the same parameter budget, so that 
+
+mK = r(m + n) + mq. 
+
+Equivalently, 
+
+K = q + r(m + n)
+
+m .
+
+Let c(1) ≥ · · · ≥ c(n) denote the sorted column norms of W . If 
+
+∥Rr − P (Rr, q )∥2 
+
+> F
+
+< X
+
+> j>K
+
+c2(j),
+
+then 
+
+∥W − fWr,S ∥2 
+
+> F
+
+< ∥W − P (W, K )∥2
+
+> F
+
+for every score-based direct top-K column-pruning rule P (W, K ).Proof. By construction, 
+
+W − fWr,S = W − (ArBr + P (Rr, q )) = ( Lr + Rr) − (Lr + P (Rr, q )) = Rr − P (Rr, q ).
+
+Therefore, 
+
+∥W − fWr,S ∥2 
+
+> F
+
+= ∥Rr − P (Rr, q )∥2 
+
+> F
+
+.
+
+For any direct top-K column-pruning rule 
+
+P (W, K ), the error is the energy of the dropped columns of W . The minimum possible direct top-
+
+K pruning error is obtained by keeping the K
+
+columns of W with largest column norms. Hence every direct top-K rule satisfies 
+
+∥W − P (W, K )∥2 
+
+> F
+
+≥ X
+
+> j>K
+
+c2(j).
+
+By assumption, 
+
+∥Rr − P (Rr, q )∥2 
+
+> F
+
+< X
+
+> j>K
+
+c2(j).
+
+Combining the inequalities gives 
+
+∥W − fWr,S ∥2 
+
+> F
+
+< ∥W − P (W, K )∥2 
+
+> F
+
+.
+
+A.6 Rank–sparsity interpolation 
+
+RA S P forms a continuum between direct pruning and low-rank approximation. Let Mρ denote a mask corresponding to sparsity ratio ρ, where ρ =0 keeps all residual channels and ρ = 1 removes all residual channels. Lemma 4 (Rank–sparsity interpolation) . Let 
+
+fWr,ρ = Lr + RrMρ.
+
+Then: 
+
+r = 0 =⇒ fW0,ρ = W M ρ,ρ = 0 =⇒ fWr, 0 = W, 
+
+and 
+
+ρ = 1 =⇒ fWr, 1 = Lr.
+
+Proof. If r = 0 , then L0 = 0 and R0 = W . There-fore, 
+
+fW0,ρ = L0 + R0Mρ = W M ρ.
+
+Thus, at rank zero, R A S P reduces to the underlying pruning method. If ρ = 0 , then no residual channels are pruned and Mρ = I. Hence 
+
+fWr, 0 = Lr + RrI = Lr + Rr = W. 
+
+Thus, at zero sparsity, R A S P recovers the dense matrix exactly. If ρ = 1 , then all residual channels are removed and Mρ = 0 . Hence 
+
+fWr, 1 = Lr + Rr0 = Lr.
+
+Thus, at full residual sparsity, R A S P recovers the rank-r low-rank approximation. 
+
+Remark 4. The interpolation lemma is exact for the abstract linear surrogate. In a nonlinear gated MLP implementation, the ρ = 1 endpoint should be interpreted with care if the low-rank output path is computed from an unmasked hidden state. Nev-ertheless, the linear surrogate captures the core structural principle: rank controls the dense pro-tected subspace, while sparsity controls how much of the residual correction is retained. 
+
+A.7 Counterexamples and limits 
+
+The previous theorems provide sufficient condi-tions under which low-rank approximation beats top-k pruning. They do not imply that low-rank always wins. We record two counterexamples to clarify the limits of the theory. 
+
+Proposition 1 (Column-sparse matrices can fa-vor pruning) . There exist matrices W and budget-matched pairs (r, k ) for which top-k column prun-ing has zero error while every rank-r approxima-tion has positive error. Proof. For a concrete budget-matched construc-tion, take m = 4 , n = 8 , and r = 2 . Then 
+
+k = r(m + n)
+
+m = 2(4 + 8) 4 = 6 .
+
+Choose W ∈ R4×8 with exactly six nonzero columns and rank 3. A top-k pruning rule that keeps precisely those six nonzero columns satisfies 
+
+P (W, k ) = W, 
+
+and therefore 
+
+∥W − P (W, k )∥ = 0 .
+
+However, since rank( W ) = 3 > 2 = r, no rank-
+
+r matrix can equal W . In particular, the rank-r
+
+truncated-SVD approximation Lr has positive er-ror: 
+
+∥W − Lr∥ > 0.
+
+Thus, 
+
+∥W − Lr∥ > ∥W − P (W, k )∥.
+
+Proposition 2 (Orthogonal columns can favor prun-ing) . Suppose n ≤ m and the columns of W are pairwise orthogonal with norms 
+
+c(1) ≥ c(2) ≥ · · · ≥ c(n).
+
+Then the singular values of W are exactly 
+
+c(1) , c (2) , . . . , c (n)
+
+up to ordering. Consequently, 
+
+∥W − Lr∥2 
+
+> F
+
+= X
+
+> i>r
+
+c2(i),
+
+while the best k-column pruning error is 
+
+min  
+
+> |S|=k
+
+∥W − PS (W )∥2 
+
+> F
+
+= X
+
+> i>k
+
+c2(i).
+
+If k ≥ r, then 
+
+min  
+
+> |S|=k
+
+∥W − PS (W )∥F ≤ ∥ W − Lr∥F .
+
+Thus, in the orthogonal-column regime, column pruning can be at least as good as rank-r low-rank approximation when k ≥ r.Proof. If the columns of W are orthogonal, then 
+
+W ⊤W
+
+is diagonal with entries 
+
+∥w1∥22, . . . , ∥wn∥22.
+
+Therefore, the singular values of W are exactly the column norms, up to ordering: 
+
+σi(W ) = c(i).
+
+The rank-r truncated-SVD Frobenius error is there-fore 
+
+∥W − Lr∥2 
+
+> F
+
+= X
+
+> i>r
+
+σi(W )2 = X
+
+> i>r
+
+c2(i).
+
+The best k-column pruning rule keeps the k largest-norm columns, so its squared error is 
+
+X
+
+> i>k
+
+c2(i).
+
+If k ≥ r, then the tail beginning after k is no larger than the tail beginning after r:
+
+X
+
+> i>k
+
+c2(i) ≤ X
+
+> i>r
+
+c2(i).
+
+Taking square roots gives the result. 
+
+Remark 5. These counterexamples clarify the scope of our claims. Low-rank approximation is not universally superior to pruning. It is superior under spectral decay and non-column-sparse en-ergy distribution. Conversely, pruning is favored when the matrix is already close to column-sparse or when its columns are nearly orthogonal and a sufficient number of high-energy columns can be retained. 
+
+A.8 Implications for R A S P 
+
+The theoretical picture is therefore as follows. Di-rect top-k pruning assumes that the matrix can be well approximated by retaining a subset of co-ordinate directions. Low-rank approximation as-sumes that the matrix is well approximated by a low-dimensional shared subspace. R A S P combines these two views: 
+
+W = Lr + Rr, fWr,M = Lr + RrM. 
+
+The low-rank component protects the principal sub-space, while pruning is applied only to the resid-ual correction. This gives a structural safeguard against destructive pruning of high-energy singular directions. The residual-only bound shows that the resulting error is controlled by the singular-value tail, and the equal-budget comparison identifies when low-rank structure is fundamentally more parameter-efficient than coordinate pruning. 
+
+B Experimental Results 
+
+B.1 Implementation and Experimental Setup 
+
+Since GRIFFIN (Dong et al., 2024) and WANDA (Sun et al., 2023) sparsify MLP layers, we directly apply R A S P to the correspond-ing FFN projections. For T EAL (Liu et al., 2024), RA S P is applied only to the MLP layers, where activation sparsification is restricted to the residual correction component, while attention projections remain sparsified following the standard T EAL 
+
+implementation. For T EAL , we use the same calibration scripts, calibration datasets, and prompt tokens provided by the official repository. Across all R A S P variants, no additional retraining or finetuning of R A S P parameters is performed. Unless otherwise specified, all generation exper-iments use greedy decoding. For DeepSeek reason-ing tasks, we follow the recommended decoding configuration with temperature 0.6 and top-p=0.9. For classification benchmarks, G RIFFIN , W ANDA ,and their corresponding R A S P variants apply spar-sification across the full input sequence. For T EAL 
+
+and R A S P +T EAL , sparsification is applied only to the second half of the sequence to align with the evaluation protocol used in the original T EAL 
+
+implementation. No pruning is applied during the prefill stage for any method on the generation benchmarks, and sparsification is enabled only during autoregressive decoding. For T EAL , we use the official calibration scripts and datasets from the original repository and adapt T EAL +R A S P to support calibration within the residual decomposition framework. Reasoning evaluations generate up to 4K to-kens for GSM8K and MATH, and up to 32K to-kens for AIME24. All experiments are conducted in bfloat16 precision on NVIDIA GPUs, using H200 GPUs for 70B-scale models and H100 GPUs for all smaller models. 
+
+B.2 Structural Diagnostic Experiment 
+
+The structural-diagnostic experiment in Figure 5 is a post hoc layerwise analysis designed to test when R A S P provides the largest improvement over Llama 3.2 3B Instruct 
+
+Metric Dense G G+R A S P W W+R A S P T T+R A S P 
+
+GSM8K 74.15 12.36 31.99 11.14 35.56 68.99 69.37 MATH500 29.40 5.00 13.40 5.00 11.00 26.80 27.60 CoQA 79.73 78.69 78.94 78.83 78.94 78.42 78.57 HumanEval 50.00 17.68 32.32 21.34 36.59 48.17 49.39 Qasper 12.86 11.70 12.45 10.57 12.08 12.75 13.05 XSum 17.56 16.76 17.08 16.81 17.10 16.91 17.25 Avg. 43.95 23.70 31.03 23.95 31.88 42.01 42.54 Llama 3 8B Instruct 
+
+Metric Dense G G+R A S P W W+R A S P T T+R A S P 
+
+GSM8K 74.91 11.60 20.55 10.54 25.55 68.16 70.81 MATH500 25.40 4.00 8.60 5.20 7.80 14.00 19.60 CoQA 77.61 74.36 75.74 76.47 77.75 75.63 79.11 HumanEval 59.76 20.12 27.44 23.78 35.98 51.83 51.83 Qasper 12.38 10.68 12.09 10.89 12.29 12.68 13.02 XSum 19.33 16.55 18.46 16.65 18.50 17.07 17.60 Avg. 44.90 22.89 27.15 23.92 29.65 39.90 42.00 Llama 3 70B Instruct 
+
+Metric Dense G G+R A S P W W+R A S P T T+R A S P 
+
+GSM8K 87.12 59.97 74.75 61.56 74.98 86.20 86.73 MATH500 41.40 22.60 31.60 20.20 32.00 36.80 37.20 CoQA 80.66 80.88 80.94 80.78 80.87 80.91 81.04 HumanEval 80.49 37.80 48.78 38.41 50.61 75.61 76.83 Qasper 13.85 13.00 13.36 13.08 13.44 13.47 13.54 XSum 19.51 18.83 19.30 18.83 19.46 19.37 19.31 Avg. 53.84 38.85 44.79 38.81 45.23 52.06 52.44 Gemma 2 2B IT 
+
+Metric Dense G G+R A S P W W+R A S P T T+R A S P 
+
+GSM8K 58.83 2.73 10.46 3.03 10.99 49.43 52.46 MATH500 18.20 2.40 2.60 1.00 4.20 14.00 14.00 CoQA 78.51 64.53 75.02 63.54 74.97 78.30 78.76 HumanEval 23.78 3.05 6.10 3.05 6.10 20.73 21.34 Qasper 11.01 8.92 8.27 8.74 7.97 10.52 10.80 XSum 17.80 14.00 17.66 13.92 16.00 17.75 17.66 Avg. 34.69 15.94 20.02 15.55 20.04 31.79 32.50 Gemma 2 9B IT 
+
+Metric Dense G G+R A S P W W+R A S P T T+R A S P 
+
+GSM8K 79.53 43.97 65.81 47.01 66.34 79.15 79.00 MATH500 25.20 13.40 20.80 15.40 21.40 25.40 27.20 CoQA 79.17 80.14 80.88 80.05 80.86 79.29 79.61 HumanEval 56.10 24.39 36.59 26.83 35.98 53.66 51.22 Qasper 9.83 11.48 9.61 11.17 9.47 9.82 10.31 XSum 19.33 16.24 18.46 16.36 18.50 19.11 19.49 Avg. 44.86 31.60 38.69 32.80 38.76 44.41 44.47    
+
+> Table 7: Generation and reasoning results on GSM8K, MATH500, CoQA, HumanEval, Qasper, and XSum. G, W, T denote G RIFFIN , W ANDA , and T EAL , respectively. Dense columns are not sparse; all other columns use sparsity
+> = 0 .5. All R A S P variants use rank r= 256 . Higher is better for all metrics. A dash indicates an unavailable result.
+
+Llama 3.2 3B Instruct 
+
+Metric Dense G G+R A S P W W+R A S P T T+R A S P 
+
+HS 53.27 50.91 51.28 50.30 51.28 50.50 50.35 PiQA 76.01 74.05 74.76 75.30 75.14 75.03 75.14 BoolQ 78.93 75.05 76.21 75.11 76.12 76.94 78.26 ARC-e 75.34 71.76 71.72 72.94 73.11 73.19 73.44 ARC-c 43.34 39.08 41.30 39.51 40.96 40.53 42.15 WinoG 68.82 64.96 66.38 64.09 67.64 66.22 65.75 MMLU 60.76 45.07 52.30 46.21 53.17 55.31 56.94 Avg. 65.21 60.13 61.99 60.49 62.49 62.53 63.15 Llama 3 8B Instruct 
+
+Metric Dense G G+R A S P W W+R A S P T T+R A S P 
+
+HS 58.01 55.84 55.84 55.31 55.91 55.11 55.19 PiQA 77.69 74.32 76.01 74.27 76.55 77.42 77.58 BoolQ 84.40 80.40 80.64 81.44 80.52 83.52 83.03 ARC-e 82.11 76.47 77.82 76.22 77.57 79.25 79.17 ARC-c 53.58 46.50 45.73 46.42 46.50 49.32 49.23 WinoG 71.67 67.80 71.27 69.53 70.32 70.72 69.30 MMLU 66.77 51.20 57.58 52.15 58.65 61.41 62.85 Avg. 70.60 64.65 66.41 65.05 66.57 68.11 68.05 
+
+Llama 3 70B Instruct 
+
+Metric Dense G G+R A S P W W+R A S P T T+R A S P 
+
+HS 64.46 64.11 63.72 64.17 64.03 63.04 63.51 PiQA 82.10 80.90 80.69 80.63 80.79 80.36 81.07 BoolQ 87.83 85.35 87.16 85.96 86.61 87.71 88.26 ARC-e 86.45 84.55 87.72 84.81 85.10 85.73 85.40 ARC-c 65.19 60.75 61.43 62.12 63.23 62.80 63.23 WinoG 78.85 76.40 77.35 76.09 76.48 76.16 77.51 MMLU 80.22 72.38 76.65 72.60 77.05 77.99 78.69 Avg. 77.87 74.92 76.39 75.20 76.18 76.26 76.81          
+
+> Table 8: Classification results on HellaSwag (HS), PIQA, BoolQ, ARC-Easy (ARC-e), ARC-Challenge (ARC-c), WinoGrande (WinoG), and MMLU. G,W, and Tdenote G RIFFIN , W ANDA , and T EAL , respectively. MMLU is evaluated 5-shot; the remaining tasks are evaluated 0-shot. Dense columns are not sparse; all other columns use sparsity = 0 .5. All R A S P variants use rank r= 256 . Higher is better for all metrics.
+
+its corresponding base sparsification method. Un-like the main benchmark results, which evaluate the full R A S P -wrapped model, this analysis iso-lates individual model–method–layer settings. We evaluate three backbone models, three base meth-ods, and five representative MLP layers per model, giving 45 measurements in total. For each measure-ment, we compare the task-aggregate score of the RA S P -wrapped variant against the corresponding base method under the same sparsity, rank, and evaluation protocol, and define 
+
+Lift m,b,ℓ = Score(RASP( m, b, ℓ )) −Score( b; m, ℓ ),
+
+where m denotes the model, b the base sparsifica-tion method, and ℓ the target layer. For each target layer, we compute three struc-tural diagnostics. First, after forming the rank-r
+
+truncated-SVD decomposition Wℓ = Lℓ,r + Rℓ,r ,we measure spectral decay by the normalized resid-ual tail 
+
+TailRatio( Wℓ) = ∥Rℓ,r ∥2
+
+> F
+
+∥Wℓ∥2
+
+> F
+
+=
+
+P 
+
+> i>r
+
+σi(Wℓ)2
+
+P 
+
+> i
+
+σi(Wℓ)2 .
+
+Second, we measure residual-column coherence by normalizing the columns of Rℓ,r and averaging the absolute off-diagonal entries of the resulting Gram matrix. This captures whether the residual branch is diffuse across coordinates or dominated by highly aligned residual columns. Third, we mea-sure mask stability by applying the base method’s channel-scoring rule to prefill tokens and decoding tokens separately, then computing the normalized overlap between the selected keep sets. When a layer contains multiple MLP projections, the diag-nostic is computed per projection and then aver-aged at the layer level. We report Pearson and Spearman correlations be-tween each diagnostic and RASP lift across the 45 
+
+model–method–layer measurements. Confidence intervals are obtained by bootstrap resampling the measurements. To check that the trends are not driven only by a particular backbone or sparsifica-tion rule, we also compute partial Spearman cor-relations after removing model and base-method fixed effects. Specifically, we rank-transform both the diagnostic and lift, regress each on model and method indicators, and correlate the resulting resid-uals. This analysis is intended to explain variation in R A S P gains rather than introduce a new evalua-tion protocol or additional benchmark setting. 
+
+B.3 Expanded Results 
+
+We present the full benchmark results for GSM8K, MATH500, CoQA, HumanEval, Qasper, and XSum in Table 7 Hellaswag, PiQA, BoolQ, ARC (Easy and Challenge), Winogrande, and MMLU in Table 8. Discussions on these results are presented in Section 5.2. Similarly, Table 10 shows the de-tailed of our ablation on the effects of pruning the prefill sequence for T EAL and R A S P + T EAL .
+
+B.4 Generation Scores Across Sparsity Levels 
+
+Table 9 expands the Llama 3.2 3B Instruct summary in Table 5 into individual generation benchmarks. All 50% scores reproduce Table 7. At 50%, the largest gains for both G RIFFIN and W ANDA occur on GSM8K (19.63 and 24.42 points, respectively), followed by HumanEval (14.64 and 15.25 points), while their CoQA scores change by only 0.25 and 0.11 points. This indicates that the average im-provement at 50% is not uniform across tasks. Across higher sparsity levels, R A S P consistently mitigates performance degradation across the six generation benchmarks. Notably, at 90% sparsity, wrapping T EAL with R A S P improves GSM8K and CoQA by 17.78 and 20.05 points, respectively. These improvements highlight the effectiveness of residual-aware sparsification in preserving model capabilities under aggressive sparsification. 
+
+B.5 Effects of Prefill Sparsification on Generation 
+
+We provide extensive results for prefill sparsifica-tion on T EAL and its corresponding R A S P vari-ant in Table 10. Since T EAL primarily targets decoding-time sparsification, these experiments evaluate the extent to which both methods remain robust when sparsification is additionally applied during the prefill stage. Across nearly all settings, TEAL +R A S P reduces the performance degradation relative to the dense model and, in several cases, substantially recovers the lost accuracy introduced by prefill pruning. The effect is most pronounced for smaller mod-els. On Llama 3.2 3B Instruct, applying T EAL 
+
+to the full prefill sequence (100%) drops perfor-mance relative to dense by 8.47 points. In con-trast, T EAL +R A S P recovers a significant portion of this degradation, with a lower decrease in per-formance by 4.74. Similar behaviour is observed on Gemma 2 2B IT, where R A S P reduces the gap to the dense model. On the larger Gemma 2 9B IT model, the impact of prefill sparsification is sub-stantially smaller overall, suggesting that the larger model may possess more stable activation under sparsification. Overall, these results indicate that R A S P con-sistently improves the stability of activation spar-sification during prefill processing, especially in smaller models and under aggressive sparsification regimes.     
+
+> Figure 7: WikiText perplexity relative to sparsity 0.1 for Llama-3.2-3B-Instruct under greedy activation sparsity. Solid lines: R A S P +T EAL ; dashed: T EAL . Marker shape denotes evaluation generation length ∈ { 128 ,512 ,1024 }.
+
+Is R A S P less sensitive to higher sparsity? To understand the individual contributions of our pro-posed components, we conduct an ablation study evaluating the performance of the Llama 3.2 3B Instruct model under varying degrees of greedy GRIFFIN GRIFFIN + R A S P 
+
+Task 50% 60% ∗ 70% ∗ 80% ∗ 90% ∗ 50% 60% ∗ 70% ∗ 80% ∗ 90% ∗
+
+GSM8K 12.36 9.91 7.30 5.48 4.17 31.99 29.38 25.26 19.59 13.92 MATH500 5.00 4.01 2.95 2.22 1.69 13.40 12.31 10.58 8.20 5.83 CoQA 78.69 63.09 46.49 34.87 26.56 78.94 72.50 62.33 48.34 34.34 HumanEval 17.68 14.17 10.44 7.83 5.97 32.32 29.68 25.52 19.79 14.06 Qasper 11.70 9.38 6.91 5.18 3.95 12.45 11.43 9.83 7.62 5.42 XSum 16.76 13.44 9.91 7.42 5.66 17.08 15.70 13.48 10.46 7.43 
+
+Avg. 23.70 19.00 14.00 10.50 8.00 31.03 28.50 24.50 19.00 13.50 
+
+WANDA WANDA + R A S P 
+
+Task 50% 60% ∗ 70% ∗ 80% ∗ 90% ∗ 50% 60% ∗ 70% ∗ 80% ∗ 90% ∗
+
+GSM8K 11.14 9.07 6.88 5.12 3.95 35.56 32.68 28.22 22.09 15.84 MATH500 5.00 4.07 3.09 2.30 1.77 11.00 10.11 8.73 6.83 4.90 CoQA 78.83 64.19 48.72 36.21 27.98 78.94 72.56 62.65 49.03 35.16 HumanEval 21.34 17.38 13.19 9.80 7.57 36.59 33.63 29.04 22.73 16.30 Qasper 10.57 8.61 6.53 4.86 3.75 12.08 11.10 9.59 7.50 5.38 XSum 16.81 13.68 10.39 7.71 5.98 17.10 15.72 13.57 10.62 7.62 
+
+Avg. 23.95 19.50 14.80 11.00 8.50 31.88 29.30 25.30 19.80 14.20 
+
+TEAL TEAL + R A S P 
+
+Task 50% 60% ∗ 70% ∗ 80% ∗ 90% ∗ 50% 60% ∗ 70% ∗ 80% ∗ 90% ∗
+
+GSM8K 68.99 62.41 51.73 36.95 22.17 69.37 66.86 61.15 51.37 39.95 MATH500 26.80 24.24 20.10 14.35 8.61 27.60 26.60 24.33 20.44 15.90 CoQA 78.42 70.94 58.81 42.00 25.20 78.57 75.73 69.26 58.18 45.25 HumanEval 48.17 43.58 36.12 25.80 15.48 49.39 47.60 43.54 36.57 28.45 Qasper 12.75 11.53 9.56 6.83 4.10 13.05 12.58 11.50 9.66 7.52 XSum 16.91 15.30 12.68 9.07 5.44 17.25 16.63 15.22 12.78 9.93 
+
+Avg. 42.01 38.00 31.50 22.50 13.50 42.54 41.00 37.50 31.50 24.50 
+
+> Table 9: Per-task scores for Llama 3.2 3B Instruct across sparsity levels ranging from 50% to 90%, grouped by base sparsification method with and without R A S P . The 50% results reproduce Table 7. Higher is better.
+
+activation sparsity. Specifically, we compare our joint approach (T EAL +R A S P ) against the baseline TEAL method across multiple evaluation genera-tion lengths ( 128 , 512 , and 1024 tokens). As shown in the Figure 7, the results demonstrate that while both methods perform comparably at lower spar-sity levels ( ≤ 0.3), T EAL +R A S P (solid lines) ex-hibits significantly greater robustness as sparsity in-creases. At a high activation sparsity of 0.6, T EAL 
+
+alone (dashed lines) suffers from a sharp perplex-ity explosion while T EAL +R A S P effectively sta-bilizes the model. Furthermore, this performance gap remains invariant across different evaluation generation lengths, indicating that the structural ad-vantages of T EAL +R A S P are highly consistent and successfully decouple aggressive activation prun-ing from catastrophic degradation in generation quality. 
+
+B.6 Does rank control error (continued)? Experimental setup. Figure 8 reports WikiText perplexity (PPL) for RASP applied to a Llama-3-3B model. We use a total sequence length of 1024 tokens, keeping the first 128 tokens dense and ap-plying pruning/sparsification only to the remaining tokens. All methods are evaluated at an equiva-lent sparsity of 50%. At rank r = 1 , the low-rank matrix Lr contains only one principal component, so RASP is expected to closely match the pruning method it wraps. As r increases, Lr captures more structure and the residual becomes less sparse. At 
+
+r = 1024 , the residual has 0% sparsity, so the ob-Llama 3.2 3B Instruct 
+
+Metric Dense T0% T+R 0% T50% T+R 50% T100% T+R 100% GSM8K 74.15 68.99 69.37 64.59 69.14 58.07 63.31 MATH500 29.40 26.80 27.60 27.60 29.40 21.20 25.60 CoQA 79.73 78.42 78.57 77.54 78.59 75.89 76.88 HumanEval 50.00 48.17 49.39 46.34 50.61 35.37 43.29 Qasper 12.86 12.75 13.05 13.84 13.65 13.25 13.37 Avg. 49.23 47.03 47.60 45.98 48.28 40.76 44.49 
+
+∆ – -2.20 -1.63 -3.25 -0.95 -8.47 -4.74 
+
+Gemma 2 2B IT 
+
+Metric Dense T0% T+R 0% T50% T+R 50% T100% T+R 100% GSM8K 58.83 49.43 52.46 47.54 52.92 46.78 52.62 MATH500 18.20 14.00 14.00 12.80 16.60 13.80 15.80 CoQA 78.51 78.30 78.76 76.64 78.52 74.93 77.39 HumanEval 23.78 20.73 21.34 22.56 21.34 19.51 24.39 Qasper 11.01 10.52 10.80 11.26 11.39 10.98 11.15 Avg. 38.07 34.60 35.47 34.16 36.15 33.20 36.27 
+
+∆ – -3.47 -2.59 -3.91 -1.91 -4.87 -1.80 
+
+Gemma 2 9B IT 
+
+Metric Dense T0% T+R 0% T50% T+R 50% T100% T+R 100% GSM8K 79.53 79.15 79.00 78.70 80.67 78.47 80.67 MATH500 25.20 25.40 27.20 27.00 25.20 25.80 25.20 CoQA 79.17 79.29 79.61 78.49 78.68 77.95 78.08 HumanEval 56.10 53.66 51.22 57.93 56.71 53.66 58.54 Qasper 9.83 9.82 10.31 10.08 9.90 10.04 9.82 Avg. 49.97 49.46 49.47 50.44 50.23 49.18 50.46 
+
+∆ – -0.50 -0.50 0.47 0.27 -0.78 0.50             
+
+> Table 10: Effect of prefill sparsification on generation and reasoning tasks. Tdenotes T EAL , and T+Rdenotes TEAL +R A S P . The prefill percentage indicates the fraction of prefill tokens sparsified: 0% uses no prefill sparsifica-tion, 50% sparsifies the final half of the prefill sequence, and 100% sparsifies the full prefill sequence. ∆is the change in Avg. relative to the dense model. All non-dense columns use sparsity = 0 .5, and all R A S P variants use rank r= 256 .
+
+served performance is effectively determined by 
+
+Lr alone. 
+
+Rank scaling behavior. Across Figures 8a, 8b, and 8c, RASP follows a consistent rank-scaling pattern. At r = 1 , the PPL is close to the corre-sponding pruning baseline, confirming that a rank-one Lr has limited capacity and contributes little beyond the wrapped method. As rank increases, PPL improves, indicating that the low-rank com-ponent captures useful structure that complements the sparse residual. However, the best performance occurs at intermediate ranks rather than at the max-imum rank. 
+
+Best operating regime. The strongest results in Figure 8 occur at moderate ranks. In Figure 8a, RASP+GRIFFIN improves from 19.95 at r = 1 to 16.91 at r = 256 . In Figure 8b, RASP+WANDA reaches its best PPL of 17.76 earlier, at r = 64 .In Figure 8c, RASP+TEAL achieves the lowest absolute PPL, improving from 12.72 at r = 1 to 11.27 at r = 256 . The main distinction is that WANDA peaks at a smaller rank, while GRIFFIN and TEAL continue improving until r = 256 .1 16 32 64 128 256 512 1024  
+
+> Rank (log scale)
+> 10 12 14 16 18 20 22
+> PPL Score
+> 16.95 16.19 15.59 15.30 14.65 13.91 14.18 17.27 RASP+GRIFFIN GRIFFIN baseline Dense Baseline
+
+(a) GRIFFIN 1 16 32 64 128 256 512 1024 
+
+> Rank (log scale)
+> 10 12 14 16 18 20 22
+> PPL Score
+> 16.98 16.14 15.49 14.76 14.86 15.27 15.83 17.27 RASP+WANDA WANDA baseline Dense Baseline
+
+(b) WANDA 1 16 32 64 128 256 512 1024  
+
+> Rank (log scale)
+> 10 12 14 16 18 20 22
+> PPL Score
+> 12.72 12.71 12.51 12.04 11.88 11.57 13.26 17.27 RASP+TEAL TEAL baseline Dense Baseline
+
+(c) TEAL 
+
+Figure 8: PPL scaling with rank for RASP combined with GRIFFIN, WANDA, and TEAL at an equiva-lent sparsity of 50%. Each plot compares the RASP-enhanced method against the corresponding pruning baseline and dense baseline. 
+
+High-rank degradation. At high ranks, all three subfigures show degradation relative to the best intermediate-rank setting. In particular, at r =1024 , the residual is no longer sparsified, so the model is effectively relying on Lr alone. The worse PPL at this rank shows that the low-rank compo-nent by itself is insufficient and that the sparse residual remains important. Overall, Figure 8 sug-gests that RASP is most effective when Lr is large enough to capture useful principal structure, but not so large that the residual contribution is eliminated. 
+
+B.7 LaRoSA 
+
+We implement a R A S P variant of LaRoSA (Liu et al., 2025) and evaluate it on classification bench-marks, observing improvements over the baseline LaRoSA configuration (Table 11). During imple-mentation, we observed that sparsity is enforced in the rotated activation space, 
+
+ˆx = S(Qx ),
+
+while the reconstructed activation used in subse-quent projections becomes 
+
+x′ = Q⊤ ˆx. 
+
+Although ˆx is sparse by construction, the inverse rotation Q⊤ generally mixes coordinates and can therefore produce a substantially denser activation 
+
+x′. Consequently, 
+
+nnz( x′)̸ = nnz(ˆ x),
+
+where nnz( ·) denotes the number of non-zero ele-ments. Sparsity in the rotated basis therefore does not necessarily translate to equivalent sparsity in the original activation space. We additionally ob-serve that sparsity statistics in the LaRoSA imple-mentation are computed on the rotated activation ˆx,rather than on the reconstructed activation x′ par-ticipating in downstream matrix multiplications. We nevertheless include a comparison with a RA S P variant to demonstrate the compatibility and versatility of our approach when combined with existing activation sparsification methods. 
+
+C Relation to Rank-Aware Inference and Composite Compression 
+
+This section compares R A S P with related sparse-inference and compression methods. We distin-guish a shared linear computation from the pro-cedures used to select masks, construct low-rank factors, and compose nonlinear MLP blocks. Ta-ble 12 summarizes these relationships. 
+
+C.1 A Residual-Aware Wrapper for Channel Masks 
+
+Let W ∈ Rm×n, let Lr be its rank-r truncated-SVD approximation, and set Rr = W − Lr. Let A
+
+denote a channel-selection rule and MA its binary diagonal keep-mask. The rule may use activation magnitudes, weight statistics, calibration data, or Model Method HS PiQA BoolQ ARC-e ARC-c WinoG MMLU Avg. Llama 3 3B Instruct Dense 53.27 76.01 78.93 75.34 43.34 68.82 60.76 65.21 LaRoSA 50.95 75.19 78.01 72.56 41.98 66.22 56.00 62.99 + R A S P 51.42 75.63 77.31 72.98 41.13 66.77 56.34 63.08 
+
+Llama 3 8B Instruct Dense 58.01 77.69 84.40 82.11 53.58 71.67 66.77 70.60 LaRoSA 55.96 76.99 82.57 79.12 48.63 69.46 61.01 67.68 + R A S P 55.71 77.20 82.11 79.00 50.51 69.46 62.20 68.03      
+
+> Table 11: Classification results for dense baselines, LaRoSA, and its R A S P -wrapped variant at argument sparsity
+> = 0 .5(effective sparsity is much higher for LaRoSA). All R A S P variants use rank r= 256 . We include these results to illustrate that R A S P can wrap additional sparsification methods beyond the main baselines.
+
+prompt-level observations. For a given selected mask, the residual-aware wrapper is 
+
+Wr, A(W ; x) = Lrx + RrMAx
+
+= Lr + ( W − Lr)MA
+
+x. (2) The wrapper specifies how the selected mask af-fects the projection; the underlying rule specifies which channels are retained. At r = 0 , Equation 2 reduces to direct masking by MA.For a column mask, the equivalent implementa-tion is 
+
+Wr, A(W ; x) = W M Ax + Lr(I − MA)x. (3) This form evaluates the retained channels with the original weights and supplies a low-rank correction for dropped channels. It avoids storing the dense residual explicitly. A binary row mask N analo-gously gives Lr + N R r, as needed when selecting the output channels of the up and gate projections. The mask can be reused from the original method or recomputed using residual statistics. These choices define different algorithms: the same-mask identities compare where a fixed mask is applied, whereas recomputing scores or thresh-olds also changes which channels are selected. In particular, weight-based scores and calibration thresholds need not remain unchanged after replac-ing W by Rr.This interface accommodates the channel masks underlying prompt-conditioned selection and acti-vation thresholding, including G RIFFIN and T EAL 
+
+(Dong et al., 2024; Liu et al., 2024). WINA, WiS-parse, and SparseInfer illustrate alternative scor-ing or selection procedures (Chen et al., 2026b,a; Wang et al., 2026). Their mask-construction proce-dures can be compared separately from the residual-aware application of a given mask. A weight– activation score, such as that used by W ANDA (Sun et al., 2023), must be instantiated at the relevant channel granularity to fit this interface; an arbitrary elementwise weight mask is a different operator class. 
+
+C.2 Exact Linear Relationship to R-Sparse 
+
+R-Sparse divides the input into retained and dropped channels, applying the full weight matrix to the former and a low-rank approximation to the latter (Zhang et al., 2025). Its Section 3.4 uses a row-vector convention. In our column-vector no-tation, with keep-mask M and low-rank factors satisfying ArBr = Lr, this computation becomes 
+
+yR-Sparse = W M x + ArBr(I − M )x
+
+= W M x + Lrx − LrM x 
+
+= Lr + ( W − Lr)M x. 
+
+(4) Thus, for the same mask and low-rank component, the single-layer linear computation is identical to the R A S P surrogate. Equation 3, used by our sparse kernel, shares this algebraic form. The wrapper formulation makes this relationship explicit and permits the mask-selection procedure to be varied within a common notation. The equivalence is conditional on the actual choices of M and Lr. R-Sparse also searches the al-location between sparse and low-rank computation across layers. Different direction-selection crite-ria, thresholds, calibration procedures, ranks, or targeted projections can produce different outputs and costs even when the same algebraic form is used. When Lr is the leading truncated-SVD com-ponent, the residual norm is σr+1 (W ); a different rank-r component instead gives a bound involving 
+
+∥W − Lr∥2.This linear identity does not identify two com-plete gated MLPs. Section 3.4 distinguishes the Method Linear output y Component definition or optimization target GRIFFIN (Dong et al., 2024) TEAL (Liu et al., 2024) 
+
+W M x M = diag( m), m ∈ { 0, 1}n
+
+R-Sparse (Zhang et al., 2025) 
+
+W M x + LRS (I − M )x LRS = Ar Br , rank( LRS ) ≤ r
+
+RA S P (ours) Lr x + ( W − Lr )M x Lr = SVD r (W ), S = ( W − Lr )M
+
+LoSparse (Li et al., 2023) 
+
+(AB + S)x rank( AB ) ≤ r, S ∈ S ch 
+
+OATS (Zhang and Pa-pyan, 2025) 
+
+( ¯L + ¯S)D−1x min ( ¯L, ¯S)∈F ∥W D − ¯L − ¯S∥2
+
+> F
+
+HASSLE-free (Makni et al., 2025a) 
+
+(L + S)x min (L,S )∈F EX (L + S)
+
+SSLC (Zong et al., 2025) 
+
+(L + S)x min (L,S )∈F EX (L + S)
+
+3BASiL (Makni et al., 2025b) 
+
+(L + S)x min (L,S )∈F EX (L + S) + λEI (L + S)
+
+CAP (Zhou et al., 2026) 
+
+(eL + eS)x min L+S=W ∥L∥∗ + λ∥S∥1
+
+SALAAD (Ma et al., 2026) 
+
+(L + S)x min V =L+S ℓtrain (V ) + α∥L∥∗ + β∥S∥1
+
+EoRA (Liu et al., 2026) (cW + C)x min rank( C)≤r EX (cW + C)
+
+SPON (Xu et al., 2026) W M (x)x + W α α ∈ Rn, ∂α/∂x = 0 
+
+Table 12: Formula-level comparison in a common column-vector convention for a single linear projection. Objectives denote fitting targets, not claims of globally optimal solutions. For CAP, the objective is its initial decomposition; tildes denote the subsequently selected components. For 3BASiL and SSLC, the table shows the decomposition target before further refinement. Symbols and method-specific procedures are explained in the text. 
+
+dense hidden state h from its masked counterpart 
+
+bh, using 
+
+yRA S P = L2,r h + R2,r Mbh. 
+
+Both the hidden-state construction and the input to each output branch must match before whole-block equivalence follows. Their computational costs must likewise be counted when comparing implementations. 
+
+C.3 Relation to Sparse-Plus-Low-Rank Decomposition 
+
+Composite compression methods approximate a dense projection by 
+
+W ≈ L + S, rank( L) ≤ r, 
+
+where S satisfies a sparsity constraint. To compare the objectives in Table 12, let X contain calibration inputs as columns and define 
+
+EX (T ) = 12 ∥(W − T )X∥2 
+
+> F
+
+,
+
+EI (T ) = 12 ∥W − T ∥2 
+
+> F
+
+,
+
+F = {(L, S ) : rank( L) ≤ r, S ∈ S} .
+
+Here S denotes each method’s prescribed sparse set, rather than a shared sparsity pattern; Sch specif-ically denotes channel sparsity. We normalize re-construction losses to squared Frobenius norms, which preserve the minimizers of the correspond-ing unsquared norms. LoSparse learns the low-rank factors and sparse weights through iterative pruning and model adap-tation; its final AB need not equal the initial trun-cated SVD (Li et al., 2023). OATS instead fits an activation-scaled weight matrix, with D =diag( pdiag( XX ⊤)) , and maps the fitted com-ponents back through D−1. Its alternating low-rank and hard-thresholding updates operate on the scaled matrix (Zhang and Papyan, 2025). Thus its diagonal activation weighting differs from the full calibration reconstruction target EX .HASSLE-free and SSLC share the layer-output reconstruction target shown in the table, but use dif-ferent solvers. HASSLE-free alternates sparse and low-rank subproblems using the calibration recon-struction objective (Makni et al., 2025a). SSLC uses alternating decomposition with activation-aware scaling and pruning, followed by low-rank recovery (Zong et al., 2025). Their identical table entries express a shared target, not identical algo-rithms. The decomposition stage of 3BASiL addi-tionally includes a weight-reconstruction penalty, giving EX + λEI ; it uses three-block ADMM and a subsequent transformer-matching refinement (Makni et al., 2025b). CAP begins with the robust-PCA objective in Table 12, where ∥ · ∥ ∗ is the nuclear norm and ∥ · ∥ 1
+
+is the entrywise ℓ1 norm. It then performs proba-bilistic global rank and sparsity selection to obtain 
+
+eL and eS; the initial equality W = L + S does not assert exact reconstruction after this selection (Zhou et al., 2026). SALAAD instead treats V as trainable model weights and couples the training loss to nuclear- and sparse-norm penalties through 
+
+V = L + S (Ma et al., 2026). Its low-rank and sparse structure is induced during training, whereas CAP decomposes a fixed pretrained weight. The coefficients λ, α, β are method-specific regulariza-tion parameters. RA S P fixes L = Lr from the original weight ma-trix and constructs the sparse correction by masking 
+
+Rr. In the column-mask setting, this imposes 
+
+L = Lr, S = RrM. 
+
+The retained entries of the residual are unchanged, and the low-rank principal component remains protected. A jointly optimized decomposition can change the low-rank basis and the values of retained sparse weights. Its resulting pair 
+
+(L, S ) therefore need not admit this fixed-principal-component construction. The common represen-tation L + S establishes a relationship between the methods, rather than implying that every joint-decomposition algorithm is a special case of Equa-tion 2. The distinction also separates model retraining from decomposition optimization. Several compos-ite methods operate without full-model retraining while still using calibration, iterative fitting, or allo-cation search. Consequently, the absence of retrain-ing alone does not distinguish R A S P from OATS, SSLC, or CAP. The relevant comparisons concern the protected component, the admissible sparse cor-rection, mask granularity, and the operations used to obtain them. 
+
+C.4 Compensation, Geometry, and the Scope of the Comparison 
+
+EoRA holds an already compressed weight cW
+
+fixed and fits a rank-constrained correction C to the compression error W − cW , weighted by the activation eigenspace (Liu et al., 2026). This yields the reconstruction target EX (cW + C) in Table 12. In R A S P , Lr is instead extracted from the origi-nal weight before residual masking. SPON learns input-independent spontaneous activations α, pro-ducing the constant contribution W α alongside the masked activation path (Xu et al., 2026). The nota-tion M (x)x represents its sparsification of an input vector. Its compensation is constant with respect to that input, whereas Lrx varies with x. The vec-tor α in the SPON row is unrelated to SALAAD’s scalar regularization coefficient. Low-rank approximation methods, including ASVD, SVD-LLM, and Swift-SVD, study how to construct useful compressed projections (Yuan et al., 2023; Wang et al., 2025; Qi et al., 2026). PiSSA uses principal components for adapter ini-tialization in fine-tuning (Meng et al., 2024). Cut Less, Fold More studies coordinate pruning and low-rank model folding through projection geom-etry (Saukh et al., 2026). These provide decom-position or geometric context, while PRISM uses principal-subspace and residual information in im-portance scoring and sparsity allocation (Wen et al., 2026). Spectral information can therefore guide ei-ther component construction or channel selection; the two choices should be specified separately. The guarantees in Sections 3.3 and A.1 concern the stated binary channel-mask operators. A time-or input-dependent mask still satisfies the point-wise residual-only bound for each realized mask. The second-moment trace expression in Corollary 1 additionally assumes a fixed mask independent of the input. Extending the wrapper notation to arbi-trary elementwise pruning, quantization, or learned residual maps requires the corresponding operator assumptions and error analysis. Finally, activation sparsity, sparse-weight stor-age, and total model compression quantify differ-ent resources. R-Sparse distinguishes module-level and model-level sparsity (Zhang et al., 2025), while Szatkowski et al. (2026) study tolerance to activa-tion removal across FFN components. Meaningful comparisons specify the targeted projections, real-ized masks, low-rank overhead, calibration or op-timization cost, and measured inference workload. These choices determine how the operator relation-ships in Equations 2–4 translate into inference cost and model behavior.

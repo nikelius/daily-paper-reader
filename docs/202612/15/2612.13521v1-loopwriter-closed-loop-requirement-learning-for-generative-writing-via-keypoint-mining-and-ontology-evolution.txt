@@ -1,0 +1,334 @@
+Title: LoopWriter: Closed-Loop Requirement Learning for Generative Writing via Keypoint Mining and Ontology Evolution
+
+URL Source: https://arxiv.org/pdf/2612.13521v1
+
+Published Time: Fri, 11 Dec 2026 17:31:58 GMT
+
+Number of Pages: 9
+
+Markdown Content:
+# LoopWriter: Closed-Loop Requirement Learning for Generative Writing via Keypoint Mining and Ontology Evolution 
+
+Jihao Zhao, Shuaishuai Zu, Chunlai Zhou, Peng Liu, Biao Qin ∗
+
+School of Information, Renmin University of China, Beijing, China {zhaojihao, zushuaishuai, czhou, cs_liupeng, qinbiao}@ruc.edu.cn 
+
+Abstract 
+
+Generative writing requires models to infer objectives and constraints that are only partially expressed in a prompt and that vary across contexts while recurring across related tasks. Direct generation leaves these requirements implicit, while existing guidance commonly remains fixed in model parame-ters or confined to individual prompts. We formulate writing as requirement learning at two coupled levels and introduce 
+
+LoopWriter , a closed loop framework that represents prompt specific objectives as instance keypoints and recurring re-quirements as meta keypoints organized in a task ontology. For each prompt, LoopWriter mines and retrieves instance keypoints, reconciles them with prior knowledge, and updates a reusable memory according to verification evidence. Vali-dated regularities are incorporated into the ontology, which in turn supports prompt reinterpretation and missing keypoint construction when current guidance is incomplete. We further train LoopWriter-4B through reinforcement learning with re-liability weighted keypoint rewards, enabling the model to reliably realize the selected requirements during generation. Experiments on WritingBench and HelloBench show that LoopWriter-4B achieves the highest overall scores among the evaluated systems. Further analyses show consistent model rankings across evaluators and performance comparable to human curated guidance across responders. These findings support the value of explicit, reusable task representations for generative writing. 
+
+Code — https://github.com/Robot2050/LoopWriter 
+
+Introduction 
+
+Generative writing is a fundamental capability of large lan-guage models (LLMs) in productivity applications, including report writing, narrative creation, legal drafting, educational content generation, and marketing copywriting (Baughman et al. 2024; Schmidgall et al. 2025). Unlike tasks such as mathematics or programming that often admit determinate solutions, writing permits multiple valid responses to the same prompt, and no single reference answer can verify an output (Pillutla et al. 2021). This multiplicity arises from 
+
+> ∗
+
+Corresponding author. Copyright © 2027, Association for the Advancement of Artificial Intelligence (www.aaai.org). All rights reserved. 
+
+requirements specific to the immediate communicative con-text as well as conventions shared across related writing tasks. Producing a satisfactory response therefore requires globally coordinated decisions over topic interpretation, dis-course structure, stylistic expression, logical progression, and instruction satisfaction (Lin et al. 2024). Yet prevailing prompt to text inference couples requirement interpretation with textual realization, allowing early misinterpretations of underspecified prompts to propagate into fluent but globally misaligned responses and leaving the underlying require-ments neither explicit nor revisable across tasks (Kenthapadi, Sameki, and Taly 2024; Xu et al. 2025). Existing approaches address this limitation along three di-rections. First, additional training on curated or synthetically generated long form data encodes useful writing patterns and task conventions in model parameters (Pham, Sun, and Iyyer 2024; Bai et al. 2025; Wu et al. 2025). Although ef-fective, the acquired knowledge remains implicit and largely fixed after training, while synthetic supervision may inherit the biases, omissions, and quality limitations of its source models (Dai et al. 2024; Shumailov et al. 2024). Second, inference time methods externalize intermediate reasoning through outlines, plans, critiques, or reflections (Shinn et al. 2023; Lee et al. 2025). These representations can improve an individual response, but they are commonly reconstructed for each prompt and discarded afterward. Third, methods based on rubrics and criteria introduce explicit quality dimensions for evaluation, selection, or iterative revision (Zheng et al. 2023; Liu et al. 2023; Pu et al. 2025). Their criteria are generally defined in advance for an entire task collection or generated independently for a particular prompt. Across these approaches, guidance for individual prompts has lim-ited persistence, while reusable writing knowledge is largely encoded in fixed parameters or predefined criteria. Feedback can improve the current response, but there is limited support for using it to revise the requirements available to subsequent tasks. The flexibility of generative writing can therefore be rep-resented at two coupled levels. For an individual prompt, latent communicative goals and contextual constraints are translated into instance keypoints that specify concrete and verifiable objectives. Across prompts, recurring regularities among these keypoints are consolidated into meta keypoints ,whose semantic relations constitute a task ontology. Instance arXiv:2612.13521v1 [cs.CL] 8 Dec 2026 keypoints ground abstract task knowledge in concrete con-texts and provide evidence of its utility, whereas meta key-points capture transferable regularities and support the res-olution of incomplete or ambiguous requirements. Feedback connects these levels by revising reusable task knowledge through evidence from individual writing outcomes. Re-quirements can thus be instantiated for a new prompt, as-sessed during generation, and consolidated across contexts as their supporting evidence accumulates. Building on this formulation, we introduce LoopWriter ,a closed loop framework that maintains and evolves writing requirements at both levels. Given a prompt, LoopWriter derives instance keypoints through the open, axial, and selective coding procedures of Grounded Theory (Glaser and Strauss 2017; Corbin and Strauss 2014). A dynamic controller retrieves relevant keypoints from prior instances, reconciles them with newly inferred requirements, and up-dates the keypoint memory according to verification evi-dence. Regularities supported across instances are consoli-dated into meta keypoints and organized in a task ontology 
+
+that preserves their semantic relations and supporting evi-dence. When retrieved keypoints do not fully specify a new task, the ontology guides prompt reinterpretation and the construction of missing keypoints. Selected keypoints con-dition response generation, while verification assesses their validity and guides updates to the memory and ontology. Effective use of this representation also requires the writer to reliably realize the selected keypoints. We therefore train 
+
+LoopWriter-4B through reinforcement learning with reli-ability weighted keypoint rewards, aligning its generation behavior with the representation used during inference. On WritingBench (Wu et al. 2025) and HelloBench (Que et al. 2024), LoopWriter-4B achieves the highest overall scores among the evaluated systems, at 0.871 and 0.749, respec-tively. Ablation studies support the complementary roles of instance guidance and ontology evolution. Further analyses show consistent rankings across evaluators and performance comparable to human curated guidance across responders, supporting the value of task representations that accumulate verified knowledge across writing instances. Our contribu-tions are as follows: 
+
+• We formulate generative writing as a two level require-ment learning problem that connects instance keypoints derived for a particular prompt with meta keypoints con-solidated across prompts in a task ontology. This formula-tion enables writing requirements to be inferred, verified, and accumulated through a unified process. 
+
+• We develop LoopWriter , which realizes this formulation through keypoint induction, evidence based memory re-vision, and ontology guided requirement completion. We further instantiate the framework with LoopWriter-4B ,a compact writer trained through reinforcement learning to follow the evolving task representation used during inference. 
+
+• Experiments on WritingBench and HelloBench demon-strate improvements over several general purpose and spe-cialized writing baselines. Further analyses show consis-tent rankings across evaluators and performance compa-rable to human curated guidance across responders. 
+
+Related Work 
+
+Generative Writing and Inference Guidance 
+
+Generative writing has been improved mainly through post training and inference guidance. Suri (Pham, Sun, and Iyyer 2024) strengthens adherence to complex instructions through I-ORPO, while LongWriter (Bai et al. 2025) and WritingBench-7B (Wu et al. 2025) improve reliable output length and domain coverage through large scale writing su-pervision. SuperWriter (Wu et al. 2026b) introduces planning and reflection into generation, and LongWriter-Zero (Wu et al. 2026a) optimizes writing behavior through compos-ite rewards. At inference, planning and outline refinement improve discourse organization (Yao et al. 2019; Lee et al. 2025; Xiong et al. 2025), while controllable decoding and reflection provide explicit constraint enforcement and iter-ative revision (Xu et al. 2025; Shinn et al. 2023). These studies establish the value of structured guidance. Training encodes writing regularities in model parameters, while in-ference procedures usually construct guidance for individ-ual prompts. Requirements identified for individual prompts therefore rarely become validated knowledge that can inform later tasks. 
+
+Evaluation and Reward Optimization 
+
+Evaluation research provides a more explicit representation of writing quality. LLM judge protocols enable scalable as-sessment but remain subject to systematic biases (Zheng et al. 2023), while rubric based evaluators improve agreement with human judgments by decomposing quality into predefined dimensions (Liu et al. 2023; Pu et al. 2025). Such criteria are commonly fixed across a task or reconstructed for each prompt, with limited mechanisms for revision through accu-mulated evidence. Reward based methods learn from human preferences over complete responses (Ouyang et al. 2022; Rafailov et al. 2023), while mathematics and code benefit from exact signals such as answer matching and execution results (Shao et al. 2024; DeepSeek-AI et al. 2025; Zeng et al. 2025). Writing lacks a comparable oracle because its requirements vary across prompts and interact at the response level. Holistic judgments provide limited attribution, while fixed composite rewards offer limited flexibility in weighting criteria for each task (Wu et al. 2026a). Reliable optimiza-tion therefore requires reward signals that remain specific to the prompt, decomposable by requirement, and revisable through evidence collected across instances. 
+
+The LoopWriter Framework 
+
+Problem Formulation and Overview 
+
+We formulate generative writing as two-level requirement learning. For each prompt, instance keypoints translate latent communicative goals and contextual constraints into con-crete, verifiable objectives. Across prompts, validated regu-larities are consolidated into meta keypoints, whose seman-tic relations form a task ontology. Instance keypoints retain contextual specificity, whereas meta keypoints encode trans-ferable requirement knowledge. Given a sequence of writing Updating Parameters 
+
+> Dynamic Reward
+
+SFT 
+
+> Sequence Level Update
+
+RL 
+
+> LoopWriter-4B
+
+LoopWriter for Training User Writing Prompt 
+
+> Explicit instructions Latent requirements
+> Audience Intent Organization Style and Tone Constraints ...... ......
+
+Grounded Mining of Instance Keypoints 
+
+> Initial Keypoints Open Coding
+> Exhaustive enumeration of candidate dimensions
+> Axial Coding
+> Consolidate, abstract, and refine key dimensions
+> Selective Coding
+> Convert retained requirements into atomic specifications
+
+Instance Keypoints 
+
+> Prompt-grounded and verifiable requirements
+
+...... ...... 
+
+Writing and Assessment Dual Verification 
+
+> Frozen Parameters
+> LoopWriter-4B or a Responder Candidate Response
+> Keypoint-Level External Evaluation
+> A. Keypoint Reliability
+> Is the keypoint grounded, actionable, decidable, and consistent?
+> B. Response Satisfaction
+> Does the generated response satisfy the observable criterion
+
+Verification-Driven Keypoint Memory Ontology Induction and Evolution                 
+
+> Memory Entry Structure
+> : instance keypoint : estimated keypoint reliability : provenance and verification history
+> Controller Operations
+> Retrieve Consolidate Revise Prune
+> Retrieve: Retrieve the top relevant memory entries above a semantic similarity threshold.
+> Consolidate: Merge semantically equivalent keypoints with compatible contexts and provenance.
+> Revise: Refine vague, conflicting, or weakly operationalized keypoints according to evidence.
+> Prune: Remove persistently unreliable keypoints after sufficient observations.
+> Reliability Update Memory Transition Ontology Operations Ontology Transition Coverage Assessment Ontology Components
+> : meta keypoints consolidated from validated keypoints : typed refinement and relations : provenance, contexts, statistics, and versions
+> Extend: Attach a new meta keypoint to the closest concept or create a new ontology branch.
+> Merge: Unify semantically equivalent concepts with compatible contextual support.
+> Split: Separate a concept when its supporting instances exhibit systematically different specifications.
+> Prune: Remove persistently unreliable concepts after sufficient validation evidence. Extend Merge Split Prune
+
+Figure 1: Overview of LoopWriter: Prompt-specific requirements are learned through instance keypoint mining and memory updates, while validated regularities are abstracted into meta keypoints for task ontology evolution. prompts {qt}Tt=1 , the framework constructs a working set ˆKt
+
+for each prompt, conditions a writer πθ on this representa-tion, verifies response satisfaction and keypoint validity, and uses the evidence to update the knowledge available to later tasks. During training and online operation, this evidence updates the shared task representation. An instance keypoint is an atomic, actionable unit of writ-ing task knowledge, 
+
+ki = ( di, a i, c i, g i), (1) where di identifies a requirement dimension, ai specifies a compositional action, ci defines an observable satisfaction criterion, and gi records the prompt or ontology evidence supporting the requirement. The grounding gi connects the requirement to its source, while ci provides an explicit ba-sis for generation, verification, and learning. The controller stores instance keypoints in memory Mt and meta keypoints in ontology Ot (Figure 1). For prompt qt, the generation and update cycle is 
+
+Kmine 
+
+t = Fmine (qt, Ot),
+
+Kret 
+
+t = Retrieve( Mt, q t),
+
+ˆKt = Compose( qt, Kmine 
+
+t , Kret 
+
+t , Ot),yt ∼ πθ (· | qt, ˆKt),
+
+Vt = Verify( qt, y t, ˆKt),
+
+(Mt+1 , Ot+1 ) = U(Mt, Ot, ˆKt, Vt).
+
+(2) 
+
+Grounded Mining of Initial Keypoints 
+
+Given a writing prompt q, the mining module makes its latent requirement structure explicit by constructing an ini-tial set of prompt-grounded instance keypoints, denoted by 
+
+Kmine (q). We adopt the progression of open, axial, and selec-tive coding from Grounded Theory (Glaser and Strauss 2017; Corbin and Strauss 2014) as a procedural template. The three stages enumerate candidate requirements, establish relations and consolidate overlap, and convert the retained concepts into operational specifications. Each stage produces an in-spectable representation: 
+
+q → U cand (q) → U core (q) → K mine (q). (3) 
+
+Open coding: requirement enumeration. The model examines the prompt for communicative intent, audience, genre, content scope, organization, style, format, explicit con-straints, and likely failure modes. It produces 
+
+Ucand (q) = {(uj , g j )}Nj=1 , (4) where uj is a candidate requirement and gj is the span or implication in q that supports it. This stage prioritizes cover-age and permits overlap, while requiring every candidate to remain grounded in the prompt. 
+
+Axial coding: relation and consolidation. The controller groups semantically related candidates, merges duplicates, identifies dependencies, and removes items with negligible marginal coverage. The resulting Ucore (q) covers explicit instructions and principal latent requirements with limited redundancy. When candidates conflict, explicit prompt evi-dence takes precedence, and alternatives supported by dif-ferent contexts remain separate. Each retained concept pre-serves its grounding, allowing every consolidation decision to be traced to the prompt. 
+
+Selective coding: operationalization. For every 
+
+(ui, g i) ∈ Ucore (q), the model constructs (di, a i, c i, g i).The action ai must describe a decision available during composition, and ci must be decidable from identifiable textual evidence. Criteria are also encouraged to cover distinct aspects of the response. The resulting specification links a writing decision to an observable criterion and its supporting evidence. The writer, verifier, memory controller, ontology, and reward function all use this shared requirement representation. 
+
+Verification-Driven Keypoint Memory 
+
+Each memory entry is a tuple (ki, s i, Hi) that couples an instance keypoint with its estimated reliability si ∈ [0 , 1] 
+
+and a provenance record Hi containing source prompts, ver-sions, application contexts, and verification evidence. Us-ing a shared text encoder, the controller retrieves the top m
+
+entries above a similarity threshold η and reconciles them with Kmine (q) to form ˆK(q). Consolidation follows a fixed precedence order. Explicit prompt constraints take priority over prompt derived implications, which take priority over retrieved knowledge. Retrieved entries supply additional re-quirements for underspecified tasks. Verification operates at the keypoint level, preserving a direct correspondence between each requirement and its evi-dence. For every deployed keypoint ki, an external evaluator returns νi = ( χi, ζ i, h i), where χi = xi/x max  
+
+> i
+
+∈ [0 , 1] mea-sures how well the response satisfies the associated rubric, while ζi ∈ [0 , 1] assesses whether the keypoint itself is grounded in the prompt, applicable to the current context, internally consistent, and operationally decidable. The struc-tured diagnosis hi attributes deficiencies to the response, the keypoint specification, or its contextual applicability, and records supporting evidence and a proposed correction. Key-point reliability accumulates validity evidence: 
+
+si ← (1 − λ)si + λζ i. (5) The two scores distinguish response quality from require-ment validity. A low χi paired with a high ζi identifies a valid but unmet requirement that provides a corrective signal to the writer. The validity evidence contributes to the accu-mulated reliability estimate, while the satisfaction score iden-tifies what the writer needs to improve. Persistently low ζi
+
+indicates weak grounding, ambiguity, conflict, or contextual mismatch and triggers review of the keypoint specification and its supporting evidence. Newly mined keypoints and ontology derived keypoints remain provisional until they receive sufficient validation evidence. The update operator then consolidates semanti-cally equivalent entries with compatible provenance, revises 
+
+entries whose evidence reveals vague or conflicting spec-ifications, and prunes entries that remain below δp after a minimum number of observations. All operations retain provenance and earlier versions. Formally, 
+
+Mt+1 = UM(Mt, ˆKt, Vt). (6) These updates accumulate requirement knowledge for subse-quent prompts. The stored provenance connects each revised requirement to the contexts and verification evidence that support its reuse. 
+
+Ontology Induction and Evolution 
+
+A memory of individual entries supports retrieval but does not represent relations among recurring requirements. Loop-Writer therefore maintains a task ontology 
+
+Ot = ( Ct, Rt, Pt), (7) where Ct contains meta keypoints consolidated from vali-dated instance keypoints, Rt contains typed refinement and dependency relations, and Pt maps every concept and re-lation to its source keypoints, contexts, validation statistics, and versions. Each meta keypoint stores a normalized spec-ification and aggregate reliability. Together, these elements express reusable requirement concepts and their relations while preserving the instance evidence from which they were induced. Only validated memory entries are eligible for ontology evolution. Four operators maintain its structure. Extend at-taches a new concept to the closest compatible node or creates a new branch. Merge unifies semantically equivalent nodes with compatible contexts. Split separates a node when its supporting instances exhibit systematically different specifi-cations. Prune removes persistently unreliable concepts after sufficient observations. Each operation preserves provenance and increments the affected version, yielding 
+
+Ot+1 = UO (Ot, Mt+1 , Vt). (8) Retrieved meta keypoints already inform mining as prior knowledge, and the ontology is consulted again when the current working set leaves salient requirement concepts un-covered. The evaluator assesses semantic coverage of the prompt requirements and returns 
+
+ ρ, Aunc  = J q, ˆK(q), (9) where ρ ∈ [0 , 1] estimates the fraction of salient requirement aspects covered by the working set and Aunc lists the aspects judged uncovered. If ρ falls below τcov , the controller locates the closest meta keypoints in O, follows their refinement and dependency relations, and constructs instance keypoints for the uncovered aspects. Constructed keypoints follow the same precedence rules as mined and retrieved requirements. Validated proposals subsequently return to memory and may support later ontology updates, completing the reciprocal process between instance evidence and task knowledge. 
+
+LoopWriter-4B: Learning from Closed-Loop Requirement Representations 
+
+The framework can guide different responders, but models may struggle to maintain fidelity to specifications compris-ing multiple keypoints across long-form generation. Using the evolved task representation therefore requires the writer to learn how to realize the selected requirements faithfully. We instantiate this writer as LoopWriter-4B . Representa-tion consistency aligns inference with optimization: the se-lected instance keypoints determine the model input and de-composed reward, while their weights are inherited from memory-based reliability estimates. An external controller and evaluator construct and validate these keypoints, while policy optimization updates the writer using the resulting requirement representation and reward. 
+
+Keypoint-conditioned supervised initialization. Each instance pairs xq = [ q; ˆK(q)] with a reference response o.The writer is first optimized by 
+
+Lsft (θ) = − E(xq ,o )∼D sft 
+
+> |o|
+
+X
+
+> t=1
+
+log πθ (ot | xq , o <t ), (10) This objective teaches the model to interpret keypoints as composition constraints and initializes a stable policy for subsequent exploration. 
+
+Reliability-weighted keypoint reward. Let Kval (q) ⊆
+
+ˆK(q) denote the validated keypoints selected for a training round. For each sampled response y, the evaluator jointly assesses their satisfaction and returns scores χi(y, q ). The reward is 
+
+r(q, y ) = 
+
+P 
+
+> ki∈K val (q)
+
+si χi(y, q )
+
+P 
+
+> ki∈K val (q)
+
+si
+
+. (11) Reliability weights preserve the contribution of valid require-ments even when satisfaction is low. Provisional keypoints can condition generation but enter the reward only after vali-dation. At the start of each optimization round, the controller caches the selected keypoints and their reliability weights. Every response in the group is scored against this fixed set. Verification evidence from the round subsequently updates memory and ontology, and the revised states are used in later rounds. Writing rewards are assigned to complete responses, so we use the sequence level clipped objective of GSPO (Zheng et al. 2025). For a group {yg }Gg=1 sampled from πθold , we optimize 
+
+JRL (θ) = E
+
+"
+
+1
+
+G
+
+> G
+
+X
+
+> g=1
+
+min 
+
+
+
+ρg bAg ,
+
+clip( ρg , 1 − εl, 1 + εh) bAg
+
+#
+
+,
+
+(12) where 
+
+ρg = exp 
+
+ 1
+
+|yg | 
+
+> |yg|
+
+X
+
+> t=1
+
+log πθ (yg,t | xq , y g,<t )
+
+πθold (yg,t | xq , y g,<t )
+
+ ,
+
+bAg = rg − ¯rsr + δ .
+
+(13) Here rg = r(q, y g ), and ¯r and sr are the mean and standard deviation within the group. Sequence level ratios align the optimization unit with the granularity of the writing reward and reduce instability from isolated token level ratios in long generations. We additionally apply length limits, dynamic resampling of degenerate groups, gradient norm clipping, and learning rate warmup. 
+
+Experiments 
+
+We structure the experiments around three research ques-tions. RQ1: How effectively does explicit and evolving re-quirement guidance improve a compact writer relative to larger general models and systems specialized for writing? 
+
+RQ2: How do evaluator choice and decoding settings af-fect the observed performance? RQ3: Does the LoopWriter framework provide transferable requirement guidance across responder models, and how does this guidance compare with human curated criteria? 
+
+Experimental Setup 
+
+Datasets and evaluation. We evaluate LoopWriter on two complementary benchmarks. WritingBench (Wu et al. 2025) serves as the primary benchmark for general writing. It covers practical writing requests spanning six domains and 100 subdomains, with requirements concerning style, format, and length. The primary WritingBench scores are obtained with its released critic, which evaluates responses against cri-teria defined for each request. We divide the ten point crite-rion scores by 10 to report results in [0 , 1] . HelloBench (Que et al. 2024) evaluates long text generation across five task types using DeepSeek-V3.2-Exp and Qwen3-235B-A22B as independent judges. Both judges apply the HelloEval check-list and its criterion weights. We also assess evaluator robust-ness on WritingBench using two additional model judges and human assessment. 
+
+Implementation Details. LoopWriter-4B is initialized from Qwen3-4B (Yang et al. 2025) and trained on the same prompt pool and split as LongWriter-Zero (Wu et al. 2026a). Qwen3-32B, operating in reasoning mode, mines keypoints and evolves the ontology. During reinforcement learning, the same model assesses keypoint satisfaction and validity and provides supporting evidence. The resulting memory entries are indexed using BGE-M3 embeddings (Chen et al. 2024). Supervised fine-tuning is conducted with LLaMA-Factory (Zheng et al. 2024), followed by reinforcement learn-ing with MS-Swift (Zhao et al. 2025). Memory and ontol-ogy are constructed from the training corpus and frozen for evaluation. Prompt specific mining, retrieval, and require-ment completion use these fixed states. Before evaluation, instances in each benchmark are randomly shuffled and as-sessed under a unified protocol. We report the average per-formance of LoopWriter-4B over three independent runs. Unless otherwise specified, all response models use a tem-perature of 0.7 and a top-p value of 1.0. All experiments are conducted on NVIDIA A800 GPUs with 80 GB of memory. 
+
+Main Results (RQ1) 
+
+Table 1 reports the results on WritingBench. LoopWriter-4B achieves the highest overall score of 0.871, exceeding the strongest general model, Kimi-K2.6, by 0.021 and the Models Overall Domains Requirements D1 D2 D3 D4 D5 D6 R1 C1 R2 C2 R3 C3 Mid-Scale General Models                                                                                                                                                                                                                                                                                               
+
+> Mistral-Large-Instruct 0.764 0.77 0.76 0.78 0.73 0.79 0.76 0.77 0.82 0.77 0.87 0.77 0.79 Llama-3.3-70B-Instruct 0.701 0.70 0.69 0.70 0.68 0.73 0.73 0.71 0.78 0.71 0.82 0.70 0.72 Qwen2.5-72B-Instruct 0.743 0.77 0.74 0.76 0.69 0.78 0.73 0.75 0.79 0.76 0.86 0.74 0.75 Qwen3-32B 0.788 0.78 0.77 0.79 0.79 0.80 0.81 0.80 0.84 0.79 0.86 0.79 0.80
+> Large-Scale General Models
+> DeepSeek-R1 0.774 0.77 0.75 0.77 0.79 0.78 0.81 0.79 0.84 0.78 0.85 0.78 0.75 DeepSeek-V3 0.745 0.74 0.73 0.74 0.76 0.74 0.78 0.77 0.82 0.75 0.84 0.74 0.72 DeepSeek-V3.1 0.795 0.80 0.79 0.78 0.82 0.79 0.80 0.80 0.84 0.80 0.88 0.80 0.81 DeepSeek-V3.2-Exp 0.796 0.80 0.78 0.77 0.83 0.81 0.80 0.81 0.84 0.80 0.88 0.81 0.83 Qwen3-235B-A22B 0.806 0.80 0.79 0.79 0.82 0.82 0.81 0.82 0.85 0.80 0.87 0.81 0.82 DeepSeek-V4-Flash 0.823 0.81 0.82 0.81 0.83 0.84 0.83 0.83 0.86 0.83 0.88 0.83 0.82 GLM-5 0.810 0.79 0.80 0.81 0.82 0.83 0.82 0.82 0.85 0.82 0.88 0.81 0.81 GLM-5.1 0.837 0.82 0.83 0.83 0.86 0.85 0.84 0.85 0.87 0.84 0.89 0.84 0.83 Kimi-K2.6 0.850 0.83 0.84 0.85 0.87 0.87 0.86 0.86 0.88 0.85 0.89 0.84 0.83
+> Small-Scale or Task-Specific Models
+> Qwen3-4B 0.681 0.69 0.69 0.69 0.64 0.70 0.68 0.69 0.75 0.70 0.82 0.67 0.73 Suri-I-ORPO-7B 0.497 0.56 0.53 0.50 0.41 0.50 0.51 0.48 0.52 0.50 0.54 0.45 0.40 LongWriter-8B 0.627 0.64 0.64 0.63 0.60 0.65 0.60 0.63 0.74 0.63 0.67 0.63 0.68 WritingBench-7B 0.744 0.74 0.72 0.75 0.73 0.77 0.77 0.75 0.84 0.76 0.81 0.74 0.72 SuperWriter-7B 0.756 0.75 0.75 0.75 0.75 0.79 0.77 0.77 0.81 0.76 0.84 0.76 0.73 LongWriter-Zero-32B 0.802 0.81 0.80 0.80 0.79 0.83 0.81 0.81 0.84 0.81 0.87 0.80 0.83 LoopWriter-4B 0.871 0.87 0.88 0.86 0.87 0.89 0.87 0.87 0.89 0.88 0.93 0.87 0.86 w/o Ontology 0.848 0.86 0.85 0.84 0.82 0.87 0.86 0.85 0.87 0.85 0.91 0.84 0.82 w/o Keypoint 0.822 0.84 0.84 0.81 0.79 0.83 0.83 0.82 0.85 0.83 0.89 0.83 0.83
+
+Table 1: WritingBench results across six domains and three constraint classes. Overall denotes the aggregate score. Domains are Academic & Engineering (D1), Finance & Business (D2), Politics & Law (D3), Literature & Art (D4), Education (D5), and Advertising & Marketing (D6). R1, R2, and R3 report overall scores for requests with style, format, and length constraints; C1, C2, and C3 report scores on the corresponding criteria. strongest specialized writing model, LongWriter-Zero-32B, by 0.069. The improvement over its Qwen3-4B backbone is 0.190 at the same writer size. LoopWriter-4B also outper-forms task-specific models in paired one-sided t-tests, with statistical significance retained after Bonferroni correction (all adjusted p < 0.05 ). The gains span multiple domains and constraint types. Removing the ontology reduces the overall score to 0.848, while removing keypoint guidance reduces it to 0.822. These changes correspond to decreases of 0.023 and 0.049, respectively. The larger decrease when keypoint guidance is removed indicates its central role in the evaluated system, while the ontology ablation supports the additional contribution of reusable task knowledge. Table 2 extends the comparison to HelloBench. LoopWriter-4B achieves the highest overall score of 0.749, exceeding LongWriter-Zero-32B by 0.012 and its Qwen3-4B backbone by 0.086. Its mean response length is 2,767 words, close to LongWriter-Zero-32B at 2,712 words, while SuperWriter-7B produces 9,498 words with an overall score of 0.620. LoopWriter-4B leads text completion and heuris-tic text generation under both judges, with scores of 0.69 and 0.78 for text completion and 0.79 and 0.86 for heuristic text generation. In summarization, it leads under Qwen3-235B-A22B and ranks second under DeepSeek-V3.2-Exp. LongWriter-Zero-32B leads open ended question answering and dialogue generation under both judges. These results show gains across several task types at a response length comparable to the strongest baseline. 
+
+Evaluator and Decoding Sensitivity (RQ2) 
+
+Figure 2 compares six writing models on WritingBench us-ing DeepSeek-V3.2-Exp, Qwen3-235B-A22B, and human assessment. LoopWriter-4B records the highest aggregate score in each setting, with scores of 0.725, 0.762, and 0.711, respectively. The corresponding margins over LongWriter-Zero-32B, abbreviated as LongWriter-32B in the figure, are 0.022, 0.033, and 0.035. All three evaluators produce the same model ranking despite differences in absolute scores. The consistency across model and human assessments sup-ports the robustness of the observed gains to evaluator choice. Figure 3 further examines decoding sensitivity. Increasing the temperature from 0.1 to 1.0 raises the overall score from 0.823 to 0.868, while increasing the nucleus sampling pa-rameter from 0.6 to 1.0 raises it from 0.838 to 0.871. Within these ranges, greater sampling diversity generally improves aggregate performance. Overall scores remain above 0.82 throughout, and the largest tested value in each sweep yields the highest aggregate score. Model Overall OEQA Summ Chat TC HTG Score Length DS-V3.2 Qwen3-235B DS-V3.2 Qwen3-235B DS-V3.2 Qwen3-235B DS-V3.2 Qwen3-235B DS-V3.2 Qwen3-235B 
+
+Qwen3-4B 0.663 1,626.61 0.55 0.70 0.74 0.72 0.65 0.63 0.62 0.68 0.66 0.70 WritingBench-7B 0.672 1,012.63 0.55 0.70 0.63 0.68 0.62 0.63 0.65 0.75 0.72 0.78 SuperWriter-7B 0.620 9,497.69 0.48 0.67 0.52 0.67 0.57 0.56 0.63 0.68 0.70 0.74 LongWriter-Zero-32B 0.737 2,711.94 0.77 0.84 0.67 0.67 0.69 0.72 0.66 0.73 0.78 0.84 LoopWriter-4B 0.749 2,766.82 0.74 0.81 0.72 0.76 0.66 0.67 0.69 0.78 0.79 0.86 Table 2: HelloBench results for open ended question answering (OEQA), summarization (Summ), dialogue generation (Chat), text completion (TC), and heuristic text generation (HTG). DS-V3.2 and Qwen3-235B denote the judges DeepSeek-V3.2-Exp and Qwen3-235B-A22B. Overall Score aggregates unrounded scores from both judges; Length is the mean generated word count. 
+
+Figure 2: Evaluation robustness of LoopWriter across inde-pendent judges on WritingBench.                                                  
+
+> Models Overall Domains D1 D2 D3 D4 D5 D6 DeepSeek-V3.2-Exp as a Responder
+> Direct Answering 0.796 0.796 0.777 0.774 0.828 0.810 0.804 Human-curated 0.840 0.827 0.832 0.833 0.860 0.853 0.841 LoopWriter 0.842 0.833 0.831 0.835 0.859 0.853 0.851
+> Kimi-K2.6 as a Responder
+> Direct Answering 0.850 0.830 0.838 0.848 0.866 0.871 0.861 Human-curated 0.861 0.852 0.859 0.851 0.876 0.872 0.863 LoopWriter 0.863 0.853 0.863 0.855 0.877 0.874 0.859
+
+Table 3: Cross-responder transferability of LoopWriter. 
+
+Transferable Guidance of LoopWriter (RQ3) 
+
+Table 3 evaluates whether the LoopWriter framework can improve generation across different responder models. For each prompt, LoopWriter constructs instance keypoints us-ing prompt evidence, memory retrieval, and ontology guided completion, then conditions the responder on the selected re-quirements. Verification follows response generation. Apply-ing LoopWriter improves DeepSeek-V3.2-Exp from 0.796 to 0.842 and Kimi-K2.6 from 0.850 to 0.863. The human cu-rated condition supplies criteria manually edited and verified by human annotators and achieves scores of 0.840 and 0.861, respectively. Both guidance conditions use the same requests, with either human curated criteria or LoopWriter keypoints supplied to the responder. LoopWriter exceeds these scores by 0.002 for each responder, indicating comparable perfor-mance from automatically constructed guidance. These gains support transfer across responders with different base capa-bilities. 
+
+Figure 3: Decoding sensitivity of LoopWriter-4B. 
+
+Conclusion 
+
+This work reframes generative writing as the continual refine-ment of explicit requirement knowledge. LoopWriter con-nects prompt specific objectives with reusable task regulari-ties through a keypoint memory and task ontology, updating both from verification evidence. Experiments on Writing-Bench and HelloBench show that LoopWriter-4B achieves the highest overall scores among the evaluated systems. Ab-lation results support the complementary roles of instance keypoints and ontology evolution. Across responders, the learned requirement guidance yields performance compara-ble to human curated criteria. Acknowledgments 
+
+This research was supported by Huawei’s AI Hundred Schools Program and benefited from the use of Huawei Cloud services. 
+
+References 
+
+Bai, Y.; Zhang, J.; Lv, X.; Zheng, L.; Zhu, S.; Hou, L.; Dong, Y.; Tang, J.; and Li, J. 2025. LongWriter: Unleash-ing 10,000+ word generation from long context LLMs. In 
+
+International Conference on Learning Representations .Baughman, A.; Morales, E.; Agarwal, R.; Akay, G.; Feris, R.; Johnson, T.; Hammer, S.; and Karlinsky, L. 2024. Large scale generative AI text applied to sports and music. In Proceed-ings of the 30th ACM SIGKDD Conference on Knowledge Discovery and Data Mining , 4784–4792. Chen, J.; Xiao, S.; Zhang, P.; Luo, K.; Lian, D.; and Liu, Z. 2024. BGE M3-Embedding: Multi-lingual, multi-functionality, multi-granularity text embed-dings through self-knowledge distillation. arXiv preprint arXiv:2402.03216 .Corbin, J.; and Strauss, A. 2014. Basics of qualitative re-search: Techniques and procedures for developing grounded theory . Sage publications. Dai, S.; Zhou, Y.; Pang, L.; Liu, W.; Hu, X.; Liu, Y.; Zhang, X.; Wang, G.; and Xu, J. 2024. Neural retrievers are bi-ased towards LLM-generated content. In Proceedings of the 30th ACM SIGKDD Conference on Knowledge Discovery and Data Mining , 526–537. DeepSeek-AI; Guo, D.; Yang, D.; Zhang, H.; Song, J.; Zhang, R.; Xu, R.; Zhu, Q.; Ma, S.; Wang, P.; Bi, X.; et al. 2025. DeepSeek-R1: Incentivizing reasoning capa-bility in LLMs via reinforcement learning. arXiv preprint arXiv:2501.12948 .Glaser, B.; and Strauss, A. 2017. Discovery of grounded theory: Strategies for qualitative research . Routledge. Kenthapadi, K.; Sameki, M.; and Taly, A. 2024. Grounding and evaluation for large language models: Practical chal-lenges and lessons learned (survey). In Proceedings of the 30th ACM SIGKDD conference on knowledge discovery and data mining , 6523–6533. Lee, Y.; Ka, S.; Son, B.; Kang, P.; and Kang, J. 2025. Nav-igating the path of writing: Outline-guided text generation with large language models. In Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the As-sociation for Computational Linguistics: Human Language Technologies (Volume 3: Industry Track) , 233–250. Lin, Y.; Ruan, T.; Liu, J.; and Wang, H. 2024. A survey on neural data-to-text generation. IEEE Transactions on Knowledge and Data Engineering , 36(4): 1431–1449. Liu, Y.; Iter, D.; Xu, Y.; Wang, S.; Xu, R.; and Zhu, C. 2023. G-Eval: NLG evaluation using GPT-4 with better human alignment. In Proceedings of the 2023 conference on empirical methods in natural language processing , 2511– 2522. Ouyang, L.; Wu, J.; Jiang, X.; Almeida, D.; Wainwright, C.; Mishkin, P.; Zhang, C.; Agarwal, S.; Slama, K.; Ray, A.; et al. 2022. Training language models to follow instructions with human feedback. Advances in neural information processing systems , 35: 27730–27744. Pham, C. M.; Sun, S.; and Iyyer, M. 2024. Suri: Multi-constraint instruction following in long-form text generation. In Findings of the Association for Computational Linguistics: EMNLP 2024 , 1722–1753. Pillutla, K.; Swayamdipta, S.; Zellers, R.; Thickstun, J.; Welleck, S.; Choi, Y.; and Harchaoui, Z. 2021. MAUVE: Measuring the gap between neural text and human text us-ing divergence frontiers. Advances in Neural Information Processing Systems , 34: 4816–4828. Pu, S.; Wang, Y.; Chen, D.; Chen, Y.; Wang, G.; Qin, Q.; Zhang, Z.; Zhang, Z.; Zhou, Z.; Gong, S.; et al. 2025. Judge anything: MLLM as a judge across any modality. In Proceed-ings of the 31st ACM SIGKDD Conference on Knowledge Discovery and Data Mining V. 2 , 5742–5753. Que, H.; Duan, F.; He, L.; Mou, Y.; Zhou, W.; Liu, J.; Rong, W.; Wang, Z. M.; Yang, J.; Zhang, G.; et al. 2024. Hel-lobench: Evaluating long text generation capabilities of large language models. arXiv preprint arXiv:2409.16191 .Rafailov, R.; Sharma, A.; Mitchell, E.; Manning, C. D.; Er-mon, S.; and Finn, C. 2023. Direct preference optimization: Your language model is secretly a reward model. Advances in neural information processing systems , 36: 53728–53741. Schmidgall, S.; Su, Y.; Wang, Z.; Sun, X.; Wu, J.; Yu, X.; Liu, J.; Moor, M.; Liu, Z.; and Barsoum, E. 2025. Agent laboratory: Using LLM agents as research assistants. In 
+
+Findings of the Association for Computational Linguistics: EMNLP 2025 , 5977–6043. Shao, Z.; Wang, P.; Zhu, Q.; Xu, R.; Song, J.; Bi, X.; Zhang, H.; Zhang, M.; Li, Y. K.; Wu, Y.; et al. 2024. Deepseek-math: Pushing the limits of mathematical reasoning in open language models. arXiv preprint arXiv:2402.03300 .Shinn, N.; Cassano, F.; Gopinath, A.; Narasimhan, K.; and Yao, S. 2023. Reflexion: Language agents with verbal re-inforcement learning. Advances in neural information pro-cessing systems , 36: 8634–8652. Shumailov, I.; Shumaylov, Z.; Zhao, Y.; Papernot, N.; Ander-son, R.; and Gal, Y. 2024. AI models collapse when trained on recursively generated data. Nature , 631(8022): 755–759. Wu, Y.; Bai, Y.; Hu, Z.; Lee, R. K.-W.; and Li, J. 2026a. LongWriter-Zero: Mastering Ultra-Long Text Generation via Reinforcement Learning. In International Conference on Learning Representations .Wu, Y.; Bai, Y.; Hu, Z.; Li, J.; and Lee, R. K.-W. 2026b. SuperWriter: Reflection-Driven Long-Form Generation with Large Language Models. In Findings of the Association for Computational Linguistics: ACL 2026 , 8790–8812. Wu, Y.; Mei, J.; Yan, M.; Li, C.; Lai, S.; Ren, Y.; Wang, Z.; Zhang, J.; Wu, M.; Jin, Q.; et al. 2025. WritingBench: A comprehensive benchmark for generative writing. Advances in Neural Information Processing Systems , 38. Xiong, R.; Chen, Y.; Khizbullin, D.; Zhuge, M.; and Schmid-huber, J. 2025. Beyond outlining: Heterogeneous recursive planning for adaptive long-form writing with language mod-els. In Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing , 24678–24714. Xu, C.; Lan, T.; Ji, Y.; Yu, C.; Wang, W.; Gao, J.; Dong, Q.; Qian, K.; Li, P.; Bi, W.; et al. 2025. Decider: A Dual-System Rule-Controllable Decoding Framework for Language Gen-eration. IEEE Transactions on Knowledge and Data Engi-neering , 37(7): 3976–3990. Yang, A.; Li, A.; Yang, B.; Zhang, B.; Hui, B.; Zheng, B.; Yu, B.; Gao, C.; Huang, C.; Lv, C.; et al. 2025. Qwen3 technical report. arXiv preprint arXiv:2505.09388 .Yao, L.; Peng, N.; Weischedel, R.; Knight, K.; Zhao, D.; and Yan, R. 2019. Plan-and-write: Towards better automatic storytelling. In Proceedings of the AAAI Conference on Ar-tificial Intelligence , volume 33, 7378–7385. Zeng, H.; Jiang, D.; Wang, H.; Nie, P.; Chen, X.; and Chen, W. 2025. ACECODER: Acing coder rl via automated test-case synthesis. In Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 12023–12040. Zhao, Y.; Huang, J.; Hu, J.; Wang, X.; Mao, Y.; Zhang, D.; Jiang, Z.; Wu, Z.; Ai, B.; Wang, A.; et al. 2025. Swift: a scalable lightweight infrastructure for fine-tuning. In Pro-ceedings of the AAAI Conference on Artificial Intelligence ,volume 39, 29733–29735. Zheng, C.; Liu, S.; Li, M.; Chen, X.-H.; Yu, B.; Gao, C.; Dang, K.; Liu, Y.; Men, R.; Yang, A.; et al. 2025. Group sequence policy optimization. arXiv preprint arXiv:2507.18071 .Zheng, L.; Chiang, W.-L.; Sheng, Y.; Zhuang, S.; Wu, Z.; Zhuang, Y.; Lin, Z.; Li, Z.; Li, D.; Xing, E.; et al. 2023. Judg-ing LLM-as-a-Judge with MT-Bench and Chatbot Arena. Ad-vances in neural information processing systems , 36: 46595– 46623. Zheng, Y.; Zhang, R.; Zhang, J.; Ye, Y.; and Luo, Z. 2024. LlamaFactory: Unified efficient fine-tuning of 100+ language models. In Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 3: Sys-tem Demonstrations) , 400–410.

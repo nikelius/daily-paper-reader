@@ -1,0 +1,476 @@
+Title: Benchmarking Discriminative Fine-Tuning vs. Generative In-Context Prompting for Nepali Named Entity Recognition on the EverestNER Corpus
+
+URL Source: https://arxiv.org/pdf/2612.16916v1
+
+Published Time: Fri, 11 Dec 2026 03:24:35 GMT
+
+Number of Pages: 10
+
+Markdown Content:
+# Benchmarking Discriminative Fine-Tuning vs. Generative In-Context Prompting for Nepali Named Entity Recognition on the EverestNER Corpus 
+
+Ujjwal Nepal 
+
+Independent Researcher 
+
+Kathmandu, Nepal ujjwalnepal715@gmail.com 
+
+Samir Khanal 
+
+Independent Researcher 
+
+Kathmandu, Nepal khanalsamirk@gmail.com 
+
+Abstract —This study benchmarks specialized discriminative encoder models against generative Large Language Models (LLMs) for Named Entity Recognition (NER) in Nepali. Using a held-out EverestNER test partition ( N = 2,078 sentences, 3,167 entities), we evaluate fine-tuned encoders (XLM-RoBERTa, mBERT, and DistilBERT) against four generative LLMs (Llama 3.3 70B, Qwen 2.5 72B, GPT-4o-mini, and Llama 3.1 8B) across 0-shot, 5-shot, and 10-shot in-context prompting regimes. Our findings show that lightweight fine-tuned encoders substantially outperform massive generative LLMs: XLM-RoBERTa achieves an overall strict entity F1 of 90.01% ± 1.09% (95% CI: [88.88%, 91.05%]) in 17.9 minutes on a single commodity GPU, whereas the strongest generative model, Llama 3.3 70B, peaks at 69.01% 
+
+± 1.83% F1 (5-shot) and plateaus at 68.78% ± 1.97% (10-shot), revealing a 21.00-point gap. Even compact DistilBERT (135M) reaches 80.89% F1. While 10-shot prompting scales GPT-4o-mini to 64.54% ± 2.01% F1 (exceeding Qwen 2.5 72B’s 62.24% point estimate), open-weight 70B–72B models saturate beyond 5 shots and Llama 3.1 8B degrades severely under longer 10-shot context. We provide entity-specific evaluations, Holm-Bonferroni corrected paired bootstrap significance tests, quantitative and qualitative error analyses covering annotation-guideline mismatches and Devanagari subword fragmentation, and an empirical audit of inference latency and recurring API deployment costs. 
+
+Index Terms —Named Entity Recognition, Nepali NLP, Low-resource Languages, BERT, Large Language Models, In-Context Learning, Reproducibility 
+
+I. INTRODUCTION Named Entity Recognition (NER) is a foundational capa-bility in information extraction, structured knowledge base construction, and question answering. For Nepali—a morpho-logically rich Indo-Aryan language written in the Devanagari script—NER presents formidable linguistic challenges due to rich agglutinative inflection, complex case markers, honorific prefixes, and a historic scarcity of large-scale annotated re-sources. While the introduction of the EverestNER dataset [1] stan-dardized benchmark evaluation for Nepali token-level clas-sification, the paradigm shift toward generative Large Lan-guage Models (LLMs) [2], [3] has raised pressing questions regarding the necessity of task-specific supervised fine-tuning. Prominent frontier LLMs demonstrate remarkable few-shot transfer in high-resource Latin languages; however, their effi-cacy on low-resource Devanagari scripts remains contested due to subword tokenization penalties, vocabulary representation deficits, and boundary misalignment. This paper presents a reproducible, rigorous empirical benchmark comparing specialized discriminative sequence en-coders against modern generative decoder-only architectures on Nepali NER. We investigate whether parameter scaling (e.g., from 8B to 70B) or advanced multilingual pretraining can bridge the performance divide, and quantify trade-offs across strict entity F1 accuracy, inference latency, and com-putational deployment costs. To address the limitations of prior works that evaluated prompt engineering or encoder pretraining in isolation, this paper makes the following concrete contributions:  
+
+> •
+
+Controlled Cross-Paradigm Benchmark : We establish the first unified, apples-to-apples comparison between fine-tuned discriminative encoders (mBERT, DistilBERT, XLM-RoBERTa) and modern generative LLMs (Llama 3.1 8B, Llama 3.3 70B, Qwen 2.5 72B, GPT-4o-mini) on a held-out test split of the EverestNER benchmark (N = 2,078 sentences, 3,167 entities).  
+
+> •
+
+Multi-Family and Scale Exploration : We evaluate 7 distinct model backbones across 15 experimental config-urations spanning two orders of magnitude in parameter count (135M to 72B), testing open-weight architectures and commercial APIs across 0-shot, 5-shot, and 10-shot regimes.  
+
+> •
+
+Reproducible and Strict Span Alignment : We formal-ize a deterministic greedy longest-match span projection protocol that resolves edge cases (repeated entities, mor-phological clitics, invalid JSON, and partial spans) under strict CoNLL token-level evaluation.  
+
+> •
+
+Statistical and Deployment Cost Audit : We pro-vide sentence-level bootstrap confidence intervals, formal paired bootstrap significance tests, per-sentence GPU in-ference latencies, and real-world API token expenditures to evaluate operational viability for resource-constrained deployments.  
+
+> •
+
+Tokenization and Error Analysis : We conduct an em-arXiv:2612.16916v1 [cs.CL] 10 Dec 2026 pirical audit of Devanagari tokenizer fertility across all evaluated architectures (1.40 to 4.76 tokens/word), ana-lyzing its observed association with API cost inflation and autoregressive repetition loops alongside qualitative error patterns such as honorific prefix absorption and case-marker bleeding. II. RELATED WORK 
+
+A. Transformer-based NER and Encoders 
+
+The introduction of bidirectional contextual embeddings via BERT [4] established token-level classification heads as the standard architecture for sequence labeling. This framework was extended cross-lingually by mBERT and XLM-RoBERTa [5], which leveraged massive Common Crawl corpora to enable cross-lingual transfer. However, recent studies highlight that multilingual encoders remain sensitive to script dispar-ities, subword vocabulary fragmentation, and morphological complexity in low-resource language families [6], [7]. 
+
+B. Nepali NLP and EverestNER 
+
+Prior to 2022, Nepali NER research relied on fragmented, non-standardized datasets evaluated primarily with feature engineering, Support Vector Machines (SVM), and Part-of-Speech hybrid pipelines [8], [9]. Niraula and Chapagain [1] established EverestNER, providing the first standardized Nepali NER benchmark with substantial inter-annotator agree-ment (Cohen’s κ = 0.74 ). Subsequent studies examined monolingual pretraining for Nepali (e.g., NepBERTa) versus multilingual transfer baselines on downstream classification tasks [10]–[13]. 
+
+C. Generative LLMs and Low-Resource Prompting 
+
+Generative autoregressive LLMs, such as the LLaMA [3], [14] and Qwen [15] families, have exhibited strong in-context few-shot capabilities across varied NLP domains [2]. Recently, Yadav et al. [16] evaluated prompt engineering strategies (such as Chain-of-Thought and Least-to-Most prompting) and entity-aware exemplar selection on Llama 3.3 70B for Nepali NER, leveraging cross-lingual transfer from Hindi. Similarly, broader Indic benchmarks such as IndicXTREME [17] and Naama-padam [18] have documented sequence-labeling baselines. However, studies across non-Latin scripts report persis-tent boundary misalignment and high entity extraction error rates when generative prompting is applied to token-level sequence labeling [19]–[21]. While existing Nepali studies predominantly analyze prompt engineering variants in iso-lation, our work directly benchmarks generative prompting against supervised discriminative fine-tuning under identical evaluation protocols, measuring statistical confidence, latency, and monetary cost. III. METHODOLOGY 
+
+A. Dataset Partitioning and Schema 
+
+We utilize the EverestNER benchmark [1], which consti-tutes the premier human-annotated dataset for Nepali NER. The corpus contains news-domain text annotated with five standardized named entity categories: PERSON (PER), LOCA-TION (LOC), ORGANIZATION (ORG), DATE (DAT), and EVENT (EVE). The original EverestNER release comprises 15,798 sen-tences (24,587 entities) distributed as two files: an official training corpus (13,848 sentences, 268,741 tokens, 21,317 entities) and a separate official test file (1,950 sentences, 3,270 entities), without a dedicated validation (development) split. Because supervised transformer fine-tuning requires an explicit validation partition for learning-rate scheduling, checkpoint selection, and early stopping without inducing test-set leakage, we construct a self-contained 70/15/15 deterministic random partition directly from the 13,848-sentence training corpus via uniform shuffling (seed = 42 ):  
+
+> •
+
+Training Partition (70%) : 9,693 sentences (188,293 tokens, 14,968 entities) used for encoder fine-tuning and few-shot exemplar sampling.  
+
+> •
+
+Validation Partition (15%) : 2,077 sentences (40,429 to-kens, 3,182 entities) used exclusively for hyperparameter monitoring and early-stopping checkpoint selection.  
+
+> •
+
+Held-Out Test Partition (15%) : 2,078 sentences (40,019 tokens, 3,167 entities) held out for final comparative evaluation. The partition sum (9,693 + 2,077 + 2,078 = 13,848 sentences; 268,741 tokens; 21,317 entities) accounts for 100% of the source corpus instances with mutually exclusive sentence indices. Because the raw EverestNER training corpus con-tains 196 pre-existing duplicate sentence occurrences (13,652 unique sentence strings across 13,848 entries) and partitioning was performed without prior deduplication, minor exact-text overlap occurs across splits: 41 of 2,078 test sentences (1.97%, spanning 84 of 3,167 gold entities, or 2.65%) appear verbatim in the training split (37 with identical BIO tags), alongside 42 validation sentences (2.02%). Even under an upper-bound assumption of perfect memorization on these 84 entities, the resulting effect is small relative to the 21.00-point F1 gap be-tween fine-tuned encoders and generative LLMs. We explicitly note that our 2,078-sentence test set is a held-out portion of the original training corpus rather than the separate 1,950-sentence official test file. Deriving all three partitions via a single uniform random split at N = 13,848 preserves near-identical class proportions across training, validation, and evaluation (e.g., PERSON: 36.3%, 34.6%, 37.0%; EVENT: 1.44%, 1.48%, 1.55%). Since all fine-tuned encoders and generative LLMs are evaluated on the same 2,078-sentence held-out split, cross-model comparisons remain internally consistent. Absolute F1 scores may differ from external evaluations on the separate 1,950-sentence official test file [1]. 
+
+B. Discriminative Encoder Fine-tuning 
+
+We fine-tune three distinct transformer encoder architec-tures: 1) XLM-RoBERTa-base [5] (270M parameters): Multi-lingual masked language model pretrained on 100 lan-guages. 2) mBERT-base-cased [4] (178M parameters): Bidirec-tional encoder covering 104 languages. 3) DistilBERT-multilingual [22] (135M parameters): Lightweight 6-layer student model distilled from mBERT. Each encoder was trained for 10 epochs using the AdamW optimizer (weight decay 0.01 ) with a learning rate of 2 ×
+
+10 −5, linear learning rate warmup over 500 steps, a per-device batch size of 32 with 4 gradient accumulation steps (effective batch size 128), FP16 mixed precision, dynamic batch padding, and a maximum sequence length of 256 subword tokens on a single Google Colab Tesla T4 GPU (16GB VRAM). Model selection was guided by validation F1 with an early stopping patience of 3 epochs. At a 256-subword window, only 1 of 2,078 test sentences (0.05%) is truncated for XLM-RoBERTa and 3 sentences (0.14%) for mBERT and DistilBERT; during evaluation, any truncated tail tokens are padded with O so all encoders and generative LLMs are scored against the exact same 3,167 untruncated gold entities. 
+
+C. Generative LLM Prompting Setup 
+
+We evaluate four frontier and mid-sized generative decoder models:  
+
+> •
+
+Llama 3.3 70B Instruct [3]: Frontier open-weights dense model.  
+
+> •
+
+Qwen 2.5 72B Instruct [15]: Multilingual frontier model featuring a 151k byte-level BPE vocabulary.  
+
+> •
+
+GPT-4o-mini [23]: Modern compact proprietary instruction-tuned model from OpenAI.  
+
+> •
+
+Llama 3.1 8B Instruct [3]: Lightweight open-weights model to assess parameter scaling. 
+
+a) In-Context Prompting Protocol: Models were evalu-ated across zero-shot , 5-shot , and 10-shot configurations. To evaluate standard uncurated few-shot behavior without manual class balancing, demonstration exemplars were drawn deter-ministically from the initial sentences of the shuffled training split ( train_sents[:k] , seed = 42 ) and held constant across all model invocations; due to skewed natural class frequencies, the 5-shot slice contains PERSON, LOCATION, and ORGANIZA-TION mentions (with zero DATE or EVENT instances), while the 10-shot slice adds DATE coverage (with zero EVENT instances). Prompts formatted instructions and demonstrations within a single user message instructing the model to output a strict JSON array of extracted entity objects ( [{"text": "...", "type": "..."}] ) without markdown fences or conversa-tional preambles. Greedy decoding was enforced with temper-ature T = 0 . Earlier 0-shot and 5-shot runs (except Llama 3.1 8B 0-shot) used the gateway’s default completion limit (up to 16,384 tokens), which revealed severe autoregressive repetition loops; to prevent runaway decoding in Llama 3.1 8B 0-shot, all 10-shot runs, and the released evaluation pipeline, generation was capped at max_tokens = 250 .
+
+D. Evaluation and Statistical Metric Alignment 
+
+Evaluating generative text decoders against discriminative token classifiers presents fundamental alignment challenges. To guarantee complete experimental reproducibility and un-biased comparability, we formalize the evaluation protocol as follows: 
+
+1) JSON Deserialization and Robust Parsing: Generative models occasionally produce markdown code fences or con-versational commentary despite negative prompting. We im-plement a multi-stage parser: 1) Direct JSON deserialization via standard parser. 2) Regex boundary extraction (\[\s*\{[\s\S]*?\}\s*\] ) to isolate the primary JSON array from extraneous preamble or postamble text. 3) Graceful fallback: If an LLM generates syntactically invalid or empty JSON, the sentence is mapped to an empty entity list ( [] ), assigning the OUTSIDE ( O)label to all tokens in that sentence. Such instances are penalized naturally as false negatives under recall without discarding test samples. 
+
+2) Greedy Span Alignment Protocol: Extracted text entities from valid JSON objects are projected onto the whitespace-tokenized gold test sentences using a deterministic greedy longest-match algorithm:  
+
+> •
+
+Token-Level Subsequence Matching : Candidate entity strings are tokenized into constituent words ( w1, . . . , w k)and searched as contiguous sub-slices against the gold sentence token sequence.  
+
+> •
+
+Duplicate Occurrences : When a named entity appears multiple times within a single sentence, token positions are tracked using a boolean occupancy mask. Each gen-erated entity candidate is mapped sequentially to the first available, unoccupied matching token span. If the model outputs fewer instances than present in the text, subse-quent unmapped mentions remain unpredicted, incurring false negative penalties.  
+
+> •
+
+Morphological and Spelling Discrepancies : Exact whitespace-delimited token matching is strictly enforced. If an LLM introduces minor misspellings, omits charac-ters, hallucinates out-of-sentence spans, or agglutinates post-positional inflectional clitics (e.g., fusing -le or -ko 
+
+directly into the entity string) such that the string does not match any unoccupied gold token slice, no BIO span match is established. Every such ungrounded in-schema candidate is explicitly counted as a False Positive along-side any resulting missed gold entity (False Negative), penalizing both precision and recall.  
+
+> •
+
+Overlap and Length Prioritization : Entity candidates are sorted in descending order of token length prior to alignment. This ensures that longer multi-token entities (e.g., full organizational titles) receive priority over nested sub-entities, preventing fragment collisions. 
+
+3) Strict Entity-Level Metric Computation: We evaluate all aligned predictions using the CoNLL-standard seqeval 
+
+framework [24] under strict entity matching : 
+
+> •
+
+A predicted entity is scored as a True Positive (TP) if and only if both its exact boundary span (exact start and TABLE I FINE-TUNED DISCRIMINATIVE ENCODER PERFORMANCE ON EVERESTNER HELD-OUT TEST PARTITION ( N = 2,078 SENTENCES, 10 EPOCHS). 95 % CONFIDENCE INTERVALS COMPUTED VIA 500-ITERATION BOOTSTRAPPING.                                                                                                                                                                  
+
+> Model Parameters Precision (%) Recall (%) Strict F1 (%) 95% Bootstrap CI Training Time XLM-RoBERTa-base 270M 87.21 92.99 90.01 ±1.09 [88.88, 91.05] 17.9 min
+> mBERT-base-cased 178M 84.32 89.14 86.66 ±1.21 [85.35, 87.77] 18.1 min
+> DistilBERT-multi 135M 78.42 83.52 80.89 ±1.41 [79.37, 82.19] 13.3 min TABLE II GENERATIVE LLM IN-CONTEXT PROMPTING PERFORMANCE, LATENCY, AND COST ON EVERESTNER HELD-OUT TEST SET ( N=2,078 SENTENCES) ACROSS 0-SHOT, 5-SHOT, AND 10-SHOT REGIMES. 95 % CONFIDENCE INTERVALS COMPUTED VIA 500-ITERATION BOOTSTRAPPING.
+> Model Parameters Shots Precision (%) Recall (%) Strict F1 (%) 95% Bootstrap CI Avg. Latency Test Cost
+> Llama 3.3 70B Instruct 70B 063.47 68.46 65.87 ±1.89 [63.80, 67.57] 1.01 s $0.148 Llama 3.3 70B Instruct 70B 566.08 72.21 69.01 ±1.83 [67.22, 70.88] 1.17 s $0.578 Llama 3.3 70B Instruct 70B 10 66.68 71.01 68.78 ±1.97 [66.78, 70.72] 1.40 s $0.940 Qwen 2.5 72B Instruct 72B 049.01 66.28 56.35 ±1.84 [54.46, 58.14] 2.22 s $0.179 Qwen 2.5 72B Instruct 72B 557.60 67.76 62.27 ±1.85 [60.37, 64.07] 1.88 s $0.727 Qwen 2.5 72B Instruct 72B 10 58.69 66.25 62.24 ±1.93 [60.33, 64.18] 1.81 s $1.195 GPT-4o-mini Proprietary 070.45 42.97 53.38 ±2.22 [51.07, 55.50] 1.06 s $0.058 GPT-4o-mini Proprietary 573.24 48.22 58.15 ±2.31 [55.76, 60.39] 1.18 s $0.175 GPT-4o-mini Proprietary 10 72.44 58.19 64.54 ±2.01 [62.63, 66.66] 1.25 s $0.274 Llama 3.1 8B Instruct 8B 023.38 59.77 33.61 ±1.55 [32.08, 35.18] 3.18 s $0.023 Llama 3.1 8B Instruct 8B 537.62 52.51 43.83 ±1.98 [41.89, 45.84] 5.45 s $0.082 Llama 3.1 8B Instruct 8B 10 25.09 36.98 29.89 ±1.97 [27.81, 31.75] 0.45 s $0.133
+
+end token indices) and its entity category label match the ground truth annotation.  
+
+> •
+
+Partial spans (e.g., identifying two words of a three-word organization) and boundary bleeding (e.g., absorbing an honorific prefix) are penalized under strict evaluation as 
+
+both a False Positive (for the erroneous span) and a False Negative (for missing the exact gold entity). 
+
+4) Bootstrap Confidence Intervals and Paired Significance Testing: To quantify sampling variability and formally test pairwise performance differences, we employ sentence-level non-parametric bootstrap resampling [25], [26]:  
+
+> •
+
+Marginal 95% Confidence Intervals : Individual model uncertainty is estimated by resampling the held-out test set at the sentence level (N = 2,078 sentences) with replacement across B = 500 iterations, preserving intra-sentence syntactic dependencies and token-level entity correlations. Marginal confidence intervals are reported as the empirical 2.5th and 97 .5th percentiles.  
+
+> •
+
+Distinguishing CI Separation from Paired Significance Testing : While non-overlapping marginal 95% confi-dence intervals provide a conservative visual indicator of model separation, marginal intervals include shared sentence-to-sentence difficulty variance and therefore can overlap even when one model consistently outperforms another. To establish formal statistical significance among the generative LLM configurations, we perform paired sentence-level bootstrap testing (B = 10,000 resam-ples, seed = 42 ) across the saved per-sentence LLM prediction logs. On each resample b ∈ {1, . . . , B },both competing systems A and B are evaluated on the exact same resampled sentence multiset to obtain the paired difference ∆F1 (b) = F1 (b) 
+
+> A
+
+− F1 (b) 
+
+> B
+
+. Following [26], two-sided p-values are computed from the null-centered bootstrap distribution ∆F1 (b) −̂ ∆F1 with a finite-sample (B +1) denominator. To control the family-wise error rate across all m = 21 pairwise comparisons, we apply Holm-Bonferroni step-down adjustment and report both raw ( p) and Holm-adjusted ( pholm ) two-sided 
+
+p-values alongside the 95% paired bootstrap confidence interval. IV. EXPERIMENTAL RESULTS 
+
+A. Overall Benchmark Performance 
+
+Table I summarizes the performance of fine-tuned discrim-inative encoders, Table II presents the comparative results for generative LLM prompting, and Fig. 1 visualizes the overall strict F1-scores with 95% bootstrap confidence intervals. The empirical gap between the two paradigms is pro-nounced:  
+
+> •
+
+Encoder Dominance : XLM-RoBERTa achieves the high-est overall performance (90.01% F1), outperforming the best-performing generative configuration, Llama 3.3 70B (5-shot, 69.01% F1; 10-shot, 68.78% F1), by 21.00 percentage points , with completely disjoint marginal 95% confidence intervals ([88.88%, 91.05%] vs. [67.22%, 70.88%]).  
+
+> •
+
+Intra-Encoder Confidence Interval Separation :Among discriminative models, XLM-RoBERTa’s marginal 95% confidence interval ([88.88%, 91.05%]), mBERT’s interval ([85.35%, 87.77%]), and DistilBERT’s Fig. 1. Overall entity-level F1-score comparison on EverestNER held-out test set ( N = 2,078) across fine-tuned encoders and generative LLMs (0, 5, and 10-shot). Error bars represent 95% Bootstrap Confidence Intervals. 
+
+interval ([79.37%, 82.19%]) exhibit non-overlapping separation of 1.11 and 3.16 percentage points between their respective bounds.  
+
+> •
+
+Paired Bootstrap Significance and In-Context Scaling (0, 5, and 10-Shot) : While marginal confidence inter-vals for several generative configurations overlap due to shared sentence-level variance, formal paired sentence-level bootstrap testing ( B = 10,000, Holm-Bonferroni corrected across m = 21 pairwise comparisons) re-veals three distinct scaling regimes across model families (Fig. 2): 1) Initial 5-Shot Gain Across All Families : Moving from 0-shot to 5-shot yields highly statistically sig-nificant gains across every evaluated LLM family: Llama 3.3 70B ( ∆F1 = +3 .14 %, 95% paired CI: [+1 .88 %, +4 .43 %], p = 0 .0001 , pholm = 0 .0021 ), Qwen 2.5 72B ( ∆F1 = +5 .92 %, 95% paired CI: [+4 .72 %, +7 .14 %], p = 0 .0001 , pholm = 0 .0021 ), GPT-4o-mini ( ∆F1 = +4 .77 %, 95% paired CI: [+2 .65 %, +6 .80 %], p = 0 .0001 , pholm = 0 .0021 ), and Llama 3.1 8B ( ∆F1 = +10 .22 %, 95% paired CI: [ +8 .43 %, +11 .98 %], p = 0.0001 , pholm =0.0021 ). 2) 70B–72B Open-Weight Saturation vs. Proprietary Monotonic Scaling at 10-Shot : Increasing exem-plars from 5-shot to 10-shot shows a plateau in large open-weight models: neither Llama 3.3 70B (68 .78 % vs. 69 .01 %, ∆F1 = −0.23 %, 95% paired CI: [−1.92 %, +1 .28 %], p = 0.7770 , pholm =1.0000 ) nor Qwen 2.5 72B ( 62 .24 % vs. 62 .27 %, 
+
+∆F1 = −0.03 %, 95% paired CI: [−1.96 %, 
+
++1 .63 %], p = 0.9723 , pholm = 1.0000 ) ex-hibits a statistically significant difference between 5 and 10 shots, despite 63–64% higher input to-ken costs. Conversely, GPT-4o-mini continues to scale substantially at 10-shot, jumping to 64 .54 %F1 (∆F1 = +6 .39 % over 5-shot, 95% paired CI: [+4 .49 %, +8 .17 %], p = 0.0001 , pholm =0.0021 ; and +11 .16 % over 0-shot, pholm = 0 .0021 ), driven by a +9 .97 -point surge in entity recall (48 .22 % → 58 .19 %). At 10-shot, GPT-4o-mini achieves a nominally higher point estimate than Qwen 2.5 72B ( ∆F1 = +2 .31 %, 95% paired CI: [+0 .41 %, +4 .21 %], raw p = 0 .0185 ), though this margin does not remain statistically significant after Holm-Bonferroni correction ( pholm = 0 .0740 , and is further attenuated by 18 transient gateway timeouts in Qwen’s 10-shot log). Meanwhile, Llama 3.3 70B remains significantly ahead of GPT-4o-mini at 10-shot ( ∆F1 = +4 .23 %, 95% paired CI: [ +2 .51 %, 
+
++5 .98 %], p = 0 .0001 , pholm = 0 .0021 ). 3) Long-Context Degradation in 8B Models : In con-trast, Llama 3.1 8B peaks at 5-shot ( 43 .83 %) and degrades severely at 10-shot (29 .89 %, ∆F1 =
+
+−13 .94 %, 95% paired CI: [ −16 .03 %, −11 .88 %], 
+
+p = 0.0001 , pholm = 0.0021 ), falling −3.72 %
+
+below its 0-shot baseline ( pholm = 0.0036 ; ∆F1 values are computed from unrounded scores prior to two-decimal table rounding). Under single-turn multi-example formatting, longer 10-shot Devana-gari prompts frequently cause the 8B model to echo demonstration outputs up to the 250-token cap (2,712 ungrounded entity predictions), depressing both recall (52 .51 % → 36 .98 %) and precision (37 .62 % → 25 .09 %).  
+
+> •
+
+Compact Efficiency : DistilBERT (135M parameters), trained in 13.3 minutes, achieves 80.89% F1, surpassing 70B-scale frontier LLMs across all shot configurations by nearly 12 points while requiring zero recurring oper-ational API expenditures.  
+
+> Fig. 2. F1 vs. number of in-context examples (0, 5, 10-shot) for the four LLMs. The 70B–72B open-weight models plateau after 5-shot, GPT-4o-mini scales monotonically through 10-shot, and Llama 3.1 8B degrades at 10-shot. Error bars represent 95% bootstrap confidence intervals.
+
+B. Entity-Type Performance Breakdown 
+
+Table III and Fig. 3 illustrate per-entity category F1-scores across all evaluated architectures, highlighting three core trends: 1) High-Frequency Entities : Both encoders and LLMs perform best on PERSON (e.g., 95.2% for XLM-R vs. 84.3% for Llama 3.3 10-shot and 83.3% for 5-shot) and LOCATION tags (87.9% for XLM-R vs. 71.9% for Llama 3.3 5-shot). 2) Multi-Token Degradation : Generative LLMs struggle severely with ORGANIZATION entities (peaking at 60.0% for Llama 3.3 5-shot and 59.3% for 10-shot vs. 88.3% for XLM-R) and DATE expressions (peaking at 58.3% for Qwen 2.5 10-shot vs. 87.8% for XLM-R, improving from 5-shot to 10-shot once a DATE exemplar enters the 10-shot prompt), frequently truncating multi-token spans. 3) The Low-Support Challenge : All models exhibit re-duced scores on EVENT entities due to limited support (N = 49 in the test set, 1.44% training prevalence). Full-size fine-tuned encoders retain 54.2% (XLM-R) and 48.6% (mBERT) F1 via full-corpus supervision (while distilled DistilBERT drops to 30.3%), whereas genera-tive models range from 2.4%–35.0%, compounded by the absence of rare EVENT mentions in uniform random 5-shot and 10-shot exemplar slices [16]. 
+
+TABLE III ENTITY-SPECIFIC F1-SCORES (%) ACROSS ARCHITECTURES ON EVERESTNER (N = 2,078 SENTENCES). ALL ENCODERS AND LLMS ARE EVALUATED AGAINST THE IDENTICAL FULL-PARTITION GOLD SUPPORT (3,167 ENTITIES).                                                                                       
+
+> Model Configuration PERSON LOCATION ORG DATE EVENT
+> Gold Support ( N)(1,173) (736) (671) (538) (49)
+> XLM-RoBERTa (Fine-tuned) 95.2 87.9 88.3 87.8 54.2
+> mBERT (Fine-tuned) 92.0 85.7 82.2 86.1 48.6 DistilBERT (Fine-tuned) 86.2 79.6 74.5 84.0 30.3 Llama 3.3 70B (10-shot) 84.3 69.6 59.3 51.6 29.8 Llama 3.3 70B (5-shot) 83.3 71.9 60.0 50.1 31.2 Llama 3.3 70B (0-shot) 81.4 67.1 54.4 45.0 34.9 GPT-4o-mini (10-shot) 78.4 61.7 54.5 53.5 35.0 GPT-4o-mini (5-shot) 72.6 52.0 51.1 47.4 27.9 GPT-4o-mini (0-shot) 70.4 51.7 35.4 39.0 26.2 Qwen 2.5 72B (10-shot) 72.7 64.8 51.6 58.3 20.9 Qwen 2.5 72B (5-shot) 72.6 67.7 54.4 52.9 15.6 Qwen 2.5 72B (0-shot) 69.8 63.8 45.7 49.6 9.6 Llama 3.1 8B (10-shot) 28.2 42.8 31.1 20.5 9.6 Llama 3.1 8B (5-shot) 50.2 52.5 35.1 25.7 4.3 Llama 3.1 8B (0-shot) 43.2 40.3 29.6 35.8 2.4
+
+C. Latency and Cost Trade-Offs 
+
+Fig. 4 plots per-sentence inference latency against strict en-tity F1-score across all evaluated architectures. Local encoder models achieve measured batched GPU inference latencies of 2.76–3.95 ms per sentence (batch size 32 on a Tesla T4 without network overhead: 2.76 ms for DistilBERT, 3.68 ms for XLM-RoBERTa, and 3.95 ms for mBERT), whereas remote serial generative API calls require between 450 ms and 5,450 ms per sentence (including HTTP round-trip latency). Because API evaluations were executed via OpenRouter’s dynamic provider routing across different time-of-day windows and generation caps, intra-LLM latency variations—such as off-peak nighttime execution and the max_tokens = 250 cap reducing 10-shot latency for Llama 3.1 8B ( 5.45 s → 0.45 s) and Qwen 2.5 72B ( 2.22 s → 1.81 s)—reflect gateway load 
+
+Fig. 3. Heatmap of per-entity F1-scores across models (0, 5, and 10-shot). Dis-criminative encoders maintain high fidelity across all major classes, whereas generative models exhibit pronounced degradation on ORGANIZATION and EVENT entities. 
+
+and output capping alongside model size. Running the full test set across generative configurations incurred measurable API costs ($0.023 to $1.195 per evaluation, scaling linearly with few-shot demonstration count), in contrast to the zero-marginal-cost local inference of fine-tuned encoders. 
+
+Fig. 4. Inference latency vs. strict F1-score trade-off across architectures (la-tency displayed on log scale). Fine-tuned encoders deliver high accuracy with sub-5ms batched GPU execution, while remote LLM APIs incur substantial latency penalties. 
+
+V. DISCUSSION 
+
+A. Architectural Mechanism: Indexing vs. Generation 
+
+The performance disparity between the two paradigms stems fundamentally from sequence formulation, attention mechan-ics, and loss objectives: • Spatial Token-Level Classification : BERT-style discrim-inative encoders model token tag probabilities P (yi | X)
+
+directly over spatial sequence positions via a linear classi-fication head W ∈ Rd×K . Case-marker attachments (e.g., 
+
+lai , ko ) and boundary tokens remain anchored to their contextual position, preserving entity boundary integrity.  
+
+> •
+
+Supervised Prefix and Clitic Separation : In the su-pervised training data, honorific titles ( 
+
+> डा.
+
+,श्र ी ,प्र धानमन्त्री )and postpositional clitics (  
+
+> हरू
+
+,
+
+> ले
+
+) are explicitly annotated with the OUTSIDE ( O) label. The token-level cross-entropy loss gradients actively penalize boundary expansion and train the classifier head to segregate these affixes from the nominal root.  
+
+> •
+
+Bidirectional Contextual Attention : Unlike generative text decoders that predict tokens causally from left to right, XLM-RoBERTa applies unmasked bidirectional self-attention across the entire sequence. Polysemous words (e.g.,  
+
+> काɥन्तपुर
+
+, which denotes both an organization and a historic city) condition simultaneously on succeed-ing syntactic context (such as  
+
+> काप्र धानसȥादक
+
+[Editor-in-Chief of]), resolving functional category before classifi-cation.  
+
+> •
+
+Autoregressive Generation Tax : LLMs frame NER as sequence-to-sequence text generation. Generating entity strings requires the decoder to implicitly map generated text back to source token spans. In morphologically com-plex agglutinative languages like Nepali, this mapping frequently breaks down due to subword fragmentation and the absence of explicit boundary penalty loss. 
+
+B. Tokenization Fertility and Degenerative Loops 
+
+Devanagari script tokenization imposes a severe tokeniza-tion penalty on non-Indic native tokenizers [19]. To quantify this disparity empirically, Table IV measures tokenizer fertility (average subwords produced per raw whitespace-separated word), characters encoded per token, and the token expansion factor relative to XLM-RoBERTa across the 40,019 words of the test partition. The empirical measurements reveal several notable struc-tural associations between subword tokenization and down-stream behavior: 1) Devanagari Subword Cohesion : XLM-RoBERTa achieves the lowest fertility (1.40 tokens/word, 3.63 char-acters/token), preserving morphological roots and bound clitics within compact subword representations. This high subword cohesion is strongly associated with its superior entity boundary precision (87.21%), alongside its supervised token-level training objective. 2) Generative Fragmentation and Repetition Loops : The Llama 3 tokenizer exhibits an expansion factor of 2.02 ×
+
+(2.83 tokens/word), splitting Devanagari words into finer subword and byte sequences. In smaller open-weight models (Llama 3.1 8B), high subword fragmentation co-occurs with severe generation instability, where the decoder enters degenerative autoregressive repetition loops on fragmented Devanagari tokens until exhausting generation caps. 3) The Qwen Tokenization Tax : Despite its 151k vo-cabulary, Qwen 2.5 exhibits extreme Devanagari frag-mentation, generating 190,433 subword tokens (4.76 tokens/word, 1.07 characters/token; an expansion of 3.40 ×). This near character-level fragmentation di-rectly inflates API prompt/completion token counts— explaining Qwen 2.5’s elevated evaluation cost ($0.727 at 5-shot and $1.195 at 10-shot) and higher per-sentence decoding latency—and is associated with a 6.74-point lower 5-shot F1 and 6.54-point lower 10-shot F1 com-pared to Llama 3.3 70B. 4) Association vs. Causal Isolation : Because the evaluated architectures vary simultaneously in pretraining corpus composition, parameter count, attention masking, and training objective, the inverse relationship between to-kenizer fertility and NER accuracy represents an ob-served association rather than an isolated causal proof. Indeed, comparing GPT-4o-mini and Llama 3.3 70B illustrates that low fertility alone does not guarantee high extraction accuracy: GPT-4o-mini achieves substan-tially lower Devanagari fertility (1.71 tokens/word) than Llama 3.3 70B (2.83 tokens/word), yet Llama 3.3 70B outperforms GPT-4o-mini by +10 .86 F1 points in 5-shot prompting ( 69 .01 % vs. 58 .15 %, pholm = 0 .0021 )and +4 .23 F1 points in 10-shot prompting ( 68 .78 %vs. 64 .54 %, pholm = 0.0021 ). Conversely, GPT-4o-mini’s compact tokenization ( 1.71 tokens/word) enables it to scale efficiently to 10-shot prompting ( 64 .54 % F1 at $0.274), reaching a slightly higher point estimate than the heavily fragmented Qwen 2.5 72B ( 4.76 to-kens/word, 62 .24 % F1 at $1.195; pholm = 0 .0740 ). Thus, while high subword fragmentation imposes a direct computational tax on latency and API cost and acts as a compounding structural bottleneck for span reconstruc-tion, downstream NER fidelity remains heavily governed by underlying cross-lingual semantic representation ca-pacity. Isolating the purely causal effect of tokenization would require controlled intervention experiments that train identical model backbones under varying subword vocabularies.                                 
+
+> TABLE IV DEVANAGARI TOKENIZATION FERTILITY AND FRAGMENTATION ON EVERESTNER TEST PARTITION ( N=2,078 SENTENCES, 40,019 WORDS). HIGHER FERTILITY INDICATES GREATER SUBWORD FRAGMENTATION.
+> Tokenizer Type Vocab Subwords Fertility Chars/Tok Expansion XLM-RoBERTa Encoder 250,002 55,952 1.40 3.63 1.00 ×
+> mBERT/DistilBERT Encoder 119,547 88,603 2.21 2.29 1.58 ×
+> GPT-4o-mini Gen. LLM 200,019 68,481 1.71 2.97 1.22 ×
+> Llama 3/3.1/3.3 Gen. LLM 128,256 113,230 2.83 1.80 2.02 ×
+> Qwen 2.5 Gen. LLM 151,665 190,433 4.76 1.07 3.40 ×
+
+C. Quantitative and Qualitative Error Analysis 
+
+To move beyond aggregate F1 scores, Table V decomposes all entity-level errors across representative generative LLM configurations into mutually exclusive categories: Boundary-Only (correct type with overlapping span), Type-Only (exact span with wrong label), Both (overlapping span and wrong label), Missed (gold entity with no overlapping prediction), 
+
+Spurious (grounded prediction with no gold overlap), and Un-grounded (parsed JSON candidates failing exact whitespace-token alignment). Table VI then illustrates concrete linguistic examples from the saved evaluation logs. The quantitative breakdown clarifies distinct failure pro-files across families: for Llama 3.3 70B (5-shot), 22.3% of unmatched gold entities (196/880) are pure boundary shifts and 17.0% (150/880) are exact-span type confusions; Qwen 2.5 72B exhibits even higher boundary fragmentation (301 boundary-only errors, 29.5% of unmatched gold entities) alongside 987 spurious predictions; GPT-4o-mini is precision-conservative (only 343 spurious and 51 ungrounded predic-tions, but 1,017 completely missed entities); and Llama 3.1 8B (10-shot) produces 2,712 ungrounded candidates due to echoing demonstration entities from the prompt.                                                                     
+
+> TABLE V QUANTITATIVE ERROR TAXONOMY FOR REPRESENTATIVE GENERATIVE LLM CONFIGURATIONS ON EVERESTNER ( N=2,078 SENTENCES, 3,167 GOLD ENTITIES). COLUMNS REPORT TRUE POSITIVES (TP), BOUNDARY-ONLY ERRORS (BOUND), TYPE-ONLY CONFUSIONS (TYPE), COMBINED BOUNDARY AND TYPE ERRORS (B+T), MISSED GOLD ENTITIES (MISSED), SPURIOUS GROUNDED PREDICTIONS (SPUR.), AND UNGROUNDED SPANS (UNGR.); NOTE THAT TP +BOUND +TYPE +B+T +MISSED =3,167.
+> Model (Shots) TP Bound Type B+T Missed Spur. Ungr.
+> Llama 3.3 70B (5-shot) 2,287 196 150 26 508 636 166 Llama 3.3 70B (10-shot) 2,249 175 152 27 564 631 139 GPT-4o-mini (10-shot) 1,843 168 113 26 1,017 343 51 Qwen 2.5 72B (5-shot) 2,146 301 148 36 536 987 110 Qwen 2.5 72B (10-shot) 2,098 272 148 36 613 929 92 Llama 3.1 8B (5-shot) 1,663 216 133 34 1,121 1,066 1,309 Llama 3.1 8B (10-shot) 1,171 110 75 18 1,793 582 2,712
+
+Inspection of these instances reveals four recurring er-ror mechanisms—spanning both annotation-guideline mis-matches and genuine linguistic or decoding failures :1) Honorific and Title Boundary Mismatch (Guideline Underspecification) : Generative LLMs frequently in-clude professional titles and honorific prefixes in person spans (e.g., extracting  
+
+> डा. साह
+
+[Dr. Shah] instead of the EverestNER gold root 
+
+> साह
+
+). Importantly, excluding hon-orifics is a corpus-specific annotation convention rather than a universal linguistic rule. Because our minimal prompts did not encode explicit EverestNER boundary guidelines, this pattern reflects annotation-schema un-derspecification in few-shot prompting, whereas super-vised encoders directly internalize the corpus convention from 9,693 labeled training sentences via token-level cross-entropy loss. 2) Inflectional Clitic Bleeding : In Nepali’s agglutinative syntax, bound postpositions and plural particles attach to nominal stems. Without explicit boundary rules, generative models occasionally absorb adjacent clitics such as  
+
+> हरू
+
+[-haru, plural] or  
+
+> ले
+
+[-le, ergative] into entity strings, causing boundary shifts or span projection mismatches. Supervised encoders learn to classify clitic tokens separately as OUTSIDE ( O). 3) Contextual Polysemy Disambiguation : In Sent. 67,  
+
+> काɥन्तपुर
+
+refers to the national daily broadsheet pub-lishing organization (Kantipur Publications ). While XLM-RoBERTa leverages the following contextual noun phrase (  
+
+> काप्र धानसȥादक
+
+[Editor-in-Chief of]) to correctly predict ORGANIZATION, generative LLMs default to its geographic prior as a LOCATION—a genuine semantic disambiguation error reflected in the 113–152 exact-span type confusions in Table V. 4) Autoregressive Repetition Degeneration : In smaller open-weight models (Llama 3.1 8B), vocabulary frag-mentation in Devanagari triggered severe repetition loops during the 5-shot evaluation (Sent. 17, logged under the gateway’s 16,384-token default limit prior to enforcing the 250-token cap), generating repetitive sub-word phrases for 448.3 seconds and 16,384 tokens until exhausting the default generation cap—a failure mode that directly motivated adding the max_tokens = 250 
+
+cap in 10-shot runs and the final pipeline. In contrast, discriminative encoders execute a deterministic non-autoregressive spatial forward pass ( ∼ 3.7 ms/sentence batched on GPU), completely bypassing decoding de-generation. 
+
+D. Limitations  
+
+> •
+
+Domain Specificity and Sequence Window : Everest-NER consists predominantly of formal news text, and encoder baselines used a 256-subword sequence win-dow (truncating only 0.05% of test sentences for XLM-RoBERTa and 0.14% for mBERT/DistilBERT, with trun-cated tail tokens scored as O); evaluating informal social media text and Nepali-specific pretrained encoders (e.g., NepBERTa) remain important extensions.  
+
+> •
+
+API Routing and Latency Reproducibility : Gen-erative APIs undergo backend updates and dynamic multi-provider load-balancing on OpenRouter, introduc-ing time-of-day wall-clock latency variance across runs.  
+
+> •
+
+Source-Corpus Duplication and Split Scope : Because the 70/15/15 split was constructed from the 13,848-sentence training release without prior deduplication, 41 test sentences (1.97%, 84 entities) appear verbatim in the training split due to pre-existing duplicates in the raw corpus. Re-evaluating on a deduplicated split and on the separate 1,950-sentence official EverestNER test file remains an important next step for external comparability.  
+
+> •
+
+Prompting, Annotation Guidelines, and Exemplar Se-lection : While we benchmarked minimal uniform-random 0-shot, 5-shot, and 10-shot single-turn prompts, encoding explicit EverestNER boundary guidelines (e.g., honorific and clitic exclusion rules), multi-turn chat formatting, TABLE VI QUALITATIVE ERROR ANALYSIS: GROUND TRUTH VS. FINE-TUNED XLM-ROBERTA AND GENERATIVE LLM PREDICTIONS ON EVERESTNER TEST SENTENCES. 
+
+Test Sentence Excerpt Gold Annotation XLM-RoBERTa (Fine-tuned) Generative LLM Prediction 
+
+> ... ’ डा. साह ले भने , ‘त् यस बाहेक ...
+
+(Sent. 45)  
+
+> साह
+
+(Shah )[PERSON]  
+
+> साह
+
+(Shah )[PERSON]  
+
+> डा. साह
+
+(Dr. Shah ) [PERSON] 
+
+(Llama 3.3 70B: Honorific title over-inclusion) 
+
+> ... आयोगका पूवर्उपाध्यक्ष हरू गोɟवन्दराज पोखरेल र ...
+
+(Sent. 119) 
+
+> गोɟवन्दराज पोखरेल
+
+[PERSON] 
+
+> गोɟवन्दराज पोखरेल
+
+[PERSON]  
+
+> हरू गोɟवन्दराज पोखरेल
+
+[PERSON] 
+
+(Llama 3.3 70B: Plural clitic 
+
+-haru absorption) 
+
+> ... काɥन्तपुर काप्र धानसȥादक नारायण वाग्ले ।
+
+(Sent. 67)  
+
+> काɥन्तपुर
+
+(Kantipur )[ORGANIZATION]  
+
+> काɥन्तपुर
+
+(Kantipur )[ORGANIZATION]  
+
+> काɥन्तपुर
+
+(Kantipur ) [LOCATION] 
+
+(Llama 3.3 70B: Contextual polysemy error) 
+
+> आजत् यो मयार्दा भत्काउन वामदेव अग्रसर छन् ।
+
+(Sent. 17)  
+
+> आज
+
+[DATE],  
+
+> वामदेव
+
+[PERSON]  
+
+> आज
+
+[DATE],  
+
+> वामदेव
+
+[PERSON]  
+
+> वामदेव
+
+(Bamdev ) [PERSON] + 
+
+16,384 repetitive tokens (Llama 3.1 8B, 5-shot uncapped run: Degenerative repetition loop) 
+
+entity-balanced exemplar curation [16], or parameter-efficient LLM fine-tuning (QLoRA) could substantially narrow the boundary and paradigm gap. 
+
+E. Ethical Considerations 
+
+This study relies exclusively on the publicly available Ever-estNER benchmark [1], which consists of published Nepali news articles; no new human-subjects data was collected and no private personally identifiable information was accessed. Generative LLMs (Llama 3.3 70B, Qwen 2.5 72B, GPT-4o-mini, and Llama 3.1 8B) were queried via the OpenRouter commercial API gateway using only this public benchmark text. Because NER models trained on formal news corpora can inherit reporting and representation biases and may underper-form on regional Nepali dialects or informal social media text, downstream deployments should be audited on target-domain data before production use. VI. CONCLUSION Under the rigorous experimental conditions evaluated on the EverestNER benchmark test partition ( N = 2,078 sentences, 3,167 entities), lightweight fine-tuned discriminative encoders substantially outperform massive generative LLM prompting. XLM-RoBERTa-base achieves the highest strict F1-score of 
+
+90.01% ± 1.09% among all models evaluated in this study with only 17.9 minutes of training on a single commodity GPU, outperforming the strongest generative model (Llama 3.3 70B, 5-shot) by 21.00 percentage points . Even compact distilled encoders like DistilBERT (135M) outperform 70B-parameter models by nearly 12 points while operating at orders of magnitude faster inference latencies and zero recurring API costs. 
+
+a) Deployment Recommendations: For production Nepali NLP pipelines requiring high boundary precision and low latency, task-specific fine-tuning of multilingual encoders remains the most effective, reliable, and cost-efficient strategy. Generative few-shot prompting is suitable primarily for rapid prototyping or exploratory data annotation where training infrastructure is unavailable. REPRODUCIBILITY STATEMENT AND ARTIFACT AVAILABILITY To guarantee full experimental reproducibility across both fine-tuned encoders and generative API runs, all technical specifications are formalized below:  
+
+> •
+
+Random Seeds and Determinism : A global seed of 42 is enforced across Python’s random ,NumPy, PyTorch CPU/CUDA, and backend cuDNN/cuBLAS flags (cudnn.deterministic=True ,
+
+cudnn.benchmark=False , PYTHONHASHSEED=42 ,
+
+CUBLAS_WORKSPACE_CONFIG=:4096:8 ).  
+
+> •
+
+Dataset Partitioning : Experiments evaluate the Ever-estNER corpus [1]. Because the official release lacks a validation split, the 13,848-sentence training corpus (EverestNER-train-bio.txt.original ) is uniformly shuffled with seed 42 ( scripts/split_dataset.py )into 9,693 training sentences, 2,077 validation sen-tences, and a held-out 2,078-sentence test partition (100% instance-level conservation; without pre-split deduplica-tion, 41 test sentences [1.97%] appear verbatim in the training split due to pre-existing duplicates in the raw corpus), distinct from the separate 1,950-sentence official test file.  
+
+> •
+
+API Gateway and Model Identifiers : Generative LLMs were queried via the OpenRouter gateway using model endpoints: meta-llama/llama-3.3-70b-instruct , qwen/qwen-2.5-72b-instruct ,
+
+openai/gpt-4o-mini , and meta-llama/llama-3.1-8b-instruct . Greedy decoding was enforced via temperature = 0. The released evaluation script (scripts/evaluate_llm_apis.py ), Llama 3.1 8B 0-shot, and all 10-shot runs enforce max_tokens = 250 ;earlier 0-shot and 5-shot logs were collected under the gateway’s default completion limit (up to 16,384 tokens) prior to adding the 250-token cap. • Few-Shot Prompting Specification : Prompts instructed the models in a single user message to output a raw JSON array adhering to the schema [{"text": "...", "type": "..."}] . Demonstration exemplars for 5-shot and 10-shot configurations were selected deterministically as the first k sentences of the shuffled training split and held invariant across all queries.  
+
+> •
+
+Hardware and Environment : Encoder models were fine-tuned on a single NVIDIA Tesla T4 GPU (16 GB VRAM) via Google Colab. As logged in 
+
+models/baseline/environment.json , the training environment utilized Python 3.12, PyTorch 2.11 (CUDA 12.8), Hugging Face transformers 5.12, datasets 4.0, 
+
+seqeval 1.2.2, and tiktoken 0.8.0.  
+
+> •
+
+Open Source Repository : Full code, fine-tuning scripts, OpenRouter evaluation pipelines, tokenizer analysis code, and raw per-sentence JSONL prediction logs (N =
+
+2,078) are available at https://github.com/ujjwal-207/ Nepali-Named-Entity-Recognition. REFERENCES 
+
+[1] N. B. Niraula and J. Chapagain, “Named Entity Recognition for Nepali: Data Sets and Algorithms,” in Proc. 35th Int. Florida Artif. Intell. Res. Soc. Conf. (FLAIRS) , vol. 35, May 2022, [Online]. Available: https: //doi.org/10.32473/flairs.v35i.130725 [2] T. B. Brown et al. , “Language Models are Few-Shot Learners,” in 
+
+Advances in Neural Information Processing Systems (NeurIPS) , vol. 33, 2020, pp. 1877–1901. [3] A. Grattafiori et al. , “The Llama 3 Herd of Models,” arXiv:2407.21783, 2024. [Online]. Available: https://arxiv.org/abs/2407.21783 [4] J. Devlin, M.-W. Chang, K. Lee, and K. Toutanova, “BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding,” in 
+
+Proc. 2019 Conf. North Amer. Chapter of the Assoc. for Comput. Linguistics: Human Language Technologies (NAACL-HLT) , 2019, pp. 4171–4186. [5] A. Conneau et al. , “Unsupervised Cross-lingual Representation Learning at Scale,” in Proc. 58th Annu. Meeting of the Assoc. for Comput. Linguistics (ACL) , 2020, pp. 8440–8451. [6] W. Tufa, I. Markov, and P. Vossen, “Unknown Script: Impact of Script on Cross-Lingual Transfer,” in Proc. 2024 Conf. North Amer. Chapter of the Assoc. for Comput. Linguistics: Human Language Technologies (Volume 4: Student Research Workshop) , 2024, pp. 124–129. [7] C. M. Downey, T. Blevins, D. Serai, D. Parikh, and S. Steinert-Threlkeld, “Targeted Multilingual Adaptation for Low-resource Lan-guage Families,” in Findings of the Assoc. for Comput. Linguistics: EMNLP 2024 , 2024, pp. 15647–15663. [8] S. B. Bam and T. B. Shahi, “Named Entity Recognition for Nepali Text Using Support Vector Machines,” Intell. Inf. Manage. , vol. 6, no. 2, pp. 21–29, 2014. [9] A. Dey, A. Paul, and B. S. Purkayastha, “Named Entity Recognition for Nepali language: A Semi Hybrid Approach,” Int. J. Eng. Innov. Technol. (IJEIT) , vol. 3, no. 8, pp. 21–25, 2014. [10] S. Timilsina, M. Gautam, and B. Bhattarai, “NepBERTa: Nepali Lan-guage Model Trained in a Large Corpus,” in Proc. 2nd Conf. Asia-Pacific Chapter of the Assoc. for Comput. Linguistics and the 12th Int. Joint Conf. on Natural Language Processing (AACL-IJCNLP) , 2022, pp. 273– 284. [11] U. Maskey, M. Bhatta, S. Bhatta, S. Dhungel, and B. K. Bal, “Nepali Encoder Transformers: An Analysis of Auto Encoding Transformer Language Models for Nepali Text Classification,” in Proc. 1st Annu. Meeting of the ELRA/ISCA Special Interest Group on Under-Resourced Languages (SIGUL @ LREC) , 2022, pp. 106–111. [12] B. Subedi, S. Regmi, B. K. Bal, and P. Acharya, “Exploring the Potential of Large Language Models (LLMs) for Low-resource Languages: A Study on Named-Entity Recognition (NER) and Part-Of-Speech (POS) Tagging for Nepali Language,” in Proc. 2024 Joint Int. Conf. on Com-put. Linguistics, Language Resources and Evaluation (LREC-COLING) ,2024, pp. 6974–6979. [13] P. Thapa, J. Nyachhyon, M. Sharma, and B. K. Bal, “Development of Pre-Trained Transformer-based Models for the Nepali Language,” in 
+
+Proc. 1st Workshop on Challenges in Processing South Asian Languages (CHiPSAL) , Jan. 2025, pp. 9–16. [14] Meta AI, “Introducing Meta Llama 3,” Meta AI Tech. Release, Apr. 2024. [Online]. Available: https://ai.meta.com/blog/meta-llama-3/ [15] Qwen Team, “Qwen2.5 Technical Report,” arXiv preprint arXiv:2412.15115 , 2024. [Online]. Available: https://arxiv.org/abs/ 2412.15115 [16] D. Yadav, S. Suravee, S. Kemnitz, T. Strauss, and K. Yordanova, “Prompt Engineering for Nepali NER: Leveraging Hindi-Capable LLMs for Low-Resource Languages,” in Proc. 15th Int. Conf. on Recent Advances in Natural Language Processing (RANLP) , Sep. 2025, pp. 1364–1373. [17] S. Doddapaneni et al. , “Towards Leaving No Indic Language Be-hind: Building Monolingual Corpora, Benchmark and Models for Indic Languages,” in Proc. 61st Annu. Meeting of the Assoc. for Comput. Linguistics (ACL) , 2023, pp. 12402–12426. [18] A. Mhaske, H. Kedia, S. Doddapaneni, M. M. Khapra, P. Kumar, R. Murthy, and A. Kunchukuttan, “Naamapadam: A Large-Scale Named Entity Annotated Data for Indic Languages,” in Proc. 61st Annu. Meeting of the Assoc. for Comput. Linguistics (ACL) , 2023, pp. 10441–10456. [19] A. Petrov, E. La Malfa, P. H. S. Torr, and A. Bibi, “Language Model Tokenizers Introduce Unfairness Between Languages,” in Advances in Neural Information Processing Systems (NeurIPS) , vol. 36, 2023, pp. 36963–36990. [20] H. Adibhatla, P. Baswani, and M. Shrivastava, “Fine-grained Contract NER using instruction based model,” in Proc. 37th Pacific Asia Conf. on Language, Information and Computation (PACLIC) , Dec. 2023, pp. 889–902. [Online]. Available: https://aclanthology.org/2023.paclic-1.89/ [21] H. Zeghidi and L. Moncla, “Evaluating Named Entity Recognition Using Few-Shot Prompting with Large Language Models,” arXiv preprint arXiv:2408.15796 , 2024. [22] V. Sanh, L. Debut, J. Chaumond, and T. Wolf, “DistilBERT, a distilled version of BERT: smaller, faster, cheaper and lighter,” in Proc. 5th Workshop on Energy Efficient Machine Learning and Cognitive Com-puting (EMC2 @ NeurIPS) , 2019. [Online]. Available: https://arxiv.org/ abs/1910.01108 [23] OpenAI et al. , “GPT-4o System Card,” arXiv preprint arXiv:2410.21276 ,Oct. 2024. [Online]. Available: https://arxiv.org/abs/2410.21276 [24] H. Nakayama, “seqeval: A Python framework for sequence labeling evaluation,” 2018. [Online]. Available: https://github.com/chakki-works/ seqeval [25] P. Koehn, “Statistical Significance Tests for Machine Translation Evalu-ation,” in Proc. 2004 Conf. on Empirical Methods in Natural Language Processing (EMNLP) , 2004, pp. 388–395. [26] T. Berg-Kirkpatrick, D. Burkett, and D. Klein, “An Empirical Investi-gation of Statistical Significance in NLP,” in Proc. 2012 Joint Conf. on Empirical Methods in Natural Language Processing and Comput. Natural Language Learning (EMNLP-CoNLL) , 2012, pp. 995–1005.

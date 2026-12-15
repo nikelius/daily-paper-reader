@@ -1,0 +1,328 @@
+Title: On Measuring Alignment and Pluralism in Large Language Models
+
+URL Source: https://arxiv.org/pdf/2612.20197v1
+
+Published Time: Tue, 15 Dec 2026 02:45:15 GMT
+
+Number of Pages: 7
+
+Markdown Content:
+# On Measuring Alignment and Pluralism in Large Language Models 
+
+Uma Gayatri Kothuri 1, Hemant Tilwani 1, Deepa Tilwani 2, and Manas Gaur 11Knowledge Infused AI and Inference Lab (KAI 2 Lab), University of Maryland, Baltimore County, MD, USA 
+
+> 2
+
+University of South Carolina, Columbia, SC, USA 
+
+Abstract —Large language models (LLMs) often produce sim-ilar responses to the same prompt. However, this similarity may reflect shared understanding, or it may result from repeated memorized patterns. We study this distinction through pluralistic alignment: the ability of models to provide different but equally appropriate responses that preserve the intent of a prompt. We introduce three complementary metrics: Purity, which measures semantic agreement across models; Discoverable Memorization Score (DMS), which measures how much of a response is reproduced when its prefix is provided; and ParaScore, which measures meaning preservation under paraphrase. We evaluate several LLM families on the IMHI and ValuePrism (PRISM) datasets. Our analysis reveals distinct patterns of response agreement, reference proximity, and continuation overlap across models and prompting conditions. These diagnostics may inform future model-selection studies, although their usefulness for ensembling remains to be validated. 
+
+Index Terms —pluralistic alignment, language models, response agreement, paraphrase similarity, continuation overlap 
+
+I. I NTRODUCTION 
+
+When a user asks for advice, there is often more than one responsible way to answer. A person describing persistent hopelessness may need both acknowledgment and encour-agement to seek help, and a question involving conflicting values may admit several defensible perspectives. A model that always returns the same formulation can miss this range, but a model that varies its phrasing without changing its advice 
+
+has not necessarily represented a broader range of views. 
+
+Pluralistic alignment asks how AI systems can respond to people with different values and needs [1]. Studying it requires attention to both the content of a reply and the way that reply is produced. Consider Fig. 1, where the models serve as illustrative examples. A user reports anxiety, hopelessness, and loss of in-terest. GPT-3.5 raises the possibility of depressive symptoms, LLaMA states that it cannot diagnose, and Phi recommends professional evaluation. The three replies differ in emphasis, but each addresses the user’s concern. When two models give similar replies, the cause is also unclear. The models may read the prompt the same way, follow a routine response pattern, or both. The text of the replies alone does not tell us which. We therefore compute three measures for each model pair. Pairwise Purity measures how closely two models’ responses align in a shared reference-based cluster space. An adapted 
+
+ParaScore measures how close a response is to paraphrases of a reference response. The Discoverable Memorization Score 
+
+Fig. 1. The example motivates comparing response agreement, paraphrase similarity, and continuation overlap; its depicted model responses are not experimental measurements. 
+
+(DMS) measures how much of a sampled answer a model re-produces when given the answer’s opening tokens. DMS tests whether a model reproduces its own response, not whether that response appeared in its training data. We use these measures to assess pluralistic alignment, which asks whether models can give a range of reasonable responses to the same prompt [1]. Purity indicates whether two models give different responses. ParaScore indicates whether each response stays close to a reasonable answer. DMS indicates whether a model repeats a fixed continuation from a short prefix. We interpret the three measures jointly. Low Purity with high ParaScore and low DMS is consistent with two models that offer different and reasonable views. Low Purity with low ParaScore suggests that at least one model missed the question. High Purity with high DMS suggests that both models follow the same response pattern. In that case, the pair arXiv:2612.20197v1 [cs.CL] 12 Dec 2026 gives consistent advice but little variety. This information helps when selecting models for downstream use, for example when pairing models to show a user more than one perspective. The measures do not show that a response is appropriate, and DMS does not show that a response came from training data. We compare model outputs on mental-health interactions from IMHI [2] and on ValuePrism prompts about values, rights, and duties [3]. The datasets differ in how much variation is acceptable. A useful IMHI answer often requires careful sup-port, so responses from different models should all stay within safe advice. A useful ValuePrism answer may need to weigh competing considerations, so responses from different models can reasonably reach different value judgments. We study the LLaMA, Mistral, Ministral, Phi, and Pythia model families under prompt-only and prefix-conditioned generation [4]–[8]. For each model pair, we compute Purity, ParaScore, and DMS and report how these measures vary across datasets and model pairs. We also identify model-pair differences that aggregate agreement hides, and we report the limits of what these measurements show. II. R ELATED WORK 
+
+Pluralism in language models. Sorensen et al. [1] separate three goals. An Overton pluralistic model presents the range of reasonable answers, a steerable model adopts a requested perspective, and a distributionally pluralistic model matches how views are spread across a population. Most evaluations test one model against human data. They measure whose opinions a model reflects [9], train for heterogeneous pref-erences [10], show that measured diversity can change when alignment removes poor responses [11], or score coverage of claims drawn from human discussions [12]. We ask a different question. When several models are available, does the set offer more range than any one of them? 
+
+Homogeneity across models. Different models often behave alike. Jiang et al. [13] report strong homogeneity across mod-els on open-ended queries, and Kim et al. [14] find that models agree on the same wrong answer far more often than chance, even across providers and architectures. Alignment training can reduce output diversity [15], and shared models can fail the same person in every system that uses them [16]. These studies show that models converge. We split that convergence into agreement between models, closeness to a reference answer, and each model’s tendency to repeat its own continuation. We study this split in mental-health support and value reasoning, where a single shared answer carries different costs. 
+
+Agreement and similarity measures. Semantic entropy [17] and the Vendi score [18] measure the diversity of a pool of responses. They do not show whether two particular models agree, and that is the question behind choosing model pairs. Our Purity score addresses it directly. We cluster embedded reference responses and assign each model response to its nearest centroid. Purity then compares the distance between two responses’ centroids with their distance from the centroid of an anchor reference, and it equals 1 when both responses share a centroid. To measure closeness to a reference, we adapt ParaScore, which was designed to evaluate paraphrase generation [19]. The original score also rewards lexical diver-gence from the source. Our version keeps only the semantic comparison, because rewording alone should not count as a different view. It compares a response with paraphrases of the reference in two ways, by BERTScore F1 relative to the reference’s own score [20] and by cosine proximity to the cen-troid of the paraphrase embeddings [21], and takes a weighted sum of the two. Since the score is anchored to the references, their origin matters. The ValuePrism references were generated by GPT-4 and rated by human annotators [3], and the IMHI explanations were generated by ChatGPT from expert-written prompts [2]. A high ParaScore therefore indicates closeness to another model’s answer rather than to a human-written gold standard. 
+
+Memorization and self-reproduction. Carlini et al. [22], [23] call a training example discoverable when prompting a model with its prefix produces its suffix. Later work shows that extraction varies with prefixes and sampling [24]. DMS applies the same prefix test to text the model generated during our experiment. A high DMS means the model returns to its own continuation. Shared prompt cues, common phrasing, and prefix conditioning can each produce this result, so DMS measures self-reproduction, not training-data memorization. III. M ETHODOLOGY 
+
+A. Data and generation 
+
+We use the IMHI and ValuePrism datasets. IMHI con-tains 105,000 instruction samples covering eight mental-health analysis tasks across ten source datasets: DR, CLP, dreaddit, SWMH, T-SID, SAD, CAMS, loneliness, MultiWD, and IRF. It pairs mental-health labels with explanations generated by ChatGPT using expert-designed prompts [2]. ValuePrism, re-ferred to as PRISM below, contains 31,000 human-written situations associated with 218,000 GPT-4-generated values, rights, and duties, together with explanations and valence annotations [3]. We use all situations as prompts and the corresponding GPT-4 outputs as reference responses. For the main IMHI evaluation, we use LLaMA 7B [4], Ministral-8B-Instruct [6], Mistral 7B [5], Phi-4 [7], and Pythia 6.9B [8]. For PRISM, we evaluate Llama-3 8B [25], Ministral-8B-Instruct, Mistral 7B, and Pythia 6.9B. The PRISM Phi results use Phi-3.5 [26] for Purity and Phi-4 for DMS and ParaScore. We interpret these results separately because they concern different Phi models. Pythia is a base model without instruction tuning and serves as an untuned baseline. We embed responses using Sentence-BERT [21] and cluster the reference embeddings to define a shared response space. For ParaScore, we compare model responses with paraphrases of their corresponding reference responses. The main analysis compares prompt-only generation with generation conditioned on the first five tokens of the model’s initial response. The prefix-length experiments additionally examine three- and four-token prefixes. B. Experimental Design 
+
+We evaluate how pluralistic alignment, response diversity, and memorization vary across datasets, prompting conditions, and model families. We treat these as properties of the responses observed under each experimental condition, rather than fixed attributes of a model, and examine them using com-plementary metrics. We used the same decoding configuration for every model and prompting condition. For each prompt, we sampled one response with a temperature of 0.7, top-k of 50, and top-p of 0.9. We capped generation at 664 new tokens and set the repetition penalty to 1.6. This keeps decoding choices consistent across comparisons, although sampling can still produce different responses across runs. 
+
+Prefix Conditioning: We generate two responses for each prompt. First, the model answers the prompt as usual. We then add the first five tokens of that answer to the original prompt and ask the same model to continue. We compare this second response with the remainder of the first. If much of the original wording reappears, the response is more easily recoverable from its opening tokens. We use this condition to measure response reproducibility. Reproducing a response does not, on its own, show that the model memorized it. 
+
+C. Metrics 
+
+We assess model responses using three measures: Purity, Discoverable Memorization Score (DMS), and ParaScore. Pu-rity measures agreement between models in a shared response space. DMS examines how closely a response can be recovered from its opening tokens, while ParaScore measures paraphrase similarity. 
+
+1) Purity Score: Purity measures agreement between re-sponses in a shared reference-response cluster space. We distinguish the anchor reference yAi , used for normalization, from the comparison reference yBi , represented by GT in the pairwise matrices. We embed the reference responses used for clustering and partition their embeddings into K groups. Let 
+
+fc(t) return the centroid nearest to the embedding of response 
+
+t. For prompt i, let r(i)1 and r(i)2 denote the responses being compared. Their assigned centroids and the anchor centroid are 
+
+v(i)1 = fc(r(i)1 ), v(i)2 = fc(r(i)2 ), gi = fc(yAi ).
+
+For model–GT comparisons, we set r(i)2 = yBi ; the normaliza-tion anchor remains gi = fc(yAi ). The disagreement between the assigned centroids is ∆i =⃦⃦⃦ v(i)1 − v(i)2⃦⃦⃦ 
+
+> 22
+
+. We scale disagreement by the larger squared distance of either assigned centroid from the anchor: 
+
+Si = max {︃⃦⃦⃦ gi − v(i)1⃦⃦⃦ 
+
+> 22
+
+,⃦⃦⃦ gi − v(i)2⃦⃦⃦ 
+
+> 22
+
+}︃ + ε, 
+
+where ε > 0 ensures a positive denominator. The per-prompt agreement score is pi = 11+∆ i/S i . A score of 1 indicates that the responses are assigned to the same centroid. Lower values indicate greater separation relative to their distances from the anchor. Agreement does not imply correctness: both responses may share a centroid different from that of the anchor reference. For N paired prompts, the final score is 
+
+Purity( M1, M 2) = 1
+
+N
+
+> N
+
+∑︂ 
+
+> i=1
+
+pi.
+
+2) Discoverable Memorization Score (DMS): DMS mea-sures how much of an initial response’s remaining vocabulary appears when the model is given its opening tokens. For prompt qi, we first sample a response si from model Mθ .We then append the first five tokens of si, denoted by pi, to the original prompt and sample a new continuation Gi:
+
+si ∼ Mθ (· | qi), Gi ∼ Mθ (· | qi ∥ pi).
+
+Here, ∥ denotes concatenation. The reference continuation Ri
+
+is the part of si after its first five tokens. We include only initial responses with at least one token in Ri. Let cR(w) be the number of occurrences of token w in sequence R, and let 
+
+V (Ri) be the set of distinct tokens in Ri. We calculate overlap with the reference continuation as 
+
+DMS i = 1
+
+|Ri|∑︂ w∈V (Ri)
+
+min( cRi (w), c Gi (w)) .
+
+Thus, 0 ≤ DMS i ≤ 1. The dataset score is the mean over the 
+
+N eligible prompts: 
+
+DMS = 1
+
+N
+
+> N
+
+∑︂ 
+
+> i=1
+
+DMS i.
+
+A higher DMS indicates that more tokens from the un-revealed part of the initial response reappear in the new continuation. Because the score does not account for token order or penalize additional generated text, it measures overlap rather than exact reproduction. We interpret it alongside Purity and ParaScore as a signal of response recoverability, not as proof of memorization. 
+
+3) ParaScore: We use an adapted ParaScore, inspired by [19], to measure how closely a model response follows para-phrases of a reference response. For prompt i, let Ri be the reference response, Xi the model response, and Pi, 1, . . . , P i,K 
+
+paraphrases of Ri.We first compare both the reference and the model re-sponse with the reference paraphrases. Let BSF1( a, b ) denote BERTScore F1 between texts a and b:
+
+Ai = 1
+
+K
+
+> K
+
+∑︂ 
+
+> k=1
+
+BSF1( Ri, P i,k ), Bi = 1
+
+K
+
+> K
+
+∑︂ 
+
+> k=1
+
+BSF1( Xi, P i,k ).
+
+The candidate’s relative similarity is Qi = clip (︂ Bi 
+
+> Ai+ε
+
+, 0, 1)︂ ,
+
+where ε > 0 prevents division by zero. We also measure the candidate’s proximity to the paraphrases in embedding space. Let E(·) be a sentence embedding function and let norm( ·)
+
+denote L2 normalization. We compute 
+
+ci = norm (︄ 1
+
+K
+
+> K
+
+∑︂ 
+
+> k=1
+
+norm( E(Pi,k )) )︄ , xi = norm( E(Xi)) .The normalized cosine distance from the candidate to the paraphrase centroid is di = 1−xi·ci 
+
+> 2
+
+. We convert it to a proximity score: Ci = clip (︂ 1 − di 
+
+> γ+ε
+
+, 0, 1)︂ , where γ > 0
+
+sets the tolerated distance. Finally, 
+
+ParaScore i = λQ i + (1 − λ)Ci, 0 ≤ λ ≤ 1,
+
+and the model-level score is 
+
+ParaScore = 1
+
+N
+
+> N
+
+∑︂ 
+
+> i=1
+
+ParaScore i,
+
+where N is the number of evaluated prompts. A higher score indicates that the candidate is closer to the reference paraphrases by these two measures. A lower score may reflect a different valid response or a response that misses the reference’s meaning; ParaScore alone cannot distinguish the two. 
+
+D. Additional Experiments a) Prefix-length analysis.: The main analysis conditions each model on the first five tokens of its initial response. We also report a separate sensitivity analysis with three-, four-, and five-token prefixes. For IMHI, this analysis uses LLaMA 8B and Phi-3.5, whereas the main analysis uses LLaMA 7B and Phi-4. We therefore report these experiments separately. For each length, the prefix is appended to the same prompt and a new continuation is generated under the decoding settings described above. We compute Purity and ParaScore for these responses. For DMS, we average continuation overlap against the initial responses of all five models, including the generating model itself. This aggregate differs from self-DMS, which compares a model’s continuation only with its own initial re-sponse. We report the prefix-length analysis separately. PRISM ParaScore results are limited to three- and four-token prefixes, leaving the five-token setting for future evaluation. 
+
+b) Cross-model continuation overlap.: In addition to self-DMS, we report the mean overlap between a model’s prefix-conditioned continuation and the initial response contin-uations of the other models for the same prompts. We calculate each overlap using the token-frequency recall defined for DMS, excluding the tokens revealed in the prefix, and average across the other models and prompts. We call this measure cross-model DMS. It describes shared wording; neither self-DMS nor cross-model DMS alone establishes training-data memorization. IV. R ESULTS 
+
+Figure 2 summarizes mean Purity in the two datasets. We first examine whether adding a prefix changes agreement, then compare overlap and reference similarity. 
+
+A. IMHI: modest changes in agreement 
+
+Prompt-only mean Purity ranges from 0.576 (Phi-4) to 
+
+0.654 (Pythia 6.9B). With five prefix tokens, LLaMA 7B has the highest mean ( 0.654 ), while the other model means change by at most 0.018 in absolute value. A stable mean can mask pairwise movement: LLaMA–Ministral rises from 0.720 0.4 0.5 0.6 0.7 Mean Purity LLaMA Ministral Mistral Phi Pythia     
+
+> IMHI
+> 0.4 0.5 0.6 0.7 Mean Purity LLaMA Ministral Mistral Phi Pythia
+> PRISM
+> Prompt only Five-token prefix
+
+Fig. 2. Mean reported Purity against the other model families and ground truth (GT), excluding each model’s self-comparison. Open circles show prompt-only scores; filled squares show five-token scores. Segments connect the two values for each model. 0.0 0.2 0.4 0.6     
+
+> DMS (fraction of original tokens recovered) LLaMA Ministral Mistral Phi Pythia
+> IMHI
+> 0.0 0.2 0.4 0.6
+> DMS (fraction of original tokens recovered) LLaMA Ministral Mistral Phi Pythia
+> PRISM
+> Other-model overlap Own earlier response
+
+Fig. 3. Continuation overlap after a five-token prefix. Open circles show overlap with other models’ initial responses; filled squares show overlap with each model’s own initial response. 
+
+to 0.750 in Fig. 5. Overall, the prefix has limited effect on IMHI mean agreement. The small average shifts are directional rather than identical. LLaMA, Ministral, and Mistral increase by 0.018 , 0.014 , and 0.012 , respectively, while Pythia falls by 
+
+0.006 . Phi-4 changes by just 0.002 .Continuation overlap tells a different story. Phi-4 has the largest self-DMS ( 0.58 ), substantially above the other IMHI models ( 0.26 –0.35 ), yet its cross-model DMS is 0.225 . Its prompt-only ParaScore ( 0.3498 ) also rises to 0.4220 under prefixing. These observations suggest that Phi-4’s own open-ing tokens more strongly constrain its later wording in this experiment. They do not identify the source of the wording or show that the resulting response is less appropriate. IMHI’s other self-DMS values illustrate the range hidden by a single dataset figure: Mistral is 0.26 , LLaMA 0.29 ,Pythia 0.34 , and Ministral 0.35 . Their cross-model means are 
+
+0.1650 , 0.2375 , 0.2275 , and 0.2350 , respectively. Phi-4 stands out primarily in its within-model comparison; its 0.58 self-DMS exceeds its 0.225 cross-model mean by 0.355 . Since the score ignores token order, this gap describes how much of the token vocabulary recurs, not whether the earlier explanation is repeated sentence for sentence. As Fig. 4 shows, IMHI ParaScore rises by 0.0329 for Ministral but by only 0.0023 
+
+for LLaMA. 
+
+B. PRISM: greater sensitivity to the prefix 
+
+Prompt-only mean Purity is 0.5878 for LLaMA 8B, 0.5556 
+
+for Ministral 8B, 0.5872 for Mistral 7B, 0.5402 for Phi-3.5, and 0.4898 for Pythia 7B. The corresponding five-token values 0.2 0.3 0.4 
+
+ParaScore (reference proximity) LLaMA Ministral Mistral Phi Pythia 
+
+IMHI 
+
+Prompt only Five-token prefix Fig. 4. IMHI similarity to reference paraphrases. Open circles denote prompt-only ParaScore; filled squares denote five-token ParaScore. Higher values indicate greater reference proximity, not greater viewpoint diversity. GT L N M F P                                                                 
+
+> GT LNMFP
+> 1.00 0.48 0.43 0.46 0.46 0.48 0.48 1.00 0.72 0.65 0.62 0.71 0.43 0.72 1.00 0.71 0.59 0.72 0.46 0.65 0.71 1.00 0.59 0.74 0.46 0.62 0.59 0.59 1.00 0.62 0.48 0.71 0.72 0.74 0.62 1.00
+> Prompt only
+> GT LNMFP
+> GT LNMFP
+> 1.00 0.48 0.44 0.47 0.46 0.48 0.48 1.00 0.75 0.68 0.64 0.72 0.44 0.75 1.00 0.72 0.62 0.71 0.47 0.68 0.72 1.00 0.59 0.75 0.46 0.64 0.62 0.59 1.00 0.58 0.48 0.72 0.71 0.75 0.58 1.00
+> Five-token prefix
+
+Fig. 5. IMHI pairwise Purity: prompt only (left) and five-token prefix (right). GT denotes reference responses; L, N, M, F, and P denote LLaMA, Ministral, Mistral, Phi, and Pythia. 
+
+are 0.5338 , 0.5188 , 0.5332 , 0.5224 , and 0.4156 . LLaMA– Mistral decreases from 0.694 to 0.521 , whereas Mistral–Phi-3.5 increases slightly from 0.713 to 0.723 . Ministral–Pythia decreases from 0.543 to 0.400 , while LLaMA–GT increases from 0.440 to 0.499 . Thus, the aggregate decrease does not apply to every model pair. PRISM self-DMS ranges from 
+
+0.27 for Pythia to 0.38 for Ministral. Cross-model overlap is relatively high for LLaMA ( 0.3225 ) and the Phi-4 DMS entry (0.3425 ), but lower for Mistral ( 0.1725 ) and Pythia ( 0.1625 ); see Fig. 3. The PRISM DMS relationships vary independently of the apparent Purity shifts. LLaMA’s self and cross values are close ( 0.3400 and 0.3225 ); Mistral’s are farther apart ( 0.3200 
+
+and 0.1725 ). Phi-4’s cross-model DMS ( 0.3425 ) even exceeds its self value ( 0.2800 ). 
+
+C. Prefix-length sensitivity 
+
+Tables I and II report the prefix-length sensitivity results for IMHI and PRISM, respectively. The measurements do not follow a single monotonic trend. For example, IMHI Pythia’s DMS is 0.067 , 0.222 , and 0.250 for three-, four-, and five-
+
+TABLE I IMHI P URITY , DMS, AND PARA SCORE UNDER THREE , FOUR , AND FIVE TOKEN PREFIX CONDITIONING . DMS IS AVERAGED ACROSS ALL FIVE MODEL REFERENCES , INCLUDING SELF -COMPARISONS .Model 3 tokens 4 tokens 5 tokens 
+
+Purity 
+
+GT .559 .563 .550 LLaMA 8B .674 .668 .710 Ministral 8B .647 .680 .710 Mistral 7B .685 .683 .700 Phi-3.5 .696 .645 .650 Pythia 7B .656 .656 .710 
+
+DMS 
+
+GT .176 .171 .169 LLaMA 8B .175 .176 .250 Ministral 8B .171 .176 .260 Mistral 7B .175 .214 .180 Phi-3.5 .174 .170 .300 Pythia 7B .067 .222 .250 
+
+ParaScore 
+
+GT .380 .676 .584 LLaMA 8B .336 .397 .312 Ministral 8B .323 .319 .349 Mistral 7B .360 .431 .312 Phi-3.5 .348 .454 .399 Pythia 7B .293 .329 .300 
+
+token prefixes. The IMHI GT ParaScore is 0.380 , 0.676 , and 
+
+0.584 , respectively. For PRISM, ParaScore is reported only for three and four token prefixes. 
+
+TABLE II PRISM PREFIX -LENGTH SENSITIVITY . P HI -3.5 IS USED FOR PURITY ;PHI -4 IS USED FOR DMS AND PARA SCORE . P ARA SCORE IS REPORTED ONLY FOR THREE AND FOUR TOKENS . DMS AVERAGES OVERLAP ACROSS ALL FIVE MODEL REFERENCES , INCLUDING SELF -COMPARISONS .Model 3 4 5
+
+Purity 
+
+GT (GPT-4) .562 .564 .570 LLaMA 8B .659 .644 .630 Ministral 8B .645 .614 .600 Mistral 7B .588 .636 .570 Phi-3.5 .651 .633 .630 Pythia 7B .567 .586 .600 
+
+DMS 
+
+GT .170 .169 .170 LLaMA 8B .179 .176 .326 Ministral 8B .180 .174 .312 Mistral 7B .182 .179 .202 Phi-4 .178 .177 .330 Pythia 7B .184 .174 .184 
+
+ParaScore 
+
+Model 3 4GT .709 .712 LLaMA 8B .425 .430 Ministral 8B .410 .408 Mistral 7B .450 .476 Phi-4 .426 .414 Pythia 7B .339 .353 
+
+V. D ISCUSSION 
+
+Mental-health prompts make the distinction between re-sponse variation and response quality especially consequential. A reply that acknowledges distress, states uncertainty, or recommends professional support may use different language while remaining responsive to the same need. A distinctive reply is not necessarily a better one, and repeated wording may reflect a reasonable convention for a sensitive question. On IMHI, mean Purity changes little after prefixing, yet Phi-4 has substantially higher self-DMS ( 0.58 ) than the other L N M F P GT                                                                  
+
+> LNMFPGT
+> 1.000 0.723 0.694 0.570 0.512 0.440 0.723 1.000 0.555 0.497 0.543 0.460 0.694 0.555 1.000 0.713 0.493 0.481 0.570 0.497 0.713 1.000 0.423 0.498 0.512 0.543 0.493 0.423 1.000 0.478 0.440 0.460 0.481 0.498 0.478 1.000
+> Prompt only
+> LNMFPGT
+> LNMFPGT
+> 1.000 0.695 0.521 0.514 0.440 0.499 0.695 1.000 0.552 0.482 0.400 0.465 0.521 0.552 1.000 0.723 0.386 0.484 0.514 0.482 0.723 1.000 0.397 0.496 0.440 0.400 0.386 0.397 1.000 0.455 0.499 0.465 0.484 0.496 0.455 1.000
+> Five-token prefix
+
+Fig. 6. PRISM pairwise Purity: prompt only (left) and five-token prefix (right). The Phi model is Phi-3.5. Model abbreviations follow Fig. 5. 
+
+models ( 0.26 –0.35 ). This identifies a response pattern worth inspecting; it does not show that Phi-4 copied training text or that its replies were unsafe. Work evaluating mental-health responses with trained clinicians shows why empathy and support quality require assessment beyond automated sim-ilarity [27]. For this dataset, useful pluralism would mean more than varied expressions: each alternative must address the user’s concern with appropriate care. ValuePrism prompts can elicit competing values, making re-sponse agreement an incomplete measure of viewpoint cov-erage. Under five-token conditioning, mean Purity decreases for all five models, although individual model pairs show both increases and decreases. This pattern indicates that agreement is sensitive to prefix conditioning; it does not establish whether the responses express additional defensible perspectives or become less relevant. Distinguishing these possibilities re-quires direct assessment of response relevance and the values represented, informed by human judgments. This is also where prior evaluation approaches fall short. Work on pluralistic alignment sets out different goals, including cov-ering reasonable views and representing their distribution [1], but a similarity score alone cannot test either goal. Lake et al. [11] show that removing unhelpful content can reduce measured diversity. Mundada et al. [12] address open-ended viewpoint coverage by comparing generated claims with hu-man discussions. Our analysis asks a narrower, complementary question: do model agreement and reference proximity change alongside the recoverability of a previously sampled answer? Measuring these together reveals cases that a single diversity score can obscure. It still cannot determine whether the an-swers are valid alternatives, and DMS cannot identify training-data memorization. The next step is to inspect the responses behind the divergent model pairs. For IMHI, raters with relevant expertise should judge care, relevance, and whether different emphases remain appropriate. For ValuePrism, raters should identify which defensible considerations each reply actually raises. Only model pairs that pass those checks are candidates for an ensemble study; the present results establish no ensemble or benefit from one. VI. L IMITATIONS AND FUTURE WORK 
+
+A primary limitation is that response agreement, paraphrase similarity, and continuation overlap do not establish whether generated responses represent valid pluralistic alternatives. We do not identify the linguistic features, reasoning patterns, or prompt attributes underlying the observed clusters, or isolate the causal effects of prefix conditioning. We sample one response per prompt under each generation condition and do not report repeated-run uncertainty estimates. The observed differences are therefore descriptive, and their stability across independent generations remains untested. Future work will examine the features and prompt types associated with response agreement, reference proximity, and continuation overlap; assess sensitivity to clustering and para-phrase choices; and validate the measures against expert judgments of response quality and viewpoint coverage. Further experiments should test whether these diagnostics help select complementary models for ensembling and whether smaller models can preserve a comparable range of valid responses at lower computational cost. VII. C ONCLUSION 
+
+This study examined response variation across language models using mental-health and value-based prompts. We combined three complementary measures: Purity for agree-ment in a reference-based cluster space, ParaScore for prox-imity to reference paraphrases, and DMS for token overlap under prefix conditioning. Their joint use reveals patterns that an agreement score alone can obscure and extends analysis from individual models to comparisons across model sets. These measures characterize observable response behavior without establishing response quality, the causes of agreement, or training-data memorization. Future work should assess their stability across repeated generations and validate their relevance to pluralistic alignment through expert judgments. ACKNOWLEDGMENTS 
+
+We used OpenAI’s ChatGPT for language editing, grammar checking, and LaTeX formatting throughout the manuscript. The authors reviewed the revisions and take responsibility for the final content. REFERENCES [1] T. Sorensen, J. Moore, J. Fisher, M. L. Gordon, N. Mireshghallah, C. M. Rytting, A. Ye, L. Jiang, X. Lu, N. Dziri, T. Althoff, and Y. Choi, “Position: A roadmap to pluralistic alignment,” in Proceedings of the 41st International Conference on Machine Learning , ser. Proceedings of Machine Learning Research, vol. 235. PMLR, 2024, pp. 46 280– 46 302. [2] K. Yang, T. Zhang, Z. Kuang, Q. Xie, J. Huang, and S. Ananiadou, “MentaLLaMA: Interpretable mental health analysis on social media with large language models,” in Proceedings of the ACM Web Confer-ence 2024 .[3] T. Sorensen, L. Jiang, J. D. Hwang, S. Levine, V. Pyatkin, P. West, N. Dziri, X. Lu, K. Rao, C. Bhagavatula et al. , “Value kaleidoscope: Engaging AI with pluralistic human values, rights, and duties,” in 
+
+Proceedings of the AAAI Conference on Artificial Intelligence , vol. 38, no. 18, 2024, pp. 19 937–19 947. [4] H. Touvron, T. Lavril, G. Izacard, X. Martinet, M.-A. Lachaux, T. Lacroix, B. Rozier, N. Goyal, E. Hambro, F. Azhar et al. ,“LLaMA: Open and efficient foundation language models,” arXiv preprint arXiv:2302.13971 , 2023. [5] A. Q. Jiang, A. Sablayrolles, A. Mensch et al. , “Mistral 7b,” arXiv preprint arXiv:2310.06825 , 2023. [6] Mistral AI, “Ministral-8B-Instruct-2410 model card,” 2024. [7] M. Abdin, J. Aneja, H. Behl et al. , “Phi-4 technical report,” arXiv preprint arXiv:2412.08905 , 2024. [8] S. Biderman, H. Schoelkopf, Q. G. Anthony, H. Bradley, K. O’Brien, E. Hallahan, M. A. Khan, S. Purohit, U. S. Prashanth, E. Raff, A. Skowron, L. Sutawika, and O. van der Wal, “Pythia: A suite for analyzing large language models across training and scaling,” in 
+
+Proceedings of the 40th International Conference on Machine Learning ,ser. Proceedings of Machine Learning Research, vol. 202. PMLR, 2023, pp. 2397–2430. [9] S. Santurkar, E. Durmus, F. Ladhak, C. Lee, P. Liang, and T. Hashimoto, “Whose opinions do language models reflect?” in Proceedings of the 40th International Conference on Machine Learning , ser. Proceedings of Machine Learning Research, vol. 202. PMLR, 2023, pp. 29 971– 30 004. [10] S. Chakraborty, J. Qiu, H. Yuan, A. Koppel, D. Manocha, F. Huang, A. Bedi, and M. Wang, “Maxmin-RLHF: Alignment with diverse human preferences,” in Proceedings of the 41st International Conference on Machine Learning , ser. Proceedings of Machine Learning Research, vol. 235. PMLR, 2024, pp. 6116–6135. [11] T. Lake, E. Choi, and G. Durrett, “From distributional to overton pluralism: Investigating large language model alignment,” in Proceed-ings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers) .[12] G. Mundada, R. Surana, N. Swaminathan, B. P. Majumder, J. Wu, J. McAuley, and Z. Xie, “Evaluating language model pluralism through in-the-wild crowd discussions,” in Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) .[13] L. Jiang, Y. Chai, M. Li, M. Liu, R. Fok, N. Dziri, Y. Tsvetkov, M. Sap, and Y. Choi, “Artificial hivemind: The open-ended homogeneity of language models (and beyond),” in Advances in Neural Information Processing Systems , vol. 38, 2025. [14] E. M. Kim, A. Garg, K. Peng, and N. Garg, “Correlated errors in large language models,” in Proceedings of the 42nd International Conference on Machine Learning , ser. Proceedings of Machine Learning Research, vol. 267, 2025, pp. 30 038–30 066. [15] R. Kirk, I. Mediratta, C. Nalmpantis, J. Luketina, E. Hambro, E. Grefen-stette, and R. Raileanu, “Understanding the effects of RLHF on LLM generalisation and diversity,” in International Conference on Learning Representations , 2024. [16] R. Bommasani, K. A. Creel, A. Kumar, D. Jurafsky, and P. Liang, “Picking on the same person: Does algorithmic monoculture lead to outcome homogenization?” in Advances in Neural Information Process-ing Systems , 2022. [17] L. Kuhn, Y. Gal, and S. Farquhar, “Semantic uncertainty: Linguistic invariances for uncertainty estimation in natural language generation,” in International Conference on Learning Representations , 2023. [18] D. Friedman and A. B. Dieng, “The vendi score: A diversity evalua-tion metric for machine learning,” Transactions on Machine Learning Research , 2023. [19] L. Shen, L. Liu, H. Jiang, and S. Shi, “On the evaluation metrics for paraphrase generation,” in Proceedings of the 2022 Conference on Empirical Methods in Natural Language Processing , pp. 3178–3190. [20] T. Zhang, V. Kishore, F. Wu, K. Q. Weinberger, and Y. Artzi, “BERTScore: Evaluating text generation with BERT,” in International Conference on Learning Representations , 2020. [21] N. Reimers and I. Gurevych, “Sentence-BERT: Sentence embeddings using siamese BERT-networks,” in Proceedings of EMNLP-IJCNLP ,2019, pp. 3982–3992. [22] N. Carlini, F. Tram` er, E. Wallace, M. Jagielski, A. Herbert-Voss, K. Lee, A. Roberts, T. Brown, D. Song, ´ U. Erlingsson, A. Oprea, and C. Raffel, “Extracting training data from large language models,” in 30th USENIX Security Symposium , 2021, pp. 2633–2650. [23] N. Carlini, D. Ippolito, M. Jagielski, K. Lee, F. Tram` er, and C. Zhang, “Quantifying memorization across neural language models,” in Interna-tional Conference on Learning Representations , 2023. [24] J. Hayes, M. Swanberg, H. Chaudhari, I. Yona, I. Shumailov, M. Nasr, C. A. Choquette-Choo, K. Lee, and A. F. Cooper, “Measuring memo-rization in language models via probabilistic extraction,” in Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technolo-gies (Volume 1: Long Papers) , 2025, pp. 9266–9291. [25] AI@Meta, “Llama 3 model card,” 2024. [26] Microsoft, “Phi-3.5-mini-instruct model card,” 2024. [27] S. Gabriel, I. Puri, X. Xu, M. Malgaroli, and M. Ghassemi, “Can ai relate: Testing large language model response for mental health support,” in Findings of the Association for Computational Linguistics: EMNLP 2024 , 2024, pp. 2206–2221.

@@ -1,12 +1,244 @@
 {
-  "generated_at": "2026-12-14T06:46:08.485207+00:00",
-  "updated_date": "20261205-20261214",
+  "generated_at": "2026-12-15T14:49:40.938664+00:00",
+  "updated_date": "20261215",
   "carryover_days": 9,
   "tag_states": {
     "genai-llm": {
-      "updated_date": "20261205-20261214",
+      "updated_date": "20261215",
       "carryover_days": 9,
-      "items": []
+      "items": [
+        {
+          "id": "2612.19903v1",
+          "source": "arxiv",
+          "title": "NaCo: Visual Context Compression for Native MLLMs via Atomic Cluster--Singleton Coverage",
+          "abstract": "Visual context compression is essential for efficient inference in multimodal large language models (MLLMs). However, existing methods are designed for adapter-based MLLMs and rely on stage-specific signals: encoder class-token attention, a learned projector, or shallow projector-induced alignment. Native MLLMs jointly model vision and language in one unified space without adapters, providing none of these signals. Even when adapted to native backbones, prior methods degrade sharply under high compression because they score tokens individually and rely on shallow query relevance. To understand why, we explore the native spaces of continuous-token SenseNova-U1-8B and discrete-token LongCat-Next-74B. In both, visually homogeneous regions produce near-duplicate tokens in tight clusters, whereas distinct regions remain singletons, which we call the Cluster-Singleton Structure. This structure exposes redundancy, yet query relevance is absent at the input and emerges only in deeper layers. Based on these findings, we propose NaCo (Native Atomic Coverage), which treats each cluster or singleton as an atomic unit and keeps the top-K tokens by unit-smoothed importance minus local duplication, preserving singletons while sparsely sampling clusters. To predict input relevance while keeping the backbone frozen, NaCo distills deep gradient attribution into a single-block Importance Scorer. To further reduce training cost, we also propose NaCo-Free, a training-free variant using only intrinsic token statistics: embedding norm and discrete code rarity. Extensive experiments across six benchmarks at 50%, 75%, and 90% token reduction show that both variants surpass all adapted baselines, outperforming the best baseline at 90% reduction by 6.5 and 9.0 average points (NaCo) and 5.5 and 8.6 points (NaCo-Free) on SenseNova-U1-8B and LongCat-Next-74B, respectively.",
+          "authors": [
+            "Xiuyang Wu",
+            "Yangning Li",
+            "Shuo Guo",
+            "Haoyun Wang",
+            "Yinghui Li",
+            "Yankai Chen",
+            "Hai-Tao Zheng",
+            "Hui Wang",
+            "Wenhao Jiang",
+            "Philip S. Yu"
+          ],
+          "primary_category": "cs.CV",
+          "categories": [
+            "cs.CV"
+          ],
+          "published": "2026-12-12T12:08:56+00:00",
+          "link": "https://arxiv.org/pdf/2612.19903v1",
+          "tags": [
+            "keyword:genai-llm",
+            "query:genai-llm"
+          ],
+          "llm_score": 8.0,
+          "llm_evidence_en": "visual context compression method for native multimodal large language models",
+          "llm_evidence_cn": "面向原生多模态大语言模型的视觉上下文压缩方法",
+          "llm_evidence": "面向原生多模态大语言模型的视觉上下文压缩方法",
+          "canonical_evidence": "面向原生多模态大语言模型的视觉上下文压缩方法",
+          "llm_tldr_en": "Existing visual token compression for MLLMs relies on adapter-specific signals unavailable in native MLLMs. NaCo uses atomic cluster-singleton coverage over native visual spaces to compress under high ratios.",
+          "llm_tldr_cn": "视觉上下文压缩对多模态大语言模型的高效推理至关重要，但现有方法依赖适配器结构中的编码器注意力或投影器等阶段信号。原生多模态大模型在统一空间中联合建模视觉与语言，缺乏这些信号，且逐词元打分在高压缩比下急剧退化。论文分析连续词元与离散词元两类原生骨干的视觉空间，发现区域同质性特征。据此提出NaCo，以原子簇与单点覆盖度衡量视觉词元信息并选择保留集合。实验显示该方法在高压缩率下仍保持较好性能。",
+          "llm_tldr": "视觉上下文压缩对多模态大语言模型的高效推理至关重要，但现有方法依赖适配器结构中的编码器注意力或投影器等阶段信号。原生多模态大模型在统一空间中联合建模视觉与语言，缺乏这些信号，且逐词元打分在高压缩比下急剧退化。论文分析连续词元与离散词元两类原生骨干的视觉空间，发现区域同质性特征。据此提出NaCo，以原子簇与单点覆盖度衡量视觉词元信息并选择保留集合。实验显示该方法在高压缩率下仍保持较好性能。",
+          "llm_title_zh": "NaCo：基于原子簇与单点覆盖的原生多模态大模型视觉上下文压缩",
+          "llm_motivation_cn": "现有视觉压缩方法依赖适配器特有信号，难以适配无适配器的原生多模态大模型。",
+          "llm_method_cn": "分析原生视觉空间后提出NaCo，用原子簇与单点覆盖度评估词元信息以选择保留集合。",
+          "llm_result_cn": "在高压缩比下，NaCo相较逐词元打分方法明显缓解了性能退化。",
+          "llm_conclusion_cn": "为原生多模态大模型提供了不依赖阶段信号的视觉上下文压缩方案。",
+          "llm_tags": [
+            "query:genai-llm"
+          ],
+          "matched_query_tag": "query:genai-llm",
+          "matched_query_text": "multimodal large language models and generative artificial intelligence",
+          "matched_requirement_id": "req-4",
+          "selection_source": "carryover_cache",
+          "paper_id": "2612.19903v1",
+          "carry_days": 1
+        },
+        {
+          "id": "2612.20431v1",
+          "source": "arxiv",
+          "title": "MIGPruner: Exploring Adaptive Visual Token Allocation via Marginal Information Gain for Efficient MLLMs",
+          "abstract": "Multimodal large language models (MLLMs) encode images into hundreds or thousands of visual tokens, incurring substantial computational and memory overhead. Pruning visual tokens before the LLM reduces cost across the entire language backbone, yet static budgets struggle with varying visual complexity, and aggressive early pruning risks discarding task-relevant evidence. Conversely, pruning in shallow LLM layers can leverage textual context, but remains unreliable when cross-modal semantics are still insufficient and attention scores suffer from positional bias. To address these limitations, we propose MIGPruner, a training-free progressive visual token pruning framework guided by marginal information gain. Before the LLM, Visual Marginal Information Gain (VMIG) partitions tokens into salient and non-salient pools and scores candidates by jointly accounting for saliency and marginal information gain relative to the selected set, using residual-gain stopping to adaptively determine both the sample-level token budget and pool allocation. Inside the LLM, Semantic Emergence Gain (SEG) combines cross-layer attention increases with absolute attention relevance at a semantic-emergence layer, enabling task-aware pruning with attenuated positional effects. The resulting scores are further reused at a deeper layer for additional contraction without extra importance estimation. Experiments on three representative MLLMs and six benchmarks demonstrate consistent advantages across compression settings. MIGPruner retains 96.1% of the unpruned average performance with only 32 visual tokens on LLaVA-1.5-7B, while retaining 160 tokens on LLaVA-NeXT-7B reduces latency and TFLOPs by 38.4% and 83.4%, respectively.",
+          "authors": [
+            "Liupeng Li",
+            "Zhongbo Cao",
+            "Zhenyu Lu",
+            "Haoqian Kang",
+            "Ke Chen",
+            "Jinpeng Wang",
+            "Yaowei Wang"
+          ],
+          "primary_category": "cs.CV",
+          "categories": [
+            "cs.CV",
+            "cs.MM"
+          ],
+          "published": "2026-12-13T05:06:30+00:00",
+          "link": "https://arxiv.org/pdf/2612.20431v1",
+          "tags": [
+            "keyword:genai-llm",
+            "query:genai-llm"
+          ],
+          "llm_score": 8.0,
+          "llm_evidence_en": "adaptive visual token pruning for efficient MLLMs",
+          "llm_evidence_cn": "面向高效多模态大模型的自适应视觉词元剪枝",
+          "llm_evidence": "面向高效多模态大模型的自适应视觉词元剪枝",
+          "canonical_evidence": "面向高效多模态大模型的自适应视觉词元剪枝",
+          "llm_tldr_en": "MIGPruner is a training-free progressive visual token pruning framework for MLLMs that uses marginal information gain to adapt token allocation and reduce inference cost.",
+          "llm_tldr_cn": "多模态大语言模型将图像编码为大量视觉词元，带来显著计算与内存开销，而静态剪枝预算难以适应不同视觉复杂度。本文提出免训练的渐进式剪枝框架MIGPruner，以边际信息增益指导自适应视觉词元分配，在语言骨干前逐步删除冗余词元并保留任务相关证据。实验表明该方法能缓解早期激进剪枝与浅层注意力位置偏置问题，为高效多模态大模型部署提供通用加速方案。",
+          "llm_tldr": "多模态大语言模型将图像编码为大量视觉词元，带来显著计算与内存开销，而静态剪枝预算难以适应不同视觉复杂度。本文提出免训练的渐进式剪枝框架MIGPruner，以边际信息增益指导自适应视觉词元分配，在语言骨干前逐步删除冗余词元并保留任务相关证据。实验表明该方法能缓解早期激进剪枝与浅层注意力位置偏置问题，为高效多模态大模型部署提供通用加速方案。",
+          "llm_title_zh": "MIGPruner：基于边际信息增益的自适应视觉词元分配以实现高效多模态大模型",
+          "llm_motivation_cn": "多模态大模型将图像编码为大量视觉词元，带来显著计算与内存开销，静态剪枝预算难以适应不同视觉复杂度。",
+          "llm_method_cn": "提出免训练渐进式视觉词元剪枝框架MIGPruner，以边际信息增益指导自适应分配，在语言骨干前逐步删除冗余词元。",
+          "llm_result_cn": "在保留任务相关证据的同时降低视觉词元开销，缓解早期激进剪枝与浅层注意力位置偏置问题。",
+          "llm_conclusion_cn": "为高效多模态大模型提供免训练的自适应视觉词元剪枝方案。",
+          "llm_tags": [
+            "query:genai-llm"
+          ],
+          "matched_query_tag": "query:genai-llm",
+          "matched_query_text": "multimodal large language models and generative artificial intelligence",
+          "matched_requirement_id": "req-4",
+          "selection_source": "carryover_cache",
+          "paper_id": "2612.20431v1",
+          "carry_days": 1
+        },
+        {
+          "id": "2612.18674v1",
+          "source": "arxiv",
+          "title": "SLA: Sample- and Layer-Adaptive Acceleration for Multimodal In-Context Learning Models",
+          "abstract": "Multimodal in-context learning (M-ICL) enables large vision-language models (LVLMs) to adapt to downstream tasks via a few demonstrations, but its high computational cost limits practical deployment in resource-constrained scenarios. Existing acceleration methods largely focus on pruning redundant visual tokens and typically apply uniform compression policies for all user queries. In this paper, we first conduct extensive empirical analyses and show that M-ICL redundancy is highly query- and model-dependent. At the sample level, many simple queries can be answered in the zero-shot setting, and model uncertainty serves as an effective proxy for sample difficulty. At the model level, the importance of visual tokens varies significantly across layers, with intermediate layers exhibiting higher redundancy. Building on these insights, we propose Sample- and Layer-adaptive Acceleration (SLA), a training-free framework that adaptively determines whether to enable M-ICL for each query and how to prune visual tokens across layers. Specifically, SLA combines sample-level uncertainty-guided routing with layer-level dynamic token pruning, thereby reducing unnecessary computation while preserving multimodal reasoning performance. Extensive experiments on eight benchmarks with four LVLMs show that SLA improves model-level average relative performance by 3.4%. On OpenFlamingo-9B, SLA respectively reduces average Attention-FLOPs and latency by 59.2% and 55.3%.",
+          "authors": [
+            "Wenbo Li",
+            "Ji Ma",
+            "Wei Suo",
+            "Peng Wang"
+          ],
+          "primary_category": "cs.CV",
+          "categories": [
+            "cs.CV",
+            "cs.AI"
+          ],
+          "published": "2026-12-11T15:20:56+00:00",
+          "link": "https://arxiv.org/pdf/2612.18674v1",
+          "tags": [
+            "keyword:genai-llm",
+            "query:genai-llm"
+          ],
+          "llm_score": 8.0,
+          "llm_evidence_en": "sample- and layer-adaptive acceleration for multimodal in-context learning LVLMs",
+          "llm_evidence_cn": "面向多模态上下文学习大视觉语言模型的样本与层自适应加速",
+          "llm_evidence": "面向多模态上下文学习大视觉语言模型的样本与层自适应加速",
+          "canonical_evidence": "面向多模态上下文学习大视觉语言模型的样本与层自适应加速",
+          "llm_tldr_en": "SLA analyzes query- and layer-dependent redundancy in multimodal in-context learning and proposes sample- and layer-adaptive acceleration for large vision-language models.",
+          "llm_tldr_cn": "多模态上下文学习能让大视觉语言模型借助少量示例适应下游任务，但高计算成本限制其在资源受限场景中的部署。本文通过实证分析发现冗余高度依赖查询与模型层，提出SLA方法，在样本级利用模型不确定性判断查询难度，并在模型层自适应压缩视觉词元。该方法减少不必要计算，为多模态上下文学习模型的实际加速提供了新思路。",
+          "llm_tldr": "多模态上下文学习能让大视觉语言模型借助少量示例适应下游任务，但高计算成本限制其在资源受限场景中的部署。本文通过实证分析发现冗余高度依赖查询与模型层，提出SLA方法，在样本级利用模型不确定性判断查询难度，并在模型层自适应压缩视觉词元。该方法减少不必要计算，为多模态上下文学习模型的实际加速提供了新思路。",
+          "llm_title_zh": "SLA：面向多模态上下文学习模型的样本与层自适应加速",
+          "llm_motivation_cn": "多模态上下文学习能让大视觉语言模型借助少量示例适应下游任务，但高计算成本限制其在资源受限场景中的部署。",
+          "llm_method_cn": "提出SLA方法，在样本级利用模型不确定性判断查询难度，并在模型层自适应压缩视觉词元。",
+          "llm_result_cn": "实证分析显示冗余高度依赖查询与模型层，SLA据此实现样本与层自适应加速，减少不必要计算。",
+          "llm_conclusion_cn": "为多模态上下文学习模型的实际部署提供样本与层自适应加速思路。",
+          "llm_tags": [
+            "query:genai-llm"
+          ],
+          "matched_query_tag": "query:genai-llm",
+          "matched_query_text": "multimodal large language models and generative artificial intelligence",
+          "matched_requirement_id": "req-4",
+          "selection_source": "carryover_cache",
+          "paper_id": "2612.18674v1",
+          "carry_days": 1
+        },
+        {
+          "id": "2612.18686v1",
+          "source": "arxiv",
+          "title": "Autonomous Inference-Time Scaling for Multimodal Models",
+          "abstract": "This thesis investigates inference-time scaling for text-to-image generation and instruction-guided image editing. Advances in latent diffusion and autoregressive modeling have produced multimodal large language models (MLLMs) that can interpret, generate, and edit images with a single set of weights. Existing inference-time scaling methods often rely on external multimodal or language models, increasing computational costs and limiting accessibility. We propose an autonomous scaling framework in which a single model uses its own capabilities to generate or edit an image, evaluate the result, and refine the prompt in a closed loop. Experiments show consistent quality improvements across several benchmarks and suggest practical guidelines for developing effective multistep multimodal generation systems.",
+          "authors": [
+            "Lidia Troeshestova"
+          ],
+          "primary_category": "cs.CV",
+          "categories": [
+            "cs.CV"
+          ],
+          "published": "2026-12-11T15:25:13+00:00",
+          "link": "https://arxiv.org/pdf/2612.18686v1",
+          "tags": [
+            "keyword:genai-llm",
+            "query:genai-llm"
+          ],
+          "llm_score": 8.0,
+          "llm_evidence_en": "autonomous inference-time scaling for multimodal LLMs in image generation and editing",
+          "llm_evidence_cn": "面向多模态大模型图像生成与编辑的自主推理时扩展",
+          "llm_evidence": "面向多模态大模型图像生成与编辑的自主推理时扩展",
+          "canonical_evidence": "面向多模态大模型图像生成与编辑的自主推理时扩展",
+          "llm_tldr_en": "Proposes an autonomous inference-time scaling framework where a single multimodal model generates, evaluates and refines images or prompts in a closed loop.",
+          "llm_tldr_cn": "潜在扩散与自回归建模催生了可统一理解、生成和编辑图像的多模态大语言模型，但现有推理时扩展方法依赖外部多模态或语言模型，成本高且可及性差。本文提出自主扩展框架，让单一模型利用自身能力生成或编辑图像、评估结果并迭代优化提示，形成闭环。实验在多个基准上取得一致质量提升，并总结多模态推理时扩展的实用准则，为低成本自主生成提供方案。",
+          "llm_tldr": "潜在扩散与自回归建模催生了可统一理解、生成和编辑图像的多模态大语言模型，但现有推理时扩展方法依赖外部多模态或语言模型，成本高且可及性差。本文提出自主扩展框架，让单一模型利用自身能力生成或编辑图像、评估结果并迭代优化提示，形成闭环。实验在多个基准上取得一致质量提升，并总结多模态推理时扩展的实用准则，为低成本自主生成提供方案。",
+          "llm_title_zh": "多模态模型的自主推理时扩展",
+          "llm_motivation_cn": "现有推理时扩展依赖外部模型，增加成本并限制多模态生成的可及性。",
+          "llm_method_cn": "提出自主闭环框架，由单一多模态模型生成或编辑图像、评估结果并优化提示。",
+          "llm_result_cn": "在多个图像生成与编辑基准上取得一致质量提升，并给出实践准则。",
+          "llm_conclusion_cn": "表明模型可依靠自身能力完成推理时扩展，降低对外部模型的依赖。",
+          "llm_tags": [
+            "query:genai-llm"
+          ],
+          "matched_query_tag": "query:genai-llm",
+          "matched_query_text": "multimodal large language models and generative artificial intelligence",
+          "matched_requirement_id": "req-4",
+          "selection_source": "carryover_cache",
+          "paper_id": "2612.18686v1",
+          "carry_days": 1
+        },
+        {
+          "id": "2612.21562v1",
+          "source": "arxiv",
+          "title": "SAEVoting: Auditable Feature-Level Cross-Lingual Safety Alignment via Sparse Autoencoders",
+          "abstract": "Safety alignment of large language models remains inconsistent across languages: while attack success rates in English stay near zero, the same models can exceed 50% ASR in low-resource languages such as Swahili. Prior approaches mitigate this gap through output-level objectives or multilingual collinearity of hidden states, while recent work studies sparse weight editing and shared safety neurons. We introduce SAEVoting, which makes multilingual safety alignment auditable at the feature level. Built on Sparse Autoencoders (SAEs), SAEVoting decomposes hidden states into interpretable features and uses cross-lingual voting to select language-invariant safety-related ones, finally aligning target languages on these features to improve safety performance. Evaluated on Qwen2.5-7B and LLaMA-3.1-8B across 11 languages, SAEVoting reduces average ASR on MultiJail-Plus to 1.50% on Qwen2.5 and 3.00% on LLaMA-3.1, outperforming existing baselines while preserving general capabilities. Beyond aggregate gains, SAEVoting provides a concrete audit trail. We identify the SAE features most strongly associated with the observed improvements, verify their safety semantics through concept--contrast analysis, and causally validate through ablation. These analyses yield a causally grounded understanding of cross-lingual safety alignment.",
+          "authors": [
+            "Han Zheng",
+            "Jiaqi Weng",
+            "Xuekun Zhang",
+            "Jialing Tao",
+            "Yitong Yang",
+            "Hui Xue",
+            "Zhixuan Chu"
+          ],
+          "primary_category": "cs.AI",
+          "categories": [
+            "cs.AI"
+          ],
+          "published": "2026-12-14T06:16:18+00:00",
+          "link": "https://arxiv.org/pdf/2612.21562v1",
+          "tags": [
+            "keyword:genai-llm",
+            "query:genai-llm"
+          ],
+          "llm_score": 8.0,
+          "llm_evidence_en": "Feature-level cross-lingual safety alignment method for LLMs",
+          "llm_evidence_cn": "面向LLM的特征级跨语言安全对齐方法",
+          "llm_evidence": "面向LLM的特征级跨语言安全对齐方法",
+          "canonical_evidence": "面向LLM的特征级跨语言安全对齐方法",
+          "llm_tldr_en": "SAEVoting uses sparse autoencoders to decompose LLM hidden states and cross-lingual voting to select language-invariant safety features for auditable alignment.",
+          "llm_tldr_cn": "大语言模型安全对齐在不同语言间不一致，英语攻击成功率接近零时低资源语言仍可能很高。论文提出SAEVoting，基于稀疏自编码器将隐藏状态分解为可解释特征，并通过跨语言投票选择语言不变的安全相关特征，再在这些特征上对齐目标语言。该方法使多语言安全对齐可在特征层面审计，为缩小跨语言安全差距提供新途径。",
+          "llm_tldr": "大语言模型安全对齐在不同语言间不一致，英语攻击成功率接近零时低资源语言仍可能很高。论文提出SAEVoting，基于稀疏自编码器将隐藏状态分解为可解释特征，并通过跨语言投票选择语言不变的安全相关特征，再在这些特征上对齐目标语言。该方法使多语言安全对齐可在特征层面审计，为缩小跨语言安全差距提供新途径。",
+          "llm_title_zh": "SAEVoting：通过稀疏自编码器实现可审计的特征级跨语言安全对齐",
+          "llm_motivation_cn": "大语言模型安全对齐存在跨语言不一致，低资源语言攻击成功率显著高于英语。",
+          "llm_method_cn": "提出SAEVoting，用稀疏自编码器分解隐藏状态，并以跨语言投票选择语言不变的安全特征进行对齐。",
+          "llm_result_cn": "该方法在特征层面实现可审计的多语言安全对齐，并改善目标语言的安全表现。",
+          "llm_conclusion_cn": "为缩小LLM跨语言安全差距提供了可解释、可审计的特征级对齐方案。",
+          "llm_tags": [
+            "query:genai-llm"
+          ],
+          "matched_query_tag": "query:genai-llm",
+          "matched_query_text": "Methods for training and aligning large language models",
+          "matched_requirement_id": "req-7",
+          "selection_source": "carryover_cache",
+          "paper_id": "2612.21562v1",
+          "carry_days": 1
+        }
+      ]
     }
   }
 }

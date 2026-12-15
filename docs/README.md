@@ -48,7 +48,7 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-12-05 ~ 2026-12-14</span>
+      <span class="dpr-home-dashboard-kicker">2026-12-15</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
     <strong class="dpr-home-dashboard-count">共 17 篇</strong>
@@ -58,7 +58,7 @@
     <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>6</dd></div>
     <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>11</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-12-14 06:48:48 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-15 14:51:33 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,9 +69,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>2026-12-05至12-14日报共收录17篇（精读6、速读11），重点覆盖大模型幻觉评测、自训练与训练数据配比。</p>
-<p>最值得看的是两篇8.0分精读：《HalluSination》补上僧伽罗语多任务、多领域幻觉基准的空白，《Sample-Efficient Self-Training and Self-Play》则探索用更少样本提升模型能力。</p>
-<p>普通读者可先读这两篇精读的摘要与实验设置，再按兴趣跟进 ReaDMi 的推理数据混合优化和 DecisionScore 的摘要评估方法。</p>
+<p>今日精选 17 篇论文（精读 6 篇、速读 11 篇），聚焦多模态大模型共情评测与对齐多样性度量两大高分方向。最值得看：一是《Can Multimodal Large Language Models Empathize with You?》提出面向生理信号、兼顾隐私保护的大模型共情准确度基准（9.0/10），二是《On Measuring Alignment and Pluralism in Large Language Models》关注对齐与多元性如何测量（9.0/10）。普通读者可先读这两篇精读论文的摘要与评测设计，再按兴趣延伸至循环语言模型扩展、零阶微调等速读方向。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -83,7 +81,7 @@
     <strong class="dpr-home-dashboard-count">6 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="HalluSination: A Multi-Task, Multi-Domain Sinhala Hallucination Benchmark">HalluSination: A Multi-Task, Multi-Domain Sinhala Hallucination Benchmark</span></li><li><span class="dpr-home-dashboard-paper-title" title="Sample-Efficient Self-Training and Self-Play for Large Language Models">Sample-Efficient Self-Training and Self-Play for Large Language Models</span></li><li><span class="dpr-home-dashboard-paper-title" title="GraphToolBench: Benchmarking LLMs for Sequential Graph Comprehension and Conflict Identification in Tool Learning">GraphToolBench: Benchmarking LLMs for Sequential Graph Comprehension and Conflict Identification in Tool Learning</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Can Multimodal Large Language Models Empathize with You? A Physiology-Oriented, Privacy-Preserving Benchmark for Empathy Accuracy">Can Multimodal Large Language Models Empathize with You? A Physiology-Oriented, Privacy-Preserving Benchmark for Empathy Accuracy</span></li><li><span class="dpr-home-dashboard-paper-title" title="On Measuring Alignment and Pluralism in Large Language Models">On Measuring Alignment and Pluralism in Large Language Models</span></li><li><span class="dpr-home-dashboard-paper-title" title="Consistency Is Not Correctness: Measuring Surface-Form Sensitivity and Misgeneralization in Language Models">Consistency Is Not Correctness: Measuring Surface-Form Sensitivity and Misgeneralization in Language Models</span></li></ul>
   </div>
   <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">genai-llm <strong>6</strong></span></div>
 </section>
@@ -96,7 +94,7 @@
     <strong class="dpr-home-dashboard-count">11 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="ReaDMi: Task-Aware Optimization of Reasoning Data Mixtures for Large Language Model Post-Training">ReaDMi: Task-Aware Optimization of Reasoning Data Mixtures for Large Language Model Post-Training</span></li><li><span class="dpr-home-dashboard-paper-title" title="DecisionScore: Exploring Decision Models for Summarization Evaluation">DecisionScore: Exploring Decision Models for Summarization Evaluation</span></li><li><span class="dpr-home-dashboard-paper-title" title="M-Claw: Synthesizing High-Quality Multilingual Instruction Data through Expert-Guided Multi-Agent Collaboration">M-Claw: Synthesizing High-Quality Multilingual Instruction Data through Expert-Guided Multi-Agent Collaboration</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Scaling Looped Language Models: Regularization and Efficiency in Depth">Scaling Looped Language Models: Regularization and Efficiency in Depth</span></li><li><span class="dpr-home-dashboard-paper-title" title="DiZO: Sample-Heterogeneity-Aware Direction Reweighting for Zeroth-Order Fine-Tuning of Large Language Models">DiZO: Sample-Heterogeneity-Aware Direction Reweighting for Zeroth-Order Fine-Tuning of Large Language Models</span></li><li><span class="dpr-home-dashboard-paper-title" title="Benchmarking Discriminative Fine-Tuning vs. Generative In-Context Prompting for Nepali Named Entity Recognition on the EverestNER Corpus">Benchmarking Discriminative Fine-Tuning vs. Generative In-Context Prompting for Nepali Named Entity Recognition on the EverestNER Corpus</span></li></ul>
   </div>
   <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">genai-llm <strong>11</strong></span></div>
 </section>

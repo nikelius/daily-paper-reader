@@ -1,0 +1,434 @@
+Title: Constraining Autoregressive Language Models to Attested Token Transitions with a Corpus-Built Graph
+
+URL Source: https://arxiv.org/pdf/2612.12206v1
+
+Published Time: Wed, 09 Dec 2026 01:43:41 GMT
+
+Number of Pages: 12
+
+Markdown Content:
+# Constraining Autoregressive Language Models to Attested Token Transitions with a Corpus-Built Graph 
+
+Ping. Chen, Chengtao Lin, Wei Ding 
+
+University of Massachusetts Boston ping.chen@umb.edu 
+
+Abstract 
+
+Finite-corpus language modeling offers an op-portunity to make local generation constraints explicit rather than learn them entirely through model parameters. We integrate Token-Merged Graphs (TMGs), deterministic transition mem-ories that merge all occurrences of a token and retain attested directed bigrams, into autore-gressive language modeling. The integration combines graph-informed embedding initial-ization, training-time support masking, and a word-piece trie at evaluation and decoding. The WikiText-103 graph occupies 43.4 MB and cov-ers 95.8% of shared test transitions, versus 84.3% for WikiText-2; BookCorpus demon-strates sublinear growth at approximately 1.3B-token construction scale. On PTB, WikiText-2, and WikiText-103, 93–136M-parameter mod-els achieve covered-position constrained per-plexities of 14.45, 11.61, and 13.57 with low three-seed variation. Three-seed PTB con-trols favor graph initialization over random and window-1 word2vec in both constrained set-tings, with an 8.7–13.9% reduction under TMG-only scoring; the constraint also applies after unmasked training. Our coverage-aware evalu-ation separates position selection from support renormalization on a fixed checkpoint. The re-sulting interface provides compact, inspectable corpus-specific local control and an empirical protocol for evaluating support-constrained lan-guage models. 
+
+1 Introduction 
+
+An autoregressive language model must learn both which continuations are plausible and how to rank them in context. In a finite training collection, token-bigram support is directly observable: a de-terministic scan reveals which adjacent pairs occur. Externalizing this support lets a neural decoder con-centrate on contextual ranking, particularly when a compact model operates over a bounded document collection with inspectable output restrictions. We study this setting using the Token-Merged Graph (TMG) (Anonymous, under review). Each observed tokenizer item has one node, and each attested adjacent pair has one directed edge, regard-less of how many documents contain it. The graph externalizes corpus-wide transition support rather than storing passages, hidden states, or extracted facts. On WikiText-103, 119.2M subword tokens become 2.77M distinct edges in a 43.4 MB graph. Its role here is to define admissible successors sep-arately from their contextual scores. The motivating use case is corpus-specific lo-cal control : a specialized model with admissi-ble transitions traceable to a designated collection, such as technical documentation or organizational text. Such collections contain reusable in-domain regularity without approaching general-purpose pretraining scale. Domain corpora already sup-port language-model adaptation (Gururangan et al., 2020); TMG asks what their explicitly recoverable transition structure contributes. We establish the mechanism on newswire and encyclopedia bench-marks. The integration separates corpus attestation from contextual preference: graph neighborhoods ini-tialize token representations, observed successors define the training competition, and a word-piece trie refines lexical continuation at inference. The causal Transformer retains the full prefix, so first-order support does not reduce prediction to a bi-gram model. These operations require no change to Transformer blocks (Vaswani et al., 2017; Radford et al., 2019). Across PTB, WikiText-2, and WikiText-103, main runs produce stable constrained perplexities of 11.61–14.45 with 93–136M parameters. Three-seed PTB controls show 8.7% improvement from graph initialization over random initialization and 13.9% over window-1 word2vec under TMG-only scoring; the ordering holds in every seed and both constrained settings. A separate control establishes 1arXiv:2612.12206v1 [cs.CL] 7 Dec 2026 post-training constraint compatibility. Graph con-struction independently scales to approximately 1.3B BookCorpus tokens. Support constraints demand precise evaluation: excluded targets have zero constrained probability, and position selection and renormalization change perplexity even with unchanged parameters. We report coverage and an all-position diagnostic, then quantify both effects on one checkpoint to make constrained results interpretable. Our contributions are: (1) a TMG-based de-coder integration separating corpus attestation from contextual ranking across initialization, train-ing, and decoding; (2) three-seed evidence for graph-informed initialization, plus ablation and post-training constraint compatibility; and (3) a coverage-aware evaluation protocol quantifying po-sition selection and support renormalization on a fixed checkpoint. 
+
+2 Related Work 
+
+Count-based and retrieval-based memories. 
+
+Classical n-gram models estimate probabilities from counts, smoothing unseen events (Chen and Goodman, 1996). Continuous caches and pointer models reuse recent observations (Grave et al., 2017; Merity et al., 2017); kNN-LM interpolates probabilities from retrieved contextual representa-tions (Khandelwal et al., 2020). RETOMATON links retrieval states through an automaton (Alon et al., 2022), and infini-gram counts arbitrarily long corpus substrings (Liu et al., 2024). TMG uses bi-gram existence for support and contextual neural prediction for ranking, requiring neither context-vector search nor count interpolation. 
+
+Learned lookup memories. Recent architec-tures expand neural capacity through token-indexed memory. SCONE precomputes learned frequent-
+
+n-gram input embeddings (Yu et al., 2025), while DSE retrieves learned embeddings through hashed suffix n-grams within Transformer layers (Cheng et al., 2026). TMG instead stores Boolean suc-cessor support; its entries attest corpus adjacency, while contextual ranking remains neural. This sep-arates the memory’s output-admissibility role from learned representation enrichment. 
+
+Retrieval and structured knowledge. REALM, RAG, and RETRO incorporate retrieved documents or chunks into prediction (Guu et al., 2020; Lewis et al., 2020; Borgeaud et al., 2022). GraphRAG organizes extracted entities and summaries (Edge et al., 2024); LightRAG combines entity–relation graphs with vector retrieval (Guo et al., 2025). Knowledge-enhanced models fuse entity informa-tion into representations (Peters et al., 2019; Zhang et al., 2019). TMG supplies directly interpretable token-adjacency support without a learned extrac-tor, rather than retrieved evidence or factual propo-sitions. 
+
+Constrained decoding. Lexical and grammati-cal constraints restrict outputs through automata or logical requirements (Lu et al., 2021; Geng et al., 2023). Recent work improves tokenizer–grammar alignment and mask construction (Park et al., 2025). Local masking differs from sequence-level condi-tioning (Park et al., 2024); sequential Monte Carlo approximates the latter under syntactic and seman-tic constraints (Loula et al., 2025). TMG automati-cally derives local support from corpus adjacency and integrates it into initialization and training. Graph convolution (Kipf and Welling, 2017) sup-plies initialization, tested against window-1 skip-gram (Mikolov et al., 2013). Our contribution is this integration and its coverage-aware evaluation. 
+
+3 The Token-Merged Graph 
+
+3.1 Definition and construction 
+
+Let C = {T1, . . . , T n} be tokenized training se-quences and Vtok the fixed tokenizer vocabulary. Define 
+
+VT = {t ∈ V tok : t occurs in C} , (1) 
+
+ET = {(u, v ) : ( u, v ) occurs adjacently in C} .
+
+(2) The TMG is GT = ( VT , E T ). Repeated token occurrences merge into one node and repeated tran-sitions into one edge. Construction records edge multiplicities c(u, v ) for initialization pretraining; masking uses only edge existence. Scanning each sequence adds no transitions between distinct se-quences (Algorithm 3, Appendix C). For a token u, its attested successor set is 
+
+SG(u) = {v : ( u, v ) ∈ ET }. The decoder vocabu-lary VM contains the corpus-active token types; it is distinct from the approximately 200k-item 
+
+o200k_base tokenizer universe. The implemen-tation uses a sink fallback : when SG(u) is empty, the operational mask allows VM . This keeps graph-only prediction defined at sequence-terminal to-kens. The stored graph remains the set of attested 2Corpus Sequences Tokens Nodes Edges Size PTB 42,068 1.09M 10,084 0.28M 1.2 MB WT2 23,767 2.45M 28,702 0.65M 2.8 MB WT103 1,165,029 119.2M 65,583 2.77M 43.4 MB  
+
+> Table 1: Training-split graphs under o200k_base . Se-quences are tokenized lines; sizes are the reported graph storage.
+
+edges; fallback rows are operational exceptions, not additional corpus evidence. Merging makes support reusable across docu-ments and lets graph pretraining propagate infor-mation through shared neighbors. The graph sup-plies observed local continuations; the Transformer ranks them using the whole prefix. Each graph edge is directly inspectable, and paths can com-bine edges from different documents to form new sequences. 
+
+3.2 Statistics and storage 
+
+WT103 has about 49 times the subword tokens of WT2 but only 4.3 times the edges (Table 1). Mean out-degree over nodes is approximately 28, 23, and 42, compared with active vocabularies of 10k–66k types. Frequent hubs can have larger degrees; these node averages do not estimate token-frequency-weighted decoding cost. Construction takes expected O(N ) hash oper-ations and O(|VT | + |ET |) storage; shard graphs combine by set union and count addition. Succes-sor retrieval is indexed by token ID, while mask application processes candidates or dense logits. The demonstrated efficiency is compact external storage with no extra neural parameters or forward passes for lookup; runtime savings are not mea-sured. 
+
+3.3 Growth and marginal structural novelty 
+
+We characterize how much new structural informa-tion an additional collection C contributes to an existing graph Gt:
+
+∆K(C) = |VC \ Vt| + α|EC \ Et|, (3) where α ≥ 0 sets the relative weight of new transitions. The corresponding marginal rate is 
+
+vtopo = ∆( |V | + α|E|)/∆N . A chosen threshold 
+
+ϵ defines an operational notion of structural satu-ration, vtopo < ϵ , for the observed ingestion order. These statistics measure lexical and bigram nov-elty, rather than the semantic utility of additional documents. Figure 1 examines BookCorpus (Zhu et al., 2015): 11,038 books, approximately 1.3B subword tokens, and 5 GB of text. The first 2% contains approximately 42k of the final 61k nodes; subse-quent node growth slows substantially. The final graph has approximately 17M edges, about 1.3% of total token volume. Later increments contribute roughly one new edge per 10 2–10 3 tokens. The late flattening is consistent with known corpus du-plication (Bandy and Vincent, 2021), rather than establishing complete saturation. This study demonstrates compact support stor-age at billion-token construction scale, indepen-dently of neural training. Nodes are bounded by 
+
+|V tok | and edges by |V tok |2; the observed sparsity makes the memory practical well below that loose worst-case bound. 
+
+4 A Decoder with TMG Constraints 
+
+The decoder is a 12-layer causal Transformer with width 768, 12 attention heads, and context length 1024. The Transformer blocks are standard. We use TMG for initialization, a training objective, and decoding support. 
+
+4.1 Graph-informed initialization 
+
+A two-layer graph convolutional network (Kipf and Welling, 2017) aggregates incoming-neighbor information under a contrastive link-prediction ob-jective. The directed aggregation has the form 
+
+h(l+1)  
+
+> v
+
+= σ
+
+
+
+W(l)h(l)in( v)
+
+
+
+, (4) where hin( v) is the mean over incoming neighbors for nodes with positive in-degree. Positive edges are sampled proportional to c(u, v )0.75 and nega-tive targets proportional to freq( v)0.75 . Pretraining uses four negatives per positive, edge batches of 4096, 500 epochs, and hidden width 256. Flattened sampling reduces concentration on hubs. Normal-ized graph-derived representations initialize the de-coder token table. Token embeddings thus begin with informa-tion from shared transition neighborhoods and re-main trainable during contextual LM optimiza-tion. Window-1 word2vec tests whether local co-occurrence initialization reproduces the effect (§7.2). 3Figure 1: Cumulative nodes (left axis) and edges (right axis) while ingesting approximately 1.3B BookCorpus subword tokens in 50 equal-sized parts. This measures graph construction, independently of LM training. 
+
+Algorithm 1 Training with a graph support mask 
+
+Require: batch (x, y ), operational adjacency A,decoder fθ 
+
+> 1:
+
+Z ← fθ(x) 
+
+> 2:
+
+M ← A[x] 
+
+> 3:
+
+M ← M.SCATTER (y, 1)  
+
+> 4:
+
+Z ← Z.MASKED FILL (¬M, −∞ ) 
+
+> 5:
+
+return CROSS ENTROPY (Z, y )
+
+4.2 Support masking with target preservation 
+
+Let zt = fθ(x≤t) be logits over VM . For a nonempty support S, define 
+
+qθ(v | x≤t, S ) = 1[v ∈ S] exp zt,v 
+
+P 
+
+> w∈S
+
+exp zt,w 
+
+. (5) The operational support St is SG(xt), or VM at a sink. Training minimizes − log qθ(yt | x≤t, S t ∪{yt}) (Algorithm 1). Gold-target preservation han-dles artificial boundaries when training windows pack distinct sequences whose boundary pair is ab-sent from the graph. It keeps training loss finite and is disabled at evaluation and generation. The objective trains relative scores within the support. Inadmissible logits receive no direct loss gradient at that position, although shared parame-ters can still change them. Consequently, masked training need not calibrate a full-vocabulary distri-bution. This explains why constrained and uncon-strained scores can favor different initializations, and why the unmasked-training control is useful. 
+
+4.3 Word-piece trie and decoding 
+
+We build a prefix trie T from training-corpus whitespace-delimited word tokenizations, using caps of 5M tokens for PTB and WT2 and 10M for WT103. Its state st represents the current lexical prefix; ST (st) contains allowed continuations, with word-initial alternatives available at a completed word boundary. Under the trie segmentation con-vention, this records admissible word-piece paths rather than grammatical or morphological correct-ness. The joint support is 
+
+S∩,t = St ∩ ST (st). (6) When nonempty, it permits only graph-admissible transitions that also extend a trie path. This is a lo-cal structural guarantee: at a non-sink predecessor, every generated adjacent pair is attested; the lexical state further restricts word-piece continuation. It does not require a generated sentence or document to occur in the corpus. If the intersection is empty, Algorithm 2 termi-nates with support-conflict status; no such event was reported in the benchmark runs. Both memories are external to the neural decoder. The TMG is indexed by the last token and the trie 4Algorithm 2 Strict support-constrained decoding 
+
+Require: prompt x1: t0 , graph mask A, trie T , de-coder fθ, temperature τ > 0, length limit L 
+
+> 1:
+
+t ← t0; s ← INIT TRIE STATE (x1: t, T ) 
+
+> 2:
+
+while xt̸ = ⟨eos ⟩ and t < t 0 + L do  
+
+> 3:
+
+S ← A[xt] ∩ TRIE ALLOWED (s, T ) 
+
+> 4:
+
+if S = ∅ then  
+
+> 5:
+
+return x1: t with support-conflict status  
+
+> 6:
+
+end if  
+
+> 7:
+
+z ← fθ(x1: t)[ −1] /τ  
+
+> 8:
+
+z ← z.MASKED FILL (¬S, −∞ ) 
+
+> 9:
+
+xt+1 ∼ SOFTMAX (z) 
+
+> 10:
+
+s ← ADVANCE TRIE STATE (s, x t+1 , T );
+
+t ← t + 1  
+
+> 11:
+
+end while  
+
+> 12:
+
+return x1: t
+
+by the lexical state, so neither requires retrieval over contextual vectors or another decoder forward pass. This modularity supports constraint-aware training or post-training application to a decoder sharing the model vocabulary and tokenizer. 
+
+5 Coverage-Aware Evaluation 
+
+5.1 Coverage and conditional prediction 
+
+Let pθ be the softmax over the model vocabulary and qθ its restriction to a nonempty support St
+
+(Equation 5). For recorded evaluation positions 
+
+B, define IS = {t ∈ B : yt ∈ St} and coverage 
+
+cS = |I S |/|B| . The covered-position loss is 
+
+Lex (S) = − 1
+
+|I S |
+
+X
+
+> t∈I S
+
+log qθ(yt | x≤t, S t). (7) It measures conditional prediction among allowed candidates. Graph-edge coverage, cG, separately counts targets with (xt, y t) ∈ ET , without treating sink fallback as an attested edge. Trie-intersected scoring requires admissibility under the actual joint support. Coverage and the scoring support must therefore accompany interpretation of a constrained score. We retain two additional reported losses: 
+
+Lall = − 1
+
+|B| 
+
+X
+
+> t∈B
+
+log pθ(yt | x≤t), (8) 
+
+Lmix = cS Lex + (1 − cS )Lnovel , (9) where Lnovel is mean unmasked loss on excluded targets. Lall uses ordinary LM normalization on all             
+
+> Training set Novel positions %Lex Lmix
+> WT2 32,146 15.70 2.468 3.566 WT103 8,576 4.19 2.597 2.838
+> Table 2: Reported graph-coverage and loss diagnostics on the shared WikiText test text, seed 44. Seeds 42 and 43 give similar values.
+
+recorded evaluation positions. The mixed loss is an all-position diagnostic : its branch depends on the gold target, so it is not the likelihood of a single normalized distribution or an executable inference fallback. It exposes the cost hidden by excluding uncovered positions. We report exp( Lex ) as constrained perplexity .Character-normalized loss is the scored negative log-likelihood in bits divided by the characters as-sociated with scored tokens. It changes the unit of reporting but retains the support and position-selection conditions; it cannot make different cov-ered subsets directly comparable. Target preserva-tion is never used for these held-out scores. 
+
+5.2 Coverage on shared held-out text 
+
+WikiText-2 and WikiText-103 share validation and test text, providing a useful comparison of training-derived graph coverage on fixed held-out targets. Graph coverage rises from 84.30% to 95.81% as training volume increases approximately 49-fold (Table 2). The novel-target count falls by 73.3%. The gap between the reported mixed and covered losses decreases from 1.098 to 0.241 nats, a 78% reduction. The larger collection provides broader graph coverage and a smaller gap between the recorded diagnostics on the same evaluation text. The conditional loss alone increases slightly, from 2.468 to 2.597. Larger support can introduce additional candidates and newly covered, difficult targets; a covered-only score is therefore not mono-tonic in corpus size. The mixed diagnostic gives the complementary view, improving from 3.566 to 2.838. These runs change training data, active vocabulary, and optimization schedule as well as coverage, so the loss difference is not a causal esti-mate of coverage alone. At a fixed scoring support, Equation 9 shows why the diagnostic and condi-tional loss coincide at full coverage. 55.3 Separating selection and renormalization 
+
+Define Lcov as the unmasked loss averaged over the same IS as Lex . Then 
+
+Lall − L ex = Lall − L cov 
+
+| {z }
+
+> position selection
+
++ Lcov − L ex 
+
+| {z }
+
+> renormalization
+
+, (10) 
+
+Lcov − L ex = − 1
+
+|I S |
+
+X
+
+> t∈I S
+
+log pθ(St | x≤t) ≥ 0.
+
+(11) The renormalization gain is the mean negative log probability mass the original model assigns to the allowed set. Position selection can have either sign. This identity applies to any fixed hard support and checkpoint, making explicit which part of a lower score reflects a changed prediction problem. Sec-tion 7.1 quantifies both terms with a controlled example. 
+
+6 Experiments 
+
+Benchmarks and splits. We use the Mikolov preprocessing of Penn Treebank (Marcus et al., 1993; Mikolov et al., 2010), with 929k/73k/82k train/validation/test word tokens, and WikiText-2 and WikiText-103 (Merity et al., 2017). Their training splits contain approximately 2.1M and 103M word tokens, with 33k and 267k word types; WT103 contains over 28k articles. Both WikiText datasets share 217k validation and 245k test word tokens, preserving casing, punctuation, and num-bers. Table 1 gives sizes after o200k_base tok-enization. Graphs, tries, and initialization pretrain-ing use training text only. 
+
+Optimization and reporting. We use AdamW, peak learning rate 3 × 10 −4 with warm-up and cosine decay to 3 × 10 −5, weight decay 0.1, dropout 0.2, clipping at 1.0, and mixed preci-sion. A step processes 131,072 tokens (micro-batch 2, context 1024, 64 accumulation steps). Main runs have budgets of 1,000/2,000/5,000 steps on PTB/WT2/WT103, with early stopping on valida-tion Lex under TMG+trie, patience 50. The re-ported parameter counts are 93M/108M/136M, re-flecting the corpus-active token tables rather than a full 200k-item neural vocabulary. Unless specified otherwise, results are means and standard devia-tions over seeds 42, 43, and 44. Appendix A gives the recorded hyperparameters.                               
+
+> Corpus Params PPL ex Bits/char. PTB 93M 14 .45 ±0.45 0.839 ±0.010
+> WT2 108M 11 .61 ±0.33 0.845 ±0.010
+> WT103 136M 13 .57 ±0.44 0.846 ±0.011
+> Table 3: Main TMG+trie results: covered-position, support-renormalized perplexity and character-normalized loss in bits. Both retain the evaluation conditions of §5.
+
+6.1 Main results 
+
+TMG-LM reaches constrained perplexities of 14.45, 11.61, and 13.57 on the three benchmarks (Table 3), with relative seed standard deviations of approximately 3%. The consistency spans approxi-mately two orders of magnitude in training token volume. Character-normalized conditional losses are also stable, at 0.839–0.846 bits per scored char-acter; the corresponding character perplexities are 1.788, 1.797, and 1.797. These results establish a stable operating range for corpus-specific constrained prediction in mod-els of 93–136M parameters. Table 4 situates this compact operating point within the benchmark liter-ature; matched PTB controls below establish com-parative gains. 
+
+6.2 Component ablation 
+
+In the main configuration, trie-intersected scoring gives 14.96 versus 20.81 when the trie is removed from the same checkpoint (Table 5). The trie re-fines bigram-admissible alternatives using lexical prefix state, changing the prediction support. This contrast demonstrates the role of support refine-ment; it does not isolate an improvement in full-vocabulary likelihood. Removing graph initializa-tion gives 15.21, a smaller change in this run. The separate three-seed initialization control provides a more consistent test of the graph prior. 
+
+6.3 Training dynamics 
+
+Figure 2 shows rapid initial improvement and smooth optimization across all three corpora. PTB and WT2 reach their best validation region early; WT103 retains stable training and validation trajec-tories through its step budget. 
+
+7 Controlled Evidence 
+
+The PTB controls address two distinct questions: can a trained unmasked model use the constraint, and does graph-informed initialization improve constrained prediction? They use a separate control 6PTB WT2 WT103 Model Parameters PPL Parameters PPL Parameters PPL                                                             
+
+> Benchmark-trained, unrestricted, word-level models
+> Tied variational LSTM + augmented loss 24M 73.2 28M 87.0 ––AWD-LSTM 24M 57.3 33M 65.8 ––AWD-LSTM + cache 24M 52.8 33M 52.0 ––AWD-LSTM-MoS + PDR 22M 53.8 35M 60.5 ––Transformer-XL ––––257M 18.3 Segatron-XL ––––257M 17.1
+> kNN-LM + cache ––––247M 15.79 RETOMATON –––––16.08
+> Zero-shot GPT-2, benchmark-unit-normalized reported perplexities
+> GPT-2 large 762M 40.31 762M 19.93 762M 22.05 GPT-2 XL 1,542M 35.76 1,542M 18.34 1,542M 17.48
+
+Table 4: Published benchmark reference values (Inan et al., 2017; Merity et al., 2018; Brahma, 2019; Dai et al., 2019; Bai et al., 2021; Khandelwal et al., 2020; Alon et al., 2022; Radford et al., 2019). Tokenization, training, and scoring differ from TMG-LM’s covered-position, support-renormalized evaluation. GPT-2 values use benchmark-normalized units; RETOMATON’s plotted evaluation split is unspecified. Matched PTB controls provide comparative evidence. 
+
+Figure 2: Recorded training and validation loss trajectories on PTB, WT2, and WT103, averaged over seeds 42–44. Validation uses covered-position TMG+trie scoring.     
+
+> Setting (PTB, seed 42) PPL ex
+> TMG + trie + GCN initialization 14.96 Trie removed, same checkpoint 20.81 Without GCN initialization 15.21
+
+Table 5: Main-configuration ablation. All rows retain the TMG training mask; scores follow their indicated evaluation supports. 
+
+configuration whose absolute scores differ from the main runs and ablation. We interpret contrasts within each control setting. 
+
+7.1 Using TMG after unmasked training 
+
+Applying TMG+trie to the unmasked model gives constrained perplexity 33.59, compared with 36.02 for the mask-trained model (Table 6a). The mem-ory is thus usable after training. Unmasked training retains an unrestricted prediction objective; masked training specializes to admissible candidates. This single-seed result establishes compatibility with ordinary training; differing checkpoint selection precludes attributing the score difference solely to the training mask. The same unmasked checkpoint also makes the metric decomposition concrete. Its ordinary per-plexity is 50.52. Selecting covered targets while retaining the full softmax gives 41.25, an 18.4% reduction. Renormalizing on those targets gives 33.59, a further 18.6% reduction. In loss units, the two terms of Equation 10 are approximately 0.203 and 0.205 nats. Together they lower reported per-plexity by approximately 33% without changing model parameters. 
+
+7.2 Graph initialization versus simpler alternatives 
+
+Table 6b holds the control training setup fixed and varies the token-table initialization. Window-1 skip-gram word2vec uses the same PTB training corpus and 768-dimensional vectors, giving a natu-ral co-occurrence alternative to graph pretraining. Graph initialization has the lowest constrained perplexity in both reported scoring settings. Un-der TMG-only scoring, it improves over random 7PTB control Raw PPL TMG scoring TMG+trie scoring                                      
+
+> (a) Post-training constraint use, seed 42, GCN initialization
+> Trained with TMG mask 517.70 –36.02 Trained without mask 50.52 –33.59 Same checkpoint, covered targets, full softmax 41.25 ––
+> (b) Initialization, three seeds, trained with TMG mask
+> TMG-GCN 602 .7±5.420 .75 ±0.11 35 .97 ±0.23
+> Random 525 .5±39 .822 .72 ±0.22 40 .00 ±0.50
+> word2vec, window 1, 768 dimensions 486 .6±18 .324 .10 ±0.37 42 .70 ±0.81
+> Table 6: PTB controls. Raw PPL is exp( Lall ), except the covered-target row. Constrained columns are distinct scoring settings; initialization comparisons are within columns.
+
+initialization from 22.72 to 20.75 (8.7%) and over word2vec from 24.10 to 20.75 (13.9%). Under TMG+trie scoring, the corresponding improve-ments are from 40.00 to 35.97 (10.1%) and from 42.70 to 35.97 (15.8%). The ordering holds in ev-ery seed. Between-initialization gaps substantially exceed the reported seed variation: GCN standard deviations are 0.11 and 0.23, compared with abso-lute gaps of 1.97–6.73. The repeated within-setting ordering supports graph pretraining as a useful initialization for con-strained ranking. Appendix B details the scoring conventions. Unconstrained scoring reverses the ordering: word2vec gives 486.6, random 525.5, and GCN 602.7. The initialization advantage is specific to admissible-continuation ranking, the intended ob-jective. Together with post-training compatibility, these controls identify two useful operating choices for the memory. 
+
+8 Significance and Application Scope 
+
+A useful scale for finite-corpus modeling. 
+
+Bounded collections can contain millions of tokens and recurring specialized terms without supporting broad foundation-model training. The decoder uses their recurring transitions as explicit, reusable lo-cal structure. PTB and WT2 test small collections, WT103 a larger one; BookCorpus separately tests memory construction at scale. For document-specific autocompletion, includ-ing internal documentation, the prospective benefit is an auditable admissibility rule. Full-prefix scores choose among permitted continuations, and graph paths can recombine attested edges across docu-ments. The unmasked-model control demonstrates that this interface can be applied after training; held-out coverage quantifies how broadly its local rule applies. 
+
+Why intrinsic evaluation matters. The contri-bution concerns a predictive distribution and an explicit admissibility rule. Coverage measures sup-port transfer to held-out text; within-setting initial-ization controls test conditional ranking; and the unmasked control tests post-training use. The fixed-checkpoint decomposition isolates score reductions caused by selection and renormalization. PTB and WikiText also support research on contextual mod-els and external memories (Merity et al., 2018; Dai et al., 2019; Khandelwal et al., 2020; Alon et al., 2022). Together, compact storage, stable predic-tion, and consistent initialization gains establish useful language-modeling behavior at finite-corpus scale. 
+
+9 Conclusion 
+
+We integrate corpus-built Token-Merged Graphs into a standard autoregressive decoder through ini-tialization, training, and decoding constraints. Ex-periments establish stable constrained prediction across three benchmarks; PTB controls show con-sistent gains over random and window-1 word2vec initialization, and compatibility with an unmasked model. A billion-token construction study demon-strates sparse memory growth independently of neural training. Coverage-aware evaluation sepa-rates learned ranking from position selection and renormalization. Together, these results establish a measurable, inspectable interface between corpus support and contextual prediction. 
+
+Limitations 
+
+The neural evidence concerns English finite-corpus modeling with 93–136M-parameter models; Book-Corpus establishes graph-construction scalability. General-purpose pretraining, organizational cor-pora, and downstream applications extend beyond the evaluated setting. Three-seed initialization con-8trols complement a single-seed post-training com-patibility test; comparisons are interpreted within their recorded configurations. Conditional scores characterize prediction on admissible targets, so coverage remains essential when applying corpus-derived support under dis-tribution shift. Sink fallback and support-conflict handling define the operational boundary of edge attestation. Appendices A and B give the available experimental specification and detailed scoring con-ventions. 
+
+Ethical Considerations 
+
+Corpus-derived support makes local constraints in-spectable, but attested transitions do not ensure factuality, privacy, fairness, or safe content. Sen-sitive strings and corpus biases can remain in the graph, trie, and trained model. Use with internal documents requires appropriate access control and data governance; the memory is not a privacy mech-anism. Text injection can also add permitted tran-sitions, making corpus provenance and controlled graph updates relevant. The graphs use only training text. PTB follows its applicable LDC terms, WikiText its distributed license, and BookCorpus the release described by Zhu et al. (2015), whose documentation and con-sent issues are discussed by Bandy and Vincent (2021). The tokenizer software is MIT-licensed. Deterministic graph construction avoids learned knowledge extraction, but no comparative carbon or end-to-end runtime measurements are reported. 
+
+References 
+
+Uri Alon, Frank Xu, Junxian He, Sudipta Sengupta, Dan Roth, and Graham Neubig. 2022. Neuro-symbolic language modeling with automaton-augmented re-trieval. In Proceedings of the 39th International Conference on Machine Learning , volume 162 of 
+
+Proceedings of Machine Learning Research , pages 468–485. PMLR. Anonymous. under review. Unpublished manuscript on Token-Merged Graphs. He Bai, Peng Shi, Jimmy Lin, Yuqing Xie, Luchen Tan, Kun Xiong, Wen Gao, and Ming Li. 2021. Segatron: Segment-aware transformer for language modeling and understanding. In Proceedings of the AAAI Con-ference on Artificial Intelligence , volume 35, pages 12526–12534. Jack Bandy and Nicholas Vincent. 2021. Addressing “documentation debt” in machine learning: A retro-spective datasheet for BookCorpus. In Proceedings of the Neural Information Processing Systems Track on Datasets and Benchmarks , volume 1. Sebastian Borgeaud, Arthur Mensch, Jordan Hoffmann, Trevor Cai, Eliza Rutherford, Katie Millican, George van den Driessche, Jean-Baptiste Lespiau, Bogdan Damoc, Aidan Clark, Diego de las Casas, Aurelia Guy, Jacob Menick, Roman Ring, Tom Hennigan, Saffron Huang, Loren Maggiore, Chris Jones, Albin Cassirer, and 9 others. 2022. Improving language models by retrieving from trillions of tokens. In 
+
+Proceedings of the 39th International Conference on Machine Learning , volume 162 of Proceedings of Machine Learning Research , pages 2206–2240. PMLR. Siddhartha Brahma. 2019. Improved language mod-eling by decoding the past. In Proceedings of the 57th Annual Meeting of the Association for Computa-tional Linguistics , pages 1468–1476, Florence, Italy. Association for Computational Linguistics. Stanley F. Chen and Joshua Goodman. 1996. An em-pirical study of smoothing techniques for language modeling. In 34th Annual Meeting of the Associa-tion for Computational Linguistics , pages 310–318. Association for Computational Linguistics. Xin Cheng, Wangding Zeng, Damai Dai, Qinyu Chen, Bingxuan Wang, Zhenda Xie, Kezhao Huang, Xingkai Yu, Zhewen Hao, Yukun Li, Han Zhang, Huishuai Zhang, Dongyan Zhao, and Wenfeng Liang. 2026. Conditional memory via scalable lookup: A new axis of sparsity for large language models. In 
+
+Proceedings of the 64th Annual Meeting of the As-sociation for Computational Linguistics (Volume 1: Long Papers) , pages 4968–4990, San Diego, Cali-fornia, United States. Association for Computational Linguistics. Zihang Dai, Zhilin Yang, Yiming Yang, Jaime Car-bonell, Quoc Le, and Ruslan Salakhutdinov. 2019. Transformer-XL: Attentive language models beyond a fixed-length context. In Proceedings of the 57th Annual Meeting of the Association for Computational Linguistics , pages 2978–2988, Florence, Italy. Asso-ciation for Computational Linguistics. Darren Edge, Ha Trinh, Newman Cheng, Joshua Bradley, Alex Chao, Apurva Mody, Steven Truitt, and Jonathan Larson. 2024. From local to global: A graph RAG approach to query-focused summariza-tion. Preprint , arXiv:2404.16130v1. Saibo Geng, Martin Josifoski, Maxime Peyrard, and Robert West. 2023. Grammar-constrained decoding for structured NLP tasks without finetuning. In Pro-ceedings of the 2023 Conference on Empirical Meth-ods in Natural Language Processing , pages 10932– 10952, Singapore. Association for Computational Linguistics. Édouard Grave, Armand Joulin, and Nicolas Usunier. 2017. Improving neural language models with a continuous cache. In International Conference on Learning Representations .
+
+9Zirui Guo, Lianghao Xia, Yanhua Yu, Tu Ao, and Chao Huang. 2025. LightRAG: Simple and fast retrieval-augmented generation. In Findings of the Associa-tion for Computational Linguistics: EMNLP 2025 ,pages 10746–10761, Suzhou, China. Association for Computational Linguistics. Suchin Gururangan, Ana Marasovi´ c, Swabha Swayamdipta, Kyle Lo, Iz Beltagy, Doug Downey, and Noah A. Smith. 2020. Don’t stop pretraining: Adapt language models to domains and tasks. In Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics ,pages 8342–8360. Association for Computational Linguistics. Kelvin Guu, Kenton Lee, Zora Tung, Panupong Pasupat, and Ming-Wei Chang. 2020. REALM: Retrieval-augmented language model pre-training. In Proceed-ings of the 37th International Conference on Machine Learning , volume 119 of Proceedings of Machine Learning Research , pages 3929–3938. PMLR. Hakan Inan, Khashayar Khosravi, and Richard Socher. 2017. Tying word vectors and word classifiers: A loss framework for language modeling. In Interna-tional Conference on Learning Representations .Urvashi Khandelwal, Omer Levy, Dan Jurafsky, Luke Zettlemoyer, and Mike Lewis. 2020. Generalization through memorization: Nearest neighbor language models. In International Conference on Learning Representations .Thomas N. Kipf and Max Welling. 2017. Semi-supervised classification with graph convolutional networks. In International Conference on Learning Representations .Patrick Lewis, Ethan Perez, Aleksandra Piktus, Fabio Petroni, Vladimir Karpukhin, Naman Goyal, Hein-rich Küttler, Mike Lewis, Wen-tau Yih, Tim Rock-täschel, Sebastian Riedel, and Douwe Kiela. 2020. Retrieval-augmented generation for knowledge-intensive nlp tasks. In Proceedings of the 34th Inter-national Conference on Neural Information Process-ing Systems , NIPS ’20, Red Hook, NY, USA. Curran Associates Inc. Jiacheng Liu, Sewon Min, Luke Zettlemoyer, Yejin Choi, and Hannaneh Hajishirzi. 2024. Infini-gram: Scaling unbounded n-gram language models to a trillion tokens. In First Conference on Language Modeling (COLM) .João Loula, Benjamin LeBrun, Li Du, Ben Lipkin, Clemente Pasti, Gabriel Grand, Tianyu Liu, Yahya Emara, Marjorie Freedman, Jason Eisner, Ryan Cot-terell, Vikash Mansinghka, Alexander K. Lew, Tim Vieira, and Timothy J. O’Donnell. 2025. Syntactic and semantic control of large language models via se-quential monte carlo. In The Thirteenth International Conference on Learning Representations .Ximing Lu, Peter West, Rowan Zellers, Ronan Le Bras, Chandra Bhagavatula, and Yejin Choi. 2021. Neuro-Logic decoding: (un)supervised neural text genera-tion with predicate logic constraints. In Proceedings of the 2021 Conference of the North American Chap-ter of the Association for Computational Linguistics: Human Language Technologies , pages 4288–4299. Association for Computational Linguistics. Mitchell P. Marcus, Beatrice Santorini, and Mary Ann Marcinkiewicz. 1993. Building a large annotated cor-pus of English: The Penn Treebank. Computational Linguistics , 19(2):313–330. Stephen Merity, Nitish Shirish Keskar, and Richard Socher. 2018. Regularizing and optimizing LSTM language models. In International Conference on Learning Representations .Stephen Merity, Caiming Xiong, James Bradbury, and Richard Socher. 2017. Pointer sentinel mixture mod-els. In International Conference on Learning Repre-sentations .Tomas Mikolov, Kai Chen, Greg Corrado, and Jeffrey Dean. 2013. Efficient estimation of word representa-tions in vector space. Preprint , arXiv:1301.3781. Tomáš Mikolov, Martin Karafiát, Lukáš Burget, Jan ˇ Cer-nocký, and Sanjeev Khudanpur. 2010. Recurrent neu-ral network based language model. In Interspeech ,pages 1045–1048. Kanghee Park, Jiayu Wang, Taylor Berg-Kirkpatrick, Nadia Polikarpova, and Loris D’Antoni. 2024. Grammar-aligned decoding. In Advances in Neural Information Processing Systems , volume 37. Kanghee Park, Timothy Zhou, and Loris D’Antoni. 2025. Flexible and efficient grammar-constrained decoding. In Proceedings of the 42nd International Conference on Machine Learning , volume 267 of 
+
+Proceedings of Machine Learning Research , pages 48262–48275. PMLR. Matthew E. Peters, Mark Neumann, Robert Logan, Roy Schwartz, Vidur Joshi, Sameer Singh, and Noah A. Smith. 2019. Knowledge enhanced contextual word representations. In Proceedings of the 2019 Confer-ence on Empirical Methods in Natural Language Pro-cessing and the 9th International Joint Conference on Natural Language Processing (EMNLP-IJCNLP) ,pages 43–54, Hong Kong, China. Association for Computational Linguistics. Alec Radford, Jeffrey Wu, Rewon Child, David Luan, Dario Amodei, and Ilya Sutskever. 2019. Language models are unsupervised multitask learners. Techni-cal report, OpenAI. Technical report. Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Łukasz Kaiser, and Illia Polosukhin. 2017. Attention is all you need. In Proceedings of the 31st International Conference on Neural Information Processing Sys-tems , NIPS’17, pages 6000–6010, Red Hook, NY, USA. Curran Associates Inc. 
+
+10 Da Yu, Edith Cohen, Badih Ghazi, Yangsibo Huang, Pri-tish Kamath, Ravi Kumar, Daogao Liu, and Chiyuan Zhang. 2025. Scaling embedding layers in language models. In Advances in Neural Information Process-ing Systems , volume 38. Zhengyan Zhang, Xu Han, Zhiyuan Liu, Xin Jiang, Maosong Sun, and Qun Liu. 2019. ERNIE: En-hanced language representation with informative en-tities. In Proceedings of the 57th Annual Meeting of the Association for Computational Linguistics , pages 1441–1451, Florence, Italy. Association for Compu-tational Linguistics. Yukun Zhu, Ryan Kiros, Rich Zemel, Ruslan Salakhut-dinov, Raquel Urtasun, Antonio Torralba, and Sanja Fidler. 2015. Aligning books and movies: Towards story-like visual explanations by watching movies and reading books. In 2015 IEEE International Con-ference on Computer Vision (ICCV) , pages 19–27. 
+
+A Hyperparameters and Environment 
+
+The recorded software environment is Python 3.10, PyTorch 2.3.1, and tiktoken 0.12. Hardware is a dual-socket Intel Xeon Gold 6326 server with 64 logical cores and eight 46 GB NVIDIA L40S GPUs, driver 550, and CUDA 12.4. This lists avail-able hardware, not measured aggregate GPU uti-lization. Seeds are 42, 43, and 44. The word2vec control uses PTB training text, skip-gram, window 1, and 768-dimensional embeddings. The GCN hidden representation has width 256 and the decoder has width 768. These are dis-tinct architectural dimensions. The dimensional export mapping used to initialize the decoder ta-ble is not included in the experiment specification. Handling of held-out tokenizer IDs outside the ac-tive model vocabulary is also unspecified; the loss definitions refer to the recorded evaluation targets in the model’s representation. 
+
+B Metric and Support Details 
+
+For the support St used by a score, covered posi-tions are those where the gold target is admissi-ble. Strict graph-edge coverage instead requires 
+
+(xt, y t) ∈ ET . Operational sink fallback, trie in-tersections, and lexical state can make these sets differ. Gold insertion is a training operation only. A reported covered-position score must not be in-terpreted as a full-test likelihood or as asserting that every excluded target is linguistically invalid. With novel fraction f , the mixed diagnostic obeys 
+
+Lnovel = Lmix − (1 − f )Lex 
+
+f . (12) This reconstruction requires the exclusion fraction for the actual scoring support. Graph-edge nov-elty and joint-mask exclusion need not coincide, so Table 2’s graph counts are not substituted for unreported joint-support counts. The mixed diagnostic is not normalized as a target-wise distribution. If a nonempty proper sup-port has mass a = pθ(St | x≤t), choosing qθ(yt)
+
+for yt ∈ St and pθ(yt) otherwise yields total mass 
+
+1 + (1 − a). A deployable probabilistic fallback would instead need a normalized mixture with a gate determined without the gold target. No such new mixture experiment is reported here. 
+
+Interpreting the control scoring columns. For a common target subset I admissible under nested supports S′ 
+
+> t
+
+⊆ St, renormalization implies 
+
+− log qθ(yt | S′
+
+> t
+
+) ≤ − log qθ(yt | St) (t ∈ I ).
+
+(13) The initialization-control columns have larger TMG+trie scores than TMG-only scores. They therefore cannot represent a nested-support compar-ison on an identical scored-position set with other-wise identical scoring. Each column is interpreted as a separate evaluation setting, and only within-column initialization contrasts are used. Their scored-target counts are not specified, so their dif-ference is not attributed to a marginal trie effect. The main-configuration ablation is a separate eval-uation. Character-normalized conditional loss divides the total scored negative log-likelihood in bits by the number of characters associated with the scored tokens. Character perplexity is 2BPC . Neither this conversion nor a per-token conversion removes po-sition exclusion or changes the constrained proba-bility into an ordinary full-text likelihood. 
+
+C Construction Details 
+
+Algorithm 3 gives the deterministic single-pass construction used for the graph. Edge multiplici-ties support initialization pretraining; masking uses edge existence. 
+
+D AI Assistance 
+
+LLM-based tools were used for coding assistance, literature discovery, and manuscript editing. The authors are responsible for the research questions, experimental results, source verification, and con-clusions. 11 Hyperparameter PTB WT2 WT103 Tokenizer o200k_base o200k_base o200k_base 
+
+Context length 1024 1024 1024 Micro-batch × accumulation 2 × 64 2 × 64 2 × 64 
+
+Tokens per step 131,072 131,072 131,072 Layers / heads / width 12 / 12 / 768 12 / 12 / 768 12 / 12 / 768 Dropout 0.2 0.2 0.2 Optimizer AdamW AdamW AdamW Peak / minimum learning rate 3 × 10 −4 / 3 × 10 −5 same same Warm-up / decay steps 100 / 1000 100 / 1000 200 / 4000 Weight decay 0.1 0.1 0.1 Maximum steps 1000 2000 5000 Evaluation interval / batches 10 / 100 10 / 100 10 / 100 Gradient clipping 1.0 1.0 1.0 Early-stop patience / minimum delta 50 / 10 −5 same same Mixed precision yes yes yes Training constraint TMG mask same same Selection metric Lex , TMG+trie same same Trie used at validation / test / generation same same GCN hidden size / layers / epochs 256 / 2 / 500 same same GCN learning rate / weight decay / dropout 10 −3 / 10 −4 / 0.1 same same Negatives / edge batch 4 / 4096 same same Positive / negative sampling exponents 0.75 / 0.75 same same Export normalization L2 L2 L2
+
+Trie token cap 5M 5M 10M 
+
+Table 7: Recorded hyperparameters for the main experiments. 
+
+Algorithm 3 Training-corpus TMG construction 
+
+Require: tokenized training sequences C
+
+1: VT ← ∅ ; ET ← ∅ ; c ← 0
+
+2: for each T = ( t1, . . . , t L) ∈ C do 
+
+3: VT ← VT ∪ { t1, . . . , t L}
+
+4: for i = 1 , . . . , L − 1 do 
+
+5: ET ← ET ∪ { (ti, t i+1 )}
+
+6: c(ti, t i+1 ) ← c(ti, t i+1 ) + 1 
+
+7: end for 
+
+8: end for 
+
+9: return GT = ( VT , E T ), c
+
+12

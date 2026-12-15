@@ -1,0 +1,2000 @@
+Title: TopoLearner: Topological Continual Learning for Large Language Models
+
+URL Source: https://arxiv.org/pdf/2612.12846v1
+
+Published Time: Wed, 09 Dec 2026 02:49:19 GMT
+
+Number of Pages: 24
+
+Markdown Content:
+# TopoLearner: Topological Continual Learning for Large Language Models 
+
+Abdulkadir Erol 1 Tran Gia Bao Ngo 2 Santu Karmaker 1 Cuneyt G. Akcora 3 Mubarak Shah 1
+
+Abstract 
+
+Continual fine-tuning requires large language models to acquire new tasks while limiting catas-trophic forgetting and training cost. Exist-ing parameter-efficient methods reduce the num-ber of trainable parameters but do not identify which pretrained components should remain sta-ble across tasks. We introduce T OPO LEARNER ,a topology-guided continual learning framework that measures structural changes in attention pro-jection matrices and uses them to guide se-quential adaptation. T OPO LEARNER represents each projection matrix through its row vec-tors, summarizes their geometry using persis-tent homology, and compares successive model states using Wasserstein distance. The result-ing task-induced topological profile ranks struc-turally sensitive projections for selective freez-ing. We develop policies that reuse, replace, smooth, or conditionally refresh this profile throughout a task sequence. On the standard continual learning benchmark, T OPO LEARNER 
+
+achieves an average accuracy of 80.2%, improv-ing over sequential full fine-tuning and sequen-tial LoRA by 5.3 and 5.0 percentage points, re-spectively. On the large number of tasks bench-mark, it achieves 72.0% average accuracy, ex-ceeding the same baselines by 2.2 and 9.1 points. Among the evaluated parameter-efficient meth-ods, T OPO LEARNER achieves the highest aver-age accuracy on both benchmarks. Relative to se-quential LoRA, the strongest parameter-efficient baseline, T OPO LEARNER reduces total adapta-tion time, including topological profiling, by 41– 58% and changes only 9.1% of the pretrained parameters, 49% fewer than sequential LoRA. These results establish topology as a practical source of model-specific guidance for accurate and efficient continual adaptation. 
+
+> 1
+
+Department of Computer Science, University of Central Florida 2Independent Researcher 3Department of Finance, Uni-versity of Central Florida. Correspondence to: Abdulkadir Erol 
+
+<abdulkadir.erol@ucf.edu >.
+
+Preprint. December 9, 2026. 
+
+1. Introduction 
+
+Large language models are increasingly adapted through sequences of tasks, domains, and data distributions. Se-quential fine-tuning gives each task access to the full pre-trained model, but repeated updates can overwrite earlier knowledge, distort pretrained features, and incur substan-tial training cost (McCloskey & Cohen, 1989; Shi et al., 2024). Parameter-efficient methods such as LoRA reduce the number of trainable parameters through low-rank up-dates (Hu et al., 2022). Continual-learning methods further constrain gradient directions, parameter subspaces, or up-date magnitudes to reduce interference across tasks (Wang et al., 2023; 2025; Du et al., 2024). These methods control the size or algebraic form of an update. However, they do not directly identify which pretrained matrices undergo the largest structural reorganization and which matrices should remain stable as new tasks arrive. We study this problem through the geometry of attention projection matrices. For a linear projection y = W x , each row of W defines one output direction. The pairwise relations among these rows determine how aligned, redundant, or distinct the output channels are. Fine-tuning can preserve the overall norm of a matrix while changing these relations substantially. En-trywise update magnitudes therefore provide an incomplete account of how the matrix has reorganized. A matrix-level descriptor should summarize the relations among all rows, remain stable under small perturbations, and avoid a task-specific clustering threshold. Persistent homology (PH) provides such a descrip-tor (Carlsson, 2009; Chazal & Michel, 2021). We represent the rows of each attention projection matrix as a point cloud under cosine distance and compute its persistence diagram, which records the scales at which output directions merge into connected groups. PH therefore gives a threshold-free summary of multiscale row connectivity. Through the PH lens, continual learning can be visualized as in Figure 1, where the effect of task order becomes directly observable. We introduce T OPO LEARNER , a topology-guided frame-work for continual fine-tuning. TOPO LEARNER learns a topological profile from the structural changes induced by a task, ranks layers within each attention projection type by task-relative change, and freezes a small number of the highest-change matrices during the next task. This con-1arXiv:2612.12846v1 [cs.LG] 8 Dec 2026 TopoLearner: Topological Continual Learning for Large Language Models 1 3 5 7 9 11 13 15 17 19 21 23 25 27 29 31 33 0.050 0.055 0.060 0.065 0.070 0.075 0.080 0.085 0.090                                               
+
+> Wasserstein Distance in  H0
+> Order 1
+> 98.9 60.8 74.7 90.7
+> 1357911 13 15 17 19 21 23 25 27 29 31 33
+> Order 2
+> 98.9 60.8 90.3 75.1
+> 1357911 13 15 17 19 21 23 25 27 29 31 33
+> Order 3
+> 74.9 59.6 90.4 98.9
+> Block k(1K samples)
+> Dataset
+> DBPedia Amazon Yahoo AG News
+
+Figure 1. Block-level Wasserstein analysis across three task orders. Each dataset is split into 1K-example blocks, and the H0 Wasserstein distance is computed after each block-level fine-tuning update. Bar colors indicate the dataset, while blue text labels show the accuracy after fine-tuning (Learn). 
+
+strains the strongest task-specific departures and directs adaptation through the remaining projections. Our main configuration freezes the top three layers for each selected projection type; this budget is fixed across task orders and supported by a sensitivity analysis showing stable accuracy across small freezing budgets. A continual-learning sequence can change which matrices are most sensitive. T OPO LEARNER therefore includes four policies for maintaining the active profile. TOPO L1 re-tains the profile learned from the first task. TOPO L2 re-computes the profile after every task. TOPO L3 smooths successive profiles through an exponential moving aver-age. T OPO L4 recomputes the profile only when measured forgetting exceeds a threshold. These policies separate four practical questions: whether an initial profile remains useful, whether recent tasks should replace earlier struc-tural information, whether past profiles should persist, and whether repeated topological computation is justified by the observed forgetting. We evaluate TOPO LEARNER on the Standard Contin-ual Learning benchmark and the Large Number of Tasks benchmark using T5-Large (Raffel et al., 2020), with an additional evaluation on Llama-3.2-3B (Grattafiori et al., 2024; Meta AI, 2024). On the Standard Con-tinual Learning benchmark, TOPO L2 achieves an av-erage final accuracy of 80 .2% , compared with 74 .9% 
+
+for sequential full fine-tuning and 75 .2% for sequential LoRA. On the Large Number of Tasks benchmark, it achieves 72 .0% , compared with 69 .8% and 62 .9% , respec-tively. TOPO LEARNER also outperforms the other eval-uated parameter-efficient continual-learning methods, in-cluding N-LoRA and GORP, on both benchmarks. Relative to sequential LoRA, the strongest parameter-efficient base-line in accuracy, T OPO L2 reduces total adaptation time, in-cluding topological profiling, by 41 –58% and changes 49% 
+
+fewer pretrained parameters. Overall, it changes only 9.1% 
+
+of the pretrained parameters, which is 24% lower than the next-lowest update rate among the evaluated baselines. Re-sults on Llama-3.2-3B further show that the topology-based selection signal extends beyond encoder–decoder ar-chitectures. This work makes three contributions. To the best of our knowledge, we are the first to use persistent homology of attention projection matrices for continual learning. We introduce task-relative topological distance, a matrix-level measure of changes in attention projection geometry, and use it to identify structurally sensitive projection matrices. Second, we develop T OPO LEARNER , a topology-guided continual learning framework that converts these distances into budgeted freezing profiles and maintains them through static, reset, moving average, or forgetting-triggered up-dates. Our theoretical analysis establishes the stability of the topological score under bounded perturbations of pair-wise row relations and gives sufficient conditions for con-sistent freezing-profile selection across tasks. Third, we evaluate T OPO LEARNER on standard and long-sequence continual learning benchmarks with T5-Large 
+
+and Llama-3.2-3B . T OPO LEARNER improves final av-erage accuracy over sequential full fine-tuning and sequen-tial LoRA while changing only 9.1% of pretrained parame-ters and reducing fine-tuning time. These results show that topology provides an effective and efficient model-specific signal for controlling where continual adaptation occurs. 
+
+2. Related Work 
+
+Topological analyses of language models. P´ erez-Fern´ andez et al. (2021) represent a neural network as an ab-stract simplicial complex and construct a PH-based finger-print for comparing trained models. Purvine et al. (2023) treat layer activations in convolutional neural networks as high-dimensional point clouds and use persistence-based distances to quantify differences between representation spaces. Recent work has extended topological analysis to language 2TopoLearner: Topological Continual Learning for Large Language Models 
+
+models. Fitz et al. (2024) introduce perforation, a mea-sure of topological complexity, and study the evolution of representation manifolds across model depth and train-ing in autoregressive language models. Gardinazzi et al. (2025) use zigzag persistence to track topological features of prompt representations across transformer layers and de-rive a topology-based criterion for identifying redundant layers for pruning. Fay et al. (2025) apply persistent homology to LLM activation point clouds under indirect prompt injection and backdoor fine-tuning, identifying a re-curring signature of topological compression and changes in neuron-level information flow. These methods study the topology of activations or repre-sentation spaces across layers, training stages, and input conditions. In contrast, we construct point clouds from the rows of attention projection weight matrices and measure their topological change across fine-tuning checkpoints. This change is used as a training-time control signal for matrix-level freezing in continual learning. To the best of our knowledge, prior work has not used persistent homol-ogy of LLM weight matrices to construct reusable freezing profiles for continual adaptation. 
+
+Continual Learning of LLMs. Continual learning aims to enable models to acquire new tasks while preserving previously learned knowledge. Existing approaches com-monly rely on rehearsal, regularization, or architectural ex-pansion. Rehearsal-based methods store and replay sam-ples from previous tasks (Lopez-Paz & Ranzato, 2017; de Masson D’Autume et al., 2019), which may intro-duce storage and privacy concerns. Regularization-based methods penalize changes to parameters considered impor-tant for earlier tasks (Kirkpatrick et al., 2017; Farajtabar et al., 2020), while architecture-based methods isolate task-specific parameters or expand model capacity to reduce in-terference (Razdaibiedina et al., 2023). However, these ap-proaches may require access to previous data, additional task-specific parameters, or stored gradient information. Recent work combines continual learning with parameter-efficient fine-tuning to reduce the computational cost of adapting LLMs. N-LoRA introduces sparse updates to re-duce parameter collisions across tasks (Yang et al., 2025). GORP jointly trains low-rank and full-rank parameters within a projected gradient space (Wang et al., 2025), and ELLA regularizes adapter subspaces to reduce interference while preserving useful knowledge transfer (Biswas et al., 2026). These methods primarily control the direction, spar-sity, or interaction of parameter updates. In contrast, we measure structural changes in attention projection matrices and use the resulting topological profiles to identify which pretrained components should remain stable during subse-quent tasks. We further study how these profiles should be reused, updated, smoothed, or conditionally refreshed throughout a continual learning sequence. 
+
+3. Preliminaries 
+
+Topological tools. Persistent homology is a tool from topological data analysis that summarizes how topology evolves across a filtration (Chazal & Michel, 2021; Hensel et al., 2021). Let X = {x1, . . . , x n} ⊂ Rd be a point cloud equipped with a distance function δ. We construct the Vietoris–Rips filtration {VR ε(X )}ε≥0, where simplices are added according to pairwise distance at scale ε (Chazal & Michel, 2021). For simplicity, we write this filtration as 
+
+K1 ⊂ K 2 ⊂ · · · ⊂ K n.
+
+Topological features and persistence diagrams. For each complex Ki in the filtration, let Hk(Ki) denote its 
+
+kth homology group, whose nontrivial classes represent k-dimensional topological features such as connected com-ponents for k = 0, loops for k = 1, and voids for 
+
+k = 2 . As the filtration grows, features appear and dis-appear; qj = ( bj , d j ) ∈ PD( X ) represents the birth and death times of a topological feature in X within a Persis-tence Diagram ( PD ). The kth persistence diagram, denoted by PD k(X ), is the multiset of birth-death pairs for all such features. Features with larger persistence dj − bj are often interpreted as more salient. 
+
+p-Wasserstein distance. Given two persistence diagrams PD k(X ) and PD k(X ′) in the same homological dimension k, their p-Wasserstein distance is Wass p(PD k(X ), PD k(X ′)) =min ϕ
+
+P 
+
+> j
+
+∥qj − ϕ(q j)∥p
+
+> ∞
+
+1/p
+
+, where ϕ ranges over partial matchings with diagonal matching allowed. This distance measures how much the underlying topological summaries are different between two point clouds. 
+
+Task and fine-tuning. Let fθ denote a pretrained large language model, parameterized by a collection of weight matrices θ = {Wi}mi=1 , where Wi ∈ Rni×n′ 
+
+> i
+
+.Given a downstream task T with training data 
+
+DT = {(xr , y r )}Nr=1 , fine-tuning solves ˜θ =arg min ϑ 1
+
+> N
+
+PNr=1 ℓ yr , fϑ(xr ), where ℓ is a super-vised loss function. Fine-tuning updates the pretrained parameters θ to the new parameter set ˜θ.
+
+4. Topological Characterization of Continual Fine-Tuning 
+
+Topological data analysis is based on the premise that the organization of data has meaningful structural properties (Carlsson, 2009). In T OPO LEARNER , we hypothesize that sequential fine-tuning changes the internal structure of a large language model through changes in its parameters 3TopoLearner: Topological Continual Learning for Large Language Models 
+
+and that the magnitude of this structural change differs across projection matrices. We therefore analyze each pro-jection matrix before and after learning a continual learning task and use persistent homology to summarize its struc-tural organization. The distance between the corresponding persistence diagrams provides a projection-level measure of topological change. TOPO LEARNER uses these changes to determine which projections should remain frozen and which should be up-dated for the next task. Projections with large topological changes are treated as more sensitive to continual adapta-tion, while projections with stable topology are preserved to retain previously learned knowledge. The objective is to improve continual learning by updating a small and structurally relevant subset of model parameters, reducing training cost and catastrophic forgetting while maintaining adaptation to new tasks. Let {D j}Tj=1 be a sequence of continual-learning tasks (i.e., datasets) with training order π = ( o1, . . . , o T ). Start-ing from the pretrained model fθ[0] , the model is fine-tuned for e epochs on Do1, and continues similarly through the remaining tasks. For each task position r ∈ { 1, . . . , T }, let 
+
+fθ[r,e ] denote the model after completing all epochs on Dor .As we focus on task-level changes in the model, we omit the epoch index e to simplify notation. Thus, checkpoint 0
+
+is the pretrained model, and checkpoint fθ[r] is the model at the end of the rth continual-learning task. During finetuning on Dor , let θ[r] denote the model pa-rameters after all epochs ( i.e., θ[r] = θ[r,e ] ). The initial state of task or is the terminal state of the preceding task: 
+
+θ[r, 0] = θ[r−1,e ], with θ[1 ,0] = θ[0] , and the final state after all datasets and epochs is θ[r].Let L = {1, . . . , L } be the set of transformer layers and let P = {q, k, v, out } be the set of projection types. For each layer l ∈ L , projection type ρ ∈ P , task position r, let 
+
+W [r] 
+
+> l,ρ
+
+denote the corresponding projection matrix. We index a projection by i = ( l, ρ ) and let I ⊆ L × P denote the collection of matrices considered for ranking and freezing. 
+
+Topological sensitivity pipeline. For each matrix W [r] 
+
+> i
+
+∈
+
+Rni×n′ 
+
+> i
+
+, we form the row cloud X[r] 
+
+> i
+
+= {x[r]
+
+> i, 1
+
+, . . . , x [r] 
+
+> i,n i
+
+} ⊂ 
+
+Rn′ 
+
+> i
+
+, where x[r] 
+
+> i,a
+
+is the ath row of W [r] 
+
+> i
+
+. We use rows be-cause they correspond to the output channels produced by the projection, which are the units whose relations we want to compare. Columns describe how one input coordinate contributes across all output channels and therefore define a different object. We equip each row cloud with a distance metric δi, such as the cosine distance. For every thresh-old ε ≥ 0, we construct a graph Gi, [r] 
+
+> ε
+
+whose vertex set is X[r] 
+
+> i
+
+and whose edges connect rows a and b whenever 
+
+δi(x[r]
+
+> i,a
+
+, x [r]
+
+> i,b
+
+) ≤ ε. Promoting each clique in Gi, [r] 
+
+> ε
+
+to a simplex gives the Vietoris–Rips complex VR i, [r] 
+
+> ε
+
+(Hensel et al., 2021). The nested family {VR i, [r] 
+
+> ε
+
+}ε≥0 defines a filtration from which we compute the persistence diagram 
+
+PD k(X[r] 
+
+> i
+
+) in homological dimension k.
+
+Definition 1 (Task-induced topological distance) . For a projection i ∈ I and task position r ∈ {1, . . . , T },we define the task-induced topological distance as the to-tal topological change induced by task Dor : T D [r] 
+
+> i
+
+:= 
+
+W ass p
+
+
+
+PD k(X[r−1]  
+
+> i
+
+), PD k(X[r] 
+
+> i
+
+)
+
+
+
+.
+
+Stability. The task-relative topological distance T D [r] 
+
+> i
+
+in-herits the stability of persistent homology. Small changes in pairwise row distances produce bounded changes in the persistence diagram distance. 
+
+Proposition 1 (Stability of task-relative topological dis-tance) . We fix a projection i ∈ I and a task position 
+
+r ∈ { 1, . . . , T }. Let d[r−1]  
+
+> i
+
+and d[r] 
+
+> i
+
+denote the pairwise dis-similarity functions on the consistently indexed row clouds 
+
+X[r−1]  
+
+> i
+
+and X[r] 
+
+> i
+
+. Suppose that |d[r] 
+
+> i
+
+− d[r−1]  
+
+> i
+
+|∞ ≤ η.Let Π[r−1]  
+
+> i,k
+
+:= PD k(X[r−1]  
+
+> i
+
+) and Π[r] 
+
+> i,k
+
+:= PD k(X[r] 
+
+> i
+
+)
+
+after removing points with infinite death time. Then 
+
+dB (Π [r−1]  
+
+> i,k
+
+, Π[r]
+
+> i,k
+
+) ≤ η. We define the exact task-relative topological distance as T D [r] 
+
+> i
+
+:= Wass p(Π [r−1]  
+
+> i,k
+
+, Π[r]
+
+> i,k
+
+)
+
+and let N [r] 
+
+> i,k
+
+:= |Π[r−1]  
+
+> i,k
+
+| + |Π[r]
+
+> i,k
+
+| be the total num-ber of finite off-diagonal points in the two diagrams. Then T D [r] 
+
+> i
+
+≤
+
+
+
+N [r]
+
+> i,k
+
+1/p 
+
+η, where p is the order of the Wasserstein distance. In the experiments, we esti-mate task-relative topological distance with the sampled sliced-Wasserstein score (Carriere et al., 2017) dT D [r] 
+
+> i,M
+
+:= 
+
+dSW M (Π [r−1]  
+
+> i,k
+
+, Π[r]
+
+> i,k
+
+) where M is the number of sam-pled projection directions used to approximate the sliced-Wasserstein distance. In our experiments, M = 50 . This score satisfies dT D [r] 
+
+> i,M
+
+≤ 2√2 N [r]
+
+> i,k
+
+η.
+
+Due to space limitations, the proof is given in Appendix A. 
+
+5. Topology-Guided Projection Freezing in Continual Learning 
+
+Task-relative topological distance quantifies how much each projection changes after learning a task. The re-maining question is how this information should be used throughout a continual-learning (CL) sequence. We ad-dress this by converting the projection-level distance values into a task-order-dependent construct that we call a topo-logical profile , which ranks projections according to their structural sensitivity. The profile is then used to determine which projections remain frozen during subsequent tasks. However, as each CL task changes the model, the profile 4TopoLearner: Topological Continual Learning for Large Language Models 
+
+may need to be updated for the subsequent CL tasks. Ac-cordingly, we define and analyze four CL strategies that ap-ply the same freezing rule but differ in how they maintain the active profile throughout the task sequence: T OPO L1 creates a fixed profile, T OPO L2 updates the profile after each task, T OPO L3 uses a moving average profile, and TOPO L4 refreshes the profile only when forgetting exceeds a predefined threshold. We will start by defining our topo-logical profile. 
+
+Task-induced topological profile. We construct the freezing decision separately for each projection type ρ ∈{q, k, v, out }. For a fixed type ρ, the active profile 
+
+P [r−1] assigns one distance score to each layer, yielding 
+
+{T D [r−1] (l,ρ ) : l ∈ L} . Given a freezing budget B ∈{1, . . . , L }, let F[r−1]  
+
+> ρ
+
+denote the B matrices of type ρ
+
+with the largest scores in P [r−1] . These matrices ex-hibit the greatest task-induced topological change and are treated as structurally sensitive. Our main idea is to freeze the highest-distance projections, which maximizes the to-tal topological-profile mass protected under a fixed freez-ing budget, see Appendix B. Applying this rule indepen-dently to each projection type gives the complete frozen set F[r−1] = S 
+
+> ρ∈P
+
+F[r−1]  
+
+> ρ
+
+. Task Dor is then learned as 
+
+fθ[r] = FineTune( fθ[r−1] , Dor , F[r−1] ). For each frozen projection i ∈ F [r−1] , the parameters remain unchanged while learning Dor , so W [r] 
+
+> i
+
+= W [r−1]  
+
+> i
+
+.
+
+Initial profile construction. All four variants construct the initial topological profile while learning the first task 
+
+Do1 . Starting from the pretrained model fθ[0] , we fine-tune all parameters: fθ[1] = FineTune( fθ[0] , Do1 , ∅)
+
+(i.e., we freeze nothing). For each projection i ∈ I , we compute the task-induced topological distance T D [1]  
+
+> i
+
+=Wass p
+
+
+
+PD k(X[0]  
+
+> i
+
+), PD k(X[1]  
+
+> i
+
+)
+
+
+
+, and define the initial profile as P [1] =
+
+
+
+T D [1] 
+
+> i
+
+
+
+> i∈I
+
+. For each projection type 
+
+ρ ∈ P , let F[1]  
+
+> ρ
+
+denote the B matrices with the largest scores in P [1] . The frozen set for the second task is 
+
+F[1] = S 
+
+> ρ∈P
+
+F[1]  
+
+> ρ
+
+. The model then learns Do2 as fθ[2] =FineTune( fθ[1] , Do2 , F[1] ). Figure 2 illustrates this initial-ization and the subsequent profile-maintenance process. 
+
+Why four profile policies? The four variants use the same topological score, freezing ratio, and projection-selection rule. They differ only in how the freezing profile P [r−1] 
+
+is created for task r. The four variants allow us to address three unresolved properties of topology-guided continual learning. The first is profile stationarity: a profile obtained from the first task may remain informative for later tasks. The second is profile nonstationarity: the set of sensitive projections may change as the model accumulates knowl-edge. The third is profile-update cost: frequent persistent-homology computation can reduce the training-time benefit obtained through selective freezing. TOPO L1 tests the stationarity of the initial profile. TOPO L2 permits complete task-by-task replacement of the active profile. TOPO L3 retains information from earlier profiles through temporal smoothing. T OPO L4 treats pro-file recomputation as an event-triggered operation con-trolled by observed forgetting. The four policies therefore isolate profile reuse, responsiveness to new tasks, temporal persistence, and TDA cost. 
+
+TOPO L1: Static topological profile. TOPO L1 uses the initial profile P [1] throughout the complete task se-quence. For each projection type ρ ∈ P, let F[1]  
+
+> ρ
+
+de-note the B matrices with the largest scores in P [1] . The fixed frozen set is F[1] = S 
+
+> ρ∈P
+
+F[1]  
+
+> ρ
+
+. At every task po-sition r ∈ { 2, . . . , T }, the model is updated as fθ[r] =FineTune( fθ[r−1] , Dor , F[1] ).No new persistence diagrams or Wasserstein distances are computed after the first task ( i.e., r ≥ 2); T OPO L1 has the lowest recurrent TDA cost. 
+
+TOPO L2: Reset topological profile. For each task po-sition r ∈ { 2, . . . , T }, T OPO L2 updates the model using the frozen set obtained from the preceding task: fθ[r] =FineTune( fθ[r−1] , Dor , F[r−1] ).
+
+TOPO L3: Averaged topological profile. For each pro-jection i ∈ I after learning task Dor−1 , an averaged dis-tance score is computed as T D ′[r−1]  
+
+> i
+
+= αT D ′[r−2]  
+
+> i
+
++(1 − α)T D [r−1]  
+
+> i
+
+, where α ∈ [0 , 1] controls the contri-bution of earlier task transitions. The active profile is 
+
+P [r−1] =
+
+
+
+T D ′[r−1] 
+
+> i
+
+
+
+> i∈I
+
+. T OPO L3 updates the model us-ing the frozen set obtained from the active profile: fθ[r] =FineTune( fθ[r−1] , Dor , F[r−1] ).
+
+TOPO L4: Forgetting-triggered topological profile. 
+
+TOPO L4 begins with the initial profile P [1] and up-dates it only when forgetting exceeds a threshold. At task position r, the model first learns Dor using the frozen set F[r−1] . Let Ar,j denote the evaluation per-formance on task Doj after learning the task at posi-tion r. For r ≥ 2, average forgetting is FG [r] =
+
+> 1
+> r−1
+
+Pr−1
+
+> j=1
+
+ max s∈{ j,...,r } As,j − Ar,j 
+
+, with FG [1] = 0 .After completing task Dor , the profile is recomputed only when FG [r] > τ . In this case, for each projection i ∈ I ,we compute T D [r] 
+
+> i
+
+= Wass p
+
+
+
+PD k(X[r−1]  
+
+> i
+
+), PD k(X[r] 
+
+> i
+
+)
+
+
+
+and set P [r] =
+
+
+
+T D [r]
+
+> i
+
+
+
+> i∈I
+
+. When FG [r] ≤ τ , the active profile remains unchanged, so P [r] = P [r−1] . The result-ing profile P [r] is used to construct F[r] for task Dor+1 .Task Dor is not retrained after the profile update. Pseu-5TopoLearner: Topological Continual Learning for Large Language Models Layer 1 Finetune Layer 2 Layer 3 Layer n Layer 1 Layer 2 Layer 3 Layer n Layer 1 Layer 2 Layer 3 Layer n Finetune Layer 1 Layer 2 Layer 3 Layer n 
+
+Figure 2. TOPO LEARNER architecture. T OPO L1 and T OPO L2 define the two main profile policies: static reuse and task-wise recompu-tation. T OPO L3 and T OPO L4 extend these policies through moving-average smoothing and forgetting-triggered updates, respectively. 
+
+docode for all variants is provided in Appendix C. We emphasize that a freezing profile is nothing more than a few layer IDs and projection types to be frozen ( i.e. K: 1,5,9; Q: 8,9,11). T OPO LEARNER does not transfer model weights, parameters, or any other internal representation. After learning Do1 , we compute the mean task-relative topological distance of each projection family within ev-ery attention module. The two lowest-changing families receive the full-freezing budget Bu = L, while the two highest-changing families receive the selective budget B.Due to space limits, we place the theoretical analysis in Appendix A, where we establish that task-relative topolog-ical distance is stable under bounded perturbations of pair-wise row relations and that the induced freezing profile is preserved when these perturbations remain below the rank-ing margin. We also explain why changes in row relations are functionally meaningful and connect them to prior fine-tuning studies on semantic retention, generalization, for-getting, and overfitting. 
+
+6. Experiments 
+
+Datasets. We evaluate T OPO LEARNER on two task sets. The Standard CL benchmark (Zhang et al., 2015) con-tains four text classification tasks from the CL bench-mark datasets: DBPedia , Amazon Reviews , Yahoo Answers , and AG News . Each task uses a balanced train-ing split with 1,000 examples per class and a fixed 7,600-example evaluation split. The Large Number of Tasks benchmark (Razdaibiedina et al., 2023) follows a longer 15-task sequence that combines CL benchmark datasets, GLUE tasks, SuperGLUE tasks, and IMDB. Training is capped at 1,000 examples per task, except for smaller datasets such as CB and COPA , where all available training examples are used. Evaluation uses dataset-specific split sizes, as reported in Table 1. More details about datasets, including the task orders and the task instructions, are pro-vided in Appendix D. 
+
+Models and training procedure. Following estab-            
+
+> Setting Datasets and tasks #Train Eval
+> Standard CL DBpedia, Amazon, Ya-hoo, and AG News 44K–14K/task 7.6K/task Large task sequence CL, GLUE, SuperGLUE, and IMDB datasets 15 250–1K/task 56–7K/task
+
+Table 1. Summary of the continual-learning benchmarks. Com-plete dataset-level training and evaluation sizes are reported in Appendix D. 
+
+lished methods (Wang et al., 2023; 2025), we use 
+
+T5-Large (Raffel et al., 2020), an encoder–decoder model with 770M parameters, as our primary backbone for Standard CL and Large Number of Tasks benchmarks. All main continual learning experiments are conducted with sequential one-epoch fine-tuning, where tasks are learned one after another under the same data budgets and task orders. Experimental settings for each experiment are provided in Appendix E. We additionally conduct experi-ments with the decoder-only Llama-3.2-3B (Grattafiori et al., 2024; Meta AI, 2024) model to examine whether the topology-guided signal also extends to a decoder-only LLM. The Llama model extends our evaluation to contem-porary decoder-only architectures with a bigger parameter scale. Detailed information about the Llama experiments is provided in Appendix F. For T OPO LEARNER , persistence diagrams are computed from attention projection weights using cosine distance and H 0, and Sliced Wasserstein dis-tances are used to construct layer-freezing profiles. We avoided higher-dimensional homology due to high compu-tational costs. 
+
+Baselines. We compare TOPO LEARNER with con-tinual learning baselines, including SeqFT (de Mas-son D’Autume et al., 2019), which continually fine-tunes all model parameters across a sequence of tasks, and Se-qLoRA , which trains a single LoRA adapter across the task sequence while keeping the pretrained model parame-ters frozen. We further compare with state-of-the-art con-tinual learning methods for language models, including 
+
+GORP (Wang et al., 2025), which jointly optimizes low-rank and full-rank parameters within a shared low-rank 6TopoLearner: Topological Continual Learning for Large Language Models Method Std. CL Bench. Acc. ↑ Large # of Tasks Acc. ↑ Transfer ↑ Time (min/order) ↓ % ↓                                                                                                                    
+
+> O1 O2 O3 Avg. O4 O5 O6 Avg. Learn. BWT FWT FT 1–3 FT 4–6 TDA Train. Upd.
+> SeqFT 74.8 73.7 76.0 74.9 74.6 67.1 67.9 69.8 79.1 −8.0 +32.4 4.1 1.7 N/A 100.0 96.5 SeqLoRA 75.3 75.1 75.3 75.2 60.9 59.8 68.1 62.9 69.7 −1.0 +34.3 7.6 3.2 N/A 0.32 18.0 N-LoRA 64.0 62.0 63.6 63.2 13.9 42.1 47.2 34.4 46.7 +2.0 +21.1 9.5 3.9 N/A 0.32 17.8 GORP 74.0 75.1 75.5 74.9 67.6 62.8 42.0 57.5 76.9 −12.2 +33.9 13.9 6.1 N/A 6.9 12.0 TopoL1 (ours) 80.0 80.6 79.0 79.9 72.5 69.6 59.6 67.2 79.1 −6.1 +43.2 2.5 1.2 0.1 17.9 7.8
+> TopoL2 (ours) 80.2 80.2 80.0 80.2 72.5 72.9 70.6 72.0 79.2 −3.5 +42.7 2.5 1.2 0.7 17.9 9.1
+> Table 2. Continual learning performance (accuracy). The best and second-best results in each column are shown in blue and purple, respectively; ties receive the same formatting. T OPO L1 uses a static profile, and T OPO L2 resets the profile. Averages are computed from unrounded results.
+
+gradient subspace to reduce interference across tasks, and 
+
+N-LoRA (Yang et al., 2025), which reduces interference across tasks by constructing non-colliding LoRA parame-ter subspaces. All experiments were conducted on NVIDIA H200 GPUs and AMD EPYC 9555 64-Core Processor CPUs. We com-pute PDs using Ripser and their distances implemented in Persim . Infinite-death points are removed before com-puting diagram distances. We use the AdamW optimizer and report all hyperparameters in Table 9. The code and scripts for reproducing our experiments will be made pub-licly available. 
+
+Evaluation Metrics. In addition to accuracy, we report order-wise accuracy, learning accuracy (Learn), backward transfer (BWT), forward transfer (FWT), trainable per-centage (Train.%), update percentage (Upd.%), fine-tuning time, and TDA time cost. Learn measures how well the model learns each task when it is first introduced, BWT measures the effect of later tasks on previously learned tasks, and FWT measures how previously learned tasks af-fect performance on a new task before it is trained. Train.% denotes the fraction of model parameters optimized dur-ing training, whereas Upd.% denotes the fraction of pre-trained model weights that actually change after training. Formal definitions of all evaluation metrics are provided in Appendix G. 
+
+7. Experimental Results 
+
+The results for the Standard CL benchmark and the Large Number of Tasks benchmark across different task orders are summarized in Table 2. Among our variants, T OPO L2 achieves the strongest overall performance, reaching av-erage accuracies of 80 .2% and 72 .0% on the two bench-marks, respectively. This exceeds SeqLoRA, the strongest reproduced parameter-efficient competitor, by 5.0 points on the Standard CL benchmark and 9.1 points on the Large Number of Tasks benchmark. TOPO L2 also obtains the highest learning accuracy of 79.2 and substantially im-proves forward transfer over all baselines. Moreover, it reduces fine-tuning time to 2.5 and 1.2 minutes per or-der while updating only 9.1% of the model parameters, demonstrating a favorable balance between continual learn-ing performance and computational efficiency. Comple-mentary layer-level drift curves and heatmaps for SeqFT and T OPO L2 are reported in Appendix J.                             
+
+> Method Std. CL Bench. Acc. ↑Large # of Tasks Acc. ↑
+> O1 O2 O3 Avg. O4 O5 O6 Avg.
+> TopoL3 80.0 79.9 79.7 79.9 70.8 72.6 71.8 71.7
+> TopoL4 80.0 80.6 79.6 80.1 72.6 67.5 68.9 69.7
+> Table 3. Accuracy results for the T OPO L3 (averaged) and TOPO L4 (forgetting-triggered) across the two benchmarks.
+
+In addition to the main T OPO L1 and T OPO L2 experiments, we evaluate two adaptive variants, T OPO L3 and T OPO L4, as supplementary analyses. As shown in Table 3, both variants remain close to T OPO L2 on the standard contin-ual learning benchmark, where T OPO L2 achieves an aver-age accuracy of 80.2, compared with 79.9 for T OPO L3 and 80.1 for T OPO L4. On the large-number-of-tasks bench-mark, T OPO L3 achieves 71.7, closely approaching the 72.0 obtained by T OPO L2, whereas T OPO L4 reaches 69.7. These results confirm that T OPO L2 is the strongest model overall.                        
+
+> Method O1 O2 O3 Avg.
+> SeqFT 72.2 73.6 73.0 73.0 SeqLoRA 69.1 70.9 72.5 70.8 GORP 73.2 73.4 73.7 73.4
+> TOPO L2 (ours) 73.7 73.9 74.2 73.9
+> Table 4. Llama-3.2-3B results on the Standard CL Bench-mark across three task orders. Detailed transfer, runtime, and parameter-efficiency results are reported in Appendix F.
+
+We further evaluate T OPO L2 (the best model) on the decoder-only Llama-3.2-3B model to assess its gener-alizability beyond the primary encoder–decoder backbone. Following prior continual-learning protocols (Yang et al., 2025; Wang et al., 2023; 2025), we report results for Or-ders 1–3 in Table 4; T OPO L2 achieves the best result across 7TopoLearner: Topological Continual Learning for Large Language Models 0 1 2 3     
+
+> Setting index
+> 78 79 80 81
+> Avg. Accuracy (%)
+> (a)
+> TopoL3 TopoL4 2.5 5.0 7.5 10.0
+> Upd. (%)
+> 2468 10 12 14 16 18 20 22
+> Freezing Profile (High-k)
+> 60 70 80 (b)
+> Avg. accuracy Upd.%
+
+Figure 3. (a) T OPO L3/T OPO L4: sensitivity to moving aver-age ( α) and forgetting threshold ( τ ); setting index 0–3 maps to 
+
+α ∈ { 0.3, 0.5, 0.7, 0.9} and τ ∈ { 0.001 , 0.003 , 0.005 , 0.007 },respectively. (b) Freezing profile: TOPO L2 average accuracy (purple) and updated-parameter fraction Upd.% (teal, right axis) vs. High-k freezing profile. 
+
+all three task orders, with an average accuracy of 73 .9% .Detailed transfer, runtime, and parameter-efficiency results are provided in Appendix F. 
+
+Freezing component analysis. We examine how the scope of topology-guided freezing affects T OPO L2 continual-learning performance. This experiment differs from a conventional ablation: removing an attention com-ponent means that it is no longer frozen and remains train-able. Such variants therefore have greater adaptation ca-pacity than the T OPO L2. As shown in Table 5, restrict-ing freezing to encoder and decoder self-attention gives the highest average accuracy of 80 .3% , but increases the updated-parameter fraction from 9.1% to 9.6% . Applying freezing to all three attention groups retains comparable accuracy while producing the smallest updated-parameter fraction. We therefore use the complete Enc+Dec+Cross configuration as the default T OPO L2 setting. 
+
+Frozen attention scope Std. CL Benchmark ↑ Upd. % ↓
+
+O1 O2 O3 Avg. 
+
+Enc+Dec+Cross (TopoL2) 80.2 80.2 80.0 80.2 9.1 
+
+Enc+Dec 80.3 80.1 80.4 80.3 9.6 Enc+Cross 79.7 80.1 79.7 79.8 9.5 Dec+Cross 79.6 80.7 80.3 80.2 9.8 
+
+Table 5. Attention freezing-scope ablation for TopoL2 encoder self-attention, decoder self-attention, and encoder–decoder cross-attention. Averages are computed from unrounded results. 
+
+TOPO L3 and TOPO L4 sensitivity. We also ana-lyze the method-specific hyperparameters of T OPO L3 and TOPO L4. For T OPO L3, we vary the moving average pa-rameter α ∈ { 0.3, 0.5, 0.7, 0.9}; for T OPO L4, we vary the forgetting threshold τ ∈ { 0.001 , 0.003 , 0.005 , 0.007 }. As shown in Figure 3 (a), both variants remain relatively sta-ble across the tested values, indicating that the proposed profile-update mechanisms are not overly sensitive to a nar-row hyperparameter choice. We therefore use these settings in the main experiments. The full results are reported in Appendix H. 
+
+Freezing-profile sensitivity. Additionally, we analyze the sensitivity of T OPO L2 to different freezing profiles by varying the number of topologically selected layers frozen per projection from High-1 to High-23. As shown in Fig-ure 3 (b), average accuracy remains near 80% from High-1 to High-11, then declines as more layers are frozen. We use High-3 in the main experiments because it maintains strong accuracy while reducing the updatable parameters. The details of the freezing profile sensitivity experiment are provided in Appendix I. 
+
+Block-Level Wasserstein analysis. For each task order, we split the training stream into consecutive 1K-example blocks and fine-tune sequentially for 33 updates. Af-ter each block, we compute the H0 Wasserstein distance between successive model states. Figure 1 shows the largest topological change in the first block and task-order-dependent distance patterns, suggesting that TDA can sup-port data-efficient fine-tuning and block-level analysis of model adaptation. 
+
+8. Conclusion 
+
+We introduced T OPO LEARNER , a topology-guided contin-ual learning approach that measures task-induced changes in attention projection geometry and uses them to construct selective freezing profiles. T OPO LEARNER improves aver-age accuracy over sequential full fine-tuning and LoRA by 
+
+5.3 and 5.0 points on the standard benchmark, and by 2.2
+
+and 9.1 points on the large-task benchmark. Across its vari-ants, it changes only 9.1% of pretrained parameters while reducing fine-tuning time. These results support topolog-ical weight geometry as an effective model-specific signal for continual adaptation. 
+
+References 
+
+Biswas, S. D., Zhang, Y., Pal, A., Bhargava, R., and Roy, K. ELLA: Efficient lifelong learning for adapters in large language models. In Proceedings of the 19th Conference of the European Chapter of the Association for Com-putational Linguistics , pp. 1907–1924, Rabat, Morocco, 2026. Association for Computational Linguistics. doi: 10.18653/v1/2026.eacl-long.84. Carlsson, G. Topology and data. Bulletin of the American Mathematical Society , 46(2):255–308, 2009. Carriere, M., Cuturi, M., and Oudot, S. Sliced wasserstein kernel for persistence diagrams. In International confer-ence on machine learning , pp. 664–673. PMLR, 2017. Chazal, F. and Michel, B. An introduction to topological data analysis: fundamental and practical aspects for data scientists. Frontiers in Artificial Intelligence , 4, 2021. de Masson D’Autume, C., Ruder, S., Kong, L., and Yo-gatama, D. Episodic memory in lifelong language learn-8TopoLearner: Topological Continual Learning for Large Language Models 
+
+ing. Advances in Neural Information Processing Sys-tems , 32, 2019. Du, W., Cheng, S., Luo, T., Qiu, Z., Huang, Z., Cheung, K. C., Cheng, R., and Fu, J. Unlocking continual learn-ing abilities in language models. In Findings of the As-sociation for Computational Linguistics: EMNLP 2024 ,pp. 6503–6522, 2024. Farajtabar, M., Azizan, N., Mott, A., and Li, A. Orthogo-nal gradient descent for continual learning. In Interna-tional conference on artificial intelligence and statistics ,pp. 3762–3773. PMLR, 2020. Fay, A., Garc´ ıa-Redondo, I., Wang, Q., Dubossarsky, H., and Monod, A. The shape of adversarial influence: Char-acterizing llm latent spaces with persistent homology. 
+
+arXiv preprint arXiv:2505.20435 , 2025. Fitz, S., Romero, P., and Schneider, J. J. Hidden holes: topological aspects of language models. arXiv preprint arXiv:2406.05798 , 2024. Gardinazzi, Y., Viswanathan, K., Panerai, G., Ansuini, A., Cazzaniga, A., and Biagetti, M. Persistent topological features in large language models. In International Con-ference on Machine Learning , pp. 18811–18830. PMLR, 2025. Grattafiori, A., Dubey, A., Jauhri, A., Pandey, A., Kadian, A., Al-Dahle, A., Letman, A., Mathur, A., Schelten, A., Vaughan, A., et al. The llama 3 herd of models. arXiv preprint arXiv:2407.21783 , 2024. Hensel, F., Moor, M., and Rieck, B. A survey of topo-logical machine learning methods. Frontiers in Artificial Intelligence , 4:52, 2021. Hu, E. J., Shen, Y., Wallis, P., Allen-Zhu, Z., Li, Y., Wang, S., Wang, L., Chen, W., et al. Lora: Low-rank adaptation of large language models. Iclr , 1(2):3, 2022. Kirkpatrick, J., Pascanu, R., Rabinowitz, N., Veness, J., Desjardins, G., Rusu, A. A., Milan, K., Quan, J., Ra-malho, T., Grabska-Barwinska, A., et al. Overcoming catastrophic forgetting in neural networks. Proceed-ings of the national academy of sciences , 114(13):3521– 3526, 2017. Kumar, A., Raghunathan, A., Jones, R., Ma, T., and Liang, P. Fine-tuning can distort pretrained features and underperform out-of-distribution. arXiv preprint arXiv:2202.10054 , 2022. Liu, W., Qiu, Z., Feng, Y., Xiu, Y., Xue, Y., Yu, L., Feng, H., Liu, Z., Heo, J., Peng, S., et al. Parameter-efficient orthogonal finetuning via butterfly factorization. In International Conference on Learning Representa-tions , volume 2024, pp. 38317–38350, 2024. Lopez-Paz, D. and Ranzato, M. Gradient episodic memory for continual learning. Advances in neural information processing systems , 30, 2017. McCloskey, M. and Cohen, N. J. Catastrophic interfer-ence in connectionist networks: The sequential learning problem. In Psychology of learning and motivation , vol-ume 24, pp. 109–165. Elsevier, 1989. Meta AI. Llama 3.2 model card. https: //huggingface.co/meta-llama/Llama-3. 2-3B , 2024. Model released September 25, 2024. P´ erez-Fern´ andez, D., Guti´ errez-Fandi˜ no, A., Armengol-Estap´ e, J., and Villegas, M. Characterizing and mea-suring the similarity of neural networks with persistent homology. arXiv preprint arXiv:2101.07752 , 2021. Purvine, E., Brown, D., Jefferson, B., Joslyn, C., Prag-gastis, B., Rathore, A., Shapiro, M., Wang, B., and Zhou, Y. Experimental observations of the topology of con-volutional neural network activations. In Proceedings of the AAAI Conference on Artificial Intelligence , vol-ume 37, pp. 9470–9479, 2023. Qiu, Z., Liu, W., Feng, H., Xue, Y., Feng, Y., Liu, Z., Zhang, D., Weller, A., and Sch¨ olkopf, B. Controlling text-to-image diffusion by orthogonal finetuning. Ad-vances in Neural Information Processing Systems , 36: 79320–79362, 2023. Raffel, C., Shazeer, N., Roberts, A., Lee, K., Narang, S., Matena, M., Zhou, Y., Li, W., and Liu, P. J. Exploring the limits of transfer learning with a unified text-to-text transformer. Journal of machine learning research , 21 (140):1–67, 2020. Razdaibiedina, A., Mao, Y., Hou, R., Khabsa, M., Lewis, M., and Almahairi, A. Progressive prompts: Con-tinual learning for language models. arXiv preprint arXiv:2301.12314 , 2023. Shi, H., Xu, Z., Wang, H., Qin, W., Wang, W., Wang, Y., Wang, Z., Ebrahimi, S., and Wang, H. Continual learn-ing of large language models: A comprehensive survey. 
+
+ACM Computing Surveys , 2024. Wang, C., Lyu, Y., Sun, Z., and Jing, L. Continual gra-dient low-rank projection fine-tuning for llms. In Pro-ceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) ,pp. 14815–14829, 2025. Wang, X., Chen, T., Ge, Q., Xia, H., Bao, R., Zheng, R., Zhang, Q., Gui, T., and Huang, X.-J. Orthogonal sub-space learning for language model continual learning. In 
+
+Findings of the Association for Computational Linguis-tics: EMNLP 2023 , pp. 10658–10671, 2023. 9TopoLearner: Topological Continual Learning for Large Language Models 
+
+Yang, C., Jia, R., Gu, N., Lin, Z., Chen, S., Pang, C., Yin, W., Sun, Y., Wu, H., and Wang, W. Orthogonal fine-tuning for direct preference optimization. arXiv preprint arXiv:2409.14836 , 2024. Yang, S., Ning, K.-P., Liu, Y.-Y., Yao, J.-Y., Tian, Y.-H., Song, Y.-B., and Yuan, L. Is parameter collision hinder-ing continual learning in llms? In Proceedings of the 31st International Conference on Computational Lin-guistics , pp. 4243–4259, 2025. Zhang, X., Zhao, J., and LeCun, Y. Character-level con-volutional networks for text classification. Advances in neural information processing systems , 28, 2015. 10 TopoLearner: Topological Continual Learning for Large Language Models 
+
+Appendix A. Propositions and Theorems 
+
+This section formalizes two aspects of T OPO LEARNER .First, we show that task-relative topological distance is sta-ble under bounded perturbations of the pairwise row dis-similarities used to construct the Vietoris–Rips filtration. Second, we interpret a freezing profile as a budgeted se-lection rule and give conditions under which a static or rolling profile selects the same projection matrices as a task-specific profile. 
+
+Proposition 1 (Stability of task-relative topological dis-tance) . We fix a projection i ∈ I and a task position 
+
+r ∈ { 1, . . . , T }. Let d[r−1]  
+
+> i
+
+and d[r] 
+
+> i
+
+denote the pairwise dis-similarity functions on the consistently indexed row clouds 
+
+X[r−1]  
+
+> i
+
+and X[r] 
+
+> i
+
+. Suppose that |d[r] 
+
+> i
+
+− d[r−1]  
+
+> i
+
+|∞ ≤ η.Let Π[r−1]  
+
+> i,k
+
+:= PD k(X[r−1]  
+
+> i
+
+) and Π[r] 
+
+> i,k
+
+:= PD k(X[r] 
+
+> i
+
+)
+
+after removing points with infinite death time. Then 
+
+dB (Π [r−1]  
+
+> i,k
+
+, Π[r]
+
+> i,k
+
+) ≤ η.We define the exact task-relative topological distance as 
+
+T D [r] 
+
+> i
+
+:= Wass p(Π [r−1]  
+
+> i,k
+
+, Π[r]
+
+> i,k
+
+) and let N [r] 
+
+> i,k
+
+:= |Π[r−1]  
+
+> i,k
+
+| +
+
+|Π[r]
+
+> i,k
+
+| be the total number of finite off-diagonal points in the two diagrams. Then T D [r] 
+
+> i
+
+≤
+
+
+
+N [r]
+
+> i,k
+
+1/p 
+
+η, where p is the order of the Wasserstein distance. In the experiments, we estimate task-relative topologi-cal distance with the sampled sliced-Wasserstein score 
+
+dT D [r] 
+
+> i,M
+
+:= dSW M (Π [r−1]  
+
+> i,k
+
+, Π[r]
+
+> i,k
+
+) where M is the number of sampled projection directions used to approximate the sliced-Wasserstein distance. In our experiments, M = 50 .This score satisfies dT D [r] 
+
+> i,M
+
+≤ 2√2 N [r]
+
+> i,k
+
+η.Proof. For every simplex σ on the common ver-tex set, we define the filtration values fr−1(σ) := max a,b ∈σ d[r−1]  
+
+> i
+
+(a, b ) and fr (σ) := max a,b ∈σ d[r] 
+
+> i
+
+(a, b ).The assumption gives |fr (σ) − fr−1(σ)| ≤ η for every simplex σ.Consequently, VR ϵ(X[r−1]  
+
+> i
+
+) ⊆ VR ϵ+η (X[r] 
+
+> i
+
+) and 
+
+VR ϵ(X[r] 
+
+> i
+
+) ⊆ VR ϵ+η (X[r−1]  
+
+> i
+
+) for every ϵ ≥ 0. The two filtrations are therefore η-interleaved. Persistence stability gives dB (Π [r−1]  
+
+> i,k
+
+, Π[r]
+
+> i,k
+
+) ≤ η.Consider a bottleneck matching that attains this bound after the required diagonal copies are added. Each matched pair has ℓ∞ cost at most η, and the matching contains at most 
+
+N [r] 
+
+> i,k
+
+finite-cost pairs. Therefore, T D [r] 
+
+> i
+
+≤
+
+
+
+N [r]
+
+> i,k
+
+ηp
+
+1/p 
+
+=
+
+
+
+N [r]
+
+> i,k
+
+1/p 
+
+η.For p = 1, the same matching gives 
+
+Wass 1(Π [r−1]  
+
+> i,k
+
+, Π[r]
+
+> i,k
+
+) ≤ N [r]
+
+> i,k
+
+η. For each sampled projection direction, the corresponding one-dimensional transport cost is at most 2√2 Wass 1(Π [r−1]  
+
+> i,k
+
+, Π[r]
+
+> i,k
+
+) (Car-riere et al., 2017). Averaging over the M sam-pled directions preserves this bound. Hence, 
+
+dT D [r] 
+
+> i,M
+
+≤ 2√2 Wass 1(Π [r−1]  
+
+> i,k
+
+, Π[r]
+
+> i,k
+
+) ≤ 2√2 N [r]
+
+> i,k
+
+η.The proposition establishes stability for the exact Wasser-stein definition of T D [r] 
+
+> i
+
+and for the sampled sliced-Wasserstein score used in the implementation. 
+
+B. Formal Interpretation of Profile Reuse 
+
+We next give conditions under which a previously con-structed topological profile selects the same projection ma-trices as a task-specific profile. Let A denote the set of attention modules and let R := 
+
+{q, k, v, o } denote the projection types. A projection family is a pair u = ( a, ρ ) ∈ U := A × R . T5-Large contains encoder self-attention, decoder self-attention, and encoder– decoder cross-attention modules. A decoder-only model contains a single self-attention module. For projection family u and task position r, let T D [r]
+
+> u,l
+
+denote the task-relative topological distance of layer 
+
+l. The corresponding layer-level profile is T D [r] 
+
+> u
+
+:= (T D [r]
+
+> u, 1
+
+, . . . , T D [r]
+
+> u,L
+
+) ∈ RL
+
+> ≥0
+
+.The theoretical results below apply to any nonnegative pro-file vector. Thus, T D [r] 
+
+> u
+
+can denote the exact Wasserstein profile in the analysis or the sampled sliced-Wasserstein profile used in the experiments. We assign a family-specific freezing budget Bu. For each attention module, the two projection families with the smallest mean task-relative topological distance are fully frozen, so Bu = L. The two families with the largest mean distance use the selective High-k budget, so Bu = k. For T5-Large, this rule assigns full freezing to the v and o fam-ilies and selective freezing to the q and k families across encoder self-attention, decoder self-attention, and cross-attention. The results below analyze layer selection con-ditional on the assigned budget Bu.For a profile T D := (T D 1, . . . , T D L) ∈ RL, let 
+
+Top B (T D ) denote the indices of its B largest entries under a fixed deterministic tie-breaking rule. For a set 
+
+F ⊆ {1, . . . , L }, define its captured profile mass as 
+
+Φ( T D , F ) := P 
+
+> l∈F
+
+T D l.
+
+Proposition 2 (Budget-optimal profile protection) . For any profile T D ∈ RL and budget B ∈ { 1, . . . , L }, the set 
+
+FT D := Top B (T D ) maximizes Φ( T D , F ) over all sets 
+
+F ⊆ { 1, . . . , L } satisfying |F | = B.
+
+11 TopoLearner: Topological Continual Learning for Large Language Models 
+
+Proof. Suppose that a size-B set F excludes an index 
+
+i ∈ FT D and includes an index j / ∈ FT D . By construc-tion, T D i ≥ T D j . Replacing j with i does not decrease 
+
+Φ( T D , F ). Repeating this exchange produces FT D .Proposition 2 gives the exact meaning of high-distance freezing. Among all sets with the same budget, it freezes the matrices with the largest total task-relative topological distance. 
+
+Theorem 3 (Profile reuse under task-relative distance per-turbations) . Let T D , gT D ∈ RL be two topological pro-files for the same projection family, let B ∈ { 1, . . . , L },and define ε := |T D − gT D |∞. Let FT D := Top B (T D )
+
+and F gT D := Top B ( gT D ). Then Φ( gT D , F T D ) ≥
+
+Φ( gT D , F gT D ) − 2Bε .If B < L , write the entries of T D in decreasing order as 
+
+T D (1) ≥ · · · ≥ T D (L) and define the selection margin as 
+
+gB (T D ) := T D (B) − T D (B+1) . If gB (T D ) > 2ε, then 
+
+FT D = F gT D .Proof. Since |T D l −gT D l| ≤ ε for every layer l, every size-
+
+B set F satisfies |Φ( T D , F ) − Φ( gT D , F )| ≤ Bε . Propo-sition 2 gives Φ( T D , F T D ) ≥ Φ( T D , F gT D ). Therefore, 
+
+Φ( gT D , F T D ) ≥ Φ( T D , F T D ) − Bε ≥ Φ( T D , F gT D ) −
+
+Bε ≥ Φ( gT D , F gT D ) − 2Bε .For the second claim, take any i ∈ FT D and j /∈ FT D .Then T D i − T D j ≥ gB (T D ). Hence, gT D i − gT D j ≥
+
+T D i − T D j − 2ε ≥ gB (T D ) − 2ε > 0. Every se-lected index remains above every unselected index under 
+
+gT D , which gives FT D = F gT D .To state the consequences for TopoL1 and TopoL2, let 
+
+¯T D [r] 
+
+> u
+
+denote the reference task-relative topological pro-file obtained by learning task Dor from the same incoming checkpoint without topology-guided freezing. This refer-ence profile is used only for analysis. 
+
+Corollary 4 (Static profile reuse in TopoL1) . For pro-jection family u, let Fu, L1 := Top Bu ( ¯T D [1]  
+
+> u
+
+) and let 
+
+F [r] 
+
+> u
+
+:= Top Bu ( ¯T D [r] 
+
+> u
+
+) be the task-specific reference set at position r.If | ¯T D [r] 
+
+> u
+
+− ¯T D [1]  
+
+> u
+
+|∞ ≤ εu,r , then Φ( ¯T D [r] 
+
+> u
+
+, F u, L1 ) ≥
+
+Φ( ¯T D [r] 
+
+> u
+
+, F [r] 
+
+> u
+
+) − 2Buεu,r .If Bu < L and gBu ( ¯T D [1]  
+
+> u
+
+) > 2εu,r , then Fu, L1 = F [r] 
+
+> u
+
+.Proof. We apply Theorem 3 with T D = ¯T D [1]  
+
+> u
+
+and 
+
+gT D = ¯T D [r] 
+
+> u
+
+.Corollary 4 states when the first-task profile continues to identify the matrices selected by a task-specific reference profile. It does not require the complete layer rankings to be identical. It requires only that the selection margin at budget Bu exceed the profile perturbation. 
+
+Corollary 5 (Rolling profile reuse in TopoL2) . Let T D [r]
+
+> u
+
+be the profile observed after learning task Dor and let 
+
+F [r] 
+
+> u, L2
+
+:= Top Bu (T D [r] 
+
+> u
+
+) be the set frozen while learning 
+
+Dor+1 . Let F [r+1]  
+
+> u
+
+:= Top Bu ( ¯T D [r+1]  
+
+> u
+
+).If | ¯T D [r+1]  
+
+> u
+
+− T D [r] 
+
+> u
+
+|∞ ≤ εu,r +1 , then 
+
+Φ( ¯T D [r+1]  
+
+> u
+
+, F [r]
+
+> u, L2
+
+) ≥ Φ( ¯T D [r+1]  
+
+> u
+
+, F [r+1]  
+
+> u
+
+) − 2Buεu,r +1 .If Bu < L and gBu (T D [r] 
+
+> u
+
+) > 2εu,r +1 , then F [r] 
+
+> u, L2
+
+=
+
+F [r+1]  
+
+> u
+
+.Proof. Apply Theorem 3 with T D = T D [r] 
+
+> u
+
+and gT D =¯T D [r+1]  
+
+> u
+
+.Corollary 5 states when the profile obtained from the pre-ceding task identifies the matrices selected by the next task-specific reference profile. 
+
+Corollary 6 (Exact topological preservation by freezing) .
+
+If projection matrix i is frozen while learning task Dor , then 
+
+W [r] 
+
+> i
+
+= W [r−1]  
+
+> i
+
+, X[r] 
+
+> i
+
+= X[r−1]  
+
+> i
+
+, and T D [r] 
+
+> i
+
+= 0 . The sampled experimental score also satisfies dT D [r] 
+
+> i,M
+
+= 0 .Consequently, TopoL1 gives T D [r] 
+
+> i
+
+= 0 for every i ∈ F [1] 
+
+and r ∈ { 2, . . . , T }. TopoL2 gives T D [r+1]  
+
+> i
+
+= 0 for every 
+
+i ∈ F [r].Proof. Freezing leaves every entry of Wi unchanged. Its row cloud and persistence diagram are therefore un-changed. Both the exact Wasserstein distance and the sam-pled sliced-Wasserstein distance between the two diagrams are zero. 
+
+Functional Interpretation of Changes in Row-Cloud Topology 
+
+Consider a linear projection y = W x . If wi denotes the 
+
+ith row of W , then the corresponding output coordinate is 
+
+yi = w⊤ 
+
+> i
+
+x. For input covariance Σx, the covariance be-tween two output coordinates is Cov( yi, y j ) = w⊤ 
+
+> i
+
+Σxwj .Pairwise row relations therefore determine how the projec-tion outputs co-vary and whether their output directions are redundant or distinct. The row Gram matrix W W ⊤
+
+gives the special case Σx = I, while cosine dissimilarity removes differences caused only by row scale. Two matrices can consequently have similar elementwise update magnitudes while undergoing different structural changes. One update may preserve the relative directions 12 TopoLearner: Topological Continual Learning for Large Language Models 
+
+among the rows, whereas another may rotate the rows and change the relations among output channels. The preced-ing stability result shows that small perturbations of these pairwise row relations produce bounded changes in the re-sulting topological distance. This interpretation is consistent with prior studies of con-strained fine-tuning. Kumar et al. (2022) show that unre-stricted fine-tuning can distort pretrained features and re-duce out-of-distribution performance. Orthogonal Fine-Tuning preserves hyperspherical energy, which summa-rizes pairwise neuron relations on the unit hypersphere, and reports that this preservation helps retain pretrained semantic behavior (Qiu et al., 2023). BOFT extends this orthogonal parameterization through butterfly factorization and evaluates it across language, vision, and diffusion mod-els (Liu et al., 2024). RoPO reports a positive association between changes in hyperspherical energy and preference-optimization overfitting and uses constrained weight ro-tations to preserve pretrained expressive capacity (Yang et al., 2024). TOPO LEARNER measures a related geometric phe-nomenon through the H0 persistence of the cosine row cloud. Its persistence diagram records the scales at which row directions merge into connected groups, and task-relative topological distance measures how this multi-scale organization changes during fine-tuning. The score can therefore distinguish updates with similar elementwise magnitudes but different changes in pairwise row relations. We do not claim that this statistic gives a complete causal account of model behavior or that topology is the only valid structural descriptor. It provides a stable, scale-insensitive matrix-level signal for changes in row geometry, which prior fine-tuning studies connect to semantic preservation, generalization, forgetting, and overfitting. 
+
+C. T OPO LEARNER Algorithms 
+
+This appendix provides pseudocode for the four TOPO LEARNER variants. The profile P [r] contains the projection-level distance scores computed after task 
+
+Dor . Given P [r], the frozen set F[r] is formed by se-lecting, independently for each projection type ρ ∈ P,the B matrices with the largest scores. The operation 
+
+FineTune( fθ , D, F) trains the model while keeping the projections in F frozen. For readability, the algorithms use the exact Wasserstein notation. In our implementation, these distances are computed using the sampled sliced-Wasserstein score with M = 50 in homological dimension 
+
+H0.
+
+Algorithm 1 Shared initialization for T OPO L1–TopoL4 
+
+Require: Pretrained model fθ[0] , tasks {D or }Tr=1 , budget 
+
+B
+
+1: fθ[1] ← FineTune( fθ[0] , Do1 , ∅)
+
+2: P [1] ←
+
+
+
+Wass p
+
+
+
+PD k(X[0]  
+
+> i
+
+), PD k(X[1]  
+
+> i
+
+)
+
+ 
+
+> i∈I
+
+3: Construct F[1] from P [1] using budget B
+
+Ensure: fθ[1] , P [1] , and F[1] 
+
+Algorithm 2 TOPO L1: Static topological profile 
+
+Require: fθ[1] , task sequence, frozen set F[1] 
+
+1: for r = 2 to T do 
+
+2: fθ[r] ← FineTune( fθ[r−1] , Dor , F[1] )
+
+3: end for Ensure: fθ[T ]
+
+Algorithm 3 TOPO L2: Reset topological profile 
+
+Require: fθ[1] , task sequence, F[1] , budget B
+
+1: for r = 2 to T do 
+
+2: fθ[r] ← FineTune( fθ[r−1] , Dor , F[r−1] )
+
+3: if r < T then 
+
+4: P [r] ←
+
+
+
+Wass p
+
+
+
+PD k(X[r−1]  
+
+> i
+
+), PD k(X[r] 
+
+> i
+
+)
+
+ 
+
+> i∈I
+
+5: Construct F[r] from P [r] using budget B
+
+6: end if 
+
+7: end for Ensure: fθ[T ]
+
+Algorithm 4 TOPO L3: Averaged topological profile 
+
+Require: fθ[1] , task sequence, P [1] , F[1] , budget B, coef-ficient α
+
+1: T D ′[1]  
+
+> i
+
+← T D [1]  
+
+> i
+
+for all i ∈ I 
+
+2: for r = 2 to T do 
+
+3: fθ[r] ← FineTune( fθ[r−1] , Dor , F[r−1] )
+
+4: if r < T then 
+
+5: T D [r] 
+
+> i
+
+← Wass p
+
+
+
+PD k(X[r−1]  
+
+> i
+
+), PD k(X[r] 
+
+> i
+
+)
+
+
+
+for all i ∈ I 
+
+6: T D ′[r] 
+
+> i
+
+← αT D ′[r−1]  
+
+> i
+
++ (1 − α)T D [r]
+
+> i
+
+7: P [r] ←
+
+
+
+T D ′[r]
+
+> i
+
+
+
+> i∈I
+
+8: Construct F[r] from P [r] using budget B
+
+9: end if 
+
+10: end for Ensure: fθ[T ]
+
+13 TopoLearner: Topological Continual Learning for Large Language Models 
+
+Algorithm 5 TopoL4: Forgetting-triggered topological profile 
+
+Require: fθ[1] , task sequence, P [1] , F[1] , budget B,threshold τ
+
+1: for r = 2 to T do 
+
+2: fθ[r] ← FineTune( fθ[r−1] , Dor , F[r−1] )
+
+3: Evaluate Ar,j for j = 1 , . . . , r 
+
+4: FG [r] ← 1
+
+r − 1
+
+> r−1
+
+X
+
+> j=1
+
+
+
+max  
+
+> s∈{ j,...,r }
+
+As,j − Ar,j 
+
+
+
+5: if r < T then 
+
+6: if FG [r] > τ then 
+
+7: P [r] ←
+
+
+
+Wass p
+
+
+
+PD k(X[r−1]  
+
+> i
+
+), PD k(X[r] 
+
+> i
+
+)
+
+ 
+
+> i∈I
+
+8: Construct F[r] from P [r] using budget B
+
+9: else 
+
+10: P [r] ← P [r−1] , F[r] ← F [r−1] 
+
+11: end if 
+
+12: end if 
+
+13: end for Ensure: fθ[T ]
+
+D. Experimental Benchmarks 
+
+Following previous continual learning studies (Wang et al., 2025), we evaluate T OPO LEARNER on two established benchmarks: The Standard CL Benchmark (Zhang et al., 2015) and the Large Number of Tasks benchmark (Razdai-biedina et al., 2023). Table 6 presents the instructions used for each language task category, Table 7 lists the language task sequences used in each order, and Table 8 summarizes the datasets. Accuracy is used as the evaluation metric for all tasks. 
+
+Task Instruction 
+
+NLI What is the logical relationship between Sentence 1 and Sentence 2? Choose one option. QQP Do the two sentences have the same mean-ing? Choose one option. SC What is the sentiment of the following text? Choose one option. TC What is the topic of the following text? Choose one option. BoolQ According to the passage, is the question true or false? Choose one option. MultiRC According to the passage and question, is the candidate answer true or false? Choose one option. WiC Is the target word used with the same meaning in both sentences? Choose one option. 
+
+Table 6. Task instructions used for different task categories. 
+
+Order Task Sequence 
+
+1 DBPedia → Amazon → Yahoo → AGNews 2 DBPedia → Amazon → AGNews → Yahoo 3 Yahoo → Amazon → AGNews → DBPedia 4 MNLI → CB → WiC → COPA → QQP →
+
+BoolQ → RTE → IMDB → Yelp → Amazon 
+
+→ SST-2 → DBPedia → AGNews → MultiRC 
+
+→ Yahoo 5 MultiRC → BoolQ → WiC → MNLI → CB →
+
+COPA → QQP → RTE → IMDB → SST-2 →
+
+DBPedia → AGNews → Yelp → Amazon →
+
+Yahoo 6 Yelp → Amazon → MNLI → CB → COPA →
+
+QQP → RTE → IMDB → SST-2 → DBPedia 
+
+→ AGNews → Yahoo → MultiRC → BoolQ 
+
+→ WiC 
+
+Table 7. Task orders used in CL Benchmark experiments. 
+
+14 TopoLearner: Topological Continual Learning for Large Language Models Benchmark Dataset Task Domain # Classes Train Size Eval Size 
+
+Standard CL benchmark 
+
+CL DBpedia Topic classification Wikipedia 14 14,000 7,600 CL Amazon Sentiment classification Amazon reviews 5 5,000 7,600 CL Yahoo Topic classification Yahoo Q&A 10 10,000 7,600 CL AG News Topic classification News 4 4,000 7,600 
+
+Large Number of Tasks benchmark 
+
+CL DBpedia Topic classification Wikipedia 14 1,000 7,000 CL Amazon Sentiment classification Amazon reviews 5 1,000 2,500 CL Yahoo Topic classification Yahoo Q&A 10 1,000 5,000 CL AG News Topic classification News 4 1,000 2,000 CL Yelp Sentiment classification Yelp reviews 5 1,000 2,500 GLUE MNLI Natural language inference Various 3 1,000 1,500 GLUE QQP Paraphrase detection Quora 2 1,000 1,000 GLUE SST-2 Sentiment classification Movie reviews 2 1,000 872 GLUE RTE Natural language inference News and Wikipedia 2 1,000 277 SuperGLUE CB Natural language inference Various 3 250 56 SuperGLUE WiC Word sense disambiguation Lexical resources 2 1,000 638 SuperGLUE COPA Commonsense reasoning Blogs and encyclopedia 2 400 100 SuperGLUE BoolQ Boolean question answering Wikipedia 2 1,000 1,000 SuperGLUE MultiRC Reading comprehension Various 2 1,000 1,000 Other IMDB Sentiment classification Movie reviews 2 1,000 1,000 
+
+Table 8. Datasets used in our continual learning experiments. CL denotes the text-classification datasets used in the standard continual learning benchmark. Accuracy is used as the evaluation metric for all datasets. 
+
+E. Experimental Settings 
+
+Table 9 summarizes the complete training and eval-uation configurations used for the T5-Large and 
+
+Llama-3.2-3B experiments. It reports (a) task-level set-tings, including datasets, epochs per task, sample sizes, and sequence lengths; (b) optimization settings, including batch size, gradient accumulation, effective batch size, precision, optimizer, scheduler, and evaluation batch size; (c) method-specific learning rates and weight decay values for SeqFT, SeqLoRA, GORP, N-LoRA, and the T OPO L1–T OPO L4 variants; and (d) the LoRA and T OPO LEARNER config-urations, including rank, scaling factor, dropout, freezing profiles, and adaptive hyperparameters. The table also dis-tinguishes the configurations used for the encoder–decoder and decoder-only backbones, particularly where memory constraints require different per-device batch sizes or op-timization settings. Unless otherwise specified, all hyper-parameters are kept fixed across task orders and datasets within each benchmark to ensure consistent and repro-ducible comparisons. For T5-Large , we fine-tune SeqFT, TOPO L1, and TOPO L2 under five learning rates: 1e-3 , 3e-4 , 1e-4 ,
+
+3e-5 , and 1e-5 . Performance is most stable at 1e-4 ;
+
+1e-3 causes severe degradation, whereas 1e-5 underfits. Weight decay values of 0 and 0.01 yield no significantly different results, so we use a learning rate of 1e-4 and no weight decay in the main experiments. For GORP and N-LoRA, we use their published hyperparameter settings. 15 TopoLearner: Topological Continual Learning for Large Language Models Setting T5-Large Llama Models 
+
+Task-level training settings 
+
+Datasets (Orders 1–3) DBPedia , Amazon , Yahoo , AGNews DBPedia , Amazon , Yahoo , AGNews 
+
+Epochs per task 1 1
+
+Train samples 14 ,000 , 5,000 , 10 ,000 , 4,000 14 ,000 , 5,000 , 10 ,000 , 4,000 
+
+Test samples 7,600 , 7,600 , 7,600 , 7,600 7,600 , 7,600 , 7,600 , 7,600 
+
+Max source / target length 512 / 50 512 / 50 
+
+Optimization settings 
+
+Per-device train batch size 32 32 ; 8 (GORP) Gradient accumulation 2 2; 8 (GORP) Effective batch size 64 64 
+
+Precision bf16 bf16 Optimizer AdamW AdamW LR scheduler / warmup constant / 0 constant / 0
+
+Eval batch size 128 32 
+
+Method-specific learning rates 
+
+SeqFT 1×10 −4 5×10 −6
+
+SeqLoRA 1×10 −4 1×10 −4
+
+TopoL* 1×10 −4 5×10 −6
+
+GORP (LoRA) 1×10 −3 2×10 −4
+
+GORP (GaLore / EncDec) 1×10 −5 (O1–3); 1×10 −4 (O4–6) 1×10 −6
+
+N-LoRA 1×10 −4 –Weight decay 0 0
+
+TopoLearner settings (TopoL*) 
+
+Freezing profile High-3 (dynamic projection split) High-3 (dynamic projection split) Lowest-changing projections (fully frozen) v, o k, v 
+
+Highest-changing projections (top-3 layers frozen) q, k q, o 
+
+TopoL3 Moving Average α 0.3 –TopoL4 Threshold τ 0.005 –
+
+LoRA / adapter configuration 
+
+Rank / Alpha / Dropout 8/32 /0.1 8/32 /0.1
+
+Table 9. Training and evaluation settings for T5-Large (Orders 1–6) on both Standard CL Benchmark and Large Number of Tasks and 
+
+Llama-3.2-3B continual-learning experiments (Orders 1–3) on Standard CL Benchmark. Dataset-specific training and evaluation sizes for Orders 4–6 are provided in Table 8. 
+
+F. Large Language Model Results 
+
+Following previous continual learning literature on large language models (Wang et al., 2023; Du et al., 2024; Wang et al., 2025), we extend our evaluation beyond T5-Large 
+
+by considering decoder-only Llama models. Rather than using the Llama-2 backbones adopted in most previous work, we evaluate Llama-3.2-3B to study whether TOPO LEARNER generalizes to state-of-the-art open-source LLM under the same continual learning benchmark. Table 10 summarizes the continual learning results on 
+
+Llama-3.2-3B across the Standard CL Benchmark. We evaluate SeqFT, SeqLoRA, GORP, and T OPO L2 under multiple learning rates to identify suitable optimization set-tings for each model while also reporting learning accuracy, backward and forward transfer, training time, TDA over-head, and the percentages of trainable and updated param-eters. 16 TopoLearner: Topological Continual Learning for Large Language Models Method Std. CL Benchmark ↑ Transfer ↑ Time (min/order) ↓ % ↓                                                           
+
+> O1 O2 O3 Avg. Learn. BWT FWT FT 1–3 TDA Train. Upd.
+> SeqFT 72.2 73.6 73.0 73.0 75.5 −3.4 +7.5 11.3 N/A 100.0 14.6 SeqLoRA 69.1 70.9 72.5 70.8 76.3 −7.3 +5.5 10.0 N/A 0.1 9.7 GORP 73.2 73.4 73.7 73.4 76.4 −4.0 +28.4 63.0 N/A 22.0 9.7 TopoL2 73.7 73.9 74.2 73.9 75.6 −2.2 +5.9 9.7 2.2 14.7 2.6
+> Table 10. Llama-3.2-3B continual-learning results (Order 1–3). SeqFT/TopoL2: lr= 5×10 −6; SeqLoRA: lr= 10 −4. The best and
+> second-best results in each column are shown in blue and purple, respectively; ties receive the same formatting. Evaluation metrics in Appendix G.
+
+G. Evaluation Metrics. 
+
+Let Ri,j denote the test accuracy on task j after training through task i, where T is the total number of tasks. All metrics are computed separately for each task order and averaged across orders when an aggregate value is reported. 
+
+Learning Accuracy (Learn). Learning accuracy mea-sures the model’s performance on each task immediately after that task is learned: 
+
+Learn = 1
+
+T
+
+> T
+
+X
+
+> j=1
+
+Rj,j . (1) 
+
+Backward Transfer (BWT). BWT measures the effect of subsequent tasks on previously learned tasks: 
+
+BWT = 1
+
+T − 1 
+
+> T−1
+
+X
+
+> j=1
+
+(RT,j − Rj,j ) . (2) Negative values indicate forgetting, whereas positive val-ues indicate beneficial backward transfer. 
+
+Forward Transfer (FWT). FWT measures performance on a task before it is explicitly learned, relative to the pre-trained model: 
+
+FWT = 1
+
+T − 1
+
+> T
+
+X
+
+> j=2
+
+(Rj−1,j − bj ) , (3) where Rj−1,j is the accuracy on task j immediately before training on it, and bj is the zero-shot accuracy of the pre-trained model on task j.
+
+Average Accuracy (ACC). The final average accuracy after completing the task sequence is 
+
+ACC = 1
+
+T
+
+> T
+
+X
+
+> j=1
+
+RT,j . (4) 
+
+Trainable Percentage (Train. %). Trainable percentage measures the fraction of model parameters that can receive gradients during training. Let N denote the total number of model parameters and Ntrain denote the number of param-eters with requires grad=True . We compute 
+
+Trainable% = 100 Ntrain 
+
+N . (5) This metric describes the optimization scope of a method and is measured during the final task of each order. 
+
+Update Percentage (Upd.%). Update percentage mea-sures the fraction of floating-point weights in the final ef-fective model that differ from the pretrained checkpoint. Let Nfloat denote the total number of floating-point weights and U denote the number of weights whose absolute change exceeds ϵ. We compute 
+
+Upd .% = 100 UNfloat 
+
+, (6) where weight k is counted as updated when 
+
+|θT,k − θ0,k | > ϵ, ϵ = 10 −6. (7) Buffers and non-floating-point tensors are excluded. For LoRA-based methods, the adapter weights are merged into the pretrained model before Upd.% is computed. Train-able% and Upd.% are therefore not interchangeable: the former measures which parameters can receive gradients, whereas the latter measures which effective model weights actually change. 
+
+TDA Time. TDA time includes the time required to compute the topological representations and construct the parameter-selection profiles: 
+
+Time TDA =
+
+> T
+
+X
+
+> i=1
+
+tTDA ,i . (8) For methods that do not perform topological analysis, TDA time is N/A. 
+
+H. T OPO L3 and T OPO L4 Sensitivity 
+
+TOPO L3 and T OPO L4 introduce method-specific hyperpa-rameters that control the topology profile update mecha-nism described in the methodology. Specifically, T OPO L3 17 TopoLearner: Topological Continual Learning for Large Language Models Std. CL Benchmark ↑ Large # of Tasks ↑
+
+Method O1 O2 O3 Avg. O4 O5 O6 Avg. 
+
+TopoL3 
+
+α = 0 .3 80.0 79.9 79.7 79.9 70.8 72.6 71.8 71.7 
+
+α = 0 .5 79.9 79.9 79.6 79.8 73.4 73.2 33.0 59.9 
+
+α = 0 .7 79.9 80.0 79.5 79.8 72.8 71.0 70.0 71.3 
+
+α = 0 .9 80.1 79.3 79.1 79.5 71.8 72.3 71.7 71.9 
+
+TopoL4 
+
+τ = 0 .001 80.1 80.5 79.6 80.1 72.3 67.6 68.5 69.5 
+
+τ = 0 .003 80.0 80.6 79.6 80.1 73.0 67.8 57.4 66.0 
+
+τ = 0 .005 80.0 80.6 79.6 80.1 72.6 67.5 68.9 69.7 
+
+τ = 0 .007 80.0 80.6 79.0 79.9 72.5 68.5 59.6 66.8 
+
+Table 11. Sensitivity of TopoL3 and TopoL4 to their method-specific hyperparameters. TopoL3 varies the moving average pa-rameter α, while TopoL4 varies the forgetting-triggered threshold 
+
+τ . The best and second-best results within each variant are shown in bold and underlined, respectively; ties receive the same format-ting. 
+
+uses the averaged coefficient α to smooth profile updates, while T OPO L4 uses the threshold τ to trigger profile re-computation. As shown in Table 11, T OPO L3 is stable for most values of α, although α = 0 .5 performs poorly on Order 6. For TOPO L4, τ = 0 .005 achieves the strongest average per-formance on Orders 4–6. We therefore use α = 0 .3 and 
+
+τ = 0 .005 in the main experiments. 
+
+I. Freezing Profile Sensitivity 
+
+We evaluate T OPO L2 across freezing profiles ranging from High-1 to High-24, where High-k freezes the top-k ranked layers for each projection type. As shown in Table 12, performance remains stable at approximately 80% through High-11, indicating that a substantial subset of highly ranked layers can be frozen without noticeably degrading accuracy. Beyond this range, performance gradually de-clines as increasingly restrictive profiles reduce the model’s available adaptation capacity. We therefore use High-3 in the main experiments, as it preserves strong predictive per-formance while substantially limiting the number of pa-rameters updated during continual learning. 
+
+Profile Std. CL Benchmark ↑ Time (min/order) ↓ Upd. ↓
+
+O1 O2 O3 Avg. FT TDA %
+
+High-1 80.6 79.8 80.3 80.2 2.54 0.38 9.1 High-2 80.3 80.6 80.2 80.3 2.54 0.40 9.0 High-3 80.2 80.2 80.0 80.2 2.53 0.41 9.1 High-4 80.3 80.3 79.9 80.2 2.54 0.41 9.0 High-5 79.9 79.9 80.3 80.0 2.52 0.40 9.2 High-6 80.1 79.8 79.8 79.9 2.52 0.40 9.0 High-7 79.8 79.7 80.1 79.9 2.48 0.40 9.2 High-8 77.3 80.0 80.2 79.2 2.48 0.41 9.0 High-9 79.6 80.4 80.4 80.1 2.47 0.41 9.0 High-10 79.7 79.8 79.2 79.6 2.46 0.41 9.0 High-11 80.0 79.5 79.5 79.7 2.44 0.40 9.1 High-12 79.5 77.9 78.4 78.6 2.44 0.41 9.0 High-13 77.4 77.1 78.0 77.5 2.42 0.41 8.7 High-14 75.0 77.1 77.9 76.7 2.41 0.41 8.6 High-15 73.8 76.7 72.9 74.5 2.41 0.40 8.1 High-16 74.2 75.1 72.5 73.9 2.41 0.40 7.6 High-17 73.9 72.2 74.9 73.7 2.34 0.40 7.0 High-18 71.8 71.8 73.2 72.3 2.34 0.40 6.1 High-19 71.4 69.3 70.5 70.4 2.24 0.39 5.3 High-20 72.7 72.0 71.3 72.0 2.17 0.39 4.5 High-21 69.0 68.4 68.8 68.8 2.18 0.40 3.7 High-22 67.8 65.4 65.9 66.4 2.17 0.40 2.6 High-23 58.9 59.6 56.1 58.2 2.11 0.40 1.4 High-24 — — — — — — —
+
+Table 12. Sensitivity of TopoL2 to different freezing profiles (High-1 to High-24). Results are averaged over task orders 1– 3. Upd. % is the fraction of full-model float weights changed vs. initial T5-large ( |θfinal − θinitial | > 10 −6). High-24 leaves no trainable parameters for subsequent task adaptation and is there-fore excluded from the accuracy comparison. Averages are com-puted from unrounded results. 
+
+J. Topological Drift Visualizations 
+
+Definition 7 (Normalized task-relative topological drift) .
+
+For a projection i ∈ I and task position r ∈ { 1, . . . , T },let D[r] 
+
+> i
+
+:= dSW M
+
+
+
+PD 0(X[r−1]  
+
+> i
+
+), PD 0(X[r] 
+
+> i
+
+)
+
+
+
+denote the topological change in projection i induced by learning task 
+
+Dor . Since X[0]  
+
+> i
+
+is the pretrained state, D[1]  
+
+> i
+
+measures the change from the pretrained model after learning the first task. For r ≥ 2, we define the normalized task-relative topolog-ical drift as ∆[r] 
+
+> i
+
+:= D[r]  
+
+> i
+> max {D[1]
+> i,ϵ 0}
+
+, where ϵ0 > 0 is a fixed numerical constant. The quantity D[r] 
+
+> i
+
+measures only the change caused by task 
+
+Dor because it compares the model immediately before and after that task. The denominator places subsequent task-induced changes on the scale established by the first task. The raw scores D[r] 
+
+> i
+
+are used to rank projections, while 
+
+∆[r] 
+
+> i
+
+is used to compare the relative magnitude of structural change across task positions. The following visualizations report topological task drift for Orders 1–3 and the K, Q, V, and O projection matri-18 TopoLearner: Topological Continual Learning for Large Language Models 
+
+ces. Unless otherwise stated, rows represent task orders and columns represent encoder self-attention, decoder self-attention, and encoder–decoder cross-attention. The stacked segments represent the transitions D1 → D2,
+
+D2 → D3, and D3 → D4. Results are shown in Figures 4– 7. 
+
+Topological Distances. The curves show the layer-wise distances at each checkpoint, where l, p, and t denote the layer, projection matrix, and training stage, respectively. Results are shown in Figures 8–11. 
+
+Layer–Checkpoint Heatmaps. The heatmaps compare drift across layers and checkpoints for SeqFT and T OPO L2 using a shared color scale. Frozen T OPO L2 layers are shown in gray. Since V and O projections are frozen, only K and Q projections are included. Results are shown in Figures 12–17. 0 5 10 15 20 0.00 0.02 0.04 0.06                                 
+
+> Order 1
+> Encoder Self Attention
+> 0510 15 20 0.00 0.01 0.02 0.03
+> Decoder Self Attention
+> 0510 15 20 0.00 0.01 0.02 0.03
+> Encoder-Decoder Cross Attention
+> Δ Datasets
+> D1→D2 D2→D3 D3→D4
+> 0510 15 20 0.00 0.01 0.02 0.03 0.04 0.05
+> Order 2
+> 0510 15 20 0.00 0.01 0.02 0.03 0.04 0510 15 20 0.000 0.005 0.010 0.015 0.020 0.025 0510 15 20 0.00 0.01 0.02 0.03 0.04 0.05
+> Order 3
+> 0510 15 20 0.00 0.01 0.02 0.03 0510 15 20 0.000 0.005 0.010 0.015 0.020 0.025
+> Drift in  H0
+
+Layer 
+
+Figure 4. Incremental H0 topological drift for the K projection matrices during SeqFT of T5-Large on Orders 1–3 of the Standard CL Benchmark. Rows represent task orders, columns represent attention modules, the x-axis denotes model layers, and the y-axis reports incremental H0 topological drift. The stacked segments show the transitions D1 → D2, D2 → D3, and D3 → D4.
+
+19 TopoLearner: Topological Continual Learning for Large Language Models 0 5 10 15 20 0.0 0.2 0.4 0.6 
+
+> Order 1
+
+Encoder Self Attention     
+
+> 0510 15 20 0.00 0.05 0.10 0.15 0.20 0.25
+
+Decoder Self Attention     
+
+> 0510 15 20 0.00 0.05 0.10 0.15 0.20 0.25
+
+Encoder-Decoder Cross Attention                         
+
+> Δ Datasets
+> D1→D2 D2→D3 D3→D4
+> 0510 15 20 0.0 0.2 0.4 0.6
+> Order 2
+> 0510 15 20 0.0 0.1 0.2 0.3 0510 15 20 0.00 0.05 0.10 0.15 0.20 0.25 0510 15 20 0.0 0.2 0.4 0.6 0.8
+> Order 3
+> 0510 15 20 0.00 0.05 0.10 0.15 0.20 0.25 0510 15 20 0.00 0.05 0.10 0.15 0.20
+> Drift in  H0
+
+Layer 
+
+Figure 5. Incremental H0 topological drift for the Q projection matrices during SeqFT of T5-Large on Orders 1–3 of the Standard CL Benchmark. Rows represent task orders, columns represent attention modules, the x-axis denotes model layers, and the y-axis reports incremental H0 topological drift. The stacked segments show the transitions D1 → D2, D2 → D3, and D3 → D4.0 5 10 15 20 0.00 0.01 0.02 0.03 0.04 0.05 
+
+> Order 1
+
+Encoder Self Attention     
+
+> 0510 15 20 0.00 0.01 0.02 0.03 0.04
+
+Decoder Self Attention     
+
+> 0510 15 20 0.00 0.01 0.02 0.03
+
+Encoder-Decoder Cross Attention                         
+
+> Δ Datasets
+> D1→D2 D2→D3 D3→D4
+> 0510 15 20 0.00 0.02 0.04 0.06
+> Order 2
+> 0510 15 20 0.00 0.01 0.02 0.03 0510 15 20 0.00 0.01 0.02 0.03 0510 15 20 0.00 0.01 0.02 0.03 0.04
+> Order 3
+> 0510 15 20 0.00 0.01 0.02 0.03 0510 15 20 0.000 0.005 0.010 0.015 0.020 0.025
+> Drift in  H0
+
+Layer 
+
+Figure 6. Incremental H0 topological drift for the V projection matrices during SeqFT of T5-Large on Orders 1–3 of the Standard CL Benchmark. Rows represent task orders, columns represent attention modules, the x-axis denotes model layers, and the y-axis reports incremental H0 topological drift. The stacked segments show the transitions D1 → D2, D2 → D3, and D3 → D4.
+
+20 TopoLearner: Topological Continual Learning for Large Language Models 0 5 10 15 20 0.00 0.01 0.02 0.03 
+
+> Order 1
+
+Encoder Self Attention     
+
+> 0510 15 20 0.000 0.005 0.010 0.015 0.020
+
+Decoder Self Attention     
+
+> 0510 15 20 0.000 0.005 0.010 0.015 0.020
+
+Encoder-Decoder Cross Attention                         
+
+> Δ Datasets
+> D1→D2 D2→D3 D3→D4
+> 0510 15 20 0.00 0.01 0.02 0.03
+> Order 2
+> 0510 15 20 0.000 0.005 0.010 0.015 0510 15 20 0.000 0.005 0.010 0.015 0.020 0510 15 20 0.00 0.01 0.02 0.03
+> Order 3
+> 0510 15 20 0.000 0.005 0.010 0.015 0510 15 20 0.000 0.005 0.010 0.015
+> Drift in  H0
+
+Layer 
+
+Figure 7. Incremental H0 topological drift for the O projection matrices during SeqFT of T5-Large on Orders 1–3 of the Standard CL Benchmark. Rows represent task orders, columns represent attention modules, the x-axis denotes model layers, and the y-axis reports incremental H0 topological drift. The stacked segments show the transitions D1 → D2, D2 → D3, and D3 → D4.0 5 10 15 20 0.06 0.08 0.10 0.12 0.14 0.16 
+
+> Order 1
+
+Encoder Self Attention      
+
+> 0510 15 20 0.02 0.04 0.06 0.08 0.10 0.12
+
+Decoder Self Attention     
+
+> 0510 15 20 0.02 0.04 0.06 0.08
+
+Encoder-Decoder Cross Attention                         
+
+> Checkpoint
+> After D1 After D1+D2 After D1+D2+D3 After D1+D2+D3+D4
+> 0510 15 20 0.06 0.08 0.10 0.12 0.14
+> Order 2
+> 0510 15 20 0.02 0.04 0.06 0.08 0.10 0.12
+> 0510 15 20 0.02 0.04 0.06 0.08
+> 0510 15 20 0.050 0.075 0.100 0.125 0.150 0.175
+> Order 3
+> 0510 15 20 0.04 0.06 0.08 0.10 0.12
+> 0510 15 20 0.02 0.04 0.06
+> Topological Drift Δ i
+
+Layer 
+
+Figure 8. Layer-wise cumulative H0 topological distances for the K projection matrices during SeqFT of T5-Large on Orders 1–3 of the Standard CL Benchmark. Rows represent task orders, columns represent attention modules, the x-axis denotes model lay-ers, and the y-axis reports cumulative H0 distance. The curves correspond to the checkpoints after D1, D1+D2, D1+D2+D3, and 
+
+D1+D2+D3+D4.
+
+21 TopoLearner: Topological Continual Learning for Large Language Models 0 5 10 15 20 0.4 0.6 0.8 1.0 1.2 1.4 
+
+> Order 1
+
+Encoder Self Attention      
+
+> 0510 15 20 0.2 0.4 0.6 0.8
+
+Decoder Self Attention     
+
+> 0510 15 20 0.3 0.4 0.5
+
+Encoder-Decoder Cross Attention                         
+
+> Checkpoint
+> After D1 After D1+D2 After D1+D2+D3 After D1+D2+D3+D4
+> 0510 15 20 0.4 0.6 0.8 1.0 1.2 1.4
+> Order 2
+> 0510 15 20 0.2 0.4 0.6 0.8
+> 0510 15 20 0.3 0.4 0.5 0.6
+> 0510 15 20 0.50 0.75 1.00 1.25 1.50
+> Order 3
+> 0510 15 20 0.3 0.4 0.5 0.6 0.7 0.8
+> 0510 15 20 0.3 0.4 0.5 0.6
+> Topological Drift Δ i
+
+Layer 
+
+Figure 9. Layer-wise cumulative H0 topological distance for the Q projection matrices during SeqFT of T5-Large on Orders 1–3 of the Standard CL Benchmark. Rows represent task orders, columns represent attention modules, the x-axis denotes model lay-ers, and the y-axis reports cumulative H0 distance. The curves correspond to the checkpoints after D1, D1+D2, D1+D2+D3, and 
+
+D1+D2+D3+D4.0 5 10 15 20 0.05 0.10 0.15 
+
+> Order 1
+
+Encoder Self Attention     
+
+> 0510 15 20 0.02 0.04 0.06 0.08 0.10
+
+Decoder Self Attention     
+
+> 0510 15 20 0.02 0.04 0.06 0.08
+
+Encoder-Decoder Cross Attention                         
+
+> Checkpoint
+> After D1 After D1+D2 After D1+D2+D3 After D1+D2+D3+D4
+> 0510 15 20 0.05 0.10 0.15
+> Order 2
+> 0510 15 20 0.02 0.04 0.06 0.08 0.10
+> 0510 15 20 0.02 0.04 0.06 0.08
+> 0510 15 20 0.05 0.10 0.15
+> Order 3
+> 0510 15 20 0.02 0.04 0.06 0.08 0.10
+> 0510 15 20 0.02 0.04 0.06 0.08 0.10
+> Topological Drift Δ i
+
+Layer 
+
+Figure 10. Layer-wise cumulative H0 topological distance for the V projection matrices during SeqFT of T5-Large on Orders 1–3 of the Standard CL Benchmark. Rows represent task orders, columns represent attention modules, the x-axis denotes model lay-ers, and the y-axis reports cumulative H0 distance. The curves correspond to the checkpoints after D1, D1+D2, D1+D2+D3, and 
+
+D1+D2+D3+D4.
+
+22 TopoLearner: Topological Continual Learning for Large Language Models 0 5 10 15 20 0.02 0.04 0.06 0.08 0.10 
+
+> Order 1
+
+Encoder Self Attention 
+
+0 5 10 15 20 0.01 0.02 0.03 0.04 0.05 0.06 Decoder Self Attention 
+
+0 5 10 15 20 0.01 0.02 0.03 0.04 
+
+Encoder-Decoder Cross Attention 
+
+> Checkpoint
+> After D1 After D1+D2 After D1+D2+D3 After D1+D2+D3+D4
+
+0 5 10 15 20 0.02 0.04 0.06 0.08 0.10 
+
+> Order 2
+
+0 5 10 15 20 0.01 0.02 0.03 0.04 0.05 
+
+0 5 10 15 20 0.01 0.02 0.03 0.04 
+
+0 5 10 15 20 0.02 0.04 0.06 0.08 0.10 
+
+> Order 3
+
+0 5 10 15 20 0.01 0.02 0.03 0.04 0.05 
+
+0 5 10 15 20 0.02 0.03 0.04 
+
+> Topological Drift Δ i
+
+Layer 
+
+Figure 11. Layer-wise cumulative H0 topological distance for the O projection matrices during SeqFT of T5-Large on Orders 1–3 of the Standard CL Benchmark. Rows represent task orders, columns represent attention modules, the x-axis denotes model lay-ers, and the y-axis reports cumulative H0 distance. The curves correspond to the checkpoints after D1, D1+D2, D1+D2+D3, and 
+
+D1+D2+D3+D4.D1+2+3+4 D1+2+3 D1+2 D1 Encoder Self-Attn Decoder Self-Attn Encoder-Decoder Cross 
+
+> 0246810 12 14 16 18 20 22 D1+2+3+4 D1+2+3 D1+2 D1
+> 0246810 12 14 16 18 20 22 Frozen
+> 0246810 12 14 16 18 20 22
+> 0.04 0.08 0.12
+> SeqFT TopoL2
+> Change
+> Layer
+
+Figure 12. Layer–checkpoint cumulative H0 topological drift for the K projection matrices of T5-Large on Order 1 of the Standard CL Benchmark. The upper and lower heatmaps show SeqFT and TopoL2, respectively. The x-axis represents model layers, the y-axis represents cumulative training checkpoints, and cell color indicates cumulative drift from the pretrained model. Gray cells denote layers frozen by TopoL2. D1+2+3+4 D1+2+3 D1+2 D1 Encoder Self-Attn Decoder Self-Attn Encoder-Decoder Cross 
+
+> 0246810 12 14 16 18 20 22 D1+2+3+4 D1+2+3 D1+2 D1
+> 0246810 12 14 16 18 20 22 Frozen
+> 0246810 12 14 16 18 20 22
+> 0.36 0.71 1.07
+> SeqFT TopoL2
+> Change
+> Layer
+
+Figure 13. Layer–checkpoint cumulative H0 topological drift for the Q projection matrices of T5-Large on Order 1 of the Standard CL Benchmark. The upper and lower heatmaps show SeqFT and TopoL2, respectively. The x-axis represents model layers, the y-axis represents cumulative training checkpoints, and cell color indicates cumulative drift from the pretrained model. Gray cells denote layers frozen by TopoL2. 
+
+23 TopoLearner: Topological Continual Learning for Large Language Models D1+2+3+4 D1+2+3 D1+2 D1 Encoder Self-Attn Decoder Self-Attn Encoder-Decoder Cross 
+
+> 0246810 12 14 16 18 20 22 D1+2+3+4 D1+2+3 D1+2 D1
+> 0246810 12 14 16 18 20 22 Frozen
+> 0246810 12 14 16 18 20 22
+> 0.04 0.08 0.11
+> SeqFT TopoL2
+> Change
+> Layer
+
+Figure 14. Layer–checkpoint cumulative H0 topological drift for the K projection matrices of T5-Large on Order 2 of the Standard CL Benchmark. The upper and lower heatmaps show SeqFT and TopoL2, respectively. The x-axis represents model layers, the y-axis represents cumulative training checkpoints, and cell color indicates cumulative drift from the pretrained model. Gray cells denote layers frozen by TopoL2. D1+2+3+4 D1+2+3 D1+2 D1 Encoder Self-Attn Decoder Self-Attn Encoder-Decoder Cross 
+
+> 0246810 12 14 16 18 20 22 D1+2+3+4 D1+2+3 D1+2 D1
+> 0246810 12 14 16 18 20 22 Frozen
+> 0246810 12 14 16 18 20 22
+> 0.35 0.70 1.05
+> SeqFT TopoL2
+> Change
+> Layer
+
+Figure 15. Layer–checkpoint cumulative H0 topological drift for the Q projection matrices of T5-Large on Order 2 of the Standard CL Benchmark. The upper and lower heatmaps show SeqFT and TopoL2, respectively. The x-axis represents model layers, the y-axis represents cumulative training checkpoints, and cell color indicates cumulative drift from the pretrained model. Gray cells denote layers frozen by TopoL2. D1+2+3+4 D1+2+3 D1+2 D1 Encoder Self-Attn Decoder Self-Attn Encoder-Decoder Cross 
+
+> 0246810 12 14 16 18 20 22 D1+2+3+4 D1+2+3 D1+2 D1
+> 0246810 12 14 16 18 20 22 Frozen
+> 0246810 12 14 16 18 20 22
+> 0.04 0.09 0.13
+> SeqFT TopoL2
+> Change
+> Layer
+
+Figure 16. Layer–checkpoint cumulative H0 topological drift for the K projection matrices of T5-Large on Order 3 of the Standard CL Benchmark. The upper and lower heatmaps show SeqFT and TopoL2, respectively. The x-axis represents model layers, the y-axis represents cumulative training checkpoints, and cell color indicates cumulative drift from the pretrained model. Gray cells denote layers frozen by TopoL2. D1+2+3+4 D1+2+3 D1+2 D1 Encoder Self-Attn Decoder Self-Attn Encoder-Decoder Cross 
+
+> 0246810 12 14 16 18 20 22 D1+2+3+4 D1+2+3 D1+2 D1
+> 0246810 12 14 16 18 20 22 Frozen
+> 0246810 12 14 16 18 20 22
+> 0.42 0.83 1.25
+> SeqFT TopoL2
+> Change
+> Layer
+
+Figure 17. Layer–checkpoint cumulative H0 topological drift for the Q projection matrices of T5-Large on Order 3 of the Standard CL Benchmark. The upper and lower heatmaps show SeqFT and TopoL2, respectively. The x-axis represents model layers, the y-axis represents cumulative training checkpoints, and cell color indicates cumulative drift from the pretrained model. Gray cells denote layers frozen by TopoL2. 
+
+24

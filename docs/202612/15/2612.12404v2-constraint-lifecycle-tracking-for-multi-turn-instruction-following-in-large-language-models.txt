@@ -1,0 +1,581 @@
+Title: Constraint Lifecycle Tracking for Multi-Turn Instruction Following in Large Language Models
+
+URL Source: https://arxiv.org/pdf/2612.12404v2
+
+Published Time: Tue, 15 Dec 2026 03:11:57 GMT
+
+Number of Pages: 18
+
+Markdown Content:
+# Constraint Lifecycle Tracking for Multi-Turn Instruction Following in Large Language Models 
+
+# Yujie Feng 1, Yueheng Sun 1, Wei Yu 2, Qiyao Peng 1,3 ∗
+
+> 1
+
+Tianjin University, Tianjin, China 
+
+> 2
+
+Zhejiang Yuexiu University, Shaoxing, China 
+
+> 3
+
+State Key Laboratory of Synthetic Biology, Frontiers Research Institute for Synthetic Biology, Tianjin University, China {yjfeng, yhs, qypeng}@tju.edu.cn, weiyu@zyufl.edu.cn 
+
+Abstract 
+
+Multi-turn instruction following is essential for reliable LLM-based assistants. However, when user requirements persist, change, or cease to apply across dialogue turns and topics, an assistant must determine which historical constraints re-main valid for the current response. Existing methods often rely on concatenated history, retrieved context, or turn-level relations, leaving the validity of historical requirements to implicit model inference. As a result, LLMs may overlook long-distance constraints, incorrectly follow obsolete instruc-tions, or inherit constraints from unrelated topics. We there-fore formulate multi-turn instruction following as a constraint lifecycle tracking problem and propose CLIF, a training-free framework that explicitly tracks each constraint’s topic scope and lifecycle state, enabling response generation to be guided by the currently applicable constraints. CLIF consists of three key modules: (1) Turn-level Semantic Parsing, which ex-tracts turn-level semantic signals and normalizes constraint mentions; (2) Topic-aware Constraint State Tracking, which maintains a constraint state graph and updates evolving con-straints across topic branches; and (3) Contract-guided Re-sponse Refinement, which compiles the current constraint state into an Active Contract for response generation, verifica-tion, and targeted repair. Extensive experiments across mul-tiple LLM backbones on the challenging EvolIF benchmark show that CLIF consistently improves instruction-following performance and outperforms existing methods, with notable gains in long-horizon stability and failure recovery. 
+
+# Introduction 
+
+Large language models (LLMs) are widely used to build conversational agents that let users ask questions and work through tasks in natural language over multiple turns (Yi et al. 2026; Zheng et al. 2023; Zhao et al. 2024). In real-world sce-narios, users rarely provide all requirements in a single, fully specified prompt. Instead, they often refine goals, add re-quirements, revise previous preferences, or return to earlier topics as the conversation progresses (Li et al. 2025b; La-ban et al. 2026). This makes multi-turn instruction following crucial for reliable LLM-based assistants. Current LLMs can still struggle to maintain consistent in-struction following throughout multi-turn interactions (He et al. 2024). When relevant information is distributed across turns, models may over-rely on earlier context or struggle 
+
+> ∗
+
+Corresponding author. 
+
+Figure 1: Comparison of training-based LLM, turn-level retrieval-and-organization, and our proposed constraint life-cycle tracking approach for multi-turn instruction following. to recover from previous errors (Laban et al. 2026). These difficulties become especially pronounced in conversations involving long-range dependencies, interleaved topics, struc-tural transitions, and accumulated constraints (Kwan et al. 2024; Bai et al. 2024; Jia et al. 2026). These observations suggest that, beyond the need to process longer context, multi-turn instruction following also involves the challenge of maintaining the evolving state of user requirements. However, not every instruction issued in earlier turns of a multi-turn dialogue should be followed indefinitely. A con-straint may persist across several turns or apply only to a particular topic, and a later user utterance may also replace or explicitly revoke it (Li et al. 2025a; Jia et al. 2026; Jiang et al. 2024). For instance, a user might first ask the assistant to answer in bullet points, later switch the output format to JSON, and then go back to an earlier writing task that had its own style requirement. Without an explicit representation of constraint validity, models must infer from the dialogue which historical requirements still apply to the current re-quest. They may overlook a valid constraint introduced many turns earlier or continue to follow an obsolete one (Laban et al. 2026). We therefore ask: how can an LLM identify the constraints that remain active within the current topic and should guide its current response? Existing approaches only partially address this challenge. Instruction tuning and multi-turn data construction can im-arXiv:2612.12404v2 [cs.CL] 13 Dec 2026 prove the ability of LLMs to use dialogue context (Sun et al. 2024b; Zhao et al. 2024; Dong et al. 2025), but require costly data collection or model optimization and remain vulnerable to long-range dependencies (Laban et al. 2026). Memory-and retrieval-based methods (Xu et al. 2025; Zhong et al. 2024) can surface relevant historical information, yet do not indicate whether retrieved requirements remain valid for the current response. Graph-based methods and state-update prompting (Li et al. 2026; Liu 2025; Li et al. 2025a) further organize dialogue history, but mainly capture turn-level relations or coarse dialogue states rather than changes to individual constraints. As illustrated in Figure 1, when new requirements are introduced or the dialogue switches between topics, existing methods may propagate historical constraints without distinguishing whether they remain ac-tive for the current topic. This can cause obsolete require-ments to be incorrectly inherited or still-valid topic-specific constraints to be overlooked, motivating explicit constraint lifecycle tracking. To alleviate the above challenges, as illustrated in Fig-ure 1, we formulate multi-turn instruction following with evolving user requirements as a constraint lifecycle tracking problem. Each user constraint is associated with a particu-lar topic branch and has its own state. We update this state explicitly as the dialogue progresses, so the model does not have to infer it from the entire dialogue history at each turn. A constraint may remain active across turns, be superseded by a later requirement, or be explicitly revoked by the user. When generating a response, the model should follow only constraints that are still valid and apply to the current topic. This reduces interference from obsolete requirements and from those that belong to other topics. Building on this formulation, we propose CLIF, a training-free framework that explicitly manages the full constraint lifecycle in multi-turn instruction following with three coop-erating modules. First, Turn-level Semantic Parsing identifies topic transitions, the core task, raw constraint mentions, and inline evidence from the current utterance, and then normal-izes the extracted constraints into structured representations. The parser interprets the surface utterance and abstracts its constraints in separate stages. This allows us to align newly introduced constraints with related historical constraints be-fore updating their lifecycle states. Second, Topic-aware Con-straint State Tracking grounds the profiled constraints in the relevant topic branch, compares them with the existing con-straint state, and updates the constraint state graph through lifecycle operations such as add, replace, remove, and keep. The graph records whether each constraint persists, changes, or ceases to apply across turns. This keeps the instruction state up to date and prevents obsolete or topic-irrelevant requirements from affecting the model’s current response. Third, inspired by recent verification-and-refinement meth-ods for complex constraint following (Zhang et al. 2025b; Ferraz et al. 2024; Madaan et al. 2023), Contract-guided Re-sponse Refinement retrieves the currently valid constraints and relevant contextual information from the updated con-straint state graph and compiles them into a contract. Guided by this contract, the module generates an initial response, ver-ifies it against the active constraints, and performs targeted repair when violations are detected. Our contributions are summarized as follows: 
+
+(1) We propose CLIF, a training-free framework that can be used with any LLM backbone. By modeling multi-turn in-struction following as a constraint lifecycle tracking problem, CLIF explicitly tracks users’ evolving requirements across turns, thereby improving the multi-turn instruction-following ability of LLMs. 
+
+(2) We design three core modules for constraint lifecycle tracking. Turn-level Semantic Parsing separates surface-level utterance understanding from constraint abstraction; Topic-aware Constraint State Tracking links constraints to topic branches and follows how their validity changes over dia-logue turns; and Contract-guided Response Refinement com-piles currently valid constraints into a contract that guides response generation and violation repair. 
+
+(3) Extensive experiments on EvolIF across multiple LLM backbones show that CLIF consistently outperforms existing inference-time enhancement methods and enables smaller-parameter backbones to match or surpass several substan-tially larger models. 
+
+# Related Work 
+
+Training-based Methods for LLMs. Prior work improves multi-turn instruction following primarily through training on curated multi-turn dialogue data. Data construction meth-ods range from synthetic instructional conversations (Ding et al. 2023), real-world interaction logs (Zhao et al. 2024), and user-simulator-based generation (Sun et al. 2024b) to verifiable on-policy data synthesis (Dong et al. 2025). Model training on such data via SFT or preference optimization (Sun et al. 2024b) improves general conversational ability. How-ever, these methods typically rely on the model’s implicit reasoning over dialogue history and incur substantial costs for data construction and training. 
+
+Memory- and Graph-Based Inference Enhancement. 
+
+At inference, another line of work enhances long-context and multi-turn reasoning without retraining. Memory-augmented methods (Xu et al. 2025; Wu et al. 2026; Zhong et al. 2024; Ong et al. 2025) store and retrieve dialogue history so that context can be carried over long conversations, but what they retrieve may miss the information that actually matters or bring in distracting content. LLM-based knowledge graph construction methods (Liu et al. 2026a) transform unstruc-tured text into structured knowledge representations. Graph-based retrieval methods (Edge et al. 2024; Guo et al. 2025; Gutiérrez et al. 2024; Zhu et al. 2025) further improve context acquisition by organizing external documents into structured graphs and retrieving information over graph structures. Graph-based reasoning methods (Wang et al. 2024; Sun et al. 2024a; Li et al. 2024; Luo et al. 2024; Liu et al. 2026b) use LLMs to traverse graphs or explore nodes for multi-hop reasoning over external knowledge or long documents. However, these methods are mainly designed for document-centric question answering. For multi-turn instruction fol-lowing, GraphIF (Li et al. 2026) explicitly models inter-turn semantic relations as directed graphs to identify relevant di-alogue turns. Nevertheless, such turn-level relations remain Figure 2: Overview of CLIF. Given a multi-turn dialogue history, CLIF first parses turn-level signals and profiles raw constraints. It then performs topic-aware lifecycle tracking to maintain the current constraint state. Finally, the framework compiles a contract to guide response generation and targeted refinement. relatively coarse-grained and cannot effectively capture the lifecycle of evolving user constraints. 
+
+Constraint-aware Instruction Following. A separate line of research studies how LLMs can follow complex instruc-tions with multiple constraints. These methods (Zhang et al. 2025b; Ferraz et al. 2024) decompose complex instructions, verify generated responses against the decomposed con-straints, and refine responses based on verification feedback. They demonstrate the value of explicit constraint verification and refinement, but mainly target single-turn settings where all constraints are provided at once. 
+
+# Preliminary 
+
+Multi-turn Instruction Following with Evolving Con-straints. Let a multi-turn dialogue at turn t be denoted as Ht = {(u1, y 1), . . . , (ut−1, y t−1), u t}, where ui is a user utterance and yi is the assistant response. In multi-turn in-struction following, the assistant must answer the current utterance ut while respecting the instructions that remain valid from previous turns. We distinguish the core task from 
+
+constraints . The core task specifies what the user wants to ob-tain, e.g., writing, summarizing, or answering. A constraint specifies how the response should be produced, such as for-mat, length, content boundaries, style, reasoning behavior, or grounding source. In a multi-turn dialogue, earlier constraints do not always remain applicable. A constraint may persist across turns or apply only within a particular topic. Later revisions by the user can invalidate it. The key question is which constraints remain valid in the current dialogue context. 
+
+Constraint State Graph. We define the constraint state graph as Gt = ( Bt, Ct, Et). The graph explicitly represents how the constraint state of a dialogue evolves up to turn t.
+
+Bt is the set of topic branches. Each branch corresponds to a coherent user task or discussion thread. The set Ct contains the constraint nodes extracted from user utterances. Et rep-resents the graph relations. These include topic–constraint edges that link constraints to the branches where they apply and constraint–constraint edges that capture lifecycle rela-tions such as replacement, revocation, or reaffirmation. A branch may contain both an earlier requirement and its replacement. The constraints that remain active and apply to the current branch form the instruction state that guides the response at turn t.
+
+# Methodology 
+
+In this section, we present CLIF, a framework for multi-turn instruction following based on explicit constraint-state mod-eling. As shown in Figure 2, CLIF consists of three modules: (1) Turn-level Semantic Parsing, which decomposes each user turn into precise semantic signals; (2) Topic-aware Con-straint State Tracking, which updates a topic-indexed con-straint graph through lifecycle operations; and (3) Contract-guided Response Refinement, which compiles the current graph state into a contract for response generation and audit-guided repair. 
+
+Turn-level Semantic Parsing 
+
+CLIF first converts the current user utterance into a struc-tured representation for the state tracker. The LLM-based parser takes the utterance ut and a compact textual summary 
+
+st−1 of the previous constraint state graph as input. The summary lists active topic branches and a bounded number of references to active constraints. The parser’s two stages, discovery and profiling, separate the user’s core task, newly mentioned constraints, topic transitions, and inline evidence. The discovery stage identifies the current turn’s semantic role by asking an LLM whether the user is starting a new topic, continuing the current one, or returning to an earlier topic. The model also extracts the core task, raw constraint spans, and evidence spans from the utterance: 
+
+dt = LLM disc (ut, s t−1), (1) where dt = ( ot, g t, Rt, E t), ot denotes the topic transition signal, gt is the core task summary, Rt is the set of raw constraints mentioned in the current turn, and Et contains inline evidence such as provided source text. The profiling stage maps open-ended constraints expressed in natural language to a constraint state space the tracker can maintain. Each raw constraint is assigned an abstract seman-tic category and a fine-grained type from a hierarchical con-straint taxonomy. The lightweight target-topic context Γt−1
+
+summarizes the target topic and related demonstration con-straints. We prompt an LLM with the discovery output and this context to obtain profiled constraint candidates: 
+
+Pt = LLM prof (ut, d t, Γt−1). (2) Each element of Pt contains a canonicalized constraint de-scription, type information, and scope ( turn -only, topic -local, or global across branches). Specifically, we organize con-straint types into top-level abstract categories (e.g., output ,
+
+content , and style control ) and fine-grained specific types (e.g., format , grounding , or audience ). This hierarchical con-straint type design effectively standardizes diverse and open-ended user requirements, facilitating the lifecycle manage-ment of constraints. Detailed definitions of constraint types and parser prompts are provided in Appendices A and F. 
+
+Topic-aware Constraint State Tracking 
+
+The parsed turn is then grounded in the constraint state graph. CLIF retrieves a topic-conditioned state view from the pre-vious graph according to the topic transition signal and goal parsed from the current utterance: 
+
+(bt, S bt
+
+> t−1
+
+) = Retrieve( ot, g t, Gt−1). (3) Here, Retrieve resolves the target branch bt from ot by cre-ating a new branch ( new ), keeping the current branch ( con-tinue ), or restoring a persisted prior branch ( backtrack ), and returns its local state view Sbt 
+
+> t−1
+
+of active and recently in-active constraints. Maintaining persistent branch-local states reduces cross-topic contamination across interleaved tasks. The lifecycle manager in CLIF uses the profiled candidates 
+
+Pt from the current turn to produce an explicit update plan: 
+
+ˆ∆t = LLM life (ut, b t, S bt
+
+> t−1
+
+, P t). (4) Each decision in ˆ∆t is represented as a tuple (pi, op i, T i),where pi ∈ Pt, op i ∈ { Add , Replace , Remove , Keep }, and 
+
+Ti denotes the historical constraint nodes targeted by the operation. The operations map to the lifecycle attributes of constraint nodes. Add creates a new node for pi and sets its status to active . Replace marks the target nodes Ti as 
+
+superseded by updating their expiration boundaries and acti-vates pi to inherit and modify their semantic roles. Remove explicitly marks Ti as revoked , ending their lifecycle. When the user simply reaffirms an existing rule, Keep preserves the 
+
+active status of Ti.Before committing the plan to the graph, CLIF performs a plan validation step: 
+
+vt = Validate( ˆ∆t, S bt
+
+> t−1
+
+, P t). (5) The validator checks the proposed plan ˆ∆t for candidate cov-erage, target node activity and scope, and type compatibility, mitigating error propagation across turns. When validation fails, the report vt is returned to the lifecycle manager for bounded revision until validation passes or the attempt limit is reached, yielding the final plan ∆t.Finally, we apply the lifecycle plan to the constraint state graph: 
+
+Gt = Apply( Gt−1, b t, ∆t). (6) Given the LLM’s lifecycle decisions, the Apply function per-forms a deterministic state transition by updating the graph state and the lifecycle attributes of the constraint nodes within the active branch bt.
+
+Contract-guided Response Refinement 
+
+This module turns the tracked constraint state into an exe-cutable specification for response generation and bounded refinement. Given the resolved topic branch bt, inline evi-dence Et, and the updated state graph Gt, a contract Kt is compiled as: 
+
+Kt = Compile( bt, E t; Gt). (7) The execution view in Kt lists active global constraints, 
+
+topic -scoped constraints in bt, and constraints specific to the current turn . It also includes obsolete rules, relevant branch history, and the inline evidence Et.We use the serialized contract together with the current utterance to generate a response: 
+
+ˆyt = LLM gen (ut, Serialize( Kt)) . (8) The serialized contract makes the current constraint state explicit. It lists valid constraints as requirements to satisfy and marks revoked or superseded constraints as inactive. This reduces the burden on the generation model to infer applicable rules from long-range dialogue context. Inspired by recent verify-and-refine frameworks for com-plex instruction following, such as Divide-Verify-Refine and DeCRIM, we further refine the draft response through contract-guided auditing. The draft ˆyt is checked against the same contract: 
+
+Qt = Merge (︂ V mech (ˆ yt, K t), LLM audit (ˆ yt, K t))︂ . (9) Here, V mech denotes CLIF’s internal deterministic valida-tors for mechanical constraints, such as format and length, Backbone Method EDR len EDR acc EDR succ EDR lss CSR(%) ISR(%) REC(%) ROB(%) 
+
+Llama-3.1-8B -Instruct LLM-only 6.17 (0 .07) 3.53 (0 .04) 2.38 (0 .05) 1.63 (0 .03) 57.17 (0 .03) 38.52 (0 .40) 12.68 (0 .32) 26.43 (0 .29) 
+
+MemoryBank 6.25 (0 .03) 3.56 (0 .01) 2.43 (0 .01) 1.75 (0 .02) 56.95 (0 .20) 38.93 (0 .05) 13.54 (0 .37) 28.42 (0 .06) 
+
+A-MEM 5.55 (0 .03) 2.86 (0 .01) 1.85 (0 .01) 1.41 (0 .04) 51.59 (0 .04) 33.35 (0 .26) 12.15 (0 .45) 25.12 (0 .17) 
+
+GraphIF 6.40 (0 .07) 3.72 (0 .02) 2.54 (0 .02) 1.87 (0 .08) 58.04 (0 .38) 39.67 (0 .73) 13.34 (0 .38) 28.60 (0 .29) 
+
+CLIF 6.55 (0 .02) 3.79 (0 .02) 2.61 (0 .01) 1.83 (0 .01) 57.86 (0 .08) 39.92 (0 .04) 15.06 (0 .11) 30.45 (0 .26) 
+
+Qwen2.5-7B -Instruct LLM-only 5.79 (0 .03) 3.06 (0 .01) 2.05 (0 .01) 1.56 (0 .01) 52.79 (0 .02) 35.44 (0 .17) 11.67 (0 .08) 26.19 (0 .16) 
+
+MemoryBank 5.63 (0 .02) 2.91 (0 .01) 1.97 (0 .01) 1.45 (0 .01) 51.64 (0 .08) 34.91 (0 .05) 11.13 (0 .24) 25.17 (0 .02) 
+
+A-MEM 5.98 (0 .02) 3.27 (0 .02) 2.21 (0 .02) 1.61 (0 .02) 54.70 (0 .50) 36.92 (0 .46) 13.24 (0 .35) 27.52 (0 .45) 
+
+GraphIF 6.39 (0 .03) 3.73 (0 .04) 2.54 (0 .04) 1.84 (0 .07) 58.40 (0 .39) 39.82 (0 .84) 13.58 (0 .18) 30.26 (0 .42) 
+
+CLIF 7.42 (0 .02) 4.53 (0 .01) 3.18 (0 .02) 2.12 (0 .03) 61.01 (0 .09) 42.87 (0 .30) 20.08 (0 .25) 35.13 (0 .24) 
+
+Qwen2.5-14B -Instruct LLM-only 6.60 (0 .01) 3.89 (0 .01) 2.76 (0 .03) 1.97 (0 .06) 58.92 (0 .16) 41.80 (0 .40) 14.26 (0 .19) 32.70 (0 .20) 
+
+MemoryBank 6.45 (0 .02) 3.88 (0 .01) 2.79 (0 .01) 2.03 (0 .01) 60.13 (0 .02) 43.33 (0 .13) 12.94 (0 .17) 32.14 (0 .03) 
+
+A-MEM 6.43 (0 .02) 3.82 (0 .03) 2.67 (0 .01) 2.01 (0 .02) 59.39 (0 .19) 41.52 (0 .07) 13.20 (0 .11) 31.60 (0 .19) 
+
+GraphIF 7.01 (0 .07) 4.35 (0 .01) 3.08 (0 .00) 2.19 (0 .06) 62.09 (0 .50) 43.91 (0 .35) 16.12 (0 .36) 34.79 (0 .17) 
+
+CLIF 9.19 (0 .05) 6.51 (0 .05) 4.68 (0 .04) 2.88 (0 .01) 70.81 (0 .09) 50.94 (0 .12) 22.30 (0 .19) 40.47 (0 .12) 
+
+GPT-4o-mini LLM-only 6.23 (0 .01) 3.65 (0 .02) 2.48 (0 .07) 1.79 (0 .13) 58.58 (0 .31) 39.81 (1 .03) 13.12 (0 .21) 29.92 (0 .72) 
+
+MemoryBank 5.97 (0 .02) 3.36 (0 .01) 2.24 (0 .06) 1.64 (0 .13) 56.25 (0 .23) 37.52 (0 .80) 12.32 (0 .35) 27.06 (0 .72) 
+
+A-MEM 6.77 (0 .07) 4.19 (0 .17) 2.88 (0 .14) 2.09 (0 .20) 61.90 (1 .88) 42.51 (1 .67) 14.52 (1 .73) 32.28 (0 .01) 
+
+GraphIF 6.86 (0 .03) 4.35 (0 .02) 3.02 (0 .01) 2.20 (0 .02) 63.39 (0 .05) 44.05 (0 .35) 14.44 (0 .09) 33.71 (0 .40) 
+
+CLIF 8.46 (0 .07) 5.82 (0 .04) 4.16 (0 .03) 2.81 (0 .09) 68.84 (0 .25) 49.25 (0 .27) 20.15 (0 .43) 39.86 (0 .29) 
+
+Table 1: Performance of different methods with different backbone models on EvolIF. LLM-only directly conditions the backbone model on the full dialogue history. All results are reported as mean ( ± std). The best and second-best results under each backbone are highlighted in bold and underlined, respectively. 
+
+Method IM (%) SC (%) IR (%) RVE (%) Overall (%) 
+
+LLM-only 17.70 10.00 18.84 21.95 17.12 GraphIF 20.35 20.00 36.23 19.51 24.02 CLIF 18.58 22.00 37.68 26.83 26.27 
+
+Table 2: Comparison between CLIF and baselines on Multi-Challenge with Qwen2.5-14B-Instruct. IM, SC, IR, and RVE denote inference memory, self-coherence, instruction reten-tion, and reliable version editing, respectively. while the LLM auditor handles semantic constraints, such as tone and audience. The merged audit report Qt identifies violated constraints and provides preservation instructions for constraints that are already satisfied. When violations are found, targeted repair is performed: 
+
+˜yt = LLM repair (ˆ yt, K t, Q t). (10) We instruct the repair model to address only the failed con-straints while preserving the original task content and the re-quirements already satisfied. To avoid over-repair, we accept the revised response only if it improves contract satisfaction without introducing regressions. The contract thus serves as a prompt for generation and as a stable reference for auditing, diagnosis, and response refinement. 
+
+# Experiments 
+
+Experimental Setup 
+
+Dataset and Evaluation. We primarily evaluate CLIF on EvolIF (Jia et al. 2026), a recent benchmark for multi-turn instruction following that adaptively extends each dialogue until repeated failures exhaust a patience threshold. This evolving evaluation process measures instruction-following performance, failure recovery, and long-horizon interaction stability as requirements change across turns. We additionally evaluate CLIF on MultiChallenge (Deshpande et al. 2025), which assesses models’ ability to retain prior instructions, in-tegrate earlier information, maintain consistency, and revise previous outputs across multi-turn interactions. For EvolIF, we adopt its adaptive evaluation protocol and report Constraint Satisfaction Rate (CSR) and Instruction Satisfaction Rate (ISR) at the constraint and instruction lev-els, respectively (Zhang et al. 2025a). We also report En-durance (EDR) metrics for sustained dialogue performance, Recovery (REC) for post-failure recovery, and Robustness (ROB) for overall interaction stability (Jia et al. 2026). Ob-jective constraints are evaluated using deterministic check-ers, while semantic or subjective constraints are assessed by GPT-4o as an LLM judge (Zheng et al. 2023). On MultiChal-lenge, we follow its official evaluation protocol and report the category-level and overall scores. Details of the evaluation and metric definitions are provided in Appendix B. 
+
+Backbone Models and Baselines. We evaluate all methods using four backbone models, including three Figure 3: Dialogue survival curves across turns on EvolIF using Qwen2.5-14B-Instruct. open-source instruction-tuned models, Llama-3.1-8B-Instruct (Grattafiori et al. 2024), Qwen2.5-7B-Instruct, and Qwen2.5-14B-Instruct (Yang et al. 2024), as well as the closed-source GPT-4o-mini (OpenAI 2024). For comparison, we include LLM-only, which directly conditions the backbone on the full dialogue history; GraphIF (Li et al. 2026), a directly related method that or-ganizes inter-turn relations; and two representative memory-augmented methods, MemoryBank (Zhong et al. 2024) and A-MEM (Xu et al. 2025). Detailed descriptions and imple-mentation settings are provided in Appendix B. 
+
+Main Results 
+
+Comparison with Existing Methods. Experimental re-sults in Table 1 show that CLIF achieves the strongest overall performance across the four backbones. On Qwen2.5-14B-Instruct, it improves CSR, REC, and ROB over GraphIF by 8.72, 6.18, and 5.68 percentage points, respectively. Memory-based methods yield limited or inconsistent gains, suggesting that retrieving or organizing past interactions does not necessarily produce a clean representation of the current instruction state. Retrieved memories may remain semanti-cally related even when they no longer apply to the current response. GraphIF’s gains across several metrics indicate that modeling inter-turn relations is beneficial. However, its turn-level representation may be too coarse to capture fine-grained changes to individual constraints. In contrast, CLIF explicitly tracks constraint lifecycles, reducing interference from outdated requirements and supporting more reliable instruction following as dialogue requirements evolve. 
+
+Results on MultiChallenge. We further evaluate CLIF on MultiChallenge using Qwen2.5-14B-Instruct. As shown in Table 2, CLIF achieves the highest overall score and per-forms best in self-coherence, instruction retention, and reli-able version editing. GraphIF remains stronger in inference memory, which may reflect the advantage of its inter-turn re-lation modeling in aggregating information distributed across earlier turns. These results indicate that explicit constraint lifecycle tracking supports a broader range of multi-turn ca-pabilities. This advantage may stem from CLIF’s ability to preserve still-valid requirements while selectively updating constraints revised in later turns.                               
+
+> Method EDR succ ↑CSR ↑REC ↑ROB ↑
+> DeepSeek-V3.2 (671B) 4.62 73.15 15.87 44.42
+> Qwen2.5 + CLIF (14B) 4.68 70.81 22.30 40.47
+> Seed-1.6 (230B) 4.20 70.44 15.90 39.43 Llama-4-Maverick (400B) 3.90 64.37 19.05 39.37 Mistral-Large-3 (675B) 3.91 68.34 15.79 38.56
+
+Table 3: Comparison between CLIF with Qwen2.5-14B-Instruct and larger standalone models on EvolIF. 
+
+Figure 4: Performance of Qwen2.5-Instruct models of differ-ent parameter scales as backbone models on EvolIF. 
+
+Comparison with Large-scale Reference Models. As shown in Table 3, CLIF with Qwen2.5-14B-Instruct re-mains competitive with several substantially larger models. It achieves generally stronger overall performance than Seed-1.6, Llama-4-Maverick, and Mistral-Large-3, while attaining the highest REC among the compared methods. This result suggests that explicit lifecycle management can compensate for part of the advantage otherwise provided by model scale when instructions are repeatedly revised or revoked. Ap-pendix C further shows that CLIF yields substantial gains on the larger backbone, especially in endurance and recovery. 
+
+Backbone Scaling and Sensitivity. Figure 4 shows that CLIF consistently improves performance across Qwen2.5-Instruct backbones of different parameter scales. Gains are more modest with Qwen2.5-3B-Instruct and Llama-3.1-8B-Instruct. We hypothesize that differences in backbone ca-pabilities and sensitivity affect how reliably models parse constraints and plan lifecycle updates. Detailed diagnostic analyses are provided in Appendix D. 
+
+Long-horizon Instruction Tracking. CLIF retains alarger proportion of active dialogue sessions, especially in later turns. As illustrated in Figure 3, all methods exhibit marked declines around the fifth and tenth turns, reflecting common performance drops in long-horizon dialogues. CLIF moderates these declines and maintains a higher survival rate in later turns. This pattern indicates that explicit constraint lifecycle tracking helps preserve valid requirements while resolving outdated or conflicting ones, thereby reducing er-ror accumulation over long interactions. Additional results in Appendix D demonstrate CLIF’s stronger constraint sat-Method CSR ↑ ISR ↑ REC ↑ ROB ↑                        
+
+> CLIF 70.81 50.94 22.30 40.47
+> w/o CRR 69.01 48.91 19.65 38.15 w/o TCT 65.66 46.66 17.34 37.09 w/o TSP 65.07 45.62 15.28 35.72 w/o TCT & CRR 65.58 46.59 17.30 36.97 w/o TSP & CRR 64.92 45.32 15.41 35.57
+
+Table 4: Ablation study of CLIF on EvolIF with Qwen2.5-14B-Instruct. TSP, TCT, and CRR denote the three core mod-ules of CLIF.                           
+
+> Method EDR len ↑ROB ↑Turns ↑Calls/T ↓Sec/T ↓
+> LLM-only 6.60 32.70 990 1.00 7.22
+> GraphIF 7.01 34.79 1052 7.92 38.63 CLIF w/o CRR 8.57 38.15 1286 3.97 13.89 CLIF 9.19 40.47 1379 6.16 25.86
+
+Table 5: Cost-efficiency comparison on Qwen2.5-14B-Instruct. isfaction performance and higher turn-level success rates, while Appendix E presents a case study illustrating how CLIF tracks constraint updates across topic shifts. 
+
+Ablation Study 
+
+We conduct ablation studies on Qwen2.5-14B-Instruct to examine each component of CLIF. Without CRR, we use the initial response as the final output. In the TCT ablation, we replace constraint lifecycle tracking with a single-pass constraint organization step that summarizes the available requirements. To ablate TSP, we extract raw signals in one pass and omit canonical profiling of the identified constraints. We also evaluate the upstream modules independently of downstream refinement. Table 4 reports the results. All four metrics decline when CRR is removed from CLIF. This shows that verification and targeted repair can correct constraint violations that remain in the initial response. Re-placing TCT with a single-pass constraint organization step leads to a substantially larger drop in performance. With-out explicit lifecycle tracking, the model must infer whether the status of each earlier constraint has changed. Such infer-ences become unreliable when user instructions evolve across turns or multiple topics are interleaved. The largest drop oc-curs when we remove TSP. Tracking raw constraints directly without canonical profiling makes it difficult to align seman-tically equivalent or partially revised requirements across turns. Poor alignment, in turn, undermines subsequent state updates and makes it harder to construct a coherent contract. Moreover, isolating TSP and TCT from downstream refine-ment shows that retaining CRR yields only limited gains when either upstream module is removed. This indicates that explicit parsing and lifecycle tracking are key drivers of CLIF, and that response refinement is more effective when grounded in an accurate contract. 
+
+Figure 5: Failure recovery outcomes across methods on Qwen2.5-14B-Instruct. 
+
+Failure Recovery Analysis 
+
+We evaluate the ability of different methods to restore in-struction following across all observed failure episodes. As shown in Figure 5, CLIF recovers in 53% of failure episodes after at most two consecutive failed turns, including 33% that recover after only one failed turn. This advantage suggests that constraint lifecycle tracking helps CLIF maintain an ex-ecutable view of the current instruction state as requirements are revised or revoked. By resolving outdated or conflicting requirements, CLIF enables more effective recovery after failures in long multi-turn interactions. 
+
+Cost-efficiency Analysis 
+
+As shown in Table 5, CLIF outperforms the directly related method GraphIF with fewer model calls and lower per-turn latency. Nevertheless, compared with single-pass LLM-only generation, full CLIF still incurs higher latency and call over-head. With CRR disabled, CLIF incurs less overhead and still outperforms the baselines. This practical lower-latency alternative illustrates the trade-off between efficiency and refinement-driven reliability. 
+
+# Conclusion 
+
+In this paper, we formulate multi-turn instruction following as a constraint lifecycle tracking problem and introduce CLIF, a training-free and backbone-agnostic framework. CLIF parses turn-level constraint signals, maintains their lifecycle states across topic branches, and compiles currently valid require-ments into a contract to guide response generation and repair detected violations. Extensive experiments on EvolIF across four backbones demonstrate that CLIF achieves the strongest overall performance, with notable gains in long-horizon sta-bility and failure recovery, while incurring lower inference costs than the primary baseline. Overall, our work shows that explicitly maintaining the evolving state of user require-ments provides an effective and general approach to reliable multi-turn instruction following. 
+
+# Acknowledgments 
+
+This work was supported by the National Natural Science Foundation of China (Grant Nos. 62602463 and 62672454) and the Tianjin University Special Program for Strategy-Led Interdisciplinary Research. 
+
+# References 
+
+Bai, G.; Liu, J.; Bu, X.; He, Y.; Liu, J.; Zhou, Z.; Lin, Z.; Su, W.; Ge, T.; Zheng, B.; et al. 2024. MT-Bench-101: A fine-grained benchmark for evaluating large language models in multi-turn dialogues. In Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 7421–7454. Deshpande, K.; Sirdeshmukh, V.; Mols, J. B.; Jin, L.; Hernandez-Cardona, E.-Y.; Lee, D.; Kritz, J.; Primack, W. E.; Yue, S.; and Xing, C. 2025. MultiChallenge: A realistic multi-turn conversation evaluation benchmark challenging to frontier LLMs. In Findings of the Association for Compu-tational Linguistics: ACL 2025 , 18632–18702. Ding, N.; Chen, Y.; Xu, B.; Qin, Y.; Hu, S.; Liu, Z.; Sun, M.; and Zhou, B. 2023. Enhancing chat language models by scaling high-quality instructional conversations. In Pro-ceedings of the 2023 Conference on Empirical Methods in Natural Language Processing , 3029–3051. Dong, G.; Lu, K.; Li, C.; Xia, T.; Yu, B.; Zhou, C.; and Zhou, J. 2025. Self-play with execution feedback: Improv-ing instruction-following capabilities of large language mod-els. In The Thirteenth International Conference on Learning Representations .Edge, D.; Trinh, H.; Cheng, N.; Bradley, J.; Chao, A.; Mody, A.; Truitt, S.; Metropolitansky, D.; Ness, R. O.; and Larson, J. 2024. From Local to Global: A Graph RAG Approach to Query-Focused Summarization. arXiv:2404.16130. Ferraz, T. P.; Mehta, K.; Lin, Y.-H.; Chang, H.-S.; Oraby, S.; Liu, S.; Subramanian, V.; Chung, T.; Bansal, M.; and Peng, N. 2024. LLM Self-Correction with DeCRIM: Decompose, Critique, and Refine for Enhanced Following of Instructions with Multiple Constraints. In Findings of the Association for Computational Linguistics: EMNLP 2024 , 7773–7812. Grattafiori, A.; et al. 2024. The Llama 3 Herd of Models. arXiv:2407.21783. Guo, Z.; Xia, L.; Yu, Y.; Ao, T.; and Huang, C. 2025. Ligh-tRAG: Simple and Fast Retrieval-Augmented Generation. In 
+
+Findings of the Association for Computational Linguistics: EMNLP 2025 , 10746–10761. Gutiérrez, B. J.; Shu, Y.; Gu, Y.; Yasunaga, M.; and Su, Y. 2024. HippoRAG: Neurobiologically inspired long-term memory for large language models. Advances in Neural Information Processing Systems , 37: 59532–59569. He, Y.; Jin, D.; Wang, C.; Bi, C.; Mandyam, K.; Zhang, H.; Zhu, C.; Li, N.; Xu, T.; Lv, H.; Bhosale, S.; Zhu, C.; Sankararaman, K. A.; Helenowski, E.; Kambadur, M.; Tayade, A.; Ma, H.; Fang, H.; and Wang, S. 2024. Multi-IF: Benchmarking LLMs on Multi-Turn and Multilingual Instructions Following. arXiv:2410.15553. Jia, Q.; Shen, Y.; Song, X.; Zhang, K.; Wang, S.; Pei, D.; Zhu, X.; and Zhai, G. 2026. One Battle After Another: Prob-ing LLMs’ Limits on Multi-Turn Instruction Following with a Benchmark Evolving Framework. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 9574–9590. Jiang, Y.; Wang, Y.; Zeng, X.; Zhong, W.; Li, L.; Mi, F.; Shang, L.; Jiang, X.; Liu, Q.; and Wang, W. 2024. Fol-lowBench: A multi-level fine-grained constraints following benchmark for large language models. In Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 4667–4688. Kwan, W.-C.; Zeng, X.; Jiang, Y.; Wang, Y.; Li, L.; Shang, L.; Jiang, X.; Liu, Q.; and Wong, K.-F. 2024. MT-Eval: A multi-turn capabilities evaluation benchmark for large language models. In Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing , 20153–20177. Laban, P.; Hayashi, H.; Zhou, Y.; and Neville, J. 2026. LLMs Get Lost In Multi-Turn Conversation. In The Fourteenth International Conference on Learning Representations .Li, J.; Li, J.; Wang, Y.; Chang, Y.; and Wu, Y. 2025a. Struct-FlowBench: A structured flow benchmark for multi-turn in-struction following. In Findings of the Association for Com-putational Linguistics: ACL 2025 , 9322–9341. Li, S.; He, Y.; Guo, H.; Bu, X.; Bai, G.; Liu, J.; Liu, J.; Qu, X.; Li, Y.; Ouyang, W.; et al. 2024. GraphReader: Build-ing graph-based agent to enhance long-context abilities of large language models. In Findings of the Association for Computational Linguistics: EMNLP 2024 , 12758–12786. Li, Y.; Shen, X.; Miao, Y.; Yao, X.; Ding, X.; Krishnan, R.; and Padman, R. 2025b. Beyond Single-Turn: A Survey on Multi-Turn Interactions with Large Language Models. arXiv:2504.04717. Li, Z.; Lin, C.; Zheng, L.; Wei, W.-D.; Liang, J.; and Song, Q. 2026. GraphIF: Enhancing Multi-Turn Instruction Follow-ing for Large Language Models with Relation Graph Prompt. In Proceedings of the AAAI Conference on Artificial Intelli-gence , volume 40, 31879–31887. Liu, S.; Liu, Y.; Liu, J.; Guo, X.; Li, T.; Peng, Q.; and Wang, W. 2026a. AgentsKG: A Hierarchical Multi-Agent Framework for Open-Domain Knowledge Graph Construc-tion. In Proceedings of the 32nd ACM SIGKDD Conference on Knowledge Discovery and Data Mining V. 2 , 3294–3305. Liu, Y.; Peng, Q.; Liu, B.; Chen, J.; Li, X.; and Yuan, N. 2026b. Beyond Passive Debate: Intent-Driven Multi-Agent Deliberation for Reasoning under Incomplete Knowledge Graphs. In Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing , 19695–19712. Liu, Z. 2025. A State-Update Prompting Strategy for Efficient and Robust Multi-turn Dialogue. arXiv:2509.17766. Luo, L.; Li, Y.-F.; Haffari, R.; and Pan, S. 2024. Reasoning on graphs: Faithful and interpretable large language model reasoning. In International Conference on Learning Repre-sentations .Madaan, A.; Tandon, N.; Gupta, P.; Hallinan, S.; Gao, L.; Wiegreffe, S.; Alon, U.; Dziri, N.; Prabhumoye, S.; Yang, Y.; et al. 2023. Self-Refine: Iterative refinement with self-feedback. Advances in Neural Information Processing Sys-tems , 36: 46534–46594. Ong, K. T.-i.; Kim, N.; Gwak, M.; Chae, H.; Kwon, T.; Jo, Y.; Hwang, S.-w.; Lee, D.; and Yeo, J. 2025. Towards lifelong dialogue agents via timeline-based memory management. In Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers) , 8631–8661. OpenAI. 2024. GPT-4o mini: advancing cost-efficient intelli-gence. OpenAI. Available at: https://openai.com/index/gpt-4o-mini-advancing-cost-efficient-intelligence/. Sun, J.; Xu, C.; Tang, L.; Wang, S.; Lin, C.; Gong, Y.; Ni, L.; Shum, H.-Y.; and Guo, J. 2024a. Think-on-Graph: Deep and Responsible Reasoning of Large Language Model on Knowledge Graph. In The Twelfth International Conference on Learning Representations .Sun, Y.; Liu, C.; Zhou, K.; Huang, J.; Song, R.; Zhao, W. X.; Zhang, F.; Zhang, D.; and Gai, K. 2024b. Parrot: Enhancing multi-turn instruction following for large language models. In Proceedings of the 62nd Annual Meeting of the Associa-tion for Computational Linguistics (Volume 1: Long Papers) ,9729–9750. Association for Computational Linguistics. Wang, Y.; Lipka, N.; Rossi, R. A.; Siu, A.; Zhang, R.; and Derr, T. 2024. Knowledge graph prompting for multi-document question answering. In Proceedings of the AAAI Conference on Artificial Intelligence , volume 38, 19206– 19214. Wu, Z.; Zhang, H.; Lin, F.; Xu, W.; Xu, X.; Chen, Y.; Zou, H. P.; Chen, S.; Zhang, W.; Liu, X.; Yu, P. S.; and Wang, H. 2026. GAM: Hierarchical Graph-based Agentic Memory for LLM Agents. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 34647–34664. Xu, W.; Liang, Z.; Mei, K.; Gao, H.; Tan, J.; and Zhang, Y. 2025. A-Mem: Agentic Memory for LLM Agents. In 
+
+The Thirty-ninth Annual Conference on Neural Information Processing Systems , 17577–17604. Yang, A.; et al. 2024. Qwen2.5 Technical Report. arXiv:2412.15115. Yi, Z.; Ouyang, J.; Xu, Z.; Liu, Y.; Liao, T.; Luo, H.; and Shen, Y. 2026. A survey on recent advances in LLM-based multi-turn dialogue systems. ACM Computing Surveys , 58(6): 1– 38. Zhang, T.; Zhu, C.; Shen, Y.; Luo, W.; Zhang, Y.; Liang, H.; Yang, F.; Lin, M.; Qiao, Y.; Chen, W.; et al. 2025a. CF-Bench: A comprehensive constraints-following benchmark for LLMs. In Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 32926–32944. Zhang, X.; Tang, X.; Liu, H.; Wu, Z.; He, Q.; Lee, D.; and Wang, S. 2025b. Divide-Verify-Refine: Can LLMs Self-align with Complex Instructions? In Findings of the Association for Computational Linguistics: ACL 2025 , 13783–13800. Zhao, W.; Ren, X.; Hessel, J.; Cardie, C.; Choi, Y.; and Deng, Y. 2024. WildChat: 1M ChatGPT Interaction Logs in the Wild. In The Twelfth International Conference on Learning Representations .Zheng, L.; Chiang, W.-L.; Sheng, Y.; Zhuang, S.; Wu, Z.; Zhuang, Y.; Lin, Z.; Li, Z.; Li, D.; Xing, E.; et al. 2023. Judging LLM-as-a-judge with MT-Bench and chatbot arena. 
+
+Advances in Neural Information Processing Systems , 36: 46595–46623. Zhong, W.; Guo, L.; Gao, Q.; Ye, H.; and Wang, Y. 2024. MemoryBank: Enhancing large language models with long-term memory. In Proceedings of the AAAI Conference on Artificial Intelligence , volume 38, 19724–19731. Zhu, X.; Xie, Y.; Liu, Y.; Li, Y.; and Hu, W. 2025. Knowledge graph-guided retrieval augmented generation. In Proceed-ings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers) ,8912–8924. Appendix 
+
+Overview 
+
+This appendix provides supplementary details for CLIF. We first describe the constraint taxonomy and lifecycle states used to represent user requirements in the constraint state graph. We then introduce evaluation details used in the ex-periments, including metric computation and an additional evaluation benchmark. Next, we report additional experimen-tal results and further diagnostic analyses that complement the main paper. Finally, we include qualitative case studies and the prompt templates used by the main CLIF modules. 
+
+A Constraint Taxonomy and Lifecycle States 
+
+Constraint Taxonomy. CLIF represents each user-specified requirement with a compact constraint profile. The profile separates the high-level role of a constraint from its surface wording, so that constraints expressed in different forms can still be compared, updated, and verified within the same topic branch. In particular, we use an abstract con-straint type as a high-level semantic category, together with a more fine-grained specific type, a normalized textual form, a constraint nature, and a scope. This design allows the tracker to reason over lifecycle relations such as repetition, replace-ment, and removal without relying only on lexical overlap. The abstract constraint types used in CLIF are defined as follows: 
+
+• Output control captures constraints that regulate how the answer is externally realized rather than what it says. These constraints govern the response form, surface boundaries, and other directly observable output proper-ties. Typical examples include requiring valid CSV, a fixed number of bullet points, or a specified ending phrase. 
+
+• Content control captures constraints that regulate the semantic substance of the answer. These constraints de-termine what information should be included, excluded, emphasized, or grounded in the response. Typical exam-ples include answering only from a provided paragraph, avoiding a given topic, or focusing on a particular entity. 
+
+• Style control captures constraints that regulate the ex-pressive manner of the answer. These constraints affect how the same content is presented to a reader, including its communicative tone, audience orientation, or viewpoint. Typical examples include using a formal tone, writing for children, or adopting a critic’s perspective. 
+
+• Process control specifies constraints on the assistant’s solving or interaction procedure rather than the final sur-face form alone. It covers reasoning visibility, step order-ing, tool-use preferences, calculation methods, and in-teraction policies. Examples include solving the problem step by step, hiding intermediate reasoning, or asking a clarification question before answering. 
+
+• Context control specifies relations to previous turns, cur-rent topic context, provided evidence, or prior outputs. It is used when the constraint depends on conversational context. Examples include keeping the same format as the previous answer, revising only a prior section, or main-taining consistency with earlier terminology. 
+
+• Unknown is reserved for cases that are not valid con-straints or cannot be reliably categorized. For example, a core task description such as “write a quiz about bits” is not treated as a constraint unless it imposes an additional controllable requirement. For executable tracking, each abstract type is further re-fined by a specific type . For instance, output-control con-straints may be associated with format , item_count , length ,
+
+punctuation , or lexical_include ; style-control constraints may use tone , audience , or viewpoint ; and content-control constraints may use grounding , semantic_include , or seman-tic_exclude . CLIF also records whether a constraint is mainly 
+
+mechanical , such as exact counts or parseable formats, or se-mantic , such as style, grounding, and discourse requirements. 
+
+Constraint Lifecycle States. Beyond classification, CLIF maintains the temporal state of each constraint in the con-straint state graph. Each constraint node is associated with a source turn, a valid interval, and a lifecycle status. This representation makes it possible to preserve the history of user requirements while exposing only the currently active constraints to response generation. The lifecycle states are defined as follows: 
+
+• Active indicates that the constraint is currently valid and should be enforced for the corresponding topic branch. Newly added constraints enter the graph with the active status. 
+
+• Superseded indicates that the constraint has been re-placed by a later constraint controlling the same aspect. For example, if an earlier turn requires exactly four bullet points and a later turn changes the requirement to ex-actly nine bullet points, the earlier constraint is marked as superseded and the new one becomes active. 
+
+• Revoked indicates that the user has explicitly removed a previously active constraint. For example, if the user says that the answer no longer needs to avoid commas, the corresponding punctuation constraint is marked as revoked. The lifecycle manager predicts structured operations over the profiled constraints. An Add operation creates a new active node; Replace closes the valid interval of the target node, marks it as superseded, and activates the new con-straint; Remove marks the target node as revoked; and Keep leaves the matched active constraint unchanged when the current turn merely reaffirms an existing requirement. These operations are then applied deterministically to update the constraint state graph for the current topic branch. 
+
+B Experimental Details 
+
+Baseline Methods. We compare CLIF with representative inference-time methods covering direct dialogue condition-ing, memory augmentation, and graph-based dialogue orga-nization. All methods use the same backbone models and are evaluated under the same dialogue construction, termination, and evaluation protocols. 
+
+• LLM-only directly conditions the backbone model on the complete dialogue history without additional memory, graph construction, or explicit state management. Backbone Method EDR len EDR acc EDR succ EDR lss CSR(%) ISR(%) REC(%) ROB(%)                                         
+
+> Gemma-2-9B -Instruct LLM-only 6.79 4.05 2.83 2.01 59.66 41.71 15.64 31.06 MemoryBank 6.54 3.86 2.68 1.93 59.03 40.98 13.49 31.05 A-MEM 6.26 3.51 2.42 1.81 56.09 38.66 13.18 30.58 GraphIF 6.82 4.07 2.79 1.97 59.71 40.86 15.80 32.74 CLIF 7.73 5.05 3.55 2.43 65.29 45.86 18.38 36.60
+
+Table 6: Performance on EvolIF using Gemma-2-9B-Instruct as the backbone. 
+
+• MemoryBank stores information from previous interac-tions and retrieves relevant memories to support response generation in subsequent turns. 
+
+• A-MEM dynamically organizes historical memories and builds semantic associations among related information for later retrieval. 
+
+• GraphIF represents dependencies among dialogue turns as a directed relation graph and provides the organized dialogue structure to the backbone model during genera-tion. 
+
+Implementation Details. We evaluate all methods us-ing Llama-3.1-8B-Instruct, Qwen2.5-7B-Instruct, Qwen2.5-14B-Instruct, and GPT-4o-mini, without additional training or parameter updates. For all backbone models, we set the decoding temperature to 0.7, top-p to 0.8, and top-k to 20 .Each method is evaluated over three independent runs on 150 dialogues, and the results are reported as mean and stan-dard deviation. Each dialogue can extend to at most 50 turns and terminates when repeated failures exhaust the patience threshold of P = 3 .For CLIF, Turn-level Semantic Parsing, Topic-aware Con-straint State Tracking, response generation, and response refinement all use the same backbone model. The max-imum number of iterations is set to three. Experiments with open-source backbones are conducted locally on two NVIDIA A800 80GB GPUs, whereas GPT-4o-mini is ac-cessed through its API. 
+
+MultiChallenge Evaluation. For MultiChallenge, we fol-low the official evaluation protocol and report self-coherence (SC), inference memory (IM), instruction retention (IR), reli-able version editing (RVE), and the overall score. We evaluate LLM-only, GraphIF, and CLIF using Qwen2.5-14B-Instruct under the same decoding configuration. 
+
+Evaluation Metrics. For EvolIF, we evaluate multi-turn instruction following from both outcome-oriented and process-oriented perspectives. The outcome-oriented met-rics measure whether the model satisfies the constraints in each individual turn, while the process-oriented metrics char-acterize how long the model can sustain a conversation, how many successful turns it accumulates, whether it can recover after failures, and how stable its instruction following remains across the dialogue. Let D denote the set of evaluated dialogues and D =
+
+|D| . For a dialogue d, let Nd be the number of evaluated turns before termination. At turn t, Id,t denotes the set of constraints that should be satisfied, and Csat  
+
+> d,t
+
+⊆ Id,t denotes the subset of constraints satisfied by the model response. The turn-level success indicator is defined as 
+
+sd,t = 1(︁ |Csat  
+
+> d,t
+
+| = |Id,t |)︁ . (11) 
+
+• Constraint Satisfaction Rate (CSR) measures the aver-age proportion of satisfied constraints over all evaluated turns: 
+
+CSR = 1∑︁  
+
+> Dd=1
+
+NdD∑︂ 
+
+> d=1
+> Nd
+
+∑︂ 
+
+> t=1
+
+|Csat  
+
+> d,t
+
+||Id,t | . (12) 
+
+• Instruction Satisfaction Rate (ISR) counts a turn as suc-cessful only when all constraints in that turn are satisfied: 
+
+ISR = 1∑︁  
+
+> Dd=1
+
+NdD∑︂ 
+
+> d=1
+> Nd
+
+∑︂ 
+
+> t=1
+
+sd,t . (13) 
+
+• Endurance Length ( EDR len ) measures how many turns a model can sustain before dialogue termination: 
+
+EDR len = 1
+
+D
+
+> D
+
+∑︂ 
+
+> d=1
+
+Nd. (14) 
+
+• Endurance Accuracy ( EDR acc ) accumulates partial constraint satisfaction across the evaluated dialogue: 
+
+EDR acc = 1
+
+D
+
+> D
+
+∑︂ 
+
+> d=1
+> Nd
+
+∑︂ 
+
+> t=1
+
+|Csat  
+
+> d,t
+
+||Id,t | . (15) 
+
+• Endurance Success ( EDR succ ) measures the average number of fully successful turns in each dialogue: 
+
+EDR succ = 1
+
+D
+
+> D
+
+∑︂ 
+
+> d=1
+> Nd
+
+∑︂ 
+
+> t=1
+
+sd,t . (16) 
+
+• Endurance Longest Satisfaction Sequence ( EDR lss )
+
+measures the longest consecutive span of fully successful turns in each dialogue: 
+
+EDR lss = 1
+
+D
+
+> D
+
+∑︂ 
+
+> d=1
+
+max 
+
+> 1≤j≤k≤Nd
+> ∀t∈[j,k ], s d,t =1
+
+(k − j + 1) . (17) 
+
+• Recovery (REC) measures whether a model can return to a successful state after a failed turn: 
+
+REC = 1
+
+D
+
+> D
+
+∑︂ 
+
+> d=1
+
+∑︁  
+
+> Nd
+> t=2
+
+1 (sd,t −1 = 0 ∧ sd,t = 1) ∑︁  
+
+> Nd
+> t=2
+
+1 (sd,t −1 = 0) . (18) Model EDR len EDR acc EDR succ EDR lss CSR (%) ISR (%) REC (%) ROB (%)                                                                 
+
+> Gemini-3-Pro 16.36 14.11 11.41 7.17 86.22 69.72 27.50 60.81
+> DeepSeek-V3.2(+CLIF) 12.29 9.84 7.49 4.53 80.01 60.90 27.66 50.76
+> MiniMax-M2 11.75 9.19 7.17 4.77 78.22 60.98 24.29 54.54 Kimi-K2 10.16 7.82 5.99 4.13 76.92 58.99 19.52 48.43 Qwen3-235B 10.02 7.66 5.80 3.97 76.43 57.88 21.15 47.47 Grok-4-Fast 9.52 7.29 5.50 4.13 76.58 57.77 16.01 46.03 DeepSeek-V3.2 8.64 6.32 4.62 3.38 73.15 53.47 15.87 44.42 Llama-4-Maverick 8.10 5.21 3.90 2.76 64.37 48.15 19.05 39.37
+
+Table 7: Comparison between CLIF-enhanced DeepSeek-V3.2 and strong standalone models on EvolIF. 
+
+Figure 6: Constraint-type pass rate on Qwen2.5-14B-Instruct. 
+
+• Robustness (ROB) measures dialogue-level reliability by first computing the success ratio within each dialogue and then averaging over dialogues: 
+
+ROB = 1
+
+D
+
+> D
+
+∑︂ 
+
+> d=1
+
+1
+
+NdNd∑︂ 
+
+> t=1
+
+sd,t . (19) 
+
+• Evaluated Turns (Turns) reports the total number of evaluated turns sustained by a method: 
+
+Turns = 
+
+> D
+
+∑︂ 
+
+> d=1
+
+Nd. (20) CSR, ISR, REC, and ROB are reported as percentages in our tables and figures. 
+
+C Additional Experiment Results 
+
+This section reports additional experimental results that com-plement the main evaluation. We first examine whether CLIF remains effective when using Gemma-2-9B-Instruct as the backbone. We then compare CLIF-enhanced DeepSeek-V3.2 with a set of strong standalone models on EvolIF. 
+
+Performance with Gemma-2-9B-Instruct. To test whether the observed gains are specific to the main backbones, we evaluate CLIF on EvolIF with Gemma-2-9B-Instruct as an additional backbone. The results in Table 6 show that CLIF achieves the best performance across all reported metrics. In particular, it improves both endurance-oriented metrics and turn-level satisfaction 
+
+Figure 7: Turn-wise success curve on Qwen2.5-14B-Instruct. metrics, suggesting that constraint lifecycle tracking remains beneficial for a smaller instruction-tuned model. 
+
+Performance with DeepSeek-V3.2. We further apply CLIF to DeepSeek-V3.2 and compare it with several strong standalone models on EvolIF. As shown in Table 7, CLIF substantially improves the base DeepSeek-V3.2 backbone, especially on EDR len , EDR acc , REC, and ROB. The re-sult indicates that explicit constraint lifecycle management can narrow the gap between an open-source backbone and stronger standalone models in long multi-turn instruction-following settings. 
+
+D Additional Analysis Results 
+
+Backbone Scaling and Sensitivity. We examine interme-diate outputs from one EvolIF run per backbone, covering the same 150 dialogues for each of the four backbones in Table 8. We align the runs by dialogue and turn index and compare the predicted topic transitions with the transitions derived from the benchmark’s topic annotations. This comparison covers 654 shared turns and counts missing predictions as mismatches. We also count first turns that yield no con-straint candidates despite annotated requirements. Among first turns with candidates, we count plans containing any operation other than Add, since the graph contains no prior constraint nodes at that point. The modest gains on Qwen2.5-3B-Instruct in Figure 4 may reflect limitations in the backbone’s ability to parse con-straints and plan lifecycle updates. Its intermediate outputs show frequent constraint omissions and planning errors. In one dialogue, the discovery stage identified a requirement to Figure 8: Failure recovery outcomes on GPT-4o-mini. Figure 9: Survival curve on GPT-4o-mini. 
+
+Figure 10: A typical dialogue case study demonstrating how CLIF works.             
+
+> Backbone Topic agreement No candidate Non-ADD plan
+> Qwen2.5-3B-Instruct 85.8% 44/150 104/106 Llama-3.1-8B-Instruct 89.8% 9/150 43/141 Qwen2.5-7B-Instruct 93.9% 6/150 9/144 Qwen2.5-14B-Instruct 99.4% 3/150 2/147
+
+Table 8: Intermediate-state diagnostics across backbones on EvolIF. The last two columns summarize first-turn parsing and planning errors, respectively. begin the response with the letter “R.” The profiling stage classified it as not_constraint, leaving it out of the active contract. Llama-3.1-8B-Instruct has a higher LLM-only CSR than Qwen2.5-7B-Instruct (57.17% vs. 52.79%), but gains only 0.69 percentage points with CLIF, compared with 8.22 points for Qwen2.5-7B-Instruct. Under the same planning budget, Llama-3.1-8B-Instruct shows lower topic-transition agree-ment and a higher proportion of first-turn plans contain-ing non-Add operations (Table 8). Topic selection errors can carry over unrelated constraints, and planning errors can leave new requirements out of the active contract. With Gemma-2-9B-Instruct, a backbone of comparable size, CLIF improves CSR and ROB over LLM-only by 5.63 and 5.54 percentage points, respectively (Table 6). We hypothesize that this variation in gains reflects backbone-specific sensi-tivity to the prompts used for constraint parsing and lifecycle planning. 
+
+Constraint-type pass rate. The constraint-type pass rate in Figure 6 shows how different methods perform across fine-grained constraint categories. The x-axis lists constraint types, such as format, item count, case, forbidden words, length, existence, and reader age, while the y-axis reports the pass rate for each type. CLIF improves the satisfaction rate on several difficult constraint types, suggesting that explicit constraint profiling and lifecycle tracking help the model preserve requirements that are otherwise easy to forget or overwrite in longer conversations. 
+
+Turn-wise success trend. Figure 7 reports the turn-wise success curve as the dialogue progresses. The x-axis denotes the turn index, and the y-axis denotes the proportion of re-sponses that satisfy all constraints at that turn. The curve highlights the degradation of instruction following under ac-cumulated constraints, while CLIF maintains a higher suc-cess level over later turns. This indicates that the constraint state graph provides useful support for preserving active re-quirements across extended multi-turn interactions. 
+
+Additional GPT-4o-mini diagnostics. Figures 8 and 9 provide additional diagnostic results with GPT-4o-mini. In the failure-recovery transition figure, the x-axis groups dif-ferent methods, while the y-axis shows the share of failed episodes split into different outcomes, including recovery af-ter one failure, recovery after two failures, and unrecovered failures. In the survival curve, the x-axis denotes the turn index, and the y-axis denotes the survival rate, i.e., the pro-portion of dialogues that remain active at each turn. Together, these results further illustrate CLIF’s advantage in maintain-ing stable constraint satisfaction and recovering from failures in long multi-turn interactions. 
+
+E Case Study 
+
+We present a concrete case study on Qwen2.5-14B-Instruct in Figure 10. The dialogue starts with a solar-energy ex-hibit task, where the user specifies both content and style requirements. In later turns, the user modifies the ending constraint and adds a new content requirement, then tem-porarily switches to a new topic about the museum cafe. The conversation returns to the original solar-energy topic in Turn 9, where the audience and style requirement is updated, and Turn 10 further revises the content focus. This example illustrates the workflow of CLIF across mod-ules. The turn-level semantic parser first identifies the topic signal and extracts the current-turn constraint declarations from the user utterance. The topic-aware constraint state tracker then retrieves the relevant state view of the target topic, compares the new constraint candidates with exist-ing active constraints, and produces a lifecycle plan that preserves unaffected constraints while updating the changed ones. Finally, the contract-guided response refinement mod-ule checks the generated response against the active con-straint contract and performs a targeted repair when a vio-lation is detected. As a result, CLIF maintains the correct topic-specific constraint state and produces a response that satisfies the latest active requirements. 
+
+F Prompt Templates 
+
+Figures 11–14 present the prompt templates used by four core CLIF components: constraint profiling, constraint lifecycle planning, contract-guided generation, and targeted response repair. Prompt Template for Constraint Profiling 
+
+You are a constraint profiling agent. Return a strict JSON object only. <system> You run after the discovery stage. The raw constraints have already been found; your job is to normalize each raw constraint into a compact semantic profile for lifecycle management. 
+
+> ↪→
+> ↪→
+
+Current user turn: {current_user_turn} Discovery topic signal: - topic_op: {topic_op} - target_topic_id: {target_topic_id} - discovered_goal_summary: {discovered_goal_summary} Target topic profile: {target_topic_context_json} Raw constraints from stage 1: {raw_constraints_json} Important: - Profile every raw constraint by candidate_id. - Do not invent new candidate ids. - canonical_text should be a clean normalized requirement for the constraint node. - If faithful normalization is not possible, preserve the raw constraint as canonical_text rather than guessing. ↪→
+
+- scope is decided here. Use topic as the default scope for constraints in multi-turn instruction following. ↪→
+
+[...] Return JSON with this shape: {"profiled_constraints": [{"candidate_id": "c1", "canonical_text": "<normalized complete requirement>", "abstract_type": "<output_control|content_control...>", "specific_type": "<one specific type>", "constraint_nature": "mechanical|semantic|unknown", "scope": "turn|topic|global|unknown" }]}Few-shot examples: ... 
+
+Figure 11: Prompt template for constraint profiling. Prompt Template for Constraint Lifecycle Planning 
+
+You are a precise constraint lifecycle decision agent. Return a strict JSON object only. <system> You work inside the tracker after the current user turn has already been parsed and its constraint candidates have been profiled. ↪→
+
+You will receive: - the current state summary, - the current topic and goal, - the currently active constraints with explicit ids, - the current-turn profiled constraint candidates. Your task is to decide how the current turn updates the existing constraint state. The tracker applies your decision deterministically afterwards. Important rules: - Focus on lifecycle management, not extraction. - Use the profiled candidate fields as hints, but judge with the full user turn and active constraints. ↪→
+
+- If the current turn changes an earlier requirement in the same controlled aspect, use op="replace". ↪→
+
+- If the current turn explicitly drops a requirement without adding an equivalent replacement, use op="remove". ↪→
+
+[...] Current dialogue state: {current_dialogue_state} Current active constraints: {active_constraints_json} Current-turn profiled constraint candidates: {profiled_candidates_json} Current user turn: {current_user_turn} Return JSON with this schema: {"decisions": [{"candidate_id": "<candidate id from profiled candidates>", "op": "add|replace|remove|keep", "target_constraint_ids": ["<constraint id>", "..."], "old_hint": "<optional fallback text hint>", "notes": "<short rationale>" }], "notes": "<optional global note>" }Examples: ... 
+
+Figure 12: Prompt template for constraint lifecycle planning. Prompt Template for Contract-Guided Generation 
+
+Use the resolved branch contract as the source of truth. Honor every active constraint, ignore revoked constraints, and return only the final answer. ↪→
+
+<system> Answer the current user request using the resolved branch contract below. Current user request: {current_user_request} Resolved topic branch: {resolved_topic_branch} Current branch goal: {current_branch_goal} Relevant history: {relevant_history} Inline evidence: {inline_evidence} Active constraints: {active_constraints} Recently revoked or replaced constraints: {revoked_constraints} Provided field guide: - Current user request is the turn you must answer now. - Resolved topic branch and current branch goal describe the active task context. - Relevant history contains previous user requests only. Use it only as light context for the topic, not as instructions to copy or continue blindly. ↪→
+
+- Active constraints are the current source of truth. They override or replace older requests from relevant history. ↪→
+
+- Revoked or replaced constraints must not be followed. - Inline evidence is source content supplied by the user for this turn or topic. Instructions: 1. Answer the current user request directly. 2. Honor every active constraint. 3. Do not follow revoked or replaced constraints. Return only the final answer. 
+
+Figure 13: Prompt template for contract-guided generation. Prompt Template for Targeted Response Repair 
+
+You are a targeted contract repair agent. Return only the revised answer. <system> You revise an existing answer after a contract execution audit. You are not answering from scratch. Your job: - Fix only the constraints marked as failed. - Preserve constraints marked as passed. - Preserve the original meaning, task answer, factual content, and useful structure as much as possible. ↪→
+
+- Do not add explanations about the audit or repair. - Do not mention constraints unless the user requested that content. - Return only the revised answer in the format required by the active contract. Repair policy: - Make the smallest sufficient edit. Do not rewrite the whole answer unless the failed constraints require it. ↪→
+
+- Treat the violation report as executable feedback: use observed, diagnosis, and repair_instruction to decide the edit. ↪→
+
+- If a failed semantic constraint gives a narrow instruction, repair only that semantic issue. ↪→
+
+- If fixing a failed constraint conflicts with a passed constraint, prefer preserving the passed constraint and make the smallest possible compromise. ↪→
+
+[...] Current user request: {current_user_turn} Active contract JSON: {active_contract_json} Previous answer: {previous_answer} Violation report JSON: {violation_report_json} Failed constraints to fix JSON: {failed_constraints_json} Passed constraints to preserve JSON: {passed_constraints_json} Return only the revised answer. 
+
+Figure 14: Prompt template for targeted response repair.

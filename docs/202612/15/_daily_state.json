@@ -1,0 +1,281 @@
+{
+  "date": "20261215",
+  "date_label": "",
+  "generated_at": "2026-12-15 14:51:33 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2612.19234v1",
+      "route": "202612/15/2612.19234v1-can-multimodal-large-language-models-empathize-with-you-a-physiology-oriented-privacy-preserving-benchmark-for-empathy-accuracy",
+      "title": "Can Multimodal Large Language Models Empathize with You? A Physiology-Oriented, Privacy-Preserving Benchmark for Empathy Accuracy",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向多模态大语言模型共情准确性的基准",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.20197v1",
+      "route": "202612/15/2612.20197v1-on-measuring-alignment-and-pluralism-in-large-language-models",
+      "title": "On Measuring Alignment and Pluralism in Large Language Models",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "提出度量指标评估大语言模型的多元对齐与记忆化",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.11105v1",
+      "route": "202612/15/2612.11105v1-consistency-is-not-correctness-measuring-surface-form-sensitivity-and-misgeneralization-in-language-models",
+      "title": "Consistency Is Not Correctness: Measuring Surface-Form Sensitivity and Misgeneralization in Language Models",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "构建含10843个等价组的基准评测语言模型的正确性与一致性",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.11435v1",
+      "route": "202612/15/2612.11435v1-latent-depth-recursion-reveals-post-training-dynamics-in-multimodal-llms",
+      "title": "Latent Depth Recursion Reveals Post-Training Dynamics in Multimodal LLMs",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "考察递归层结构在多模态大模型后训练流程中是否保留",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.12570v1",
+      "route": "202612/15/2612.12570v1-e-conan-for-textual-generative-models-evaluation-samer-as-a-case-study",
+      "title": "E-CONAN for Textual Generative Models Evaluation, SAMER as a Case Study",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向文本生成模型的语义评估框架",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.12846v1",
+      "route": "202612/15/2612.12846v1-topolearner-topological-continual-learning-for-large-language-models",
+      "title": "TopoLearner: Topological Continual Learning for Large Language Models",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向LLM微调的拓扑引导持续学习框架",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.13385v1",
+      "route": "202612/15/2612.13385v1-scaling-looped-language-models-regularization-and-efficiency-in-depth",
+      "title": "Scaling Looped Language Models: Regularization and Efficiency in Depth",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "扩展循环混合专家语言模型架构",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.15221v2",
+      "route": "202612/15/2612.15221v2-dizo-sample-heterogeneity-aware-direction-reweighting-for-zeroth-order-fine-tuning-of-large-language-models",
+      "title": "DiZO: Sample-Heterogeneity-Aware Direction Reweighting for Zeroth-Order Fine-Tuning of Large Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向大语言模型的显存高效零阶微调方法",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.16916v1",
+      "route": "202612/15/2612.16916v1-benchmarking-discriminative-fine-tuning-vs-generative-in-context-prompting-for-nepali-named-entity-recognition-on-the-everestner-corpus",
+      "title": "Benchmarking Discriminative Fine-Tuning vs. Generative In-Context Prompting for Nepali Named Entity Recognition on the EverestNER Corpus",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "比较生成式LLM与微调编码器的NER基准",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.18451v1",
+      "route": "202612/15/2612.18451v1-config2weights-generating-llm-initializations-from-architecture-configurations",
+      "title": "Config2Weights: Generating LLM Initializations from Architecture Configurations",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "从架构配置生成LLM初始权重的生成式框架",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.10638v1",
+      "route": "202612/15/2612.10638v1-student-aware-distillation-for-retrieval-augmented-generation-via-joint-fine-tuning",
+      "title": "Student-Aware Distillation for Retrieval-Augmented Generation via Joint Fine-Tuning",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "面向检索增强大语言模型生成的联合微调蒸馏",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.11339v1",
+      "route": "202612/15/2612.11339v1-finerich-towards-holistic-fine-grained-text-rich-image-understanding-via-versatile-html-based-synthesis",
+      "title": "FineRich: Towards Holistic Fine-grained Text-rich Image Understanding via Versatile HTML-based Synthesis",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "多模态大语言模型文本丰富图像理解基准",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.12209v1",
+      "route": "202612/15/2612.12209v1-transformers-can-learn-multiclass-classification-in-context-isotropy-governs-generalization",
+      "title": "Transformers Can Learn Multiclass Classification In-Context: Isotropy Governs Generalization",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "Transformer语言模型上下文学习的理论分析",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.12404v2",
+      "route": "202612/15/2612.12404v2-constraint-lifecycle-tracking-for-multi-turn-instruction-following-in-large-language-models",
+      "title": "Constraint Lifecycle Tracking for Multi-Turn Instruction Following in Large Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "面向LLM多轮指令遵循的约束有效性追踪免训练框架",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.12206v1",
+      "route": "202612/15/2612.12206v1-constraining-autoregressive-language-models-to-attested-token-transitions-with-a-corpus-built-graph",
+      "title": "Constraining Autoregressive Language Models to Attested Token Transitions with a Corpus-Built Graph",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "用语料构建图约束自回归语言模型生成",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.12340v1",
+      "route": "202612/15/2612.12340v1-residual-aware-sparsification-and-pruning-protecting-principal-subspaces-during-sparsification-or-pruning",
+      "title": "Residual-Aware Sparsification and Pruning: Protecting Principal Subspaces During Sparsification or Pruning",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "面向LLM线性层的免训练稀疏化与剪枝方法",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    },
+    {
+      "paper_id": "2612.13521v1",
+      "route": "202612/15/2612.13521v1-loopwriter-closed-loop-requirement-learning-for-generative-writing-via-keypoint-mining-and-ontology-evolution",
+      "title": "LoopWriter: Closed-Loop Requirement Learning for Generative Writing via Keypoint Mining and Ontology Evolution",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "生成式写作中的需求学习",
+      "first_seen_at": "2026-12-15 14:51:33 UTC",
+      "updated_at": "2026-12-15 14:51:33 UTC"
+    }
+  ]
+}

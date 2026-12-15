@@ -1,0 +1,1024 @@
+Title: Latent Depth Recursion Reveals Post-Training Dynamics in Multimodal LLMs
+
+URL Source: https://arxiv.org/pdf/2612.11435v1
+
+Published Time: Fri, 11 Dec 2026 17:27:28 GMT
+
+Number of Pages: 33
+
+Markdown Content:
+Preprint 
+
+# LATENT DEPTH RECURSION REVEALS POST -TRAINING DYNAMICS IN MULTIMODAL LLM S
+
+Sanghwan Kim 1,2,3∗ Kristiyan Sakalyan 1,2,3∗ Leo Schwinn 1,3
+
+Quentin Bouniot 4 Zeynep Akata 1,2,3
+
+> 1
+
+Technical University of Munich 2Munich Center for Machine Learning (MCML) 
+
+> 3
+
+Helmholtz Munich 4LTCI, T´ el´ ecom Paris, Institut Polytechnique de Paris, France 
+
+ABSTRACT 
+
+Recent work has shown that frozen large language models (LLMs) can correct their own predictions by re-executing a block of their own layers. Prior meth-ods exploit this recursive structure at inference time, either by searching for the right block to repeat or by training a router to select one. These evaluations tar-get pretrained or instruction-tuned LLMs, whereas deployed models undergo a longer training pipeline that adds multimodal continual pretraining, supervised fine-tuning, and reinforcement learning. We investigate whether the recursive structure that these methods rely on survives this pipeline. We measure a recur-sion budget, the fraction of instances that the default forward pass gets wrong but some recursion route gets right, by exhaustively evaluating every route in a small, closed recursion family. Tracking it across the training stages of several LLM and multimodal LLM (MLLM) families, we find that the budget is large in pretrained models and shrinks along the pipeline, and what remains becomes harder to reach. Test-time routing methods that improve the pretrained LLM give little or no gain after post-training. One reason is that post-training has already internalized part of the recursive structure into the default forward pass. On instances it newly solves, we find its hidden-state updates align with the best recursion route more than with null routes. Instead of recovering recursion at test time, we thus propose recursion-aware post-training, which adds a fixed per-category recursion route to the training forward pass as an inductive bias. At the same parameter count, it outperforms standard GSPO in reasoning and perception categories, though it re-quires one model per category and the category at inference. 
+
+1 INTRODUCTION 
+
+Re-executing a contiguous block of layers in a frozen large language model (LLM) can turn an incorrect answer into a correct one, without requiring new parameters or extra output tokens (Li et al., 2026; Lys et al., 2026; Chen et al., 2026a). Several methods exploit this latent recursive structure at inference time, either by searching for the right block to repeat (Chen et al., 2026a) or by training a router to select one (Heakl et al., 2026; Li et al., 2026), and report large accuracy gains on LLMs. These evaluations target pretrained or instruction-tuned LLMs, whereas models in practice go through a longer training pipeline of multimodal continual pretraining, supervised fine-tuning (SFT), and reinforcement learning (RL), which we collectively call post-training. This gap matters because recursion and post-training may act on the same instances. Concretely, recursion reaches correct an-swers by changing the computation with the weights fixed, while post-training changes the weights so that the default forward pass answers better. If post-training already fixes the same instances that recursion fixes, it likely internalizes the recursive structure, and answers that once needed a repeated block become default answers. We therefore ask whether the recursive structure survives the full post-training pipeline or has already been absorbed into the default forward pass. 
+
+> ∗
+
+Equal contribution 
+
+1arXiv:2612.11435v1 [cs.CL] 7 Dec 2026 Preprint Post-Training Spends Recursion Budget Recursion-Aware Post-Training          
+
+> Pretrained LLM
+> Large Budget B
+> Final MLLM Test-time routing
+> ✗no improvement
+> 1. Per-task route analysis
+> 2. Fixed recursion RL training
+> Layer  0
+> Layer  L-1
+> Grounding Reasoning Spatial
+> Repeat Block
+> Layer  0
+> Layer  s
+> Layer  e
+> Layer  L-1
+> Reasoning GSPO Objective
+> MFinal MLLM
+> Post a n ng
+> Small B
+> Test-time Routing
+> ✗no improvement Δ∝Δr
+> Post-Training Aligns with Recursion
+> Pretrained LLM
+> Large B
+> Final MLLM
+> Small B
+> Post-training
+> Test-time Routing
+> ✗no improvement
+> Post-training
+> Test-time Routing
+> ❌little or no gain
+> Test-time Routing
+> ✅high gain
+> Small Budget B
+
+Figure 1: Left: Post-training spends the recursion budget. A pretrained LLM holds a large budget 
+
+B that test-time routing can exploit, while the fully post-trained MLLM holds only a small and harder-to-reach budget, so routing has little left to gain. Middle: On instances that post-training newly learns, its hidden-state update aligns with the shift from the best recursion route, but not with the shift from another correct route or a shuffled route. Right: We propose recursion-aware post-training. Per-task route analysis finds the most useful route for each task, and the selected route is applied as a fixed loop during GSPO training with no extra parameter. We measure this structure as the recursion budget , the fraction of instances that the default forward pass gets wrong but at least one route of a small, closed recursion family gets right. Each route repeats one contiguous block once, so we can run every route on every instance and track the budget exactly across checkpoints. We study multimodal LLMs (MLLMs) because they sit at the end of the post-training pipeline and their benchmarks span perception, reasoning, and knowledge. We find that post-training draws down this budget. Along released training checkpoints, the budget falls from the pretrained model to the final MLLM, most sharply during instruction tuning and multimodal adaptation (Figure 1, Left). Although the budget shrinks, it does not vanish. Across 
+
+21 checkpoints from 8 MLLM families, the instance-level oracle, which picks the best route per instance, still gains +23 .5 to +60 .2 points over the default path. However, no fixed route gains more than +2 .7 points, even when chosen with the test labels, so the remaining budget is overwhelmingly instance-specific. We call an instance out of reach when neither the default forward pass nor any route answers it correctly. In the RL stages we measure, RL never turns an out-of-reach instance into a correct one, whereas SFT can. This agrees with studies finding that RL mainly sharpens what a model can already solve (Chen et al., 2026b; Matsutani et al., 2026); prolonged or task-targeted RL may go further (Liu et al., 2026; Shen et al., 2026), but our claim is limited to standard RL stages on general benchmarks. We then ask whether post-training moves the model toward what recursion provided. On instances that a transition newly answers correctly, we compare the hidden-state update from post-training with the shift from the best recursion route at the earlier checkpoint. Another correct route and a shuffled route serve as null controls. Post-training aligns with the best recursion route more than with either null (Figure 1, Middle). This suggests that post-training partly internalizes the recursive structure of the best route into the default forward pass. These results predict that test-time routing helps less as training proceeds. Three prior meth-ods (Chen et al., 2026a; Li et al., 2026; Heakl et al., 2026) indeed give little or no gain after post-training (§6). Test-time methods must find a helpful route for each instance without changing the model weights, which is hard when such routes are rare, but training can instead directly teach the model to benefit from a fixed route. We therefore propose recursion-aware post-training , which adds a fixed per-category recursion route, chosen from a utility map on a small training subset, to the training forward pass (Figure 1, Right). It uses the same trainable parameters as standard fine-tuning at 1.06 to 1.23 × the step time. Trained as one model per category, it outperforms standard GSPO in 5 of 6 task categories with InternVL3.5-2B (Wang et al., 2025a), mainly on reasoning and perception categories, though it needs the category at inference. Our contributions are as follows. (1) We measure a recursion budget exactly, by running every route of a small, closed family on every instance, and show that it largely coincides with best-of-N headroom while locating that headroom in depth. (2) We find that this budget shrinks and becomes harder to reach across training stages, so that test-time routing helps before post-training but not after, and that the released RL stages never solve an out-of-reach instance. (3) We show that post-training partly internalizes the recursive structure: on newly learned instances, its hidden-state 2Preprint updates align with the best recursion route more than with null routes. (4) We propose recursion-aware post-training, which trains per-category specialist models through a fixed recursion route and outperforms standard GSPO in most categories. 
+
+2 PRELIMINARIES 
+
+Routes and the recursion family. Let Mθ be a frozen MLLM with a vision encoder, an MLP connector, and an LLM backbone of L layers. We index layers from 0, so the backbone layers are 
+
+0, . . . , L −1. This 0-based convention is used for every route, table, and figure in the paper. A route 
+
+is an ordered sequence of LLM layer indices that defines a forward pass, and r0 = (0 , . . . , L −1) is the default forward pass. For 0 ≤ s ≤ e ≤ L−1, the recursion route 
+
+rs,e :=  0, . . . , e, s, . . . , e 
+
+| {z }
+
+> repeated block
+
+, e +1 , . . . , L −1 (1) re-executes layers [s, e ] once before continuing to layer e+1 . The full recursion family is 
+
+R := {r0} ∪ rs,e : 0 ≤ s ≤ e ≤ L−1 , |R| = L(L+1) 2 + 1 . (2) This extends the block-level recursion ( BLR ) family of Sakalyan et al. (2026). Their family requires 
+
+s < e , while ours also includes single-layer routes ( s = e). Any non-default route leaves the weights unchanged and gives a forward pass with L+( e−s+1) effective layers. Because |R| = O(L2), we run every route on every evaluation instance exactly, with no search or sampling that prior methods require (Li et al., 2026; Heakl et al., 2026). 
+
+Instance categories and the recursion budget. Fix a checkpoint θ and dataset D, and let 
+
+acc( x, r ) ∈ { 0, 1} record whether route r answers instance x correctly. Every instance falls into exactly one of three categories. It is always-correct if acc( x, r 0) = 1 , in budget if acc( x, r 0) = 0 
+
+and some r̸ = r0 in R has acc( x, r ) = 1 , and out of reach if acc( x, r ) = 0 for every r ∈ R . The 
+
+recursion budget is the fraction of in-budget instances, 
+
+B := {x ∈ D : x is in budget }
+
+|D| . (3) 
+
+B is the main quantity we track across training stages (§4). It is the largest accuracy gain any route-selection method could reach with perfect per-instance knowledge. We also track how instances move between the three categories across consecutive checkpoints, with a focus on whether the out-of-reach → always-correct transition ever happens at a given post-training stage. An in-budget instance may have several correct routes. We define its best recursion route as the correct route in R with the highest average log-likelihood of the ground-truth answer tokens. We use this route in the analyses of §5. 
+
+Recursion fix density. B counts how many instances some route can rescue. It does not say how easily a method without ground-truth labels can find such a route. We measure that accessibility with the recursion fix density ,
+
+ρfix := E 
+
+> x: acc( x,r 0)=0
+
+{r̸ = r0 : acc( x, r ) = 1 }
+
+|R| − 1 , (4) the average fraction of non-default routes that fix an instance the default route gets wrong. A high 
+
+ρfix gives a router a strong training signal. A low ρfix means helpful routes are sparse, so a non-default route is unlikely to fix the error and may instead break generation. 
+
+Instance-level and task-level oracles. Two oracles bound the accuracy reachable within R. The 
+
+task-level oracle 
+
+Oracle task := max   
+
+> r̸=r0
+
+1
+
+|D| 
+
+X
+
+> x∈D
+
+acc( x, r ) (5) is the best accuracy of any single non-default route applied to all instances. We exclude r0, so 
+
+Oracle task can fall below baseline. The instance-level oracle 
+
+Oracle inst := 1
+
+|D| 
+
+X
+
+> x∈D
+
+max  
+
+> r∈R
+
+acc( x, r ) (6) 3Preprint 0.5B 7B 4B 8B 3B 7B 2B 4B 8B 1B 2B 8B 14B 1B 2B 4B 8B 5.6B 4B 12B 27B 025 50 75 100 Accuracy (%)                                      
+
+> LLaVA-OV LLaVA-OV1.5 Qwen2.5-VL Qwen3-VL InternVL3 InternVL3.5 Phi-4-MM Gemma 3
+> +60.2 +2.7 +35.7 -0.5 +30.4 +0.9 +29.5 +0.9 +44.9 +1.7 +37.1 +1.5 +36.3 +1.7 +31.1 +0.3 +25.8 +0.4 +45.7 +1.3 +40.2 +0.1 +31.1 +0.4 +29.1 +1.4 +43.0 +2.0 +36.1 +2.2 +30.5 +0.3 +31.0 +0.9 +23.5 +1.0 +38.6 +1.5 +34.2 +1.6 +25.9 +2.0
+> Instance-level oracle Task-level oracle Baseline (default route r0)0.5B 7B 4B 8B 3B 7B 2B 4B 8B 1B 2B 8B 14B 1B 2B 4B 8B 5.6B 4B 12B 27B −3 −2 −1 01234
+> Δ Accuracy over baseline (%)  LLaVA-OV LLaVA-OV1.5 Qwen2.5-VL Qwen3-VL InternVL3 InternVL3.5 Phi-4-MM Gemma 3
+> 1st half: selection 2nd half: transfer 2nd half: fixed-route oracle
+
+Figure 2: The recursion budget is universal, but fixed selection cannot reach it. Top: Instance-level and task-level oracle accuracy on MMStar across 21 checkpoints from 8 families ( 0.5B to 27 B). Numbers above each bar are the oracle gains over baseline. Bottom: A split-half test of transfer. We select the best fixed route on one half of MMStar (selection) and apply it to the other half (transfer). Dashed outlines mark the second half’s own best fixed route (fixed-route oracle). is the accuracy of picking the best route per instance. It satisfies Oracle inst = 1
+
+> |D|
+
+P 
+
+> x
+
+acc( x, r 0) + 
+
+B, so the oracle gap is exactly the budget. The difference Oracle inst − Oracle task is how much a single global route gives up relative to per-instance selection. 
+
+Decoding and scoring. We decode every route on every instance greedily with a 32 -token budget, raised to 512 tokens for MIA-Bench (Qian et al., 2025). A rule-based gibberish detector runs before scoring so that malformed strings cannot accidentally match a correct answer. Full details are in Appendix A.1. 
+
+Models and benchmarks. We analyze 21 checkpoints across 8 MLLM families (LLaVA-OneVision (Li et al., 2024a), LLaVA-OneVision-1.5 (An et al., 2025), Qwen2.5-VL (Team, 2025b), Qwen3-VL (Bai et al., 2025), InternVL3 (Zhu et al., 2025a), InternVL3.5 (Wang et al., 2025a), Phi-4-Multimodal (Abouelenin et al., 2025), Gemma 3 (Team, 2025a)) at scales from 0.5B to 27 B. For the post-training dynamics analysis (§4 and §5), we use the publicly released intermediate check-points of the Qwen3 LLM and InternVL3.5 families, which span the full pipeline from LLM pre-training through MLLM RL. Our primary benchmarks are MMStar (Chen et al., 2024) ( 1,500 image instances spanning perception, reasoning, and knowledge) and ARC-Challenge (Clark et al., 2018) (1,172 text-only multiple-choice science questions), both small enough for exhaustive route evalu-ation. We also report on Video-MME (Fu et al., 2025a), EgoSchema (Mangalam et al., 2023), and MIA-Bench (Qian et al., 2025) to confirm generalization (Appendix A.2). 
+
+3 THE RECURSION BUDGET IS UNIVERSAL , BUT INACCESSIBLE 
+
+The budget exists in every model we check. Figure 2 (Top) evaluates both oracles on MMStar across all 21 checkpoints. The instance-level oracle gain, which equals B by construction, ranges from +23 .5 to +60 .2 points. Even after several rounds of post-training, between a quarter and more than half of all instances can be answered correctly by some route in R while the default route fails. The ordering baseline < Oracle task < Oracle inst holds on every checkpoint except one (LLaVA-OV 7B). The same pattern appears on video and free-form generation benchmarks (Appendix B.1). At matched cardinality N = |R| , best-of-N temperature sampling reaches comparable gains (Ap-pendix B.2), so the recursion and the sampling oracle likely measure the same budget: the instances 4Preprint LLM Pretrain LLM Instruct MLLM Pretrain MLLM Instruct MLLM MPO MLLM GSPO 025 50 75 100 Instances (%)      
+
+> 61.3% 37.5% 1.3% 67.7% 31.3% 1.0% 81.9% 17.4% 0.7% 81.7% 15.5% 2.7% 81.9% 15.6% 2.5% 82.4% 15.6% 2.0%
+> Always correct In budget Out of reach LLM Pretrain LLM Instruct MLLM Pretrain MLLM Instruct MLLM MPO MLLM GSPO 0.1 0.2 0.3 0.4
+> ρfix
+> 1B 2B 4B 8B
+
+Figure 3: Post-training draws down the recursion budget. Results on ARC-Challenge along the Qwen3-1.7B → InternVL3.5-2B checkpoints. Left: The three instance categories across training stages. Right: ρfix across the same stages, one line per model scale. the model can get right by some process but not by default. A larger Monte Carlo route family at matched cardinality reaches a comparable oracle too, so our small family does not understate it. 
+
+No fixed route can fully capture this budget. The task-level oracle gains only −0.5 to +2 .7
+
+points over baseline. The 24 to 60 point gap between the two oracles means that useful routes are overwhelmingly instance-specific. To test this directly, we split MMStar into two equal halves, select the best fixed route on the first half, and apply it to the second. Figure 2 (Bottom) shows that this route either hurts or has no effect on 10 of 21 checkpoints. Because a route chosen on one set of instances does not transfer to another, the budget cannot be reached by committing to a route in advance. This already suggests that test-time routing, which must choose a route without per-instance ground truth, will find little to exploit here, and it motivates the training-time method we develop in §6. 
+
+Summary. The recursion budget is universal across different models, yet it resists fixed-route selec-tion. The next three sections ask what post-training does to this budget (§4), whether it internalizes the recursive structure (§5), and whether any method can put what remains to practical use (§6). 
+
+4 POST -T RAINING DRAWS DOWN THE RECURSION BUDGET 
+
+Is the recursion budget B a fixed property of an architecture, or does post-training reduce it? We answer this with the released intermediate checkpoints of Qwen3 (pretrained, instruct) and In-ternVL3.5 (pretrained, instruct, MPO (Wang et al., 2024b), GSPO (Zheng et al., 2025)). InternVL3.5 builds on the Qwen3 LLM backbone, so together these families span the full pipeline from LLM pretraining to the final MLLM RL stage. LLM Pretrain LLM Instruct MLLM Pretrain MLLM Instruct MLLM MPO MLLM GSPO 0246810 12 14   
+
+> Δ Accuracy over baseline (%)
+> 1st half: selection 2nd half: transfer 2nd half: fixed-route oracle
+
+Figure 4: Split-half transfer collapses after post-training. We select the best fixed route on one half of ARC-Challenge and apply it to the other, along the Qwen3-1.7B → InternVL3.5-2B checkpoints. 
+
+The budget decreases with each training stage. We assign every instance at every checkpoint to one of the three categories from §2 and count transitions between consecu-tive checkpoints. Figure 3 (Left) shows the Qwen3-1.7B and InternVL3.5-2B series on ARC-Challenge. The budget B (blue) gen-erally drops across transitions. The largest drops come at LLM instruction tuning (LLM Pretrain →LLM Instruct) and multimodal adap-tation (LLM Instruct →MLLM Pretrain), where the in-budget fraction falls from 37 .5% to 
+
+17 .4% . Across the MLLM stages it then holds near 15 .5% , most likely because those stages train on multimodal data rather than the text-only format of ARC-Challenge. The same pat-tern holds on MMStar across the InternVL3 and InternVL3.5 checkpoints (Appendix C.1). 5Preprint 
+
+The RL stages stay within the recursion family’s reach. The full transition matrices on both benchmarks (Appendix C.1) show a striking asymmetry. Under every RL transition we measure (Instruct →MPO, MPO →GSPO), the out-of-reach → always-correct count is exactly zero. On MM-Star, SFT (Pretrain →Instruct) faces no such limit, because it imitates teacher answers directly, and its out-of-reach → always-correct flow is nonzero. This split agrees with sampling-based stud-ies (Chen et al., 2026b; Matsutani et al., 2026), where RL sharpens the correct outputs a model already produces without enlarging the set it can solve; here the reachable set is enumerated exactly through depth routes rather than sampled. 
+
+The remaining budget becomes harder to exploit. Figure 3 (Right) tracks ρfix from LLM Pretrain to the final MLLM stage. Recall that ρfix measures how easy the budget is to reach. Fix density falls at every scale in both families, with one exception at Instruct →MPO at 4B. Post-training therefore does two things at once, reducing how many instances are in budget and making the rest harder to reach. This is why prior test-time routers, evaluated on pretrained or lightly fine-tuned LLMs where 
+
+ρfix is high, lose their edge on fully post-trained MLLMs where ρfix is 2 to 3.5× lower (§6). Figure 4 adds a complementary test, the split-half transfer of §3 repeated across all stages. At LLM pretraining the first-half route transfers almost perfectly, then degrades and disappears by the MLLM stages, in line with the falling ρfix . Appendix C.2 adds a representation-level view: mean pairwise inter-layer CKA generally falls with post-training, so layers grow more distinct and random routes are less likely to help. 
+
+Summary. Post-training lowers both the size of the recursion budget and the accessibility of the instances left in it. This establishes that post-training draws down the budget, but not how , which §5 examines. 
+
+5 POST -T RAINING ALIGNS WITH THE BEST RECURSION ROUTE 
+
+§4 leaves open how post-training draws down the budget: it could fix in-budget instances through changes of its own, or move the default forward pass toward what recursion was providing. A plain comparison with a correct recursion route cannot tell these apart, because any change that turns a wrong answer into a correct one moves the output toward that answer, so the two would align in output space even with nothing else in common. We call this shared error correction and design the comparison below to look past it. 
+
+Setup. For a post-training transition, the target set holds the instances that move from in budget to always correct, i.e., the instances the transition newly learns. For each target instance we take three routes at the earlier checkpoint: the best route (§2); a random correct route , drawn uniformly from the instance’s other correct routes, which fixes the same error but is not the best route; and a 
+
+shuffled route , the best route of another, randomly paired target instance, which gives the alignment expected from re-executing a block not chosen for the instance. If shared error correction were the whole story, the best and random correct routes would align with post-training to a similar degree, since both fix the instance. 
+
+Measures. Let sℓ and fℓ be the LM-head logits at layer ℓ under the default route of the earlier and later checkpoint, and let xℓ be those under a recursion route at the earlier checkpoint (at the second pass for repeated layers). We measure cos(∆ xℓ, ∆fℓ) with ∆xℓ = xℓ − sℓ and ∆fℓ = fℓ − sℓ.MMStar answers are option letters and both routes answer correctly, so both shifts favor the correct option at the output. We therefore also compute the cosine with all option tokens removed from the vocabulary, written cos(∆ xℓ, ∆fℓ)\opt . It asks whether the two updates also agree on the rest of the output distribution. In representation space we measure cos(∆ hxℓ , ∆hfℓ ), where ∆hfℓ is the change in the default hidden state from the earlier to the later checkpoint and ∆hxℓ is the change from the default to the recursion hidden state at the earlier checkpoint. 
+
+Logit space. Figure 5 shows the InternVL3.5-4B MPO →GSPO transition on MMStar. With option tokens (Left), the best and random correct routes both align strongly with post-training from about two-thirds depth, while the shuffled route falls below zero. The best route is higher, but most of this alignment is shared by any route that fixes the instance, as shared error correction predicts. Without option tokens (Middle), every curve drops and the two correct routes separate. The best route keeps a cosine of up to about 0.6, while the random correct route falls to about 0.1 to 0.2. The random 6Preprint 0 25 50 75 100               
+
+> Layer depth (%)
+> -0.25 00.25 0.5 0.75
+> cos(Δ xℓ, Δ fℓ)
+> Best Random correct Shuffled 025 50 75 100
+> Layer depth (%)
+> -0.25 00.25 0.5
+> cos(Δ xℓ, Δ fℓ)∖opt
+> Best Random correct Shuffled 025 50 75 100
+> Layer depth (%)
+> -0.1 00.1 0.2 0.3
+> cos(Δ hxℓ , Δ hfℓ)
+> Best Random correct Shuffled
+
+Figure 5: Post-training aligns with the best recursion route beyond shared error correction. 
+
+InternVL3.5-4B, MPO →GSPO, target-set instances of MMStar. Each curve is the layer-wise co-sine similarity between the post-training shift and the shift from one recursion route at the earlier checkpoint. Left: Logit shift. Middle: Logit shift with all option tokens removed. Right: Hidden-state shift. Both correct routes align in logit space, but only the best route keeps its alignment without option tokens and in hidden states. correct route thus agrees with post-training mainly on the answer, whereas the best route also agrees on how the rest of the output distribution moves. 
+
+Representation space. Hidden states separate the routes most clearly (Figure 5, Right). From about two-thirds depth, the best route aligns with post-training at 0.20 to 0.28, while the random correct route stays at or below 0.03 and the shuffled route falls to about −0.12 . Since cosine similarity compares only directions, this gap does not come from the best route shifting the hidden state further than other correct routes do. The best route shifts it in a distinct direction, and post-training moves the default hidden state toward that same direction. Appendix D.2 repeats all three measurements at four scales and three transitions. The separation is clearest for the RL transitions at 4B and 8B and small at 1B and 2B, where hidden-state cosines in the RL transitions stay below about 0.1. 
+
+Summary. Most of the logit alignment between post-training and recursion is shared error correc-tion, because any route that fixes an instance moves its output toward the answer. On top of this, post-training aligns specifically with the best route. The best route keeps its alignment once option tokens are removed, and in hidden states it aligns with post-training where other correct routes do not. These results are consistent with post-training partly moving the default forward pass toward the computation of the best recursion route, most clearly in the RL stage of larger models. 
+
+6 RECURSION -A WARE POST -T RAINING 
+
+Table 1: Test-time routing helps before post-training, not after. Accuracy gain over the de-fault route on ARC-Challenge along the Qwen3-1.7B (LLM) to InternVL3.5-2B (MLLM) check-points, with ρfix from §4. POLAR and Dr.LLM are means over 3 seeds. TFLT is training-free and deterministic. 
+
+Stage ρfix TFLT Dr.LLM POLAR 
+
+LLM Pretrain 0.321 +1 .8 +2 .5 +0 .1
+
+LLM Instruct 0.149 +0 .6 −0.5 −0.4
+
+MLLM Pretrain 0.114 −0.1 −0.3 −0.2
+
+MLLM GSPO 0.087 −0.3 −1.2 −0.6
+
+Test-time routing stops helping after post-training. The analysis in §4 and §5 pre-dicts that test-time routing should help on earlier checkpoints, where ρfix is high, and find little benefit after post-training. We test this by reproducing POLAR (Li et al., 2026), Dr.LLM (Heakl et al., 2026), and TFLT (Chen et al., 2026a) and running them along the Qwen3-1.7B to InternVL3.5-2B checkpoints. We evaluate on ARC-Challenge, a text task that every checkpoint can answer and whose ρfix we measure at each stage (§4). For the two router methods, we generate MCTS-guided training paths on the ARC-Challenge training split. Ta-ble 1 reports the results. TFLT and Dr.LLM help on the pretrained LLM ( +1 .8 and +2 .5 points) and stop helping after post-training: after LLM post-training no method gains more than +0 .6, and on the final MLLM all three fall below the default route. POLAR gains at most +0 .1 even on the pretrained LLM. The average gain over the three methods falls at every stage, from +1 .5 to −0.7, as ρfix falls, consistent with sparse helpful routes leaving too little signal for these methods. 7Preprint Table 2: Recursion-aware post-training on InternVL3.5-2B. Route is the top-1 per-category route selected on the 2k subset. Rec. Baseline applies that route at inference without training. Rec. GSPO 
+
+is our recursion-aware post-training, reported as mean and standard error over 3 seeds. Each cell is the average over that category’s held-out benchmarks. Best accuracy per row in bold. The last row is a single model trained on all categories through the average top-1 route r14 ,15 and evaluated on all 28 benchmarks.                                         
+
+> Category Route Baseline Rec. Baseline GSPO Rec. GSPO
+> STEM (19,19) 38.23 37.94 39 .01 ±0.53 40.89 ±0.15
+> Chart & OCR (17,18) 55.57 55.13 56 .23 ±0.20 56.92 ±0.24
+> Spatial & Action (13,15) 47.48 49.64 49 .18 ±0.65 51.57 ±0.62
+> Knowledge & Recognition (14,15) 59.01 58.09 59.22 ±0.08 58 .55 ±0.11
+> Grounding, Counting & Search (2,2) 51.19 50.55 53 .40 ±0.27 54.52 ±0.34
+> Captioning & IF (2,3) 60.09 59.31 63 .58 ±0.37 66.70 ±0.28
+> Average (14,15) 52.09 51.55 54.07 ±0.23 53 .33 ±0.29
+
+Method: spending the budget at training time. Since the remaining budget cannot be recovered at inference, we spend it during training. We take the recursion route most useful for a given task type and add it to the training forward pass. Where standard fine-tuning only adjusts the weights behind the default forward pass, recursion-aware fine-tuning changes the pass itself. Block [s, e ]
+
+runs twice, and because both passes share weights, the optimizer can lower the loss only by making those layers produce representations that stay useful after re-entry. This is a stronger constraint than standard fine-tuning. Fixing the route in advance makes explicit what §5 suggests post-training does only partly and implicitly, and installs re-entry-stable representations in the repeated block, an inductive bias distinct from the standard RL stages, which mainly sharpen outputs the model can already reach. Trainable parameters match standard fine-tuning, and each step costs 1.06 to 1.23 ×
+
+the wall-clock time depending on block size. 
+
+Route selection. We enumerate all routes on a 2k-instance subset of Vero-600k and select the top-1 route per task category by accuracy. No test instance takes part. We use the six Vero cate-gories: STEM, Chart & OCR, Spatial & Action, Knowledge & Recognition, Grounding, Counting & Search, and Captioning & IF. The selected routes follow the functional hierarchy from prior layer-role analyses (Shi et al., 2026; Yu & Lee, 2025), where perception favors early-layer routes and reasoning favors mid-to-late routes. 
+
+Setup. We fine-tune InternVL3.5-2B ( L=28 ) on each of the six Vero-600k category splits indepen-dently ( 100 k instances each) using that category’s top-1 route. Each resulting model is evaluated on a separate benchmark suite that does not overlap with the route-selection subset, listed in Ap-pendix F.3. We compare standard GSPO (Zheng et al., 2025) trained with default route r0 against recursion-aware GSPO trained with per-category top-1 route under identical data, schedule, and trainable parameters, with a grid search over learning rates {1e-5, 1e-6 }. SFT is not a baseline, because the model has already been through SFT and RL, and Sarch et al. (2026) report that further SFT does not help on their data. Following the short-answer setting of Sarch et al. (2026), we sup-press chain-of-thought generation in both regimes, so that any difference comes from the recursion route rather than longer generation, and the reward is the task-level outcome from the Vero scorer alone (details in Appendix F.1). 
+
+Results. Table 2 reports per-category accuracy, alongside the accuracy of applying the selected route at inference without training (Rec. Baseline), which isolates the training effect from inference-time depth. Recursion-aware GSPO outperforms standard GSPO on five of the six categories, with the largest gains on Captioning & IF ( +3 .1 points) and Spatial & Action ( +2 .4 points). Rec. Base-line stays at or below the baseline in five of the six categories and never reaches Rec. GSPO. In other words, applying the same route at inference without training rarely improves accuracy, so the gain comes from the re-entry constraint, not the added depth. Rec. GSPO falls behind only on Knowledge & Recognition, matching Zhu et al. (2025b), who find looped models add no knowledge capacity, though for models looped from scratch. The overall pattern is consistent: knowledge-heavy categories stay flat or degrade slightly (Knowledge & Recognition and Chart & OCR), while perception (Captioning & IF and Grounding, Counting & Search) and reasoning (Spatial & Action and STEM) improve. These gains require one model per category. A single model trained on all 8Preprint STEM Chart & OCR Spatial & Action Knowl. & Recog. Grnd., Cnt. & Search Captioning & IF STEM Chart & OCR Spatial & Action Knowl. & Recog. Grnd., Cnt. & Search Captioning & IF                                                               
+
+> Evaluation
+> +0.8 +1.5 +0.7 +1.3 +0.5 +2.1 +1.0 +0.7 +0.7 +1.2 +0.4 +0.8 +1.1 +0.1 +1.7 +0.5 +0.6 -1.9 +0.7 +0.9 +0.9 +0.2 +0.8 +0.9 +1.3 +2.2 +1.4 +2.8 +2.2 +3.8 -0.8 +0.2 -0.7 -0.7 -0.7 +3.5
+> GSPO - Baseline
+> STEM Chart & OCR Spatial & Action Knowl. & Recog. Grnd., Cnt. & Search Captioning & IF
+> +2.7 +1.8 +1.1 +1.4 +0.5 +2.5 +0.5 +1.4 -0.2 +0.2 +0.7 -1.0 -0.3 -0.7 +4.1 -0.5 +0.4 -1.4 -0.0 +0.3 -0.4 -0.5 +0.1 -0.5 -0.1 +0.6 -1.2 +0.7 +3.3 +1.1 +0.5 -0.1 -2.5 -0.8 -1.2 +6.6
+> Rec. GSPO - Baseline
+> ∙-8 -4 0+4
+> ¸+8
+> Training
+
+Figure 6: Cross-category transfer of the per-category checkpoints (InternVL3.5-2B). Each col-umn is a checkpoint trained on one Vero category, and each row is a held-out evaluation category. Each cell is the category accuracy minus that of the untrained baseline and the diagonal is the in-category result of Table 2. Left: Standard GSPO. Right: Recursion-aware GSPO, with each checkpoint evaluated through its own training route. categories through the average top-1 route r14 ,15 falls behind standard GSPO ( 53 .33 vs. 54 .07 , last row of Table 2), since this route helps mid-layer tasks but hurts categories whose optimal routes lie at other depths (Figure 16). Appendix F.6 gives per-benchmark numbers, Appendix F.5 applies the same protocol to three more backbones, and Appendix F.7 reports ablations controlling for compute, route selection, and category match. 
+
+Cross-category transfer. Figure 6 evaluates each of the six per-category checkpoints of Table 2 on all six category suites and reports the change relative to the untrained baseline. Each Rec. GSPO checkpoint keeps its training route at evaluation, since the route is part of the trained model. The two methods trade in-category gains against transfer. Standard GSPO transfers broadly: 25 of its 
+
+30 off-diagonal cells are positive, with a mean of +0 .8 points, about half its mean in-category gain of +1 .5. Rec. GSPO instead concentrates its gains on the training category: its in-category gain averages +2 .9 points, and for five of the six evaluation categories the matching checkpoint is the best of the six. Off the diagonal it transfers little: the cells average close to zero and 14 of the 30 are negative, with the largest losses on Captioning & IF and Spatial & Action, while STEM improves under every Rec. GSPO checkpoint ( +0 .5 to +2 .7 points). Recursion-aware post-training therefore specializes the model to the category whose route it is trained through, consistent with the weaker single average-route model in Table 2. 
+
+7 RELATED WORK 
+
+Layer reuse in frozen models. POLAR (Li et al., 2026) and Dr.LLM (Heakl et al., 2026) search per-instance chains of skipped and repeated layers on frozen text LLMs and train routers over that space. Inner Loop Inference (Lys et al., 2026) and Training-Free Looped Transformers (Chen et al., 2026a) re-apply a contiguous mid-stack block at inference. Our contribution is the measurement regime. We enumerate a small, closed route family exhaustively, which yields a budget that is comparable across checkpoints. 
+
+Training with reused depth. Think-at-Hard (Fu et al., 2025b) iterates latent depth at hard tokens with a depth-aware LoRA. RecursiveVLM (Xu et al., 2026) builds recursion into multimodal train-ing from initialization. Universal Transformers (Dehghani et al., 2019), looped models (Zhu et al., 2025b; Saunshi et al., 2025; Geiping et al., 2025; McLeish et al., 2025), and Relaxed Recursive Transformers (Bae et al., 2024) tie weights by construction and train from scratch. Our contribution is which route to use and why, chosen from the model’s own exhaustively measured per-category utility map and applied to an already post-trained model. 9Preprint 
+
+What post-training does to model capabilities. Chen et al. (2026b) show that RL sharpens sam-pling toward solutions the model can already produce, and Matsutani et al. (2026) show that RL compresses incorrect trajectories while SFT expands correct ones. Our analysis gives independent support from a different measurement space. In contrast, prolonged RL (Liu et al., 2026) and RL on tasks designed to require new capabilities (Shen et al., 2026) can solve problems that the base model fails at any sampling budget, settings our measurements do not cover. Zhang et al. (2026) show that a single middle layer recovers most of RL’s gain, and Mukherjee et al. (2026) show that RL updates a sparse subnetwork. Appendix D.1 compares RL’s per-layer weight updates with the layers that best routes repeat. Layer-role analyses (Shi et al., 2026; Yu & Lee, 2025) place perception early and OCR deepest, and our per-category route ordering recovers this independently. 
+
+8 DISCUSSION , L IMITATIONS , AND CONCLUSION 
+
+Modality asymmetry. We also apply the route enumeration to vision-encoder (ViT) blocks instead of LLM decoder layers. Recursion helps in both places but less reliably in the vision encoder, and the gap is about location rather than count: on Qwen2.5-VL-7B the ViT family is larger than the LLM decoder family ( 529 versus 407 routes), yet its instance-level headroom is 16 points smaller. Recursion capacity in a multimodal model is therefore better spent on the decoder (Appendix E.1). 
+
+Task-wise depth structure. The layers the best route covers per task type match known layer-role structure in MLLMs (Shi et al., 2026; Yu & Lee, 2025): perception errors are fixed early, reasoning errors mid-stack, and OCR errors late. This makes the per-category route selection in §6 principled rather than arbitrary, and explains why no single route helps in aggregate while per-category routes do (Appendix E.2). 
+
+Can post-training fully replace recursion? Our results show that standard post-training pipelines consume part of the recursion budget in a pretrained backbone and partly absorb its recursive struc-ture into the default forward pass. Recursive architectures may nonetheless keep structural advan-tages that post-training alone cannot recover. First, recursion-aware post-training beats standard fine-tuning even on a fully post-trained model, which would not happen had post-training fully re-placed recursion. Second, models trained to be recursive from initialization (Dehghani et al., 2019; Zhu et al., 2025b; Geiping et al., 2025) show different convergence and generalization on depth-sensitive tasks than models adapted for recursion after post-training. Third, our analysis covers only a single re-execution of a fixed route, whereas a model designed for variable-depth recursion could adapt depth to instance difficulty instead of fixing it at training time. We therefore claim only that standard post-training partly internalizes recursive structure and that recursion-aware post-training can use the budget that remains. Whether a from-scratch recursive architecture avoids spending its own budget during SFT and RL is left for future work. 
+
+Limitations. Our recursion family repeats one contiguous block once. Wider families that allow multiple repetitions or layer skipping exist, but Appendix B.2 shows that ours reaches comparable oracle coverage at matched cardinality, so the budget we measure is representative. Our cross-stage analysis relies on InternVL3 and InternVL3.5 because these are, to our knowledge, the only MLLM families that release intermediate checkpoints after both SFT and RL. Our RL findings therefore cover the standard MPO and GSPO stages of these releases on general benchmarks. Recursion-aware post-training trains one model per category, needs the category at inference, and leaves unseen categories to future work. Finally, we do not study thinking models that generate chain-of-thought tokens, and how latent depth recursion interacts with such reasoning is a natural next step. 
+
+Conclusion. Across released LLMs and MLLMs, post-training shrinks the recursion budget and makes the rest harder to reach, so test-time routing that helps a pretrained LLM gives little or no gain afterwards. On newly learned instances, post-training’s hidden-state updates align more with the best recursion route than with null routes, suggesting it partly internalizes the recursive structure. Recursion-aware post-training spends the remaining budget deliberately through a fixed per-category route, outperforming standard GSPO in most categories at the cost of one model per category. 10 Preprint 
+
+ACKNOWLEDGEMENTS .
+
+This work was partially funded by the ERC (853489- DEXIM) and the Alfried Krupp von Bohlen und Halbach Foundation, which we thank for their generous support. This work benefited from Hi! PARIS and State funding managed by the French National Research Agency (ANR) under the France 2030 program, reference ANR-23-IACL-0005. The authors gratefully acknowledge the Gauss Centrefor Supercomputinge.V.(www.gauss-centre.eu) for funding this project by providing computing time on the Supercomputer JUPITER at J¨ ulich Supercomputing Centre (JSC) and the use of the HPC cluster at Helmholtz Munich for the computational resources used in this study. REPRODUCIBILITY STATEMENT 
+
+All checkpoints used in this paper are publicly available on HuggingFace under their respective licenses, as listed in Appendix A.2. The recursion enumeration requires no training and is fully de-terministic given the decoding procedure described in Appendix A.1. Recursion-aware post-training uses the same data, schedule, and codebase as the standard fine-tuning baselines, with the only mod-ification being the addition of the fixed recursion route to the training forward pass. ETHICS STATEMENT 
+
+This work analyses and fine-tunes publicly released models on publicly released benchmarks. Re-cursion fine-tuning inherits the biases of the underlying checkpoints and of Vero-600k. It neither adds nor removes safety training, and we did not evaluate its effect on refusal behaviour, which is a gap for any deployment. AI USE STATEMENT 
+
+Large language models were used for grammar checking and sentence-level rephrasing during pa-per writing. They were also used to implement the analysis and training code, under the authors’ responsibility. All scientific claims and conclusions are the authors’ own. 
+
+REFERENCES 
+
+Abdelrahman Abouelenin, Atabak Ashfaq, Adam Atkinson, Hany Awadalla, Nguyen Bach, Jianmin Bao, Alon Benhaim, Martin Cai, Vishrav Chaudhary, Congcong Chen, et al. Phi-4-mini technical report: Compact yet powerful multimodal language models via mixture-of-loras. arXiv preprint arXiv:2503.01743 , 2025. Pravesh Agrawal, Szymon Antoniak, Emma Bou Hanna, Baptiste Bout, Devendra Chaplot, Jes-sica Chudnovsky, Diogo Costa, Baudouin De Monicault, Saurabh Garg, Theophile Gervet, et al. Pixtral 12b. arXiv preprint arXiv:2410.07073 , 2024. Xiang An, Yin Xie, Kaicheng Yang, Wenkang Zhang, Xiuwei Zhao, Zheng Cheng, Yirui Wang, Songcen Xu, Changrui Chen, Didi Zhu, et al. Llava-onevision-1.5: Fully open framework for democratized multimodal training. arXiv preprint arXiv:2509.23661 , 2025. Sangmin Bae, Adam Fisch, Hrayr Harutyunyan, Ziwei Ji, Seungyeon Kim, and Tal Schuster. Re-laxed recursive transformers: Effective parameter sharing with layer-wise lora. arXiv preprint arXiv:2410.20672 , 2024. Shuai Bai, Yuxuan Cai, Ruizhe Chen, Keqin Chen, Xionghui Chen, Zesen Cheng, Lianghao Deng, Wei Ding, Chang Gao, Chunjiang Ge, et al. Qwen3-vl technical report. arXiv preprint arXiv:2511.21631 , 2025. Lucas Beyer, Andreas Steiner, Andr´ e Susano Pinto, Alexander Kolesnikov, Xiao Wang, Daniel Salz, Maxim Neumann, Ibrahim Alabdulmohsin, Michael Tschannen, Emanuele Bugliarello, et al. Paligemma: A versatile 3b vlm for transfer. arXiv preprint arXiv:2407.07726 , 2024. Lin Chen, Jinsong Li, Xiaoyi Dong, Pan Zhang, Yuhang Zang, Zehui Chen, Haodong Duan, Jiaqi Wang, Yu Qiao, Dahua Lin, et al. Are we on the right way for evaluating large vision-language models? Advances in Neural Information Processing Systems , 37:27056–27087, 2024. 11 Preprint Lizhang Chen, Jonathan Li, Chen Liang, Ni Lao, and Qiang Liu. Training-free looped transformers. 
+
+arXiv preprint arXiv:2605.23872 , 2026a. Zhiqi Chen, Rui Lu, Andrew Zhao, Zhaokai Wang, Yang Yue, Shiji Song, and Gao Huang. Does reinforcement learning really incentivize reasoning capacity in llms beyond the base model? Ad-vances in Neural Information Processing Systems , 38:57654–57689, 2026b. Kanzhi Cheng, Qiushi Sun, Yougang Chu, Fangzhi Xu, Li YanTao, Jianbing Zhang, and Zhiyong Wu. Seeclick: Harnessing gui grounding for advanced visual gui agents. In Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) ,pp. 9313–9332, 2024. Xianfu Cheng, Wei Zhang, Shiwei Zhang, Jian Yang, Xiangyuan Guan, Xianjie Wu, Xiang Li, Ge Zhang, Jiaheng Liu, Yuying Mai, et al. Simplevqa: Multimodal factuality evaluation for multimodal large language models. In 2025 IEEE/CVF International Conference on Computer Vision (ICCV) , pp. 4637–4646. IEEE, 2025. Peter Clark, Isaac Cowhey, Oren Etzioni, Tushar Khot, Ashish Sabharwal, Carissa Schoenick, and Oyvind Tafjord. Think you have solved question answering? try arc, the ai2 reasoning challenge. 
+
+arXiv preprint arXiv:1803.05457 , 2018. Mostafa Dehghani, Stephan Gouws, Oriol Vinyals, Jakob Uszkoreit, and Lukasz Kaiser. Universal transformers. In International Conference on Learning Representations , 2019. Shengyuan Ding, Shenxi Wu, Xiangyu Zhao, Yuhang Zang, Haodong Duan, Xiaoyi Dong, Pan Zhang, Yuhang Cao, Dahua Lin, and Jiaqi Wang. Mm-ifengine: Towards multimodal instruction following. In 2025 IEEE/CVF International Conference on Computer Vision (ICCV) , pp. 1099– 1109. IEEE, 2025. Mengfei Du, Binhao Wu, Zejun Li, Xuan-Jing Huang, and Zhongyu Wei. Embspatial-bench: Bench-marking spatial understanding for embodied tasks with large vision-language models. In Pro-ceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 2: Short Papers) , pp. 346–355, 2024. Chaoyou Fu, Yuhan Dai, Yongdong Luo, Lei Li, Shuhuai Ren, Renrui Zhang, Zihan Wang, Chenyu Zhou, Yunhang Shen, Mengdan Zhang, et al. Video-mme: The first-ever comprehensive evalua-tion benchmark of multi-modal llms in video analysis. In Proceedings of the IEEE/CVF confer-ence on computer vision and pattern recognition , pp. 24108–24118, 2025a. Tianyu Fu, Yichen You, Zekai Chen, Guohao Dai, Huazhong Yang, and Yu Wang. Think-at-hard: Selective latent iterations to improve reasoning language models. arXiv preprint arXiv:2511.08577 , 2025b. Xingyu Fu, Yushi Hu, Bangzheng Li, Yu Feng, Haoyu Wang, Xudong Lin, Dan Roth, Noah A Smith, Wei-Chiu Ma, and Ranjay Krishna. Blink: Multimodal large language models can see but not perceive. In European Conference on Computer Vision , pp. 148–166. Springer, 2024. Jonas Geiping, Sean Michael McLeish, Neel Jain, John Kirchenbauer, Siddharth Singh, Brian R. Bartoldson, Bhavya Kailkhura, Abhinav Bhatele, and Tom Goldstein. Scaling up test-time com-pute with latent reasoning: A recurrent depth approach. In The Thirty-ninth Annual Conference on Neural Information Processing Systems , 2025. Ahmed Heakl, Martin Gubri, Salman Khan, Sangdoo Yun, and Seong Joon Oh. Dr.LLM: Dynamic layer routing in LLMs. In The Fourteenth International Conference on Learning Representations ,2026. Simon Kornblith, Mohammad Norouzi, Honglak Lee, and Geoffrey Hinton. Similarity of neural network representations revisited. In International conference on machine learning , pp. 3519– 3529. PMLR, 2019. Bo Li, Yuanhan Zhang, Dong Guo, Renrui Zhang, Feng Li, Hao Zhang, Kaichen Zhang, Peiyuan Zhang, Yanwei Li, Ziwei Liu, et al. Llava-onevision: Easy visual task transfer. arXiv preprint arXiv:2408.03326 , 2024a. 12 Preprint Bohao Li, Yuying Ge, Yixiao Ge, Guangzhi Wang, Rui Wang, Ruimao Zhang, and Ying Shan. Seed-bench: Benchmarking multimodal large language models. In 2024 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , pp. 13299–13308. IEEE, 2024b. Yifan Li, Yifan Du, Kun Zhou, Jinpeng Wang, Xin Zhao, and Ji-Rong Wen. Evaluating object hal-lucination in large vision-language models. In Proceedings of the 2023 conference on empirical methods in natural language processing , pp. 292–305, 2023. Ziyue Li, Yang Li, and Tianyi Zhou. Skip a layer or loop it? learning program-of-layers in llms. 
+
+arXiv preprint arXiv:2606.06574 , 2026. Mingjie Liu, Shizhe Diao, Ximing Lu, Jian Hu, Xin Dong, Yejin Choi, Jan Kautz, and Yi Dong. Prorl: Prolonged reinforcement learning expands reasoning boundaries in large language models. 
+
+Advances in Neural Information Processing Systems , 38:17998–18031, 2026. Yuan Liu, Haodong Duan, Yuanhan Zhang, Bo Li, Songyang Zhang, Wangbo Zhao, Yike Yuan, Jiaqi Wang, Conghui He, Ziwei Liu, et al. Mmbench: Is your multi-modal model an all-around player? In European conference on computer vision , pp. 216–233. Springer, 2024a. Yuliang Liu, Zhang Li, Mingxin Huang, Biao Yang, Wenwen Yu, Chunyuan Li, Xu-Cheng Yin, Cheng-Lin Liu, Lianwen Jin, and Xiang Bai. Ocrbench: on the hidden mystery of ocr in large multimodal models. Science China Information Sciences , 67(12):220102, 2024b. Pan Lu, Hritik Bansal, Tony Xia, Jiacheng Liu, Chunyuan Li, Hannaneh Hajishirzi, Hao Cheng, Kai-Wei Chang, Michel Galley, and Jianfeng Gao. Mathvista: Evaluating mathematical reasoning of foundation models in visual contexts. In International Conference on Learning Representations ,2024. Jonathan Lys, Vincent Gripon, Bastien Pasdeloup, Axel Marmoret, Lukas Mauch, Fabien Cardinaux, and Ghouthi Boukli Hacene. Inner loop inference for pretrained transformers: Unlocking latent capabilities without training. arXiv preprint arXiv:2602.14759 , 2026. Karttikeya Mangalam, Raiymbek Akshulakov, and Jitendra Malik. Egoschema: A diagnostic bench-mark for very long-form video language understanding. Advances in Neural Information Process-ing Systems , 36:46212–46244, 2023. Ahmed Masry, Jia Qing Tan, Shafiq Joty, Enamul Hoque, et al. Chartqa: A benchmark for question answering about charts with visual and logical reasoning. In Findings of the association for computational linguistics: ACL 2022 , pp. 2263–2279, 2022. Minesh Mathew, Dimosthenis Karatzas, and CV Jawahar. Docvqa: A dataset for vqa on document images. In Proceedings of the IEEE/CVF winter conference on applications of computer vision ,pp. 2200–2209, 2021. Minesh Mathew, Viraj Bagal, Rub` en Tito, Dimosthenis Karatzas, Ernest Valveny, and CV Jawa-har. Infographicvqa. In 2022 IEEE/CVF Winter Conference on Applications of Computer Vision (WACV) , pp. 2582–2591. IEEE, 2022. Kohsei Matsutani, Shota Takashiro, Gouki Minegishi, Takeshi Kojima, Yusuke Iwasawa, and Yutaka Matsuo. Rl squeezes, sft expands: A comparative study of reasoning llms. In International Conference on Learning Representations , volume 2026, pp. 141482–141526, 2026. Sean McLeish, Ang Li, John Kirchenbauer, Dayal Singh Kalra, Brian R Bartoldson, Bhavya Kailkhura, Avi Schwarzschild, Jonas Geiping, Tom Goldstein, and Micah Goldblum. Teach-ing pretrained language models to think deeper with retrofitted recurrence. arXiv preprint arXiv:2511.07384 , 2025. doi: 10.48550/arXiv.2511.07384. Sagnik Mukherjee, Lifan Yuan, Dilek Hakkani-Tur, and Hao Peng. Reinforcement learning fine-tunes small subnetworks in large language models. Advances in Neural Information Processing Systems , 38:132119–132138, 2026. Yusu Qian, Hanrong Ye, Jean-Philippe Fauconnier, Peter Grasch, Yinfei Yang, and Zhe Gan. Mia-bench: Towards better instruction following evaluation of multimodal llms. In International Conference on Learning Representations , volume 2025, pp. 35145–35165, 2025. 13 Preprint Pooyan Rahmanzadehgervi, Logan Bolton, Mohammad Reza Taesiri, and Anh Totti Nguyen. Vision language models are blind. In Asian Conference on Computer Vision , pp. 293–309. Springer, 2024. Kristiyan Sakalyan, Sanghwan Kim, Leo Schwinn, Quentin Bouniot, and Zeynep Akata. Block-level recursion: Adaptive test-time routing in large language models. In AdaptFM: Resource-Adaptive Foundation Model Inference , 2026. Gabriel Sarch, Linrong Cai, Qunzhong Wang, Haoyang Wu, Danqi Chen, and Zhuang Liu. Vero: An open rl recipe for general visual reasoning. arXiv preprint arXiv:2604.04917 , 2026. Nikunj Saunshi, Nishanth Dikkala, Zhiyuan Li, Sanjiv Kumar, and Sashank J. Reddi. Reasoning with latent thoughts: On the power of looped transformers. In The Thirteenth International Con-ference on Learning Representations , 2025. Minghe Shen, Zhuo Zhi, Chonghan Liu, Shuo Xing, Zhengzhong Tu, and Che Liu. Does rlvr extend reasoning boundaries? investigating capability expansion in vision-language models. In 
+
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , pp. 45317–45331, 2026. Cheng Shi, Yizhou Yu, and Sibei Yang. Vision function layer in multimodal llms. Advances in neural information processing systems , 38:27510–27537, 2026. Yueqi Song, Tianyue Ou, Yibo Kong, Zecheng Li, Graham Neubig, and Xiang Yue. Visualpuz-zles: Decoupling multimodal reasoning evaluation from domain knowledge. arXiv preprint arXiv:2504.10342 , 2025. Jayant Sravan Tamarapalli, Rynaa Grover, Nilay Pande, and Sahiti Yerramilli. Countqa: How well do mllms count in the wild? arXiv preprint arXiv:2508.06585 , 2025. Liyan Tang, Grace Kim, Xinyu Zhao, Thom Lake, Wenxuan Ding, Fangcong Yin, Prasann Singhal, Manya Wadhwa, Zeyu Liu, Zayne Sprague, et al. Chartmuseum: Testing visual reasoning capa-bilities of large vision-language models. Advances in Neural Information Processing Systems , 38, 2026. Gemma Team. Gemma 3 technical report, 2025a. URL https://arxiv.org/abs/2503. 19786 .Qwen Team. Qwen2.5-vl technical report. arXiv preprint arXiv:2502.13923 , 2025b. URL https: //arxiv.org/abs/2502.13923 .Shengbang Tong, Ellis Brown, Penghao Wu, Sanghyun Woo, Manoj Middepogu, Sai C Akula, Jihan Yang, Shusheng Yang, Adithya Iyer, Xichen Pan, et al. Cambrian-1: A fully open, vision-centric exploration of multimodal llms. Advances in Neural Information Processing Systems , 37:87310– 87356, 2024. Ke Wang, Junting Pan, Weikang Shi, Zimu Lu, Houxing Ren, Aojun Zhou, Mingjie Zhan, and Hongsheng Li. Measuring multimodal mathematical reasoning with math-vision dataset. In 
+
+Advances in Neural Information Processing Systems , 2024a. Weiyun Wang, Zhe Chen, Wenhai Wang, Yue Cao, Yangzhou Liu, Zhangwei Gao, Jinguo Zhu, Xizhou Zhu, Lewei Lu, Yu Qiao, et al. Enhancing the reasoning ability of multimodal large language models via mixed preference optimization. arXiv preprint arXiv:2411.10442 , 2024b. Weiyun Wang, Zhangwei Gao, Lixin Gu, Hengjun Pu, Long Cui, Xingguang Wei, Zhaoyang Liu, Linglin Jing, Shenglong Ye, Jie Shao, et al. Internvl3.5: Advancing open-source multimodal models in versatility, reasoning, and efficiency. arXiv preprint arXiv:2508.18265 , 2025a. Wenbin Wang, Liang Ding, Minyan Zeng, Xiabin Zhou, Li Shen, Yong Luo, Wei Yu, and Dacheng Tao. Divide, conquer and combine: A training-free framework for high-resolution image percep-tion in multimodal large language models. In Proceedings of the AAAI Conference on Artificial Intelligence , 2025b. 14 Preprint Zirui Wang, Mengzhou Xia, Luxi He, Howard Chen, Yitao Liu, Richard Zhu, Kaiqu Liang, Xindi Wu, Haotian Liu, Sadhika Malladi, et al. Charxiv: Charting gaps in realistic chart understanding in multimodal llms. Advances in Neural Information Processing Systems , 37:113569–113697, 2024c. Jinming Wu, Zihao Deng, Wei Li, Yiding Liu, Bo You, Bo Li, Zejun Ma, and Ziwei Liu. Mmsearch-r1: Incentivizing lmms to search. arXiv preprint arXiv:2506.20670 , 2025. Penghao Wu and Saining Xie. V?: Guided visual search as a core mechanism in multimodal llms. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , pp. 13084–13094, 2024. Ruihan Xu, Yuting Gao, Lan Wang, Jianing Li, Weihao Chen, Qingpei Guo, Ming Yang, and Shil-iang Zhang. Looping back to move forward: Recursive transformers for efficient and flexible large multimodal models. arXiv preprint arXiv:2602.09080 , 2026. An Yang, Anfeng Li, Baosong Yang, Beichen Zhang, Binyuan Hui, Bo Zheng, Bowen Yu, Chang Gao, Chengen Huang, Chenxu Lv, et al. Qwen3 technical report. arXiv preprint arXiv:2505.09388 , 2025. Sihan Yang, Runsen Xu, Yiman Xie, Sizhe Yang, Mo Li, Jingli Lin, Chenming Zhu, Xiaochen Chen, Haodong Duan, Xiangyu Yue, et al. Mmsi-bench: A benchmark for multi-image spa-tial intelligence. In International Conference on Learning Representations , volume 2026, pp. 157051–157088, 2026. Weihao Yu, Zhengyuan Yang, Lingfeng Ren, Linjie Li, Jianfeng Wang, Kevin Lin, Chung-Ching Lin, Zicheng Liu, Lijuan Wang, and Xinchao Wang. Mm-vet v2: A challenging benchmark to evaluate large multimodal models for integrated capabilities. arXiv preprint arXiv:2408.00765 ,2024. Zhuoran Yu and Yong Jae Lee. How multimodal llms solve image tasks: A lens on visual grounding, task reasoning, and answer decoding. arXiv preprint arXiv:2508.20279 , 2025. Xiang Yue, Yuansheng Ni, Kai Zhang, Tianyu Zheng, Ruoqi Liu, Ge Zhang, Samuel Stevens, Dongfu Jiang, Weiming Ren, Yuxuan Sun, et al. Mmmu: A massive multi-discipline multi-modal understanding and reasoning benchmark for expert agi. In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition , pp. 9556–9567, 2024. Zijian Zhang, Rizhen Hu, Athanasios Glentis, Dawei Li, Chung-Yiu Yau, Hongzhou Lin, and Mingyi Hong. Is one layer enough? training a single transformer layer can match full-parameter rl training. arXiv preprint arXiv:2607.01232 , 2026. Chujie Zheng, Shixuan Liu, Mingze Li, Xiong-Hui Chen, Bowen Yu, Chang Gao, Kai Dang, Yuqiong Liu, Rui Men, An Yang, et al. Group sequence policy optimization. arXiv preprint arXiv:2507.18071 , 2025. Jinguo Zhu, Weiyun Wang, Zhe Chen, Zhaoyang Liu, Shenglong Ye, Lixin Gu, Hao Tian, Yuchen Duan, Weijie Su, Jie Shao, et al. Internvl3: Exploring advanced training and test-time recipes for open-source multimodal models. arXiv preprint arXiv:2504.10479 , 2025a. Rui-Jie Zhu, Zixuan Wang, Kai Hua, Tianyu Zhang, Ziniu Li, Haoran Que, Boyi Wei, Zixin Wen, Fan Yin, He Xing, et al. Scaling latent reasoning via looped language models. arXiv preprint arXiv:2510.25741 , 2025b. doi: 10.48550/arXiv.2510.25741. 15 Preprint 
+
+APPENDIX OVERVIEW 
+
+This appendix provides supplementary details, extended results, and ablations for the main paper. 
+
+A. Analysis Setup A.1. Decoding and Scoring: Gibberish detection, answer extraction rules, and LLM-as-judge. 
+
+A.2. Models and Benchmarks: Full checkpoint list and benchmark descriptions. 
+
+B. Extended Oracle and Budget Analysis B.1. Oracle on Video and Free-Form Generation: Two-oracle gap beyond MMStar. 
+
+B.2. Matched-Cardinality Oracle Controls: Comparison with MCTS route families and tem-perature sampling. 
+
+C. Post-Training Dynamics C.1. Bucket Transition Matrices: Full instance-category flows on MMStar and ARC-Challenge. 
+
+C.2. Inter-Layer Similarity: CKA analysis across scale and training stages. 
+
+D. Alignment Analysis D.1. Weight-Space Comparison: Per-layer weight-update norms vs. best-route layer frequency for all transitions. 
+
+D.2. Logit and Representation Alignment: Full transition set for logit and hidden-state align-ment. 
+
+E. Additional Analysis E.1. Modality Asymmetry: LLM decoder vs. ViT encoder recursion. 
+
+E.2. Task-Wise Depth Structure: Per-category optimal route distributions. 
+
+F. Recursion-Aware Post-Training F.1. Implementation Details: Vero categories, reward, GSPO objective. 
+
+F.2. Training Hyperparameters: GSPO configuration for recursion-aware post-training. 
+
+F.3. Held-Out Evaluation Benchmarks: Per-category benchmark suites. 
+
+F.4. Route Utility Heatmap: Per-category route selection on Vero subset. 
+
+F.5. Generalization to Other Models: Results on additional backbones. 
+
+F.6. Extra Results: Per-category and average-route evaluation. 
+
+F.7. Ablations: Compute and hyperparameter, route-selection, and cross-category route controls. 16 Preprint 
+
+A ANALYSIS SETUP 
+
+A.1 DECODING AND SCORING 
+
+During analysis, every route on every instance is decoded greedily with a fixed token budget of 32 ,extended to 512 for MIA-Bench (Qian et al., 2025). The same setting is used for every route on a given benchmark, so differences between routes come solely from the route itself. Our scoring pipeline has two stages: a gibberish detector and a rule-based answer extractor. Be-cause models have not been trained with recursion routes, non-default routes occasionally produce degenerate outputs. The gibberish detector filters these before scoring to prevent broken strings from accidentally matching a correct answer. Table 3 lists the failure patterns it catches. For lettered ground truths, we look for explicit cues such as “the answer is B” or a bracketed letter rather than the first bare capital letter, which is easily confused with an article or unrelated token. We also read the question’s own option list so that a route merely listing several options is not credited with choosing one, and so that a lettered prediction can be matched against a worded ground truth. Table 4 shows examples of indirect answers that our extractor resolves correctly despite not being plain string matches. For long-form responses (MIA-Bench), we use Qwen3-32B (Yang et al., 2025) as an LLM judge, which scores each component and returns a total out of 10 . To keep this consistent with the binary 
+
+acc( x, r ) used elsewhere, we count a route as correct only when it earns a perfect score. Table 3: Patterns caught by the gibberish detector.                                   
+
+> #Pattern Example
+> 1Empty output (blank)
+> 2Character-level repetition 00000000000000000000
+> 3Word-level repetition -nessesque-nessesque-nessesque
+> 4Phrase-level repetition The answer is 18. The answer is 18. The answer is 18.
+> 5Language switching Mixed use of English and CJK 6Markup format {"content": "80" }{ "content": "80" }
+> 7Punctuation repetition e: e: e: e(e; e:
+> 8Camel Case TheAnswerIsDefinitelyOptionB
+
+Table 4: Indirect answers correctly matched to ground truth. These outputs pass the gibberish gate and are resolved to the correct answer.                                          
+
+> #Model output GT
+> 1The answer is A. A2Ithink the answer is A, since the chart clearly trends upward toward the end.
+> A3(C) is correct. C4Based on the image, option Dseems to best match the description.
+> D5The answer is (B) Blue. Blue
+
+17 Preprint A.2 MODELS AND BENCHMARKS 
+
+Table 5 lists all checkpoints used in this paper, all publicly available on HuggingFace. For InternVL3 and InternVL3.5, we include every released intermediate post-training stage in addition to the final checkpoint. Table 6 lists the benchmarks used in our analysis. Table 5: Model checkpoints.                     
+
+> #Family Checkpoint
+> 1Qwen3 Qwen3-{0.6B,1.7B,4B,8B }
+> Qwen3-{0.6B,1.7B,4B,8B }-Base
+> 2LLaVA-OneVision llava-onevision-qwen2-{0.5b,7b }-ov
+> 3LLaVA-OneVision-1.5 LLaVA-OneVision-1.5-{4B,8B }-Instruct
+> 4Qwen2.5-VL Qwen2.5-VL-{3B,7B }-Instruct
+> 5Qwen3-VL Qwen3-VL-{2B,4B,8B }-Instruct
+> 6Phi-4-Multimodal Phi-4-multimodal-instruct
+> 7Gemma 3 gemma-3-{4b,12b,27b }-it
+> 8InternVL3 InternVL3-{1B,2B,8B,14B }
+> InternVL3-{1B,2B,8B,14B }-{Pretrained,Instruct }
+> 9InternVL3.5 InternVL3 5-{1B,2B,4B,8B }
+> InternVL3 5-{1B,2B,4B,8B }-{Pretrained,Instruct,MPO }
+
+Table 6: Analysis benchmarks.               
+
+> Benchmark Size Answer format
+> ARC-Challenge (Clark et al., 2018) 1,172 Multiple choice MMStar (Chen et al., 2024) 1,500 Multiple choice ChartQA-lite (Masry et al., 2022) 500 Short free-form Video-MME-sub (Fu et al., 2025a) 600 Multiple choice EgoSchema-sub (Mangalam et al., 2023) 500 Multiple choice MIA-Bench (Qian et al., 2025) 400 Free-form, LLM judge
+
+B EXTENDED ORACLE AND BUDGET ANALYSIS 
+
+B.1 ORACLE GENERALIZES TO VIDEO AND FREE -F ORM GENERATION 
+
+Table 7 extends both oracles to video (Video-MME-sub, EgoSchema-sub), short free-form answers (ChartQA-lite), and long-form generation (MIA-Bench) for the two models used throughout the paper. The pattern of §3 holds in every cell: the instance oracle gains +12 .6 to +37 .8 points while the best single fixed non-default route gains at most +5 .2. Long-form generation scored by the judge behaves identically, with +26 .6 and +31 .5 instance-level gains against +1 .3 and +2 .8 task-level gains. The budget is therefore not specific to multiple-choice perception. The two columns should be read together. On Qwen2.5-VL-7B/ChartQA-lite, the best fixed route 
+
+(26 , 26) ties the baseline exactly ( +0 .00 ) while the instance oracle sits +12 .6 above it: useful routes are entirely instance-specific. Note that r0 is excluded from the task-level search by construction, so that column may fall below baseline. The winning routes share no common location across models, consistent with the non-transfer observed in Figure 2. 18 Preprint Table 7: Task-level vs. instance-level oracle beyond MMStar. Oracle task is the best single non-default route applied uniformly ( r0 excluded, winning route shown). Oracle inst is the per-instance best over all routes. ∆ is relative to that row’s baseline. MIA-Bench reports mean Qwen3-32B judge score.                                                                                                    
+
+> Oracle task Oracle inst
+> Model Task nbase score ∆route score ∆
+> InternVL3.5-8B MMStar 1500 66.87 67.80 +0 .93 (16 ,23) 97.87 +31 .00
+> (L= 36 ,ChartQA-lite 500 79.20 81.00 +1 .80 (13 ,17) 95.00 +15 .80
+> |R| = 667 )MIA-Bench 400 62.69 63.95 +1 .26 (28 ,28) 89.25 +26 .56
+> Video-MME-sub 600 67.50 69.00 +1 .50 (15 ,16) 97.00 +29 .50
+> EgoSchema-sub 500 64.40 69.60 +5 .20 (3 ,3) 94.00 +29 .60
+> Qwen2.5-VL-7B MMStar 1500 61.87 62.87 +1 .00 (19 ,19) 98.33 +36 .47
+> (L= 28 ,ChartQA-lite 500 83.00 83.00 +0 .00 (26 ,26) 95.60 +12 .60
+> |R| = 407 )MIA-Bench 400 57.34 60.11 +2 .77 (18 ,21) 88.89 +31 .54
+> Video-MME-sub 600 63.67 64.83 +1 .17 (12 ,15) 98.00 +34 .33
+> EgoSchema-sub 500 59.60 64.00 +4 .40 (0 ,0) 97.40 +37 .80
+
+B.2 MATCHED -C ARDINALITY ORACLE CONTROLS AND ROUTE FAMILY COMPARISON 
+
+An instance oracle over |R| actions is a maximum over |R| chances. Before interpreting its magni-tude we must ask what any other action set of the same size would deliver. We run two comparisons: (1) N = |R| i.i.d. draws at temperature 1.0 (top-p = 1 .0, top-k disabled, no repetition penalty), which is best-of-N sampling at exactly the recursion budget, and (2) a Monte Carlo route family of the same cardinality, where each route is a randomly sampled chain of layer-level skip and repeat operations from the space used by POLAR and Dr.LLM, truncated to N unique routes. Prompts, image tiling, decode length, and scorer are shared with the route sweep. Table 8 reports results for our family and temperature sampling. Table 9 compares all three families. 
+
+The oracle magnitude reflects model headroom, not the specific route family. At matched car-dinality, all action sets land on similar oracles. Over the six (model × task) cells, gains differ by at most 2.0 points between our family and temperature sampling, and by at most 2.0 points between our family and the Monte Carlo route family. The sign of the difference is inconsistent. Thus, a large instance oracle can be the generic behavior of ∼10 2 actions on these benchmarks, reflecting headroom above greedy decoding rather than the only property of latent depth. In other words, both the recursion oracle and the best-of-N oracle may reflect the same underlying budget: instances the model can answer correctly by some process but does not by default. Post-training shrinks this budget. RL has been reported to sharpen the default path toward correct outputs the model could already sample (Chen et al., 2026b), and in the RL stages we measure no out-of-reach instance becomes correct (§4). 
+
+Routes produce more answer variation than sampling. A route changes the answer on 37 .4–
+
+42 .3% of instances, compared to 13 .4–25 .4% for temperature sampling: recursion moves the answer 
+
+2–3× as often. Normalizing the oracle gain by this rate, sampling returns 1.7–3.0× more oracle per unit of answer change. On MIA-Bench both sets change essentially every answer ( 98 .1–98 .8% ) and the normalized numbers coincide. Re-executing a route is thus a high-variance intervention, and what recursion offers is not a well-behaved neighborhood of the default answer. 
+
+Comparable coverage to larger search families. A natural concern is that our small route family understates the true budget. Table 9 addresses this directly: we search the larger MCTS space until it yields N = |R| distinct layer programs per instance. All three families land within 3.5 points of one another, and ours is within 2.0 points of the searched one. At k = N every family sits at 
+
+96 –100% , near saturation. Since the MCTS search is reward-guided, its oracle overestimates what a random draw of N programs would give, making this a conservative comparison for our family. We therefore use the oracle gap as an upper bound on what any selector of similar budget can achieve. 19 Preprint Table 8: Matched-cardinality control: recursion routes vs. temperature sampling at N = |R| .
+
+Both action sets hold exactly N members. The k columns are the expected maximum over a random 
+
+k-subset, so k=N is the instance oracle. ∆ is oracle minus that row’s base, and “chg” is the fraction of actions that change the answer. MIA-Bench entries are mean Qwen3-32B judge score.                                                                                                                  
+
+> Oracle inst
+> Model / task action set Nbase k=8 k=32 k=128 k=N∆chg
+> InternVL3.5-8B ( L= 36 )
+> MMStar routes 667 66.87 75.90 83.59 91.13 97.87 +31 .00 39.1% sampling 667 66.87 81.25 88.04 92.97 96.33 +29 .47 13.4% ChartQA-lite routes 667 79.20 85.86 90.17 92.81 95.00 +15 .80 42.3% sampling 667 79.20 87.71 91.62 94.07 95.80 +16 .60 14.8% MIA-Bench routes 667 62.69 74.93 82.19 86.44 89.25 +26 .56 98.3% sampling 667 62.55 78.38 84.49 88.19 90.68 +28 .12 98.5%
+> Qwen2.5-VL-7B ( L= 28 )
+> MMStar routes 407 61.87 76.60 88.12 95.72 98.33 +36 .47 42.1% sampling 407 61.87 85.15 94.05 97.79 98.93 +37 .07 25.4% ChartQA-lite routes 407 83.00 88.10 91.50 93.77 95.60 +12 .60 37.4% sampling 407 83.00 90.36 93.72 96.09 97.60 +14 .60 18.7% MIA-Bench routes 407 57.34 72.32 80.73 86.11 88.89 +31 .54 98.1% sampling 407 57.34 73.54 81.12 85.96 88.55 +31 .21 98.8%
+
+Table 9: Oracle comparison across route families at matched cardinality N = |R| . All three families hold exactly N actions. “MCTS family” denotes N routes sampled from the layer-skip-and-repeat space used by POLAR and Dr.LLM with no ground-truth guidance. ∆ is oracle minus baseline. Results on MMStar.                         
+
+> Model Action family NOracle inst ∆
+> InternVL3.5-8B Our recursion family 667 97.87 +31 .00
+> MCTS route family 667 99.87 +33 .00
+> Temperature sampling 667 96.33 +29 .47
+> Qwen2.5-VL-7B Our recursion family 407 98.33 +36 .47
+> MCTS route family 407 98.87 +37 .00
+> Temperature sampling 407 98.93 +37 .07
+
+C POST -T RAINING DYNAMICS 
+
+C.1 BUCKET TRANSITION MATRICES 
+
+Figure 7 extends the budget analysis of §4 to MMStar, showing bucket population flows and ρfix 
+
+across training stages for InternVL3.5 and InternVL3 at the 8B scale. The recursion budget (in-budget fraction) decreases with each post-training stage, and ρfix falls consistently, weakening the training signal available to any test-time router. Figures 8 and 9 report the complete per-cell transition matrices. Each matrix shows how instances move between the three categories (always-correct, in-budget, out-of-reach) across consecutive checkpoints. Rows are the bucket at the earlier checkpoint, columns at the later one, and each row sums to 100% .The key observation is the boxed cell: the out-of-reach → always-correct flow. Under every RL transition (Instruct →MPO, MPO →GSPO), this count is an exact zero at every scale in both fami-lies. In these transitions, RL never produces a correct default-path answer for an instance that no recursion route could solve at the prior checkpoint. Under SFT, the same entry is nonzero: 12 .0% 
+
+for InternVL3.5 and 8.7% for InternVL3. This dissociation indicates that, in these pipelines, RL sharpens within the model’s existing reach while SFT can expand it. 20 Preprint MLLM Pretrain MLLM Instruct MLLM MPO MLLM GSPO 025 50 75 100 
+
+> Instances (%)
+> 57.3% 38.1% 4.7% 64.5% 34.2% 1.3% 65.5% 33.1% 1.3% 66.9% 31.0% 2.1% Always correct In budget Out of reach
+
+InternVL3.5-8B MLLM Pretrain MLLM Instruct MLLM MPO 025 50 75 100 
+
+> Instances (%)
+> 61.9% 36.1% 1.9% 66.6% 31.9% 1.5% 67.9% 31.1% 1.0% Always correct In budget Out of reach
+
+InternVL3-8B MLLM Pretrain MLLM Instruct MLLM MPO MLLM GSPO 0.06 0.08 0.10 0.12    
+
+> ρfix
+> 1B 2B 4B 8B
+
+InternVL3.5 MLLM Pretrain MLLM Instruct MLLM MPO 0.10 0.12 0.14 0.16 0.18    
+
+> ρfix
+> 1B 2B 8B 14B
+
+InternVL3 
+
+Figure 7: Post-training spends the recursion budget on MMStar. All results pooled over In-ternVL3.5 (Pretrained, Instruct, MPO, GSPO) and InternVL3 (Pretrained, Instruct, MPO). Left pair: Bucket population flow at 8B scale. The recursion budget (blue) decreases with each training stage. Right pair: ρfix across training stages, one line per scale. Recursion fix density decreases consistently, weakening the signal available to test-time routers. always correct in budget out of reach always correct in budget out of reach 
+
+84.4% 15.3% 0.3% 31.9% 61.3% 6.8% 12.0% 57.8% 30.2% 
+
+MLLM Pretrain → MLLM Instruct   
+
+> always correct in budget out of reach
+
+97.5% 2.5% 0.0% 5.3% 91.3% 3.4% 0.0% 26.3% 73.7% 
+
+MLLM Instruct → MLLM MPO   
+
+> always correct in budget out of reach
+
+94.1% 5.9% 0.0% 12.1% 82.4% 5.4% 0.0% 25.8% 74.2% 
+
+MLLM MPO → MLLM GSPO 
+
+InternVL3.5 always correct in budget out of reach always correct in budget out of reach 
+
+88.0% 11.9% 0.1% 30.0% 67.2% 2.8% 8.7% 48.7% 42.7% 
+
+MLLM Pretrain → MLLM Instruct   
+
+> always correct in budget out of reach
+
+97.4% 2.6% 0.0% 6.2% 92.8% 1.0% 0.0% 34.3% 65.7% 
+
+MLLM Instruct → MLLM MPO 
+
+InternVL3 
+
+Figure 8: Instance-bucket transitions on MMStar. Left : InternVL3.5, pooled over 1B, 2B, 4B, 8B scales. Right : InternVL3, pooled over 1B, 2B, 8B, 14B scales. Rows are the bucket at the earlier checkpoint, columns at the later one. The boxed cell is the out-of-reach → always-correct flow, which is an exact zero at every RL step and nonzero only under SFT. always correct in budget out of reach always correct in budget out of reach 
+
+87.2% 12.6% 0.2% 47.7% 50.7% 1.6% 0.0% 93.3% 6.7% 
+
+LLM Pretrain → LLM Instruct   
+
+> always correct in budget out of reach
+
+97.3% 2.7% 0.0% 57.1% 41.6% 1.3% 40.0% 53.3% 6.7% 
+
+LLM Instruct → MLLM Pretrain   
+
+> always correct in budget out of reach
+
+96.3% 3.7% 0.0% 21.7% 68.0% 10.3% 0.0% 50.0% 50.0% 
+
+MLLM Pretrain → MLLM Instruct   
+
+> always correct in budget out of reach
+
+99.6% 0.4% 0.0% 3.0% 94.8% 2.2% 0.0% 27.3% 72.7% 
+
+MLLM Instruct → MLLM MPO   
+
+> always correct in budget out of reach
+
+99.2% 0.8% 0.0% 6.9% 90.9% 2.2% 0.0% 40.0% 60.0% 
+
+MLLM MPO → MLLM GSPO 
+
+Qwen3 → InternVL3.5 
+
+Figure 9: Instance-bucket transitions on ARC-Challenge along the text-LLM → MLLM check-points. Qwen3-{0.6B,1.7B,4B,8B } → InternVL3.5-{1B,2B,4B,8B }. Every checkpoint shares the Qwen3 decoder, so the route family is identical along the checkpoints and all five panels are directly comparable. The boxed cell is the out-of-reach → always-correct flow. The ARC-Challenge transitions (Figure 9) reveal a finer distinction within SFT stages. The mul-timodal adaptation step (LLM Instruct →MLLM Pretrain) shows a 40 .0% out-of-reach → always-correct flow, because this stage mixes text and multimodal data, allowing the model to expand its text-task capabilities. In contrast, the subsequent MLLM SFT step (MLLM Pretrain →MLLM In-struct) shows an exact zero in the same cell. This is expected: the MLLM instruction tuning stage trains exclusively on multimodal data and does not update the model’s text-only task boundary, so no previously out-of-reach ARC-Challenge instance becomes solvable. The RL stages (MLLM Instruct →MPO, MPO →GSPO) remain at zero, consistent with the MMStar results. 21 Preprint 0.7 0.8 0.9 1.0            
+
+> 124816 32
+> Parameters (B, log scale)
+> 0.2 0.3 0.4
+> Mean pairwise CKA
+> LLaVA-OV LLaVA-OV1.5 Qwen2.5-VL Qwen3-VL InternVL3 InternVL3.5 Phi-4-MM Gemma 3 Pretrain Instruct MPO GSPO
+> Training stage
+> 0.70 0.72 0.74 0.76 0.78
+> Mean pairwise CKA
+> InternVL3.5
+> 1B 2B 4B 8B
+
+Figure 10: Layers become less interchangeable with scale and with post-training. Mean inter-layer linear CKA on MMStar, mean-pooled prefill states, no recursion applied. Left: All 21 released checkpoints against parameter count. CKA falls with scale in general, with model family as the primary separating factor. Right: InternVL3.5 across its four post-training stages. CKA decreases with more post-training at 1B, 2B, and 8B; at 4B it rises after SFT and then declines slightly through MPO and GSPO. C.2 INTER -L AYER SIMILARITY 
+
+Block-layer recursion re-executes a route [s, e ] and feeds the result back into layer e+1 . Whether this is a small perturbation or a large one depends on how alike the layers inside the route are to the surrounding layers. We measure this directly using linear CKA (Kornblith et al., 2019). For every checkpoint, we run one prefill forward pass per MMStar instance with no recursion ap-plied, mean-pool each decoder layer’s output over the prefill tokens, and compute the L × L CKA matrix between layers, centering features over the 1,500 instances. The reported scalar is the mean of the strict upper triangle: CKA = mean i<j CKA( hi, h j ). High values indicate redundancy along the depth axis, while low values indicate that every layer computes something distinct. Figure 10 reports two views. Across model scale (Left), CKA falls with parameter count in general, with model family being the primary separating factor. This is consistent with Figure 2 (Bottom): larger models are harder to help with a blindly chosen recursion route. The CKA measurement adds something the density measurement cannot: it is taken on the unmodified forward pass, so it is a property of the representation itself and cannot be explained by the growth of |R| with L.Across post-training stages (Right), CKA decreases with more post-training at 1B, 2B, and 8B of InternVL3.5. At 4B it rises after SFT and then declines slightly through MPO and GSPO. Layer representations generally become more distinct as training proceeds, consistent with the model in-ternalizing recursive function into individual layers rather than relying on repeated computation across similar layers. 
+
+D ALIGNMENT ANALYSIS 
+
+D.1 WEIGHT -S PACE COMPARISON 
+
+Figure 11 compares the per-layer weight-update norm ∥∆Wℓ∥ (Frobenius norm of the weight change) with rℓ, the fraction of target-set instances whose best route repeats layer ℓ, for all available InternVL3.5 transitions. For the RL transitions, the update norm peaks at mid-depth for Instruct →MPO at every scale and for MPO →GSPO at 1B and 2B, and is nearly flat for MPO →GSPO at 4B and 8B. SFT (Pretrain →Instruct) updates instead grow toward the last lay-ers, consistent with SFT’s role in fixing output format and improving instruction following. This contrast between SFT and RL update profiles agrees with the different behaviors observed in the bucket transition matrices (Appendix C.1). Because rℓ is itself concentrated at early-to-middle depth, a mid-depth update peak alone does not show that the updates follow the target set’s routes, so we show these profiles for context rather than as evidence. They are compatible with the sparsity result of Mukherjee et al. (2026), who show that 22 Preprint 00.1 0.2                     
+
+> Recursion frequency  rℓ
+> 450 600 750
+> 0.75 1.00 1.25
+> 4.25 4.50
+> ‖Δ Wℓ‖ (×10 −5 )
+> 00.1 0.2
+> Recursion frequency  rℓ
+> 450 600 750
+> 0.9 1.2
+> 3.8 4.0 4.2
+> ‖Δ Wℓ‖ (×10 −5 )
+> 00.1 0.2
+> Recursion frequency  rℓ
+> 360 420 480
+> 0.9 1.2 1.5
+> 3.2 3.6
+> ‖Δ Wℓ‖ (×10 −5 )
+> 025 50 75 100
+> Layer depth (%)
+> 00.1 0.2
+> Recursion frequency  rℓ
+> 400 480
+> 025 50 75 100
+> Layer depth (%)
+> 0.9 1.2
+> 025 50 75 100
+> Layer depth (%)
+> 4.5 6.0
+> ‖Δ Wℓ‖ (×10 −5 )
+> Pretrain →Instruct InternVL3.5-1B Instruct →MPO MPO →GSPO InternVL3.5-2B InternVL3.5-4B InternVL3.5-8B
+> rℓ‖Δ Wℓ‖
+
+Figure 11: Per-layer weight updates and recursion layer frequency, all transitions. Each panel shows the per-layer weight update norm ∥∆Wℓ∥ alongside the target-set recursion layer frequency 
+
+rℓ for a given transition. The SFT column shows update norms that grow toward the last layers, unlike the mid-depth peak of the RL transitions (nearly flat for MPO →GSPO at 4B and 8B). RL updates a sparse subnetwork: our observation concerns which layers receive the largest weight changes, not sparsity within those layers, so RL can update a sparse but large-magnitude subnetwork at mid-layers. D.2 LOGIT AND REPRESENTATION ALIGNMENT 
+
+Figures 12, 13, and 14 repeat the three measurements of Figure 5 for InternVL3.5 at 1B, 2B, 4B, and 8B and for all three transitions: SFT (Pretrain →Instruct), MPO (Instruct →MPO), and GSPO (MPO →GSPO). All panels use the target set of the transition on MMStar and the best, random correct, and shuffled routes defined in §5. 
+
+Logit alignment with option tokens (Figure 12). In every panel, the best and random correct routes align with post-training at late layers, often above 0.7 near the last layer. The shuffled route stays at about 0.3 or below and turns negative for several RL transitions. The best route is at or above the random correct route in most panels, but the gap is usually small. It is clearest for Instruct →MPO at 2B and 4B and for MPO →GSPO at 4B and 8B. With option tokens, logit alignment therefore mostly reflects shared error correction. 
+
+Logit alignment without option tokens (Figure 13). Removing option tokens lowers every curve, and the best route separates from the random correct route. For MPO →GSPO, the best route stays above the random correct route at late layers at 1B, 4B, and 8B (about 0.4 against 0.25 at 1B, 0.6 against 0.2 at 4B, and 0.5 against 0.15 at 8B), while the shuffled route stays lowest. The random correct route thus agrees with post-training mainly on the answer, whereas the best route also agrees 23 Preprint 0.0 0.4 0.8                      
+
+> cos(Δ xℓ, Δ fℓ)
+> −0.4 0.0 0.4 0.8
+> −0.4 0.0 0.4 0.8
+> 0.0 0.3 0.6
+> cos(Δ xℓ, Δ fℓ)
+> −0.4 0.0 0.4 0.8
+> −0.5 0.0 0.5 1.0
+> 0.0 0.3 0.6 0.9
+> cos(Δ xℓ, Δ fℓ)
+> −0.4 0.0 0.4 0.8
+> −0.4 0.0 0.4 0.8
+> 025 50 75 100
+> Layer depth (%)
+> 0.00 0.25 0.50 0.75
+> cos(Δ xℓ, Δ fℓ)
+> 025 50 75 100
+> Layer depth (%)
+> 0.0 0.4 0.8
+> 025 50 75 100
+> Layer depth (%)
+> 0.0 0.4 0.8
+> Pretrain →Instruct InternVL3.5-1B Instruct →MPO MPO →GSPO InternVL3.5-2B InternVL3.5-4B InternVL3.5-8B
+> Best route Random correct route Shuffled route
+
+Figure 12: Logit alignment between post-training and recursion, all transitions. Layer-wise 
+
+cos(∆ xℓ, ∆fℓ) between the post-training logit shift and the logit shift from three recursion routes at the earlier checkpoint, on target-set instances of MMStar. Rows are InternVL3.5 scales and columns are transitions. Both correct routes align strongly at late layers and the shuffled route does not, so most of this alignment is shared error correction. Shaded bands show the standard error over instances. on how the rest of the output distribution moves. The best route is also often above the random correct route at late layers for Instruct →MPO and for Pretrain →Instruct. 
+
+Hidden-state alignment (Figure 14). Hidden states separate the routes most clearly, and the sep-aration grows with scale. At 4B and 8B, the best route aligns with post-training above both other routes at mid-to-late layers in all three transitions. It peaks at about 0.27 and 0.35 for SFT, 0.14 and 0.12 for Instruct →MPO, and 0.28 and 0.22 for MPO →GSPO. In the two RL transitions at these scales, the random correct route stays at or below about 0.05 and the shuffled route stays near or below zero. At 1B and 2B the RL cosines stay below about 0.1, and the best route is only slightly above the random correct route for MPO →GSPO (about 0.09 against 0.03 at 1B and 0.05 against 0.02 at 2B). For SFT, all three routes rise toward late layers at 1B, 2B, and 8B, so part of the SFT alignment in hidden states is shared by any recursion route. 
+
+Summary. With option tokens, logit alignment is largely shared by any route that fixes the instance. Alignment specific to the best route appears once option tokens are removed and, most clearly, in hidden states. It is strongest for the RL transitions at 4B and 8B. Figure 5 shows InternVL3.5-4B MPO →GSPO as the clearest case, and the smaller scales here show that the effect is weak at 1B and 2B. 24 Preprint −0.25 0.00 0.25 0.50                      
+
+> cos(Δ xℓ, Δ fℓ)∖opt
+> −0.6 −0.3 0.0 0.3
+> −0.3 0.0 0.3
+> 0.00 0.25 0.50
+> cos(Δ xℓ, Δ fℓ)∖opt
+> −0.3 0.0 0.3
+> −0.4 0.0 0.4
+> 0.00 0.25 0.50
+> cos(Δ xℓ, Δ fℓ)∖opt
+> −0.6 −0.3 0.0 0.3
+> −0.3 0.0 0.3 0.6
+> 025 50 75 100
+> Layer depth (%)
+> 0.0 0.2 0.4
+> cos(Δ xℓ, Δ fℓ)∖opt
+> 025 50 75 100
+> Layer depth (%)
+> −0.25 0.00 0.25
+> 025 50 75 100
+> Layer depth (%)
+> −0.3 0.0 0.3 0.6
+> Pretrain →Instruct InternVL3.5-1B Instruct →MPO MPO →GSPO InternVL3.5-2B InternVL3.5-4B InternVL3.5-8B
+> Best route Random correct route Shuffled route
+
+Figure 13: Logit alignment without option tokens, all transitions. Same as Figure 12, with the logits of all option tokens removed before computing the cosine. Every curve drops. For MPO →GSPO at 1B, 4B, and 8B, the best route stays above the random correct route, so its align-ment with post-training is not limited to the answer. 
+
+E ADDITIONAL ANALYSIS 
+
+E.1 MODALITY ASYMMETRY : LLM VS . V IT R ECURSION 
+
+We apply the same route enumeration to vision-encoder (ViT) blocks instead of LLM decoder layers, using the same MMStar instances. For each model, we construct a ViT recursion family of iden-tical structure (one contiguous route re-executed once over ViT blocks) and compute both oracle measures. Table 10 reports the results. The LLM decoder consistently provides more recursion headroom than the ViT encoder. On Qwen2.5-VL-7B, the ViT family is larger than the decoder family ( 529 > 407 ), yet its instance-level headroom is 16 points smaller. The asymmetry is therefore a property of where recursion is useful, not of how many actions are available. Neither model benefits from a fixed ViT-encoder route: the task-level oracle gains are +0 .60 and 
+
++1 .27 , comparable to the decoder but paired with much lower instance-level headroom. Recursion capacity in a multimodal model appears better spent on the decoder, which is a concrete constraint for architectures designed to be recursive by construction. E.2 TASK -W ISE DEPTH STRUCTURE 
+
+Figure 15 shows, for each MMStar category (perception, knowledge, reasoning) and ChartQA-lite (OCR), the distribution over which layers the best recursion route covers for in-budget instances. 25 Preprint 0.00 0.06 0.12 0.18                      
+
+> cos(Δ hxℓ , Δ hfℓ)
+> −0.06 0.00 0.06
+> −0.15 0.00 0.15
+> 0.00 0.05 0.10 0.15
+> cos(Δ hxℓ , Δ hfℓ)
+> −0.16 −0.08 0.00 0.08
+> −0.16 −0.08 0.00 0.08
+> 0.0 0.1 0.2 0.3
+> cos(Δ hxℓ , Δ hfℓ)
+> −0.15 0.00 0.15 0.30
+> −0.15 0.00 0.15 0.30
+> 025 50 75 100
+> Layer depth (%)
+> 0.00 0.15 0.30
+> cos(Δ hxℓ , Δ hfℓ)
+> 025 50 75 100
+> Layer depth (%)
+> −0.15 0.00 0.15
+> 025 50 75 100
+> Layer depth (%)
+> −0.15 0.00 0.15
+> Pretrain →Instruct InternVL3.5-1B Instruct →MPO MPO →GSPO InternVL3.5-2B InternVL3.5-4B InternVL3.5-8B
+> Best route Random correct route Shuffled route
+
+Figure 14: Hidden-state alignment between post-training and recursion, all transitions. Layer-wise cos(∆ hxℓ , ∆hfℓ ) between the post-training shift in the default hidden state and the shift from the default to the recursion hidden state at the earlier checkpoint, on target-set instances of MMStar. The best route separates from the random correct and shuffled routes at mid-to-late layers, most clearly for the RL transitions at 4B and 8B. Table 10: LLM decoder vs. ViT encoder recursion oracles on MMStar . Both families use the same enumeration strategy: one contiguous route re-executed once, giving L(L+1) 2 + 1 routes for a stack of depth L. Oracle task is the best single fixed non-default route applied uniformly. Oracle inst 
+
+is the per-instance best. Baseline ( r0) is identical for both families since neither changes weights. 
+
+LLM decoder ViT encoder Model base |R| Oracle task Oracle inst |R| Oracle task Oracle inst 
+
+InternVL3.5-8B 66.87 667 67 .80 97 .87 301 67 .47 88 .07 
+
+Qwen2.5-VL-7B 61.87 407 62 .87 98 .33 529 63 .14 81 .87 
+
+26 Preprint 0 25 50 75 100     
+
+> Layer depth (%)
+> 0.0 0.2 0.4 0.6 0.8
+> InternVL3.5-8B
+> Perception Reasoning Knowledge OCR
+> Optimal-route usage 025 50 75 100
+> Layer depth (%)
+> 0.0 0.2 0.4 0.6 0.8
+> Qwen3-VL-8B Optimal-route usage
+
+Figure 15: Recoverable errors favor early-to-middle recursion routes. For each in-budget in-stance, the curve marks the fraction of instances whose optimal route covers each layer. Depth is normalized by L so the two panels are directly comparable. Left: InternVL3.5-8B. Right: Qwen3-VL-8B. Perception, reasoning, and knowledge are MMStar sub-category pairs and OCR is ChartQA-lite. For every instance that the default route answers incorrectly but some route in R answers correctly, we take the correct route with the highest average log-likelihood and mark the layers its route [s, e ]
+
+spans. The curve is the fraction of such instances whose optimal route covers each layer. Both models place their usage mass early-to-middle, with peak at 10 –20% depth and near-zero mass past 75% layer depth. OCR is the one category whose mass sits consistently deeper (center of mass 
+
+45% for OCR vs. 25% for perception on InternVL3.5-8B), matching the per-category routes used for recursion-aware post-training. This depth ordering aligns with known layer-role structure in MLLMs (Shi et al., 2026; Yu & Lee, 2025): perception errors are most often fixed by early-layer routes, reasoning errors by mid-layer routes, and OCR errors by late-layer routes. This structure is what makes the per-category route selection in §6 principled rather than arbitrary, and it explains why no single route helps in all task categories while per-category routes can. 
+
+F RECURSION -A WARE POST -T RAINING 
+
+F.1 IMPLEMENTATION DETAILS 
+
+Vero categories. Vero-600k (Sarch et al., 2026) labels every instance with one of six abilities, which we use as the task categories throughout: STEM, Chart & OCR, Spatial & Action, Knowledge & Recognition, Grounding, Counting & Search, and Captioning & IF. The abilities map one-to-one onto the evaluation categories of Appendix F.3. Each category split contributes 100 k instances to the per-category runs and the single-route run of Table 15 trains on the full corpus. Every instance carries a question, an image, a ground-truth answer, and a reward type that selects its scorer. The five non-captioning abilities are fully rule-scored while Captioning & IF is the only ability that needs a model judge. 
+
+Reward. The reward is the outcome of the instance’s own scorer in [0 , 1] following Sarch et al. (2026), with no format or length shaping term. Rule-scored types cover exact and normalized string match (after Unicode, article, and number-word normalization), multiple choice with option-letter extraction, numeric match with a relative tolerance, unordered lists of strings or numbers, grounding (box IoU above 0.5), clicking (predicted point inside the target box), and web actions (action type plus its arguments). The Captioning & IF ability uses three types: rule-based instruction following, scored as the fraction of the instance’s constraints that the response satisfies; caption quality, scored by an external Qwen3-32B judge that sees the question, the response, and the reference answer and returns a 1–10 score rescaled to [0 , 1] and their weighted combination with equal weight on the two parts. The same scorers produce the held-out validation reward used for checkpoint selection. 27 Preprint 
+
+GSPO objective. We follow GSPO (Zheng et al., 2025) without modification. For each prompt 
+
+x we draw a group of G rollouts {yi} from the current policy and centre their rewards within the group, 
+
+Ai = R(x, y i) − mean j R(x, y j )std j R(x, y j ) , (7) so the group itself is the baseline and no value network is needed. The importance ratio is taken at the sequence level and length-normalized, 
+
+si =
+
+ πθ (yi | x)
+
+πθold (yi | x)
+
+1/|yi|
+
+, L = − E
+
+h 1
+
+> G
+
+P 
+
+> i
+
+min  siAi, clip( si, 1 − εlow , 1 + εhigh ) Ai
+
+i
+
+,
+
+(8) which keeps one ratio per response rather than one per token and is why the clipping range is narrow (Table 11). There is no reference model, no KL penalty, and no entropy bonus. Recursion-aware training changes only the forward pass: rollouts and the policy update both run through the fixed route rs,e , so πθ is the recursive policy on both sides of the ratio and the update stays on-policy. The baseline run is the same loop with the default route r0.F.2 TRAINING HYPERPARAMETERS 
+
+Table 11 lists the GSPO training hyperparameters used for both standard and recursion-aware post-training. All settings are shared between the two regimes. The only difference is the addition of a fixed recursion route to the training forward pass. Table 11: GSPO training hyperparameters.                       
+
+> Hyperparameter Value
+> Trainable parameters Full-parameter in LLM (ViT frozen) Optimizer AdamW ( β= 0 .9,0.999 )Weight decay 0Learning rate {1×10 −6,1×10 −5}
+> LR schedule Constant Clip lower ( εlow )0.0003 Clip upper ( εhigh )0.0004 KL coefficient 0Rollouts per prompt ( G)8PPO mini-batch size 128 Max new tokens 64 (short answer) / 512 (captioning & IF, average) Context length 4096 Epochs 1Reward Vero rule scorer + Qwen3-32B judge for captioning & IF
+
+F.3 HELD -O UT EVALUATION BENCHMARKS 
+
+Table 12 lists the benchmark suite for each category. No instance from any benchmark below par-ticipates in the 2k Vero-600k subset used for route selection, and all benchmarks are drawn from sources disjoint from the Vero-600k training splits. Each category is scored as the average over its own benchmarks. F.4 ROUTE UTILITY HEATMAP 
+
+Figure 16 shows the per-category route utility heatmaps on a 2k-instance, validation subset of Vero-600k with InternVL3.5-2B. Each cell (s, e ) shows the accuracy of recursion route rs,e for instances of a given category. The per-category panels reveal clear depth structure: perception and grounding tasks favor early-layer routes, spatial and knowledge tasks favor mid-layer routes, and STEM tasks favor a narrow band around layer 19 . The averaged heatmap has no improving route, confirming that per-category structure is invisible in aggregate. These heatmaps are the basis for the top-1 per-category route selection used in recursion-aware post-training. 28 Preprint Table 12: Evaluation benchmarks per Vero category. 
+
+Category # Benchmarks 
+
+STEM 4 MathVision (Wang et al., 2024a), MathVista (Lu et al., 2024), MMMU-val (Yue et al., 2024), VisualPuzzles (Song et al., 2025) Chart & OCR 5 CharXiv-reasoning (Wang et al., 2024c), ChartMuseum (Tang et al., 2026), InfographicVQA (Mathew et al., 2022), OCRBench (Liu et al., 2024b), DocVQA-val (Mathew et al., 2021) Spatial & Action 5 BLINK (Fu et al., 2024), EmbSpatial-Bench (Du et al., 2024), CV-Bench (Tong et al., 2024), MMSI-Bench (Yang et al., 2026), VLM-sAreBlind (Rahmanzadehgervi et al., 2024) Knowledge & Recognition 6 SimpleVQA-en (Cheng et al., 2025), FVQA (Wu et al., 2025), MM-Vet v2 (Yu et al., 2024), MMBench-en-dev (Liu et al., 2024a), SEED-Bench (Li et al., 2024b), POPE (Li et al., 2023) Grounding, Counting & Search 5 CountBenchQA (Beyer et al., 2024), CountQA (Tamarapalli et al., 2025), V*Bench (Wu & Xie, 2024), ScreenSpot (Cheng et al., 2024), HR-Bench-4k (Wang et al., 2025b) Captioning & IF 3 MM-MT-Bench (Agrawal et al., 2024), MIA-Bench (Qian et al., 2025), MM-IFEval (Ding et al., 2025) Total 28 0 7 14 21 27 0714 21 27                           
+
+> Repeat start  s
+> base=37.3 max(19,19)=39.2
+> STEM
+> 35.5 37.3 39.2
+> 0714 21 27
+> base=48.4 max(17,18)=48.7
+> Chart & OCR
+> 48.1 48.4 48.7
+> 0714 21 27
+> base=12.8 max(13,15)=16.0
+> Spatial & Action
+> 9.5 12.8 16.0
+> 0714 21 27
+> base=35.4 max(14,15)=35.4
+> Average
+> 31.8 35.4 38.9
+> 0714 21 27 0714 21 27
+> Repeat start  s
+> base=57.4 max(14,15)=58.7
+> Knowledge & Recognition
+> 56.2 57.4 58.7
+> 0714 21 27
+> base=21.9 max(2,2)=24.9
+> Grounding, Counting & Search
+> 18.9 21.9 24.9
+> 0714 21 27
+> base=34.8 max(2,3)=38.0
+> Captioning & IF
+> 31.7 34.8 38.0
+> Repeat end e
+> Repeat end e
+
+Figure 16: Per-category route utility heatmaps on Vero-600k subset (InternVL3.5-2B, 2k in-stances). Each cell (s, e ) shows the accuracy of route rs,e . The baseline accuracy and the top-1 route are annotated per panel. Per-category structure is clearly visible, while no single route im-proves accuracy in Average. F.5 GENERALIZATION TO OTHER MODELS 
+
+Table 13 applies the protocol of Table 2 to three more backbones: InternVL3.5-4B, Qwen2.5VL-3B-Instruct, and Qwen3VL-2B-Instruct. For each backbone, we build its own route utility map on the same 2k Vero-600k subset, take the top-1 route per category, train GSPO on 100 k instances per category, and evaluate on the held-out benchmarks of Appendix F.3. The selected routes differ across backbones, so what transfers is the selection procedure rather than a fixed set of routes. Recursion-aware GSPO outperforms standard GSPO in 14 of the 18 backbone–category cells. It wins five of six categories on InternVL3.5-4B and Qwen2.5VL-3B, as on InternVL3.5-2B, and four of six on Qwen3VL-2B. The largest gains are on Captioning & IF for InternVL3.5-4B ( +3 .27 ) and Qwen3VL-2B ( +4 .62 ), and on STEM for Qwen2.5VL-3B ( +1 .52 ). Knowledge & Recognition is again the exception, with standard GSPO ahead on all three backbones by 0.24 to 1.63 points, 29 Preprint Table 13: Recursion-aware post-training on additional backbones. Same protocol as Table 2. 
+
+Route : top-1 per-category route on 2k training subset. Rec. Baseline : recursion route applied at inference without training. Rec. GSPO : recursion-aware post-training (mean ± standard error over 
+
+3 seeds). Each cell averages over that category’s held-out benchmarks. Best accuracy per row in bold. 
+
+Category Route Baseline Rec. Baseline GSPO Rec. GSPO 
+
+InternVL3.5-4B 
+
+STEM (15,30) 47.59 46.02 47 .71 ±0.23 48.30 ±0.17 
+
+Chart & OCR (11,14) 61.20 60.54 60 .53 ±0.24 61 .06 ±0.29 
+
+Spatial & Action (10,15) 53.70 51.55 54 .08 ±0.55 55.91 ±0.61 
+
+Knowledge & Recognition (17,20) 62.09 62.23 62.32 ±0.10 62 .08 ±0.12 
+
+Grounding, Counting & Search (13,19) 60.11 59.09 60 .58 ±0.09 60.92 ±0.13 
+
+Captioning & IF (11,12) 66.93 65.82 70 .57 ±0.39 73.84 ±0.45 
+
+Qwen2.5VL-3B-Instruct 
+
+STEM (16,24) 40.83 41.04 40 .77 ±0.19 42.29 ±0.21 
+
+Chart & OCR (20,24) 59.88 59.36 60 .10 ±0.32 60.18 ±0.35 
+
+Spatial & Action (12,14) 48.31 46.32 49 .08 ±0.53 49.89 ±0.49 
+
+Knowledge & Recognition (13,13) 62.42 61.38 62.99 ±0.17 62 .69 ±0.21 
+
+Grounding, Counting & Search (20,26) 47.91 47.27 49 .60 ±0.19 50.37 ±0.15 
+
+Captioning & IF (8,11) 59.83 58.10 60 .35 ±0.37 61.84 ±0.38 
+
+Qwen3VL-2B-Instruct 
+
+STEM (2,15) 35.43 33.87 35 .29 ±0.23 36.12 ±0.29 
+
+Chart & OCR (19,19) 58.09 57.71 58.40 ±0.36 57 .51 ±0.29 
+
+Spatial & Action (12,15) 52.13 53.39 53 .57 ±0.41 54.60 ±0.37 
+
+Knowledge & Recognition (14,16) 60.98 59.95 61.92 ±0.19 60 .29 ±0.13 
+
+Grounding, Counting & Search (13,13) 50.38 48.61 50 .71 ±0.08 52.36 ±0.13 
+
+Captioning & IF (5,9) 63.53 56.71 64 .27 ±0.29 68.89 ±0.35 
+
+consistent with the main result. The only other loss is Chart & OCR on Qwen3VL-2B ( −0.89 ), and the Chart & OCR gain on Qwen2.5VL-3B ( +0 .08 ) is within one standard error. As on InternVL3.5-2B, applying the selected route without training falls below the untrained baseline in 15 of the 18 
+
+cells, so the gains come from training through the route rather than from the added depth. F.6 EXTRA RESULTS 
+
+Table 14 expands the per-category results of Table 2 to every individual benchmark and Table 15 reports an additional average-route experiment. In all results, Baseline is the released InternVL3.5-2B on its default route r0, Rec. Baseline applies the recursion route at inference without training, 
+
+GSPO is standard GSPO on identical data and schedule, and Rec. GSPO is our recursion-aware GSPO. 
+
+Per-category run. Table 14 reports the full benchmark breakdown for the six independent per-category checkpoints. Each checkpoint is trained on one 100 k Vero-600k category split through that category’s top-1 route and evaluated only on its own category’s held-out benchmarks. The route in each category header is the recursion block baked into that particular checkpoint’s training forward pass, and no single model produces the whole column. Rec. GSPO outperforms Standard GSPO on 5 of 6 categories, with the largest gains on Captioning & IF ( +3 .12 ), Spatial & Action ( +2 .39 ), and STEM ( +1 .88 ). The one exception is Knowledge & Recognition, where Standard GSPO leads by 
+
++0 .67 .
+
+Average-route run. Table 15 reports results for a single checkpoint trained on the full 600 k corpus through the average top-1 route r14 ,15 and evaluated on all 28 benchmarks. This is the directly comparable setting to a one-model-for-everything recipe. Standard GSPO outperforms Rec. GSPO on average ( 54 .07 vs. 53 .33 ), with the gap concentrated in Grounding, Counting & Search ( −4.25 )and Captioning & IF ( −1.51 ). This is consistent with the finding that no single route improves all 30 Preprint Table 14: Per-benchmark results, per-category run (InternVL3.5-2B, L=28 ). Six independent checkpoints, one per Vero category. Each is trained on that category’s 100 k split through the category top-1 route and evaluated only on that category’s held-out benchmarks. Best accuracy per row in bold. 
+
+No post-training Post-trained Benchmark Baseline Rec. Baseline GSPO Rec. GSPO STEM (route r19 ,19 )MathVision 19.37 18.71 20.39 26.64 
+
+MathVista 60.00 59.00 60.90 60.90 
+
+MMMU-val 47.18 47.84 47.67 48.44 
+
+VisualPuzzles 26.37 26.20 27.08 27.57 
+
+Category Avg 38.23 37.94 39.01 40.89 Chart & OCR (route r17 ,18 )CharXiv Reason 28.80 28.00 31.50 33.90 
+
+ChartMuseum 17.80 17.60 18.30 20.30 
+
+InfographicVQA 63.49 62.60 63.13 62.98 OCRBench 79.60 79.20 79.80 79.00 DocVQA-val 88.18 88.26 88.43 88.43 
+
+Category Avg 55.57 55.13 56.23 56.92 Spatial & Action (route r13 ,15 )BLINK 49.04 51.66 48.53 51.88 
+
+EmbSpatial 59.42 62.01 60.71 62.88 
+
+CV-Bench 71.53 72.55 72.86 75.44 
+
+MMSI-Bench 25.00 25.90 25.20 25.60 VLMsAreBlind 32.40 36.07 38.54 42.07 
+
+Category Avg 47.48 49.64 49.18 51.57 Knowledge & Recognition (route r14 ,15 )SimpleVQA En 36.82 35.74 37.51 36.33 FVQA 14.94 13.67 15.06 13.78 MM-Vet v2 65.34 64.31 66.09 64.76 MMBench-en-dev 77.75 77.66 77.75 77.84 
+
+SEED-Bench 71.50 70.39 70.09 69.86 POPE 87.70 86.77 88.80 88.74 
+
+Category Avg 59.01 58.09 59.22 58.55 
+
+Grounding, Counting & Search (route r2,2)CountBenchQA 68.02 69.25 72.10 73.73 
+
+CountQA 15.39 15.19 15.12 16.23 
+
+VStarBench 68.57 66.16 70.32 69.89 ScreenSpot 55.87 53.29 61.56 63.99 
+
+HR-Bench 4k 48.12 48.88 47.88 48.75 
+
+Category Avg 51.19 50.55 53.40 54.52 Captioning & IF (route r2,3)MM-MT-Bench 44.63 44.05 46.36 48.59 
+
+MIA-Bench 81.02 80.30 81.75 87.80 
+
+MM-IFEval 54.63 53.58 62.63 63.71 
+
+Category Avg 60.09 59.31 63.58 66.70 
+
+categories (Figure 16): the average top-1 route r14 ,15 benefits mid-layer tasks (Spatial & Action: 
+
++1 .86 , Chart & OCR: +0 .48 ) but hurts categories whose optimal routes lie at different depths. F.7 ABLATIONS 
+
+Table 16 reports ablations for recursion-aware post-training. All runs use InternVL3.5-2B on the STEM category (100k instances) with identical trainable parameters. 
+
+(a) Compute and hyperparameter controls. Standard GSPO is robust to learning rate: the gap between LR= 1×10 −5 and 1×10 −6 is only 0.22 points. Rec. GSPO shows a larger sensitivity ( 0.79 
+
+points), likely because the recursion block requires stronger updates to adapt to the recursive forward 31 Preprint Table 15: Per-category results, average-route run (InternVL3.5-2B, L=28 ). A single checkpoint trained on the full Vero-600k corpus through route r14 ,15 and evaluated on all 28 held-out bench-marks. Standard GSPO is also trained on full Vero-600k corpus with default route r0. Column definitions follow Table 14.                                  
+
+> No post-training Post-trained Category Baseline Rec. Baseline GSPO Rec. GSPO
+> STEM 38.23 39.66 40.58 40.22 Chart & OCR 55.57 55.03 55.54 56.02
+> Spatial & Action 47.48 48.20 49.04 50.90
+> Knowledge & Recognition 59.01 58.09 60.57 59.94 Grounding, Counting & Search 51.19 48.06 53.63 49.38 Captioning & IF 60.09 59.94 65.04 63.53
+> Overall Avg (28) 52.09 51.55 54.07 53.33
+
+route. Doubling the training time of Standard GSPO (2 epochs) yields only +0 .21 over the 1-epoch baseline and still falls 1.67 points below Rec. GSPO at 1.06 × wall-clock cost. The gain from Rec. GSPO is therefore not a compute effect but an inductive bias provided by the explicit recursion block. 
+
+(b) Route selection within STEM. The improvement depends strongly on which route is chosen. The Top-1 route ( r19 ,19 ) gains +1 .88 over Standard GSPO. Top-3 ( r10 ,14 ) remains positive at +0 .58 ,while Top-2 ( r1,1) falls slightly below Standard GSPO ( −0.30 ). The underperformance of Top-2 is likely due to the small sample size used for route selection: only 333 instances from the Vero utility map cover the STEM category, so the ranking among nearby routes is noisy. A larger selection set would more reliably identify the useful depth band. Nonetheless, both Top-2 and Top-3 outperform the untrained baseline, indicating that these routes are not harmful to training. In contrast, a random route ( r6,12 ) degrades accuracy by −7.56 points, falling well below the untrained baseline. This confirms that the depth placement of the recursion block is critical rather than the additional compu-tation alone. Training time scales with block size: 1.06 × for single-layer routes, 1.23 × for a 5-layer block, and 1.31 × for the 7-layer random route. 
+
+(c) Cross-category route transfer. We apply the Top-1 routes from Chart & OCR ( r17 ,18 ) and Spa-tial & Action ( r13 ,15 ) to STEM training. Neither outperforms Standard GSPO ( −0.55 and −0.41 ), though both remain above the untrained baseline. These routes are not harmful to training but lack the specialization of the STEM Top-1 route, which targets the depth band most relevant to mathe-matical and scientific reasoning. This reinforces the per-ability depth structure observed in Figure 16 and the finding that no single route improves all task categories (Table 15). 32 Preprint Table 16: Recursion-aware post-training ablations. InternVL3.5-2B trained on the STEM cate-gory of Vero-600k (100k instances), evaluated as the average over STEM benchmarks. ∆ and Train time are both relative to Standard GSPO (LR= 1×10 −5, 1 epoch). Best result in bold. 
+
+Method Route STEM ∆ Train time 
+
+(a) Compute and hyperparameter controls 
+
+Baseline (no training) r0 38.23 — —Standard GSPO (LR= 1×10 −5) r0 39.01 0.00 1.00 ×
+
+Standard GSPO (LR= 1×10 −6) r0 38.79 −0.22 1.00 ×
+
+Standard GSPO (LR= 1×10 −5, 2 epochs) r0 39.22 +0 .21 2.00 ×
+
+Rec. GSPO (LR= 1×10 −5, ours) r19 ,19 40.89 +1 .88 1.06 ×
+
+Rec. GSPO (LR= 1×10 −6) r19 ,19 40.10 +1 .09 1.06 ×
+
+(b) Route selection within STEM 
+
+Rec. GSPO, STEM Top-2 r1,1 38.71 −0.30 1.06 ×
+
+Rec. GSPO, STEM Top-3 r10 ,14 39.59 +0 .58 1.23 ×
+
+Rec. GSPO, Random route r6,12 31.45 −7.56 1.31 ×
+
+(c) Cross-category route transfer to STEM 
+
+Rec. GSPO, Chart & OCR Top-1 r17 ,18 38.46 −0.55 1.09 ×
+
+Rec. GSPO, Spatial & Action Top-1 r13 ,15 38.60 −0.41 1.14 ×
+
+33

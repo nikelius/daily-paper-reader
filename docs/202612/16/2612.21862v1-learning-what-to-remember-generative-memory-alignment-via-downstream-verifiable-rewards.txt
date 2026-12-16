@@ -1,0 +1,399 @@
+Title: Learning What to Remember: Generative Memory Alignment via Downstream Verifiable Rewards
+
+URL Source: https://arxiv.org/pdf/2612.21862v1
+
+Published Time: Tue, 15 Dec 2026 05:28:05 GMT
+
+Number of Pages: 18
+
+Markdown Content:
+# Learning What to Remember: Generative Memory Alignment via Downstream Verifiable Rewards 
+
+# Mengyu Xiang ∗, Xingchen Liu ∗, Kehan Chen, Jian Xu †
+
+Taobao & Tmall Group of Alibaba, Beijing, China {xiangmengyu.xmy,xingwei.lxc,kehan.ckh,xiyu.xj}@taobao.com 
+
+Abstract 
+
+As large language models increasingly tackle complex in-ference tasks in personalized services, generative memory has become central to modeling user preferences and behav-ioral patterns. However, maximizing the utility of generated memory content for downstream tasks remains a key chal-lenge. Existing heuristic methods neglect downstream contri-butions, while methods that introduce downstream feedback suffer from coarse credit assignment, hindering attribution of gains to specific memory content and limiting cross-task trans-fer. To address these issues, we propose a generative memory alignment method that uses verifiable downstream rewards to learn what should be remembered through adaptive dimen-sional structures and fine-grained attribution. First, memory is organized into a structured representation, where dimensions are dynamically selected and expanded from a candidate pool to diversify sampling and enable dimension-wise evaluation and optimization. Second, a fine-grained reward attribution mechanism is introduced to derive training supervision for memory optimization from a verifiable downstream task re-ward, an auxiliary dimension setting reward, and content-level credit assignment signals. Across multi-domain public datasets and evaluation types, our method achieves state-of-the-art results on the majority of downstream scenarios and remains competitive on the rest. In an unseen large-scale in-dustrial copywriting scenario, the method further improves online effectiveness by 3.3%, demonstrating strong general-ization and transferability. 
+
+# Introduction 
+
+As Large Language Models (LLMs) take on increasingly complex reasoning and decision-making roles in personal-ized services, generative memory is emerging as a key vehicle for modeling user preferences, merchant states, and behav-ioral patterns (Tan et al. 2025). Unlike factual or numerical records that merely store observed attributes, metrics, and events, complex personalized tasks require memory to distill scattered facts into inferential knowledge-preferences, reg-ularities, and attribution cues-that directly supports down-stream objectives. How to produce such memory and decide what to remember is the focus of this work. As illustrated in Figure 1, prior memory methods have focused on memory management, improving reuse through 
+
+> ∗
+
+These authors contributed equally. 
+
+> †
+
+Corresponding author. 
+
+Figure 1: Three paradigms for generative memory: prior methods focus on memory management or sample-level feed-back, while ours introduces dimension-adaptive structure and content-level credit assignment from verifiable outcomes. storage, retrieval, and updating mechanisms. By address-ing how to remember, they help models recall historical information during long-term interactions. However, these mechanisms are designed for memory maintenance and ac-cess. They rarely decide which content should be retained and offer limited support for aligning memory content with downstream task utility. Recent studies optimize memory generation with down-stream feedback-task performance, self-supervised objec-tives, or personalized rewards-coupling memory with down-stream objectives such as recommendation, generation, and decision-making. However, their supervision is typically ag-gregated at the sample or output level, resulting in coarse credit assignment that obscures how individual memory components contribute to task outcomes. This gap gives rise to two core challenges for learning what to remember. First , existing methods typically generate memory as a single unstructured text block and optimize it only as a whole, which prevents independent adjustment of different content components and restricts exploration over memory structure and expression. Second , downstream re-wards are rarely converted into verifiable, fine-grained at-tribution signals that reveal how memory structure, specific arXiv:2612.21862v1 [cs.AI] 14 Dec 2026 content, and memory usage each contribute to performance gains-attribution that is essential for reliably learning what is worth remembering and for improving generalization. To address these issues, we propose a generative mem-ory alignment method based on verifiable downstream re-wards, i.e., reward signals computed directly from measur-able downstream task outcomes rather than learned prefer-ence proxies. The method learns what should be remem-bered through a dimension-adaptive memory structure and fine-grained credit assignment. It organizes memory into a dimension-adaptive structured representation and dynami-cally selects and expands dimensions from a candidate di-mension pool, increasing sampling diversity during training and enabling dimension-wise evaluation and optimization. Two complementary reward signals and a content-level credit assignment mechanism convert downstream task utility into fine-grained supervision that assigns gains to specific mem-ory content and dimensional configurations. The contributions of this paper are summarized as follows: 
+
+• We introduce a dimension-adaptive generative memory representation that dynamically selects and expands se-mantic dimensions from a candidate pool, improving sampling diversity and enabling component-wise eval-uation and optimization. 
+
+• We propose a fine-grained reward attribution framework that integrates a verifiable downstream task reward, an auxiliary dimension setting reward, and content-level credit assignment into fine-grained training supervision. 
+
+• The memory produced by our method transfers beyond the tasks it is trained on, achieving state-of-the-art perfor-mance on most in-training downstream scenarios and a 3.3% online lift in an unseen industrial advertiser acqui-sition copywriting scenario. 
+
+# Related Work 
+
+Memory Management Methods 
+
+Memory management methods primarily focus on memory construction, retrieval, and organization to enable long-term information reuse. For memory construction and retrieval, Generative Agents (Park et al. 2023) organizes observations into importance-weighted memory streams with reflection. MemoryBank (Zhong et al. 2024) maintains user memory banks with update and forgetting mechanisms for personal-ized dialogues. Hello Again (Li et al. 2025) embeds cross-session memories into personalized agents for interaction continuity. LongMemEval (Wu et al. 2025) further provides evaluation tasks to assess memory localization and utiliza-tion across multi-session histories. Other works improve retrieval efficiency and organiza-tional structure. MemGuide (Du et al. 2026) addresses task-aware memory selection to reduce irrelevant history inter-ference. LightMem (Fang et al. 2026) employs small mod-els for lightweight retrieval and consolidation. A-MEM (Xu et al. 2025) builds associative memory structures through LLM-generated links that evolve with interactions. On struc-tured memory representations, MemInsight (Salama et al. 2025) autonomously extracts key-value attributes. PAMU (Sun, Zhang, and Zeng 2026) maintains preference memories over predefined dimensions using sliding-window statistics. These methods advance memory management yet pri-marily target retrieval, updating, and efficiency. Even when structured representations are adopted, the dimensions are typically fixed or heuristically defined rather than learned from task feedback, and none offers a mechanism to attribute downstream performance gains to specific memory content. 
+
+Downstream-Feedback Memory Optimization 
+
+A second line of work optimizes memory or profile gen-eration using downstream feedback, including task perfor-mance, self-supervised objectives, and task-specific rewards. For agent experience accumulation, Reflexion (Shinn et al. 2023) forms reflective memories through language feedback. ExpeL (Zhao et al. 2024) extracts reusable rules from his-torical tasks. Agent Workflow Memory (Wang et al. 2025b) learns reusable task workflows. Fine-Mem (Ma et al. 2026) applies fine-grained feedback to improve long-range memory writing, retrieval, and updating. For personalized memory optimization, LettinGo (Wang et al. 2025a) generates inter-pretable user profiles for recommendation. BUMP (Ju et al. 2026) learns user profiles through self-supervised objectives. BLUE (Tan et al. 2026) aligns text profiles with user em-beddings via recommendation objectives. TagPR (Jin et al. 2026) combines supervised fine-tuning with multi-stage rein-forcement learning for personalized reasoning. Value-Driven MAG (Tan 2026) constrains memory selection and genera-tion by task value. P-GenRM (Zhang et al. 2026a) provides user-specific generative preference supervision signals. Although these methods couple memory with downstream objectives, their supervision signals largely remain at the sample or output level. This makes it difficult to attribute performance gains to specific memory content or structural configurations. Some methods align the reasoning process without addressing what content should be stored. Others leverage output-level rewards but cannot localize the mem-ory fragments driving the gains. In contrast, we directly align generative memory with verifiable downstream rewards over a dimension-adaptive structure, and convert downstream util-ity into fine-grained content-level credit assignment. 
+
+# Method 
+
+Problem Formulation 
+
+Personalized memory generation aims to extract memory content from user context that supports inference across mul-tiple downstream tasks. Given a personalized context C and a downstream task set T = {τ1, τ 2, . . . , τ L}, a generative model Gθ produces a task-conditioned candidate memory 
+
+Mi = Gθ (C, τ l) for each instance associated with a task 
+
+τl ∈ T , and the memory is evaluated through observable task utility R(Mi, τ l). The resulting task utilities serve as veri-fiable feedback to learn a memory generator that adapts its content to each task instance. We propose a generative mem-ory alignment method via downstream verifiable rewards, which learns what to remember through dimension-adaptive structured memory and fine-grained attribution. Figure 2: Overview of the proposed method, comprising two components. The first is Dimension-Adaptive Structured Memory, where a memory generator produces task-conditioned memory over semantic dimensions selected from a candidate pool and adaptively expanded with input evidence. The second is Fine-Grained Verifiable Reward Attribution, which derives training supervision from a verifiable task reward, an auxiliary dimension setting reward, and content-level credit assignment signals. 
+
+Overview 
+
+As shown in Figure 2, the proposed method consists of two parts. The first part proposes dimension-adaptive struc-tured memory, where a memory generator produces task-conditioned structured memories through selectable and ex-pandable semantic dimensions. The second part proposes fine-grained verifiable reward attribution, transforming task utility, dimension setting rationality, and content-level credit into training signals. The former provides attributable struc-tural units, while the latter optimizes dimension selection, dimension extension, and credited dimension content. 
+
+Dimension-Adaptive Structured Memory 
+
+To address the challenge of independently evaluating and op-timizing overall text memory, this paper proposes dimension-adaptive structured memory, using semantic dimensions as the basic unit for memory generation. This design defines the structure space using a domain-generic candidate dimension pool and allows the model to supplement a small number of extended dimensions based on input evidence, thus balancing structural controllability and diverse representation. Specifically, the system pre-constructs a candidate dimen-sion pool D = {d1, d 2, . . . , d N } by an LLM summarizing domain-generic priors from training data. Each dimension corresponds to a memory perspective with stable meaning in the current domain, such as user preferences, behavioral patterns, interaction intentions, scene constraints, and task evidence. Given a personalized context C and a downstream task τl, the model selects a set of basic dimensions from 
+
+D and generates a small number of adaptive extended di-mensions supported by input evidence, together forming the dimension set Si(C, τ l) of the i-th candidate memory, whose size is bounded by a preset maximum K ≤ Kmax . The final memory is a set of dimension-content pairs: 
+
+Mi = {(dk, c k)}Kk=1 , (1) where dk represents the base dimension or adaptive extended dimension, and ck represents the corresponding content gen-erated by the generative model conditioned on C, τl, and dk,ensuring that each piece of content is confined to a single dimension. The candidate dimension pool provides domain priors to constrain the structure space, while the extended dimensions are only used to supplement individualized in-formation not covered by the candidate pool. This structure brings two direct benefits. First , each di-mension corresponds to an independent content unit that can be evaluated, attributed, and optimized individually without altering the remaining dimensions. Second , variable dimen-sion setting improves the diversity of rollout sampling in Group Relative Policy Optimization (GRPO) (Shao et al. 2024) training, allowing the model to explore different com-binations of base and extended dimensions across samples, thereby increasing the scope of what to remember. Fine-Grained Verifiable Reward Attribution 
+
+To address the difficulty of pinpointing specific memory contributions in downstream task rewards, we propose fine-grained verifiable reward attribution, which progressively narrows overall feedback to the dimension-level content used by downstream inference. This mechanism comprises three complementary signals: a verifiable downstream task reward from observable outcomes, an auxiliary dimension setting reward evaluating selected dimensions, and a content-level credit assignment signal. The first two constitute sample-level training rewards. The third forms a progressive attribu-tion chain from task results to dimension structure to content, without producing an independent reward score. 
+
+Downstream Task Reward. The downstream task reward measures the overall contribution of a task-conditioned struc-tured memory to the final task performance. Given a gener-ated memory Mi and a downstream task τl, we compute the downstream task reward through the task utility function: 
+
+rtask ,i = R(Mi, τ l). (2) This reward comes directly from the observable task re-sults, making it the verifiable signal that anchors memory generation to downstream utility optimization. It provides sample-level performance signals but cannot independently explain which dimensions or content contribute. Therefore, it is necessary to further introduce attribution signals at the structural and dependency levels. 
+
+Dimension Setting Reward. The dimension setting re-ward is used to evaluate whether the dimensions selected and expanded by the model are suitable for the current input and downstream tasks. An LLM evaluator is introduced to assess the dimension set (Zheng et al. 2023), addressing the risk that candidate dimension selection may be too narrow or that expanded dimensions may deviate from the task. Given the context C, the task τl, and the dimension set Si(C, τ l)
+
+of the i-th candidate memory, the evaluator scores the di-mension set based on task relevance, evidence coverage, and dimension non-redundancy: 
+
+rdim ,i = Jdim (C, τ l, Si(C, τ l)) , (3) where Jdim represents the dimension setting evaluation func-tion. This reward does not evaluate the dimension content it-self, but evaluates whether the model has chosen an appropri-ate analytical perspective. Through this signal, the model can learn which dimensions different data should generate mem-ories from, and generate extended dimensions that match the input features when necessary. This signal comes from LLM evaluation rather than observable task outcomes, serving as an auxiliary rather than verifiable reward. 
+
+Content-Level Credit Assignment. To identify the mem-ory content underlying downstream task feedback, we pro-pose a content-level credit assignment mechanism that uses a dimension-level validity indicator qi(dk) ∈ { 0, 1} to deter-mine whether dimension dk makes a positive marginal contri-bution. Two complementary approaches obtain this determi-nation. Dependency-declaration credit assignment requires the downstream model to report the memory dimensions it depends on when producing the task result. qi(dk) = 1 only when the corresponding content leaves traceable evidence in the output. Dimension-counterfactual credit assignment fur-ther validates utility via leave-one-out: for dimension dk, we construct Mi \ dk by removing its associated content from 
+
+Mi and compute the marginal utility loss: 
+
+∆i(dk) = R(Mi, τ l) − R(Mi \ dk, τ l). (4) When ∆i(dk) > 0, or when removing dk leaves the mem-ory empty, we set qi(dk) = 1. When the number of memory dimensions is large, this leave-one-out evaluation can be approximated by grouping dimensions into subsets 
+
+Sp ⊆ S i(C, τ l) to reduce downstream evaluation cost: 
+
+∆i(Sp) = R(Mi, τ l) − R(Mi \ Sp, τ l). (5) When ∆i(Sp) > 0, dimensions in Sp receive group-level credit. Either approach yields the effective dimension set 
+
+Ui = {dk | qi(dk) = 1 }, with declaration flagging relied-upon dimensions and counterfactual flagging positively con-tributing ones. Credit assignment yields no independent re-ward score. Instead, it attributes downstream feedback to specific dimension-content pairs via a base attribution mask: 
+
+˜mi,t = 1[xi,t ∈ Tok( Si)∨∃ dk ∈ U i, x i,t ∈ Tok( ck)] , (6) where xi,t denotes the t-th token of candidate memory Mi,
+
+Tok( Si) denotes the tokens of the base and extended dimen-sions, and Tok( ck) denotes the content tokens under dimen-sion dk. The direction rule is channel-dependent. Let fi = 1 
+
+when counterfactual credit is used and Ai < 0, with Ai the group-normalized advantage defined in the optimization ob-jective below, and fi = 0 otherwise, so declaration keeps the base mask for both advantage signs while counterfac-tual inverts it on below-mean samples to protect contributing content. The direction-adaptive credit mask is 
+
+mi,t = ˜ mi,t + fi(︁ 1 − 2 ˜ mi,t )︁ . (7) Declaration credit reinforces relied-upon tokens on above-mean samples and penalizes them on below-mean sam-ples. Counterfactual credit reinforces contributing tokens on above-mean samples and excludes selection and contributing tokens from below-mean losses, penalizing non-contributing tokens. 
+
+Optimization Objective 
+
+Downstream task rewards and dimension setting rewards constitute the sample-level comprehensive reward. We sam-ple candidate structured memories {Mi}Gi=1 for the same context and define the comprehensive reward as: 
+
+ri = w1rtask ,i + w2rdim ,i . (8) The reward ri is then normalized within the candidate mem-ory set to obtain an advantage estimate Ai. The generative model is updated with clipping and KL regularization under the direction-adaptive credit mask: 
+
+L = −E[︂ 
+
+> G
+
+∑︂ 
+
+> i=1
+
+∑︂ t
+
+mi,t 
+
+Gn i(︁ min( ρi,t Ai, ˆρi,t Ai) − βD i,t )︁]︂ , (9) where ni =∑︁ t mi,t denotes the number of active to-kens under the direction-adaptive mask, ρi,t is the impor-tance ratio between the current and old policies, ˆρi,t =
+
+clip (ρi,t , 1 − ϵ, 1 + ϵ) is the clipped importance ratio, Di,t 
+
+is the KL divergence to the reference policy πref , and β is the KL coefficient. The mask is normalized by ni to prevent long sequences from dominating optimization. Experiments 
+
+Experimental Setup 
+
+Datasets. We evaluated the proposed method on three benchmarks spanning recommendation, budget prediction, and dialogue memory: Amazon Reviews (Hou et al. 2026), Budget, and PersonaMem (Jiang et al. 2025a). Amazon Re-views covers Books, Clothing, and Electronics to assess whether generated user memory improves item ranking. Per-sonaMem evaluates dialogue memory on PersonaMem-v1, while the memory generator is trained on the official training split of PersonaMem-v2 (Jiang et al. 2025b), whose per-sonas are disjoint from the evaluation benchmark. Budget is a dataset we constructed for merchant budget change predic-tion, generating memory from numerical merchant features for forecasting, with 500 training and 1,000 test samples av-eraging 362 fields and 6,362 characters. To further examine generalization, we transferred the model trained solely on PersonaMem to HaluMem (Chen et al. 2025) and LoCoMo (Maharana et al. 2024) without any target-benchmark fine-tuning. HaluMem evaluates hal-lucination robustness in extraction and QA, and LoCoMo evaluates open-domain long-conversation QA. 
+
+Baselines. We compared two categories of baselines: memory content optimization and memory management. Memory content optimization baselines address what to re-member most directly. BLUE (Tan et al. 2026) optimizes user profiles via representation alignment, BUMP (Ju et al. 2026) optimizes dynamic profiles with downstream feedback, and LettinGo (Wang et al. 2025a) optimizes user profiles for rec-ommendation with a DPO preference learning objective. Memory management baselines maintain user informa-tion by extracting, retrieving, updating, and selecting mem-ories. A-MEM (Xu et al. 2025) organizes user memories for retrieval, Mem0 (Chhikara et al. 2025) maintains user memory with task-conditioned retrieval, LightMem (Fang et al. 2026) reduces long-history processing cost through lightweight memory selection, and DeltaMem (Zhang et al. 2026b) uses reinforcement learning to optimize memory ex-traction, update, and utilization. 
+
+Implementation Details. The proposed method was im-plemented using Qwen3-4B (Qwen Team 2025) and Qwen3.6-35B-A3B (Qwen Team 2026), and trained with the ROLL framework on 16 GPUs. Both rewards are normalized to [0,1] before weighting, with the judge score rescaled by score/10. The task reward is NDCG@10 on Amazon and binary correctness on Budget and dialogue tasks. In GRPO training, 8 rollout samples were used per prompt. For mem-ory generation, the maximum number of dimensions was 9, including up to 2 extended dimensions. Credit assignment used dependency-declaration for LLM downstream models and dimension-counterfactual otherwise. On Amazon Re-views the model was trained on Clothing and evaluated on all three domains. PersonaMem inputs used query-aware his-tory selection, while over-length LoCoMo and HaluMem histories were chunked and merged. In generalization ex-periments, the dimension pool was constructed solely from training data without access to target-domain samples. All compared methods were evaluated under identical data splits, input contexts, and evaluation protocols. Ama-zon Reviews uses recommendation ranking metrics. Budget uses six-class accuracy and weighted F1. PersonaMem re-ports overall accuracy and seven subtask scores (Table 2). HaluMem uses extraction and question answering accuracy. LoCoMo uses BLEU-1, F1, and LLM-as-Judge scores (Ma-harana et al. 2024; Zheng et al. 2023). 
+
+Main Results 
+
+As shown in Table 1, we compared the proposed method with BLUE, BUMP, and LettinGo on two downstream tasks: rec-ommendation and budget prediction. The results demonstrate that the proposed method achieves substantial improvements on the Budget task and attains the best or tied-best perfor-mance across all three domains of Amazon Reviews. Compared to BLUE, BUMP, and LettinGo, the proposed method more accurately maps downstream feedback to spe-cific memory content through adaptive dimension design and fine-grained attribution, thereby retaining information more effectively for task-relevant decision-making. On the Budget task, six-class accuracy improves from 19.30 to 24.80 and F1 from 17.64 to 19.62, indicating that the method can more ef-fectively identify key factors associated with budget changes under class-imbalanced conditions. For instance, on Cloth-ing of Amazon Reviews, NDCG@10/Recall@10 increases from 0.146/0.273 to 0.168/0.296, suggesting that the gen-erated memories preserve user preferences more accurately and consistently improve ranking quality and recall. As shown in Table 2, we compared the proposed method with multiple memory management baselines on Person-aMem. The evaluation covers preference recommendation, reasoning recall, new ideas, preference evolution, user fact recall, new-scenario generalization, and factual detail re-call. In the table, Ours denotes the 4B-parameter version and Ours+ denotes the 35B-parameter version. Experimen-tal results show that the proposed method achieves an overall accuracy of 63.67 at the 4B scale, surpassing the strongest baseline DeltaMem-RL (60.10). At the 35B scale, this metric further rises to 70.97, demonstrating performance gains. The sub-task results in Table 2 show that Ours outperforms all baselines on four of seven subtasks, and Ours+ on six of seven. Notable improvements at 4B are observed on Recall-Reason, Recall-User, Pref-Evol, and Gen-New, suggesting consistent gains across fact retrieval, preference evolution, and new-scenario generalization. This indicates that fine-grained attribution combined with downstream-feedback-driven memory optimization can more effectively filter and retain memory content useful for the task. On the New-Ideas task, the relatively lower performance may be attributed to the fact that this task relies more on divergent association of weakly related information, whereas the proposed method tends to preserve verifiable and attributable content, which to some extent limits the creative benefits brought by long-tail information. 
+
+Ablation Study 
+
+To analyze the contribution of each module, we ablated Budget and Amazon Clothing by removing the downstream Budget Amazon Reviews Method Accuracy F1 C-N@10 C-R@10 B-N@10 B-R@10 E-N@10 E-R@10 BLUE 18.30 17.43 0.143 0.266 0.291 0.466 0.130 0.250 BUMP 18.60 17.64 0.140 0.264 0.274 0.469 0.135 0.263 LettinGo 19.30 16.20 0.146 0.273 0.258 0.443 0.129 0.251 Ours 24.80 19.62 0.168 0.296 0.291 0.488 0.147 0.278         
+
+> Improve +28.5% +11.2% +15.1% +8.4% +0.0% +4.1% +8.9% +5.7%
+
+Table 1: Comparison results of the proposed method against baselines on core downstream tasks, covering Budget and Amazon Reviews across three domains. C, B, E denote Clothing, Books, and Electronics respectively. The best result in each column is bolded and the second-best is underlined. Improve denotes the relative gain of Ours over the strongest baseline.                                                                 
+
+> Method Overall Pref-Rec Recall-Reason New-Ideas Pref-Evol Recall-User Gen-New Recall-Facts A-MEM 34.80 40.00 36.36 26.88 35.25 35.66 38.60 29.41 Mem0 43.12 46.67 77.10 19.35 45.32 36.95 28.65 41.18 LightMem 44.82 37.58 82.15 14.70 50.36 48.58 14.62 43.14 DeltaMem 55.52 64.24 82.83 20.43 50.84 57.36 59.65 70.59 DeltaMem-RL 60.10 69.70 82.49 34.77 56.35 57.11 64.91 74.51 Ours 63.67 65.45 87.88 10.75 69.06 65.12 87.72 70.59 Ours+ 70.97 76.36 89.90 16.13 75.54 80.62 87.72 76.47
+
+Table 2: Comparison results of the proposed method against memory management baselines on PersonaMem. The table reports overall accuracy and seven dialogue memory subtasks. The best result in each column is bolded and the second-best is underlined.                          
+
+> Budget Clothing Method Accuracy F1 N@10 R@10 w/o Task Rwd. 20.30 17.10 0.158 0.276 w/o Credit 22.00 19.25 0.163 0.286 w/o Dim Rwd. 22.70 17.35 0.159 0.282 w/o Ext. Dims 24.10 18.30 0.165 0.297
+> Full Method 24.80 19.62 0.168 0.296
+
+Table 3: Ablation results on Budget prediction and Amazon Clothing recommendation. Each variant is independently re-trained without one component. task reward, fine-grained credit assignment, dimension set-ting reward, and adaptive extended dimensions. As shown in Table 3, removing the task reward causes the largest per-formance drop on both datasets, indicating that verifiable task utility is the core signal for aligning memory content with downstream objectives. Removing fine-grained credit assignment or the dimension setting reward leads to moderate degradation, suggesting that dimension-level attribution and structural supervision jointly help identify task-relevant con-tent. Retraining without extended dimensions lowers Bud-get accuracy only from 24.80 to 24.10 and slightly improves Clothing R@10 from 0.296 to 0.297, suggesting that the base dimensions compensate once the model is retrained. Remov-ing extended dimensions only at inference, on a model trained with two extended dimensions, instead drops accuracy to 21.20 (Figure 4(b)), because the input-specific information learned in extended dimensions can no longer be expressed. The two settings therefore measure different effects. 10 12 14 16 18 20 22 24 26 Score (%) 15.10 14.82   
+
+> Raw Numeric
+> 17.60 16.96
+> Free Text
+> 18.80 18.07
+> Adaptive Dims
+> 24.80 19.62
+> Ours
+> Untrained variants Trained 6-Class Accuracy F1
+
+Figure 3: Effect of structured memory modeling and down-stream reward training on Budget prediction. Figure 3 further verifies the role of structured memory modeling and downstream reward training. Converting raw numerical features into free text improves accuracy and F1 from 15.10/14.82 to 17.60/16.96, indicating that textual rep-resentations provide additional semantic information. Intro-ducing the adaptive dimension structure further raises the metrics to 18.80/18.07, suggesting that structured memory enables more consistent task-relevant representations. Af-ter downstream verifiable reward training, accuracy and F1 reach 24.80/19.62, the largest accuracy increment across the three stages, showing that gains mainly come from combin-ing structured memory with task-driven learning. Method BLEU-1 F1 LLM-as-Judge A-MEM 8.81 9.22 18.85 Mem0 18.19 23.34 40.62 LightMem 19.38 24.77 44.79 DeltaMem 19.81 25.52 47.92 DeltaMem-RL 19.97 26.46 51.04 Ours 28.64 28.57 40.55 Ours+ 40.09 38.52 52.68 
+
+Table 4: Generalization evaluation on LoCoMo open-domain question answering. The table reports BLEU-1, F1, and LLM-as-Judge scores. The best result in each column is bolded and the second-best is underlined.                 
+
+> Method Memory Extraction QA A-MEM 61.19 61.32 Mem0 57.31 53.02 LightMem 70.80 58.38 DeltaMem 65.06 60.14 DeltaMem-RL 79.57 65.62 Ours 79.79 65.42 Ours+ 78.07 69.71
+
+Table 5: Generalization evaluation on HaluMem. The table reports memory extraction accuracy and question answering accuracy. The best result in each column is bolded and the second-best is underlined. 
+
+Generalization and Transfer Evaluation 
+
+To verify the cross-benchmark transferability of the learned memory generation policy, we evaluated the model trained solely on PersonaMem on two unseen memory benchmarks. LoCoMo focuses on open-domain question answering over long conversations, while HaluMem targets hallucination-robust memory extraction and question answering. No train-ing samples from the target benchmarks are used for parame-ter updates or dimension pool construction during evaluation. As shown in Tables 4 and 5, at 4B the method leads on BLEU-1, F1, and HaluMem extraction, and at 35B it additionally leads LLM-as-Judge and HaluMem QA. The LoCoMo results demonstrate transferability in long-conversation question answering. At the 4B scale, the pro-posed method achieves 28.64 BLEU-1 and 28.57 F1, surpass-ing all baselines except Ours+. At the 35B scale, it reaches 40.09 BLEU-1 and 38.52 F1, surpassing DeltaMem-RL by 20.12 and 12.06 points, with the highest LLM-as-Judge score of 52.68 versus 51.04, indicating that downstream-verifiable reward optimization preserves evidence useful for retrieval and generation after long-context compression. On HaluMem, Ours achieves 79.79 in memory extraction, com-parable to DeltaMem-RL at 79.57, while Ours+ reaches 69.71 in QA, improving over DeltaMem-RL by 4.09 points. Both benchmarks confirm transferability in long-range evi-dence preservation and factual memory utilization. Additionally, we evaluated the memory generated by the trained model in an unseen industrial advertiser acquisition 18 20 22 24 26 Accuracy (%) 19.50 221.70 424.80 824.60 16  
+
+> Rollout Samples
+> 18 20 22 24 26 Accuracy (%) 21.20 023.70 124.80 223.10 3
+> Extended Dimensions
+> (a) Rollout samples per prompt. (b) Extended dimensions.
+
+Figure 4: Parameter sensitivity on Budget prediction. (a) varies the GRPO rollout sample size. (b) varies the number of extended dimensions used at inference on a single model trained with the default two. copywriting scenario. The online experiment ran for 14 days with a 50/50 A/B split by merchant ID, comprising 740K merchants per group. The control group produces promo-tional messages from raw merchant facts, while the treat-ment group augments the same facts with the generated merchant memory. Both groups use the same copywriting model, prompts, and sending rules, so the only difference is the memory context. Using the generated memory achieves a 3.3% relative improvement in copy click-through rate, with a 95% CI: [1.26%, 5.42%], showing that the learned adaptive dimension-attribution memory generalizes beyond standard evaluation tasks to real open-ended content generation. 
+
+Parameter Sensitivity Analysis 
+
+To assess key hyperparameter effects, we analyzed how roll-out sample size and extended dimension count affect six-class accuracy on Budget. As shown in Figure 4, too few rollout samples cause a clear performance drop, indicating that GRPO struggles to estimate stable advantages with small candidate groups. Performance saturates at rollout size 8, suggesting limited marginal gains from further sampling. For extended dimensions, removing them substantially reduces accuracy, while a small number improves performance by capturing input-specific information beyond the preset pool. However, too many weaken structural constraints and intro-duce redundancy. Overall, moderate rollout size and few ex-tended dimensions balance training stability, structural con-straint, and exploration. 
+
+# Conclusion 
+
+This paper addresses the problem of what to remember 
+
+in generative memory and proposes a memory alignment method based on downstream verifiable rewards. The method converts task utility into fine-grained training signals through a dimension-adaptive representation and fine-grained reward attribution to optimize generated memory. Experiments show that the proposed method achieves the best performance in most public benchmark settings and improves click-through rate by 3.3% in an unseen large-scale online copywriting scenario, showing strong generalization. Future work will extend the alignment framework to novelty-oriented gen-eration tasks, where memory stimulates new ideas beyond preserving existing preferences. Acknowledgments 
+
+This work was supported by Alibaba Group through Alibaba Research Intern Program. 
+
+# References 
+
+Chen, D.; Niu, S.; Li, K.; Liu, P.; Zheng, X.; Tang, B.; Li, X.; Xiong, F.; and Li, Z. 2025. HaluMem: Evaluating Hallu-cinations in Memory Systems of Agents. arXiv:2511.03506. Chhikara, P.; Khant, D.; Aryan, S.; Singh, T.; and Yadav, D. 2025. Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory. arXiv:2504.19413. Du, Y.; Wang, B.; He, Y.; Liang, B.; Wang, B.; Li, Z.; Gui, L.; Pan, J. Z.; Xu, R.; and Wong, K.-F. 2026. MemGuide: Intent-Driven Memory Selection for Goal-Oriented Multi-Session LLM Agents. In Proceedings of the AAAI Conference on Artificial Intelligence , volume 40, 30584–30592. Fang, J.; Deng, X.; Xu, H.; Jiang, Z.; Tang, Y.; Xu, Z.; Deng, S.; Yao, Y.; Wang, M.; Qiao, S.; Chen, H.; and Zhang, N. 2026. LightMem: Lightweight and Efficient Memory-Augmented Generation. In Proceedings of the International Conference on Learning Representations (ICLR) .Hou, Y.; Li, J.; Fu, X.; He, Z.; Yan, A.; Chen, X.; and McAuley, J. 2026. Bridging Language and Items for Re-trieval and Recommendation: Benchmarking LLMs as Se-mantic Encoders. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 3251–3265. Jiang, B.; Hao, Z.; Cho, Y.-M.; Li, B.; Yuan, Y.; Chen, S.; Ungar, L.; Taylor, C. J.; and Roth, D. 2025a. Know Me, Respond to Me: Benchmarking LLMs for Dynamic User Profiling and Personalized Responses at Scale. In Proceed-ings of the Conference on Language Modeling (COLM) .ArXiv:2504.14225. Jiang, B.; Yuan, Y.; Shen, M.; Hao, Z.; Xu, Z.; Chen, Z.; Liu, Z.; Vijjini, A. R.; He, J.; Yu, H.; Poovendran, R.; Wor-nell, G.; Ungar, L.; Roth, D.; Chen, S.; and Taylor, C. J. 2025b. PersonaMem-v2: Towards Personalized Intelligence via Learning Implicit User Personas and Agentic Memory. arXiv:2512.06688. Jin, S.; Zhang, J.; Lyu, R.; Liu, Y.; Zhang, X.; Zhang, Y.; Jiang, F.; Yin, G.; Lin, W.; and Yan, R. 2026. TagPR: Tag-Guided Process Supervision for Personalization Reasoning in Large Language Models. In Proceedings of the 2026 Confer-ence on Empirical Methods in Natural Language Processing (EMNLP) , 38104–38127. Ju, C. M.; Qiu, Y.; Zhao, T.; and Shah, N. 2026. Self-supervised User Profile Generation for Personalization. arXiv:2606.05336. Li, H.; Yang, C.; Zhang, A.; Deng, Y.; Wang, X.; and Chua, T.-S. 2025. Hello Again! LLM-powered Personalized Agent for Long-term Dialogue. In Proceedings of the 2025 Confer-ence of the Nations of the Americas Chapter of the Associa-tion for Computational Linguistics (NAACL) , 5259–5276. Ma, W.; Feng, X.; Huang, L.; Feng, X.; Ma, Z.; Xu, J.; Gao, J.; Hao, J.; He, R.; and Qin, B. 2026. Fine-Mem: Fine-Grained Feedback Alignment for Long-Horizon Memory Manage-ment. In Proceedings of the Association for Computational Linguistics (ACL) , 19666–19684. Maharana, A.; Lee, D.-H.; Tulyakov, S.; Bansal, M.; Barbieri, F.; and Fang, Y. 2024. Evaluating Very Long-Term Conver-sational Memory of LLM Agents. In Proceedings of the 62nd Annual Meeting of the Association for Computational Lin-guistics (Volume 1: Long Papers) , 13851–13870. Bangkok, Thailand: Association for Computational Linguistics. Park, J. S.; O’Brien, J. C.; Cai, C. J.; Morris, M. R.; Liang, P.; and Bernstein, M. S. 2023. Generative Agents: Interactive Simulacra of Human Behavior. In Proceedings of the 36th Annual ACM Symposium on User Interface Software and Technology (UIST) , 2:1–2:22. Qwen Team. 2025. Qwen3 Technical Report. arXiv:2505.09388. Qwen Team. 2026. Qwen3.6-35B-A3B: Agentic Coding Power, Now Open to All. https://qwen.ai/blog?id=qwen3.6-35b-a3b. Salama, R.; Cai, J.; Yuan, M.; Currey, A.; Sunkara, M.; Zhang, Y.; and Benajiba, Y. 2025. MemInsight: Autonomous Memory Augmentation for LLM Agents. In Proceedings of the 2025 Conference on Empirical Methods in Natural Lan-guage Processing (EMNLP) , 33124–33140. Shao, Z.; Wang, P.; Zhu, Q.; Xu, R.; Song, J.; Bi, X.; Zhang, H.; Zhang, M.; Li, Y. K.; Wu, Y.; and Guo, D. 2024. DeepSeekMath: Pushing the Limits of Mathematical Rea-soning in Open Language Models. arXiv:2402.03300. Shinn, N.; Cassano, F.; Berman, E.; Gopinath, A.; Narasimhan, K.; and Yao, S. 2023. Reflexion: Language Agents with Verbal Reinforcement Learning. In Advances in Neural Information Processing Systems (NeurIPS) .Sun, H.; Zhang, Z.; and Zeng, S. 2026. Preference-Aware Memory Update for Long-Term LLM Agents. In Findings of the Association for Computational Linguistics (ACL) , 783– 793. Tan, C. H.-M. 2026. Value-Driven Memory-Augmented Generation for Agentic LLMs: Towards Structured and Adaptive Knowledge Utilization. In Proceedings of the AAAI Conference on Artificial Intelligence , volume 40, 41088– 41089. Tan, Z.; Yan, J.; Hsu, I.-H.; Han, R.; Wang, Z.; Le, L.; Song, Y.; Chen, Y.; Palangi, H.; Lee, G.; Iyer, A. R.; Chen, T.; Liu, H.; Lee, C.-Y.; and Pfister, T. 2025. In Prospect and Retrospect: Reflective Memory Management for Long-term Personalized Dialogue Agents. In Proceedings of the 63rd Annual Meeting of the Association for Computational Lin-guistics (Volume 1: Long Papers) , 8416–8439. Tan, Z.; Zhai, X.; Zhu, Y.; Jiang, M.; and Hammad, M. 2026. Bridging Textual Profiles and Latent User Embeddings for Personalization. arXiv:2605.06981. Wang, L.; Zhang, D.; Yang, F.; Zhao, P.; Liu, J.; Zhan, Y.; Sun, H.; Lin, Q.; Deng, W.; Zhang, D.; Sun, F.; and Zhang, Q. 2025a. LettinGo: Explore User Profile Gener-ation for Recommendation System. In Proceedings of the ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD) , 2985–2995. Wang, Z. Z.; Mao, J.; Fried, D.; and Neubig, G. 2025b. Agent Workflow Memory. In Proceedings of the 42nd Inter-national Conference on Machine Learning (ICML) , volume 267, 63897–63911. PMLR. Wu, D.; Wang, H.; Yu, W.; Zhang, Y.; Chang, K.-W.; and Yu, D. 2025. LongMemEval: Benchmarking Chat Assis-tants on Long-Term Interactive Memory. In Proceedings of the International Conference on Learning Representations (ICLR) .Xu, W.; Liang, Z.; Mei, K.; Gao, H.; Tan, J.; and Zhang, Y. 2025. A-MEM: Agentic Memory for LLM Agents. In Ad-vances in Neural Information Processing Systems (NeurIPS) .Zhang, P.; Lin, T.-E.; Wu, Y.; Chen, J.; Wang, Z.; Yang, H.; Xu, Z.; Huang, F.; Zhang, K.; and Li, Y. 2026a. P-GenRM: Personalized Generative Reward Model with Test-time User-based Scaling. In Proceedings of the International Conference on Learning Representations (ICLR) .Zhang, Q.; Huang, S.; Liu, C.; Yang, S.; Zhao, J.; Wang, H.; and Xie, P. 2026b. DeltaMem: Towards Agen-tic Memory Management via Reinforcement Learning. arXiv:2604.01560. Zhao, A.; Huang, D.; Xu, Q.; Lin, M.; Liu, Y.-J.; and Huang, G. 2024. ExpeL: LLM Agents Are Experiential Learners. In Proceedings of the AAAI Conference on Artificial Intelli-gence , volume 38, 19632–19642. Zheng, L.; Chiang, W.-L.; Sheng, Y.; Zhuang, S.; Wu, Z.; Zhuang, Y.; Lin, Z.; Li, Z.; Li, D.; Xing, E.; Zhang, H.; Gonzalez, J. E.; and Stoica, I. 2023. Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena. In Advances in Neural Information Processing Systems , volume 36, 46595– 46623. Zhong, W.; Guo, L.; Gao, Q.; Ye, H.; and Wang, Y. 2024. MemoryBank: Enhancing Large Language Models with Long-Term Memory. In Proceedings of the AAAI Confer-ence on Artificial Intelligence , volume 38, 19724–19731. A Dataset Details 
+
+A.1 Budget Task Definition and Dataset Details 
+
+Task Definition. The Budget dataset is constructed from a large-scale e-commerce advertising platform for merchant budget change prediction. Each sample consists of a struc-tured merchant factual profile and the cumulative advertising budget over the past 7 days. The task is to predict the budget change level for the next 7 days, measured by the relative rate 
+
+δ = ( Bafter − Bbefore )/B before , where Bbefore and Bafter denote cumulative budgets in the past and future 7-day windows re-spectively. The label space combines direction, increase or decrease, with magnitude, small, medium, or large, yielding six classes. 
+
+Dataset Details. Labels are derived from daily budget snapshots. Samples with no budget change within the 7-day window, accounting for approximately 94% of merchants, are excluded to focus on actual adjustments. Magnitude bins are determined by the 1/3 and 2/3 quantiles of the relative change distribution, computed separately per direction: 7.5% and 30.6% for increases, 11.6% and 37.5% for decreases. These quantiles remain stable across three consecutive daily snapshots. The three magnitude bins are approximately bal-anced within each direction, while increases and decreases constitute roughly 36% and 64% of samples respectively, motivating Weighted F1 alongside six-class accuracy. Input features cover 19 groups of merchant facts spanning basic information, business and traffic status, advertising be-havior, and audience preferences. Each group is stored as a nested structured object, with an average of 362 fields and 6,362 characters per sample. This requires compressing heterogeneous numerical and categorical facts into decision-relevant memory representations. The dataset contains 500 training and 1,000 test sam-ples obtained via stratified sampling with a fixed random seed. Both splits preserve the original label distribution with strictly disjoint merchant sets. All input features precede the label window, ensuring no future information leakage. Dur-ing testing, all model parameters are fixed from the training phase. No hyperparameter tuning or model selection is per-formed on the test set. 
+
+A.2 Public Dataset Usage Details 
+
+Amazon Reviews. We use the Clothing, Books, and Elec-tronics domains from the Amazon Reviews 2023 dataset for recommendation ranking evaluation, strictly following the data split and evaluation protocol of BLUE (Tan et al. 2026). Specifically, we adopt the last-item-out split after 5-core fil-tering, retaining only users with 20 to 1,000 interactions, and selecting fixed subsets via deterministic hash-based sam-pling for training and testing. The memory generation policy is trained exclusively on the Clothing domain and evaluated across all three domains: Clothing, Books, and Electron-ics. No hyperparameter tuning or prompt engineering is per-formed based on test data from any domain. Each test sample consists of one ground-truth item and 99 randomly sampled negative items that the user has not interacted with. Rank-ing is performed by computing the cosine similarity between the user representation and candidate item embeddings pro-duced by a frozen embedding model, and evaluation metrics are NDCG@10 and Recall@10. 
+
+PersonaMem. We evaluate dialogue memory on the 32K-token benchmark of PersonaMem-v1, which comprises long-term multi-turn dialogue histories of 20 users and 589 ques-tions spanning seven subtask categories: preference recom-mendation, reason recall, new-scenario generalization, pref-erence evolution tracking, user fact recall, creative associa-tion, and factual detail recall. This evaluation version follows the protocol of DeltaMem (Zhang et al. 2026b) so that our results are directly comparable with its reported numbers. PersonaMem-v1 provides no official training split. We there-fore train the dialogue memory generator solely on the official training split of PersonaMem-v2, whose training personas are disjoint from its benchmark, and transfer it to PersonaMem-v1 without further training. Evaluation determines answer correctness with the same protocol and answer backend as the baselines, reporting per-subtask accuracy and weighted overall accuracy. 
+
+HaluMem. We use the Medium subset of HaluMem for cross-benchmark generalization evaluation, following the evaluation protocol of DeltaMem (Zhang et al. 2026b). This subset contains 20 users, each with approximately 69 dia-logue sessions and a total dialogue length of around 160,000 tokens, comprising 3,467 evaluation questions. These ques-tions cover six categories: basic fact recall, memory conflict detection, memory boundary judgment, generalization and application, multi-hop inference, and dynamic update, and are designed to assess hallucination robustness of memory systems. Neither the model parameters nor the dimension pool are adjusted using any information from this dataset. Evaluation metrics are Memory Extraction and QA accuracy, both computed via LLM-as-Judge on a percentage scale. 
+
+LoCoMo. We use the LoCoMo dataset for cross-benchmark generalization evaluation, following the evalua-tion protocol of DeltaMem (Zhang et al. 2026b). This dataset contains 10 long conversations with 1,986 questions in total, spanning five question types: single-hop, multi-hop, open-domain, temporal reasoning, and adversarial. To assess the generalization capability of the proposed method, we select open-domain questions as the primary evaluation target. This category does not rely on precise factual localization but in-stead examines the comprehensive understanding and gener-ation capacity of memory. Consequently, it provides stronger discriminability for generative memory methods. As with HaluMem, neither the model parameters nor the dimension pool are adjusted using any information from this dataset, and evaluation is conducted purely as a zero-shot transfer from the PersonaMem-trained policy. Evaluation metrics are BLEU-1, F1, and LLM-as-Judge score. 
+
+# B Implementation Details 
+
+B.1 Baseline Implementation Details 
+
+BLUE. BLUE uses Qwen3-4B as the memory generation model and optimizes it via GRPO with a bidirectional In-foNCE contrastive reward. The user-to-item direction pulls the user embedding closer to the positive item while push-ing it away from negatives, and the item-to-user direction separates the target item from other users. The embedding model is Qwen3-Embedding-0.6B. Training uses a sampling temperature of 1.0 with 8 rollouts per user and 128 negative items per positive. The KL coefficient is 0.01, and training runs for one epoch. At inference, the profile generation tem-perature is 0.7. For evaluation, we construct a candidate set of one ground-truth item and 99 random negatives, ranked by cosine similarity to compute NDCG@10 and Recall@10. On the Budget dataset, the embedding alignment objective is replaced with downstream budget prediction feedback while keeping the training procedure unchanged. 
+
+BUMP. BUMP uses Qwen3-4B as both the memory gen-eration model and the ranking judge, trained via GRPO with a self-supervised bidirectional ranking reward. The forward reward measures the profile’s ranking quality over held-out items, and the backward reward measures the held-out items’ retrieval quality over the profile. The judge model performs ranking. Training uses 8 rollouts per prompt and 8 in-batch negative users. Results are averaged over 2 random presenta-tion orders to mitigate position bias. An exponential length penalty is applied to profiles exceeding 300 tokens. The learn-ing rate is 1e-5, the warmup ratio is 0.05, the KL coefficient is 0.01, and training runs for 2 epochs. On the Budget dataset, the ranking judge is replaced with downstream budget pre-diction accuracy as the reward signal, with all other config-urations unchanged. 
+
+LettinGo. LettinGo uses Qwen3-4B as the memory gen-eration model, optimized via DPO preference learning. For each user, 10 candidate profiles are generated from the inter-action history at a sampling temperature of 1.0. Each can-didate is fed to the downstream task model for prediction. Profiles yielding correct predictions are labeled as preferred, and incorrect ones as rejected. All possible preferred-rejected pairs are constructed for DPO training. Training uses LoRA with rank 16, alpha 32, and dropout 0.05. On Amazon Re-views, a prediction is deemed correct when the target item ranks within the top 10. On the Budget dataset, a predic-tion is correct when the predicted six-class label matches the ground truth. 
+
+Memory Management Methods. A-MEM, Mem0, and LightMem manage user information through distinct extrac-tion, organization, and update strategies at inference time without training a memory generation model. On Person-aMem and LoCoMo, all training-free methods use GPT-4o-mini as the memory management backend and the an-swer model. On HaluMem, all methods use GPT-4o as the backend. The embedding model is Qwen3-Embedding-0.6B across all settings, with ChromaDB as the mem-ory store and top-5 retrieval per query. A-MEM con-structs structured memory notes with keywords and semantic links for each dialogue segment, dynamically updating the memory bank via embedding retrieval and memory evolu-tion. Mem0 maintains long-term user memory with task-conditioned retrieval. LightMem reduces long-history pro-cessing cost through lightweight pre-compression and selec-tion. DeltaMem jointly optimizes memory extraction, updat-ing, and utilization via reinforcement learning, using Qwen3-4B as the base model trained with GRPO for one epoch at a learning rate of 1e-6, 8 rollouts per prompt, and a sampling temperature of 1.0. DeltaMem-RL extends DeltaMem by op-timizing the memory generation policy through downstream-verifiable reward signals, retaining the same architecture and training configuration while replacing the intrinsic memory utility reward with task-specific feedback. 
+
+B.2 Proposed Method Implementation Details                
+
+> Hyperparameter Value LoRA rank / alpha / dropout 16 / 32 / 0.05 Learning rate 1e-6 Weight decay 0.01 Per-device batch size 4Gradient accumulation 4Training steps 200 Rollout samples per prompt ( G)8Sampling temperature / top-p0.7 / 0.9 Clip ratio ( ϵ) / advantage clip 0.2 / 2.0 Reward weights ( w1/w2)0.7 / 0.3 KL coefficient β0.01
+
+Table 6: Training hyperparameters of the proposed method. The memory generation model is Qwen3-4B, fine-tuned with LoRA for parameter efficiency. Training is conducted on 16 GPUs, each with 96 GB VRAM, using a cosine learn-ing rate schedule with a warmup ratio of 0.1. Taking the Amazon Reviews recommendation task as an example, at each training step the model samples 8 candidate structured memories per input prompt. Each memory consists of base dimensions selected from the candidate dimension pool and dimensions adaptively extended by the model. The candidate pool contains 8 domain-generic base dimensions such as cat-egory affinity and price sensitivity, constructed by an LLM summarizing domain-generic priors from training data. The pool is shared across all e-commerce domains and is not tailored to any specific test domain. The model may add up to 2 extended dimensions based on input evidence, and each memory contains at most 9 dimensions. The composite reward combines the downstream task reward and the dimension setting reward. On the Ama-zon task, the downstream task reward is computed by the frozen Qwen3-Embedding-0.6B model, which ranks candi-date items by cosine similarity against the generated memory and yields NDCG@10 as the reward value. On the Budget task, the six-class prediction accuracy serves as the reward value. The dimension setting reward is assessed by Qwen3.6-35B-A3B, which evaluates the selected dimension set on task relevance, evidence coverage, and non-redundancy. Both re-wards are normalized to [0 , 1] before weighting: the judge outputs an integer score from 0 to 10 rescaled by score/10, and the dialogue task reward is the binary correctness of the multiple-choice option. The two rewards are summed with weights of 0.7 and 0.3, and the result is normalized within Algorithm 1: Dimension-Adaptive Memory GRPO Training             
+
+> Require: Training data D, policy πθ, reference policy πref , task utility R, dimension evaluator Jdim , embedding model Emb (frozen)
+> Ensure: Optimized πθ
+
+1: for each training step do 
+
+2: Sample B prompts {x1, . . . , x B } from D
+
+3: for each prompt xj do 
+
+4: // Phase 1: Structured Memory Sampling 
+
+5: Sample G candidates {M1, . . . , M G} ∼ πθ (· | xj )
+
+6: Each Mi = {(dk , c k )}Kik=1 with declaration Si
+
+7: // Phase 2: Sample-Level Composite Reward 
+
+8: for each Mi do 
+
+9: rtask ,i ← R(Mi, τ l) // for Amazon, R is NDCG@10 via frozen Emb 
+
+10: rdim ,i ← Jdim (xj , Si)
+
+11: ri ← w1 · rtask ,i + w2 · rdim ,i 
+
+12: end for 
+
+13: Ai ← (ri − mean( {ri}Gi=1 )) / std( {ri}Gi=1 )
+
+14: // Ai depends only on ri, independent of Phase 3 mask 
+
+15: // Phase 3: Content-Level Credit Assignment 
+
+16: for each Mi do 
+
+17: yi ← downstream model output given Mi and τl
+
+18: Ui ← ∅ 
+
+19: if downstream model is LLM then 
+
+20: // Dependency-declaration credit assignment 
+
+21: Ui ← { dk | dk ∈ used_dimensions (yi)}
+
+22: else 
+
+23: // Dimension-counterfactual credit assignment 
+
+24: for each dk ∈ S i do 
+
+25: ∆i(dk ) ← rtask ,i − R(render( Mi \ dk ), τ l)
+
+26: if ∆i(dk ) > 0 then 
+
+27: Ui ← U i ∪ { dk }
+
+28: end if 
+
+29: if render( Mi \ dk ) = ∅ then 
+
+30: Ui ← U i ∪ { dk }
+
+31: end if 
+
+32: end for 
+
+33: end if 
+
+34: for each token position t do 
+
+35: mi,t ← 1[xi,t ∈ Tok( Si)] ∨ 1[∃ dk ∈ U i : xi,t ∈ 
+
+> Tok( ck)]
+
+36: end for 
+
+37: // direction rule: counterfactual inverts on below-mean samples 
+
+38: if counterfactual credit and Ai < 0 then 
+
+39: for each token position t do 
+
+40: mi,t ← 1 − mi,t 
+
+41: end for 
+
+42: end if 
+
+43: ni ←∑︁ t mi,t 
+
+44: end for 
+
+45: end for 
+
+46: // Phase 4: Mask-Constrained Policy Gradient Update (aggregate over all      
+
+> B×Gsamples, with 1/G normalizing per prompt group)
+
+47: L ← − E[︁∑︁ i∑︁ tmi,t G n i(︁ min( ρi,t Ai, clip( ρi,t , 1−ϵ, 1+ ϵ)Ai) −
+
+> βD KL ,i,t )︁]︁
+
+48: θ ← θ − α∇θ L
+
+49: end for 
+
+each group of 8 candidate memories to obtain the advan-tage estimate. The advantage depends only on the composite reward and is independent of the subsequent credit mask. Content-level credit assignment adopts different strategies depending on the downstream model type. For Budget pre-diction and dialogue memory tasks where the downstream model is an LLM, dependency-declaration credit assignment is used, where the downstream model reports the memory di-mensions it relied on via a structured output field. For Ama-zon Reviews where the downstream model is a frozen em-bedding model, dimension-counterfactual credit assignment is used instead. For each dimension in a candidate memory, the downstream task metric is recomputed after removing the content of that dimension, and the dimension is marked as valid if the metric drops. In addition, a dimension is also marked as valid when its removal leaves the memory empty. Since embedding encoding completes at millisecond scale, the total overhead of per-dimension evaluation is negligible. The base mask sets dimension selection declaration tokens and content tokens of valid dimensions to 1 and the remaining tokens to 0. Under declaration credit the base mask applies for both advantage signs, so selection and relied-upon content receive signed updates. Under counterfactual credit the base mask is inverted on below-mean samples, excluding selection and contributing tokens from this sample’s masked loss while negative updates target non-contributing content. Updates apply only to tokens with mask value 1 and are normalized by the number of active tokens ni. If the inverted mask leaves no active tokens, the sample contributes no gradient to this update. Here xi,t denotes the t-th token of candidate memory 
+
+Mi, and ρi,t denotes the importance ratio between the current and old policies. The direction rule differs by channel because the two credit signals carry different semantics. Declaration flags dimen-sions the downstream model relied on, a usage signal, so on below-mean samples the relied-upon content is the suspect and receives the negative update. Counterfactual flags dimen-sions whose removal reduces utility, a positive-contribution signal, so on below-mean samples that content is protected and the negative update is redirected to non-contributing con-tent as a pruning pressure. The sign of every update is set by the group-normalized advantage of the composite reward, whose downstream task term carries the larger weight. When all candidate memories within a group receive identical re-wards, the advantage is zero and the policy-gradient term of the group vanishes, which avoids injecting noise in the absence of discriminative signals. For Ours, memory is generated by the trained model, while answer production and correctness evaluation use the same backends as the training-free baselines on each bench-mark, namely GPT-4o-mini on PersonaMem and LoCoMo and GPT-4o on HaluMem, so all methods are scored by an identical evaluator. The complete single-step training pro-cedure is presented in Algorithm 1, and all hyperparameter configurations are listed in Table 6. On PersonaMem, the preceding dialogue history for a sin-gle question can exceed 26,000 tokens. We apply a query-aware history selection strategy with a 40,000-character bud-get. Histories within the budget are kept intact. Otherwise, the latest 10 turns are retained, and earlier turns are greedily selected by BM25 relevance to the current query until the character budget is exhausted. Selected turns are restored to chronological order before being fed to the memory gener-ator. The same selection procedure and parameters are used in both training and evaluation. For long-dialogue evaluation on LoCoMo and HaluMem, we adopt a chunk-then-merge strategy when the dialogue history exceeds the per-call input budget. Each chunk is processed by the memory generator to produce a local structured memory. On LoCoMo, the his-tory is split into chunks of approximately 12,000 tokens at session boundaries, and a single merge pass consolidates all chunk-level memories, with an output limit of 4,096 tokens. On HaluMem, the new dialogue of each session is split into chunks under a fixed character budget. Within each session, chunk memories are merged pairwise into a delta memory, then merged into the accumulated cross-session memory. Each merge call is limited to 6,144 output tokens. 
+
+# C Additional Comparison Experiments 
+
+C.1 Amazon Comparison Experiments 
+
+Table 7 reports results for the proposed method when re-cent interaction history is appended to profile input. With the most recent 10 interactions included, the proposed method achieves the best performance on five of six metrics, with relative changes ranging from -0.6% to +7.5% over the strongest baseline. The largest single gain is +7.5% on Clothing NDCG@10, and Electronics is the only domain where both metrics improve by more than 6%, with +6.3% NDCG@10 and +6.6% Recall@10. Books NDCG@10 is the sole exception, where 10H+BLUE marginally outperforms at 0.329 versus 0.327, yet the proposed method still outper-forms all baselines on Recall@10 by +3.1%. Compared to the profile-only setting, improvement margins mostly nar-row because recent history partially compensates for weaker memory representations in baselines. Nevertheless, the pro-posed method matches or exceeds all baselines on 11 of the 12 metric and setting combinations, the sole exception being Books NDCG@10 under the 10H setting, confirming that downstream-verifiable reward optimization yields robust benefits regardless of contextual richness. 
+
+# D Additional Ablation Analysis 
+
+D.1 Dimension Attribution Ablation 
+
+To evaluate the faithfulness of the content-level credit attri-bution mechanism, we design three controlled variants on Amazon Clothing. All variants share identical reward sig-nals and training configurations for GRPO optimization, dif-fering only in which dimension content tokens receive gra-dient updates via the credit mask. Counterfactual credit, the full method, identifies effective dimensions through leave-one-out evaluation and restricts gradient updates to their content tokens. Random credit preserves the number of ef-fective dimensions k but randomly samples k dimensions from the full set as a quantity-matched neutral baseline. Inverse credit directs gradients toward dimensions deemed non-contributing by leave-one-out evaluation, serving as a negative control. Reward computation, dimension-selection token updates, and unstructured sample handling remain identical across all three variants. As shown in Table 8, coun-terfactual credit achieves the best performance on all metrics: under the profile-only setting, NDCG@10 reaches 0.168, outperforming random credit at 0.159 and inverse credit at 0.151. The ranking remains consistent when the most re-cent 10 interactions are appended. Inverse credit performs worst across all metrics, indicating that directing gradient signals toward non-contributing content degrades generation quality and confirming that attribution is directional rather than mask-independent. These results demonstrate that the content-level credit attribution mechanism accurately iden-tifies tokens contributing to downstream task performance, and the gains of the full method stem from precise attribution rather than regularization effects of sparse masking. 
+
+D.2 Component Ablation on PersonaMem 
+
+To verify the necessity of each key module for dialogue memory, we conduct supplementary ablation experiments on the PersonaMem test set with the 35B variant, using the same variants as in Table 3. As shown in Table 9, Full Method achieves the best Overall score of 70.97. Removing the downstream task reward reduces Overall to 69.27, a drop of 1.70 that is the largest among all variants, confirming that downstream-verifiable reward remains the core alignment signal for dialogue memory. Removing fine-grained credit as-signment and dimension setting reward decreases Overall to 69.44 and 69.78 respectively, indicating that dimension-level attribution and structural constraints contribute complemen-tarily to comprehensive performance. Removing extended di-mensions yields Overall of 70.12 with the smallest drop, yet New-Ideas declines from 16.13 to 15.05, consistent with the observation in Table 3 that extended dimensions primarily supplement input-specific information and provide limited marginal gain when the candidate dimension pool already covers major preferences and facts. Some ablation variants outperform Full Method on individual subtasks. For exam-ple, w/o Dim Rwd. reaches 93.94 on Recall-Reason while Full Method achieves only 89.90. However, these local gains are accompanied by marked drops on other subtasks, and Overall remains below Full Method in all cases, demonstrat-ing that each module targets cross-subtask aggregate utility rather than extreme performance on any single subtask. These trends align with the ablation conclusions in Table 3, vali-dating the design rationale of the proposed method across different task types. 
+
+D.3 Dialogue Memory Input Construction Ablation 
+
+Across three dialogue benchmarks, PersonaMem employs a BM25 query-aware history selection strategy to align with the training procedure, while LoCoMo and HaluMem adopt a chunk-then-merge strategy for long-dialogue processing. To compare the two input construction approaches, we addi-tionally evaluate the chunk-then-merge strategy on Person-aMem. As shown in Figure 5, the BM25 strategy outperforms chunk-then-merge by 2.55 percentage points in Overall score, with particularly large gains on subtasks requiring precise retrieval of specific facts such as Pref-Rec, Recall-User, and Recall-Facts. The chunk-then-merge strategy shows an ad-vantage only on Recall-Reason, likely because preserving longer contiguous dialogue segments facilitates reasoning-chain tracing. Even with the weaker chunk-then-merge strat-egy, our method still achieves the best Overall performance Clothing Books Electronics Method NDCG@10 Recall@10 NDCG@10 Recall@10 NDCG@10 Recall@10 BLUE 0.143 0.266 0.291 0.466 0.130 0.250 BUMP 0.140 0.264 0.274 0.469 0.135 0.263 LettinGo 0.146 0.273 0.258 0.443 0.129 0.251 Ours 0.168 0.296 0.291 0.488 0.147 0.278                                     
+
+> Improve +15.1% +8.4% +0.0% +4.1% +8.9% +5.7% 10H+BLUE 0.173 0.306 0.329 0.516 0.143 0.267 10H+BUMP 0.165 0.303 0.306 0.501 0.158 0.289 10H+LettinGo 0.164 0.297 0.291 0.481 0.156 0.284 10H+Ours 0.186 0.319 0.327 0.532 0.168 0.308
+> Improve +7.5% +4.2% -0.6% +3.1% +6.3% +6.6%
+
+Table 7: Recommendation performance on Amazon Reviews across three domains, where the model is trained on Clothing and evaluated on all three domains. The upper half reports results with profile-only input, while the lower half appends the most recent 10 interactions to the profile as additional input, denoted by the 10H+ prefix. Within each half, the best result per column is bolded and the second-best is underlined independently. Improve denotes the relative improvement of the proposed method over the strongest baseline within each half. Setting Method N@10 R@10 Profile-only Random 0.159 0.271 Inverse 0.151 0.268 Counterfactual (Full) 0.168 0.296 
+
+Profile+10H Random 0.183 0.309 Inverse 0.175 0.298 Counterfactual (Full) 0.186 0.319 
+
+Table 8: Content-level credit attribution ablation results on Amazon Clothing. on PersonaMem among all baselines. To ensure fairness in cross-dataset comparison, we uniformly adopt the chunk-then-merge strategy for zero-shot generalization tests on Lo-CoMo and HaluMem, where our method remains competi-tive as reported in Tables 4 and 5, confirming its robustness. 
+
+# E Inference Cost Comparison 
+
+To evaluate the inference cost of the proposed method rel-ative to profile-generation baselines, we conduct a unified comparison among BUMP, LettinGo, and our method on the Amazon Clothing domain. All three methods use Qwen3-4B as the memory generation backbone with their respec-tive trained checkpoints, and are evaluated under identical hardware conditions with single-sample inference, decoding temperature of 0, maximum generation length of 1,024 to-kens, and a test set of 1,200 samples. As shown in Table 11, our method incurs higher average output token count and per-sample latency than both baselines. This overhead stems from the structured memory representation: while the base-lines generate a single free-text profile, our method produces multi-dimensional structured memories that require addi-
+
+Figure 5: Comparison of BM25 query-aware selection and chunk-then-merge strategies on PersonaMem subtasks. tional dimension-selection declarations and organizational structure for each dimension. Despite the modest increase in inference cost, our method achieves the best NDCG@10 and Recall@10 scores, demonstrating that the structural overhead yields clear improvements in downstream task performance. To evaluate the efficiency–quality trade-off of the pro-posed method during memory construction, we compare it against three representative memory-augmented baselines, A-MEM, Mem0, and LightMem, on the LoCoMo bench-mark. As shown in Table 10, our method achieves the lowest construction cost among all compared approaches: total to-ken consumption is 33.77k, only 33.8% of LightMem and less than 3% of A-MEM and Mem0. The average number of LLM calls per sample is 4.60, approximately one-ninth Method Overall Pref-Rec Recall-Reason New-Ideas Pref-Evol Recall-User Gen-New Recall-Facts w/o Task Rwd. 69.27 70.91 86.87 21.51 74.82 75.97 84.21 76.47                                 
+
+> w/o Credit 69.44 63.64 91.92 18.28 74.10 81.40 85.96 52.94 w/o Dim Rwd. 69.78 61.82 93.94 22.58 76.98 75.97 82.46 64.71 w/o Ext. Dims 70.12 72.73 93.94 15.05 73.38 79.84 85.96 70.59 Full Method 70.97 76.36 89.90 16.13 75.54 80.62 87.72 76.47
+
+Table 9: Ablation study on PersonaMem evaluating the contribution of each component. The best result per column is bolded and the second-best is underlined. w/o Task Rwd., w/o Credit, w/o Dim Rwd., and w/o Ext. Dims denote variants without downstream task reward, fine-grained credit assignment, dimension setting reward, and extended dimensions respectively.                                         
+
+> Method Backbone Tokens In (k) Tokens Out (k) Total (k) Calls B1 F1 LLM-Judge A-MEM GPT-4o-mini 912.63 236.81 1,149.44 1,175.47 8.81 9.22 18.85 Mem0 GPT-4o-mini 1,483.44 209.95 1,693.39 1,602.20 18.19 23.34 40.62 LightMem GPT-4o-mini 79.24 20.53 99.77 41.65 19.38 24.77 44.79 Ours Qwen3-4B 26.41 7.36 33.77 4.60 28.64 28.57 40.55
+
+Table 10: Comparison of memory construction cost and open-domain QA performance between the proposed method and three memory management baselines. Tokens In and Tokens Out denote input and output token counts in thousands. Total is the sum of Tokens In and Tokens Out. Calls is the average number of LLM invocations per sample. B1 denotes BLEU-1. F1 is token-level F1 score. LLM-Judge reports accuracy as judged by an LLM evaluator. Method Tokens Latency NDCG@10 Recall@10 BUMP 181.45 2.58 0.140 0.264 LettinGo 187.60 2.63 0.146 0.273 Ours 267.63 3.93 0.168 0.296 
+
+Table 11: Inference cost comparison of three methods on the Amazon Clothing domain. Tokens denotes average output tokens per sample. Latency is measured in seconds. of LightMem. Despite this substantial reduction in compu-tational overhead, our method maintains competitive open-domain QA performance: BLEU-1 reaches 28.64 and F1 reaches 28.57, both surpassing all baselines. LLM-Judge ac-curacy is 40.55, close to Mem0 at 40.62 and below Light-Mem at 44.79. The compared methods differ fundamen-tally in design: A-MEM and Mem0 rely on per-turn in-cremental updates with proprietary API-served backbones, LightMem employs retrieval-augmented generation backed by GPT-4o-mini, whereas our approach uses a single 4B-parameter model for offline chunk-based extraction followed by one-shot merging, making the numerical comparison in-dicative rather than strictly controlled. Nevertheless, the re-sults demonstrate that structured chunk-and-merge memory construction achieves competitive quality at a fraction of the computational cost. 
+
+# F Ethics Statement 
+
+The publicly available datasets used in this work, includ-ing Amazon Reviews, PersonaMem, HaluMem, and Lo-CoMo, are used for academic research purposes in accor-dance with their respective licenses, and the conversational benchmarks consist of synthetic or de-identified data that contain no personally identifiable information. The Budget dataset is derived from merchant business records on a large-scale e-commerce advertising platform, where all merchant identifiers are anonymized, only aggregate statistics are re-ported, and the data are used within the scope authorized by the service agreements between the platform and mer-chants. The online copywriting experiment was conducted within the standard operating procedures of the platform. The generated content is grounded in authentic merchant business data, passes the platform’s content compliance re-view, and contains no false or exaggerated claims. Merchants retain full autonomy over advertising decisions, the experi-ment does not alter any billing or entitlement logic, and all effectiveness metrics are analyzed only at the aggregate level. Furthermore, since generative memory inherently con-structs structured profiles of merchants or users, practical deployment must adhere to the data minimization principle and applicable data protection regulations, and the generated memory content must be used only within authorized scopes. 
+
+# G Prompts 
+
+G.1 Memory Generation Prompt G.2 Budget Prediction Dependency-Declaration Prompt G.3 Dimension Setting Reward Prompt Figure 6: Memory generation prompt on the Amazon dataset. Figure 7: Dependency-declaration prompt for budget prediction. Figure 8: Dimension setting judge prompt.

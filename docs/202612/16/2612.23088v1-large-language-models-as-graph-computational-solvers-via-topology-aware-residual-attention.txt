@@ -1,0 +1,1093 @@
+Title: Large Language Models as Graph Computational Solvers via Topology-aware Residual Attention
+
+URL Source: https://arxiv.org/pdf/2612.23088v1
+
+Published Time: Wed, 16 Dec 2026 01:08:09 GMT
+
+Number of Pages: 24
+
+Markdown Content:
+# Large Language Models as Graph Computational Solvers via Topology-aware Residual Attention 
+
+Wei Zhuo, Siqiang Luo 
+
+Nanyang Technological University 
+
+{wei.zhuo, siqiang.luo}@ntu.edu.sg 
+
+## Abstract 
+
+Large language models (LLMs) increasingly serve as general-purpose reasoning engines, yet they remain unreliable on graph computation tasks whose inputs are dis-crete, permutation-equivalent, and algorithmic. We propose TRACER , a post-training framework that turns LLMs into native graph computational solvers. Our central thesis is that graph computation failures arise from mismatches within the Trans-former computation itself: token order obscures graph symmetries, self-attention is biased toward textual proximity instead of graph topology, and autoregressive decoding weakly constrains algorithmic traces. TRACER addresses these challenges at three coupled levels. At the input level, we introduce permutation-invariant graph encoding, which encourages the LLM to map different serialization variants of a graph to a shared internal graph representation, thereby preserving graph sym-metries. At the representation level, we enhance self-attention with the Topology-aware Residual Attention mechanism to inject graph topological signals into the attention kernel. At the reasoning level, we employ process-reward RL to encourage faithful execution of graph algorithmic traces. Across linear-time, polynomial-time, and NP-complete graph tasks, TRACER delivers substantial gains over baselines. These results suggest that equipping LLMs with graph-aware internal computation offers a practical path toward reliable neural solvers for structured algorithmic reasoning. The code is available at https://github.com/JhuoW/TRACER .
+
+## 1 Introduction 
+
+Recent advances in mathematical problem solving [17, 9], code synthesis [7, 19], and multi-step question answering [46, 49] have demonstrated the growing reasoning capabilities of large language models (LLMs). A natural and increasingly pressing question is whether LLMs can also reason about graphs, the discrete combinatorial objects that underpin tasks such as routing [21], scheduling [28], knowledge base inference [6], and molecular analysis [13]. Recent benchmarks [8, 38, 43] reveal a striking gap: even strong frontier models attain only modest accuracy on elementary tasks such as connectivity, shortest path, and cycle detection, and degrade sharply as graph size grows. The promise of a single general-purpose reasoner that can also handle structured combinatorial computation therefore remains unrealized. Two broad strategies have emerged in response. One line of work augments the LLM with external tools or symbolic graph solvers, delegating graph operations to a non-neural backend invoked through code generation or function calling [54, 45, 44]. Another line improves the way graphs are presented to a fixed LLM, through better textual encodings, retrieval, or prompting strategies [12, 43, 55]. Both directions are valuable, but they largely rest on the assumption that LLMs are architecturally incapable of native graph computation, and that progress must come from routing graph reasoning around the model rather than enhancing the model itself . In the first case, the LLM is cast primarily as a planner or controller that orchestrates external operations; in the second, the model remains 
+
+> 40th Conference on Neural Information Processing Systems (NeurIPS 2026). arXiv:2612.23088v1 [cs.LG] 13 Dec 2026
+
+unchanged while the graph is reformulated to better fit its input interface. Neither approach directly asks whether the Transformer architecture itself can be adapted to better receive, organize, and propagate graph-structured information. This question is important because Transformers [41] are universal approximators in principle [51], and graph reasoning reduces in many cases to well-defined symbolic operations that a sufficiently expressive sequence model should be able to simulate. Thus, instead of routing graph computation around the LLM, this paper investigates what architectural support is needed for LLMs to perform graph computation natively. Further discussion is provided in Appendix A. We identify three mismatches between graph computation and the text-native autoregressive prediction paradigm of LLMs. First, tokenization destroys permutation invariance . A graph can be serialized using many valid node relabelings and edge orderings (referred to as graph symmetries), all describing the same object. However, LLMs treat each as a distinct input and have no built-in mechanism to recognize that they are isomorphic. Consequently, mutually isomorphic graphs can elicit different reasoning traces and even different final answers. Second, self-attention operates over token positions rather than graph topology . Tokens that mention adjacent nodes may be far apart in the prompt, while neighboring tokens may refer to unrelated nodes. Standard self-attention can connect any token pair permitted by the attention mask, but its logits are not directly conditioned on graph adjacency. Third, autoregressive decoding of LLMs misaligns with algorithmic traces on graphs .Graph algorithms update visited sets, frontiers, and partial matchings, but next-token decoding does not by itself ensure that each generated step is a valid state transition or that traces remain consistent across equivalent serializations. These mismatches point to a need for graph-aware mechanisms at the input, representation, and reasoning levels. In this paper, we propose TRACER (Topology-aware Residual Attention for Computational Execution and Reasoning), a post-training framework that equips LLMs with graph-aware internal computation. 
+
+TRACER addresses the first challenge at the input level through permutation-invariant graph encoding, which is trained on multiple serializations of each graph to align graph-summary representations across equivalent serializations. It addresses the second challenge at the representation level with Topology-aware Residual Attention (T RA ), which enhances the internal self-attention with a learned graph-conditioned residual, allowing attention between tokens associated with graph elements to incorporate their structural relationships. The third challenge is addressed at the reasoning level 
+
+through reinforcement learning that jointly rewards answer correctness, trace agreement across equivalent serializations, and process-level trace validity. These components target the key failure modes that arise when sequence models are applied to graph-structured reasoning. We evaluate 
+
+TRACER on nine graph computation tasks spanning linear-time, polynomial-time, and NP-complete complexity. The results show that TRACER improves graph computation accuracy across diverse structural reasoning tasks, highlighting the benefit of aligning LLM computation with graph topology to make LLMs more reliable graph computational solvers. 
+
+## 2 Problem Formulation and Motivation 
+
+2.1 Problem Formulation Graphs and graph computation tasks. A graph is a tuple G = ( V, E, w ), where V is a finite set of nodes, E ⊆ V × V is the edge set, and w : E → R≥0 is an optional edge-weight function (used by tasks such as shortest path and maximum flow). We write |V| = n and |E| = m. A graph computation task T is a function T (G, q ) 7 → a⋆ that maps a graph and a query q (e.g., a source–target node pair) to a ground-truth answer a⋆.
+
+Serializations and the permutation equivalence class. Because LLMs consume sequences of tokens, every graph passed to the model must first be rendered as text by a serialization function 
+
+σ : G → Σ⋆, where Σ⋆ denotes the space of token sequences over a vocabulary Σ. A serialization is determined by three independent choices: a node-relabeling permutation πn : V → V ′, an ordering 
+
+πe of the edge list, and an ordering πa of each node’s adjacency list. We write σπn,π e,π a (G) for the resulting token sequence and, when the specific permutations are immaterial, simply σ(G).
+
+Definition 1 (Serialization equivalence class) . Two serializations σ1 and σ2 of a graph G are equivalent, written σ1 ∼ σ2, if they describe the same graph modulo node relabeling, edge ordering, and adjacency-list ordering. The set of all serializations equivalent to a fixed reference serialization of G forms an equivalence class [G]∼.
+
+2Input : Isomorphism equivariance  Representation : Topology from Tokens  Reasoning : Faithful Algorithmic Trace                                     
+
+> 03
+> 45
+> 21
+> 14
+> 02
+> 53
+> Input 𝐺
+> Input 𝐺 1
+> isomorphic
+> <Task Def.>
+> <Graph Desc. >
+> 𝑮
+> <Query >
+> <Task Def.>
+> <Graph Desc. >
+> 𝑮 𝟏 = 𝝈 𝑮
+> <Query >
+> Output
+> <Trace>
+> 𝝉
+> <Trace>
+> 𝝈(𝝉)
+> <Answer>
+> 𝒂
+> 𝝈(𝒂)
+> <Answer>
+> (,)0112233415(,)(,)(,)(,)
+> 0
+> 2134
+> 15
+> All serializations of 𝐺 map to one
+> object (output is isomorphic).
+> Distant tokens may refer to graph-adjacent nodes.
+> 1
+> 4
+> 02
+> 53
+> visit 0
+> expand {1,3}
+> Expand {2,4}
+> Shortest path= 2
+> trace 𝝉
+> The answer follows from a
+> correct reasoning path.
+
+Figure 1: Three requirements for universal graph understanding. Left : All serializations of the same graph G should map to a single internal object, with outputs related by the corresponding permutation. 
+
+Center : Tokens that are far apart in the prompt may refer to nodes that are adjacent in the graph, so the LLM must recover topology from the linear token stream. Right : The predicted answer should follow from a trace that faithfully executes the underlying algorithm. 
+
+LLMs as graph reasoners. We treat the backbone LLM abstractly as a conditional distribution Mθ
+
+with parameters θ, and assume only that it is an autoregressive Transformer that admits access to its self-attention logits, a property shared by essentially all modern decoder-only architectures [40, 4, 1]. Given a tokenized prompt x = [ σ(G); q] ∈ Σ⋆ formed by concatenating a serialization with a task query, the model generates an output sequence y ∼ M θ (· | x) that we decompose as y = ( τ, a ),where τ is a natural-language reasoning trace and a is the final answer extracted from a designated span of y (the exact delimiter is dataset-specific and inherited from the benchmark). For each task we define an answer-level loss ℓtask (a, a ⋆) that is the standard token-level cross-entropy on the answer span. 
+
+Answer equivariance and trace isomorphism. A competent LLM-based graph reasoner should recognize all elements of [G]∼ as equivalent descriptions of the same graph. We capture this expectation in two requirements. First, the predicted answers across equivalent serializations should be equivariant . For any two serializations σi, σ j ∈ [G]∼, let ai and aj denote the answers generated under σi and σj , respectively, using consistently relabeled queries and the same deterministic decoding protocol. Let π(i) 
+
+> n
+
+and π(j) 
+
+> n
+
+denote the corresponding node-label permutations, which map the original node labels of G to those in σi and σj , respectively. Answer equivariance requires that ai
+
+and aj agree after being mapped to the original label space: 
+
+
+
+π(i)
+
+> n
+
+−1
+
+(ai) ≡
+
+
+
+π(j)
+
+> n
+
+−1
+
+(aj ) , (1) where the inverse permutations π−1 restore the original node labels of G in the generated answers and ≡ denotes equality of answers in this common label space. These permutations act only on node references, leaving scalar and Yes/No answers unchanged. Second, the reasoning traces τi, τ j produced under any two equivalent serializations should be 
+
+structurally isomorphic : once both are mapped back to a common label space, they should describe the same sequence of algorithmic events, such as the same nodes being visited, the same edges being relaxed, and the same frontiers being expanded, in the same order. Structural isomorphism is a relational property that holds between pairs of outputs. Supervision on individual reference traces does not directly enforce this cross-serialization agreement, motivating an objective that explicitly couples the model’s behavior across equivalent serializations. However, distinct valid executions may follow different admissible event orders, so trace isomorphism and algorithmic validity remain separate properties. 
+
+2.2 Motivation Universal graph understanding under tokenization. Tokenization is the sole interface through which a graph reaches an LLM, and this constraint determines what it means for an LLM-based reasoner to achieve universal graph understanding. We characterize such understanding by three requirements of increasing scope that a model must jointly satisfy, illustrated in Fig. 1: 3Table 1: Three equivalent serializations of the same Connectivity instance, differing only by a node relabeling plus edge shuffling (Case 2, with πn : 0 → 2, 1 → 4, 2 → 0, 3 → 1, 4 → 3, 5 → 5 mapping the query (1 , 4) → (4 , 3) ) or by edge-list reordering alone (Case 3).                                 
+
+> Case 1: Original serialization σ1(G).Prompt The nodes are numbered from 0 to 5, and the edges are: (0,1) (1,2) (3,4) (4,5). Is there a path between node 1 and node 4?
+> Trace Node 1 is in the connected component {0,1,2}. Node 4 is in the connected compo-nent {3,4,5}. The two components are disjoint.
+> Predicted NO.(correct)
+> Case 2: Equivalent serialization σ2(G)via node relabeling. Prompt The nodes are numbered from 0 to 5, and the edges are: (1,3) (2,4) (3,5) (4,0). Is there a path between node 4 and node 3?
+> Trace We trace reachability from node 4: edge (2,4) gives node 2, and edge (4,0) gives node 0. From node 3: edge (1,3) gives node 1, and edge (3,5) gives node 5. Continuing from node 0, we can reach node 3 via... the edges containing node 0 are (4,0). So from node 0 we reach back to 4. The components {0,2,4}and {1,3,5}appear connected through the edge list. Therefore, a path exists.
+> Predicted YES .(incorrect; ground truth is NO)
+> Case 3: Equivalent serialization σ3(G)via edge-list reordering only. Prompt The nodes are numbered from 0 to 5, and the edges are: (4,5) (1,2) (0,1) (3,4). Is there a path between node 1 and node 4?
+> Trace Node 1 connects to node 2, which has no further connections. Node 4 connects to nodes 5 and 3. There is no overlap between these two reachability sets.
+> Predicted NO.(correct, but the trace structure differs from Case 1)
+
+• At the input level, the reasoner should achieve isomorphism equivariance, recognizing every element of [G]∼ as a single object rather than as a family of unrelated inputs and producing outputs that transform consistently with the serialization. • At the representation level, the reasoner should recover the graph’s topology from the linear token stream, identifying which pairs of tokens refer to adjacent nodes even when their mentions are scattered far apart in the prompt. • At the reasoning level, the reasoner should produce the reasoning trace that faithfully executes the algorithm the task demands, so that the final answer is the consequence of a correct computation rather than of surface pattern matching. These requirements form a hierarchy. Without recognizing isomorphic inputs, a reasoner cannot fully understand and recover graph topology from textual prompts, and without a faithful topological representation, its reasoning traces on T are not reliable. The formal definition of graph understanding is provided in Appendix B.1. 
+
+Can current LLMs achieve universal graph understanding? The three requirements above are not jointly satisfied by LLMs even on the simplest task. Table 1 presents three equivalent serializations of the same six-node Connectivity instance to Llama-3.1-8B-Instruct [2]. The three prompts are related by pure relabeling and reordering operations that preserve the ground-truth answer under the corresponding permutation of the query. Yet the model produces three qualitatively different outputs, each violating a distinct requirement from Fig. 1. Case 2 violates the input-level requirement, where relabeling the node set together with shuffling the edge list flips the predicted answer from N O
+
+to Y ES , even though the underlying graph and query are unchanged. The trace exposes the deeper 
+
+representation-level failure that drives this error, where the LLM performs a correct reachability expansion from each query node, isolates the two disjoint components {0, 2, 4} and {1, 3, 5}, and then declares them “connected through the edge list” without identifying any connecting edge. The structural separation between the two components, immediately evident from the graph itself, has been lost in the linear token stream. Case 3 reaches the correct answer but via a trace whose algorithmic skeleton differs from that of Case 1, an instance of reasoning-level nonisomorphism in which a mere reordering of the edge list induces a different sequence of algorithmic events for an identical 4underlying computation. These cases show that all three requirements can be violated simultaneously, motivating architectural and training interventions on LLMs. 
+
+## 3 The TRACER Framework 
+
+In this section, we introduce TRACER , a post-training framework that addresses the three requirements of universal graph understanding through three coupled components built on the autoregressive Transformer backbone of LLMs. (1) Topology-aware Residual Attention (T RA ) injects graph topology into the self-attention kernel, so that attention reflects the structural relationship between referenced entities rather than token positions alone (representation level). (2) Permutation-invariant graph encoding couples multi-augmentation supervised fine-tuning (SFT) with a group-relative RL objective, encouraging answer equivariance and trace isomorphism across [G]∼ (input level). (3) Algorithmic trace supervision with process rewards trains the model to emit faithful step-by-step traces under a learned verifier (reasoning level). T RA is described first because it modifies the attention kernel and serves as the substrate on which the other two components are trained. 
+
+3.1 Topology-aware Residual Attention ( TRA )
+
+The representation-level failure stems from a structural mismatch between what self-attention mea-sures and what graph reasoning requires. Standard attention scores a(i, j ) depend only on token positions i and j, yet two tokens that refer to adjacent graph nodes may sit arbitrarily far apart in the prompt, and two tokens that sit adjacent in the prompt may refer to unrelated nodes. T RA 
+
+closes this gap by adding a graph-conditioned residual to the attention logits, so that the effective attention between positions i and j is shaped not only by their token-level compatibility but also by the topological relationship between the graph entities they reference. Specifically, let T denote the length of the tokenized prompt x = [ σ(G); q], and [T ] = {1, . . . , T }
+
+index its token positions. We write u = xi ∈ V ∪ {⊥} for the graph node u ∈ V referenced by the token at position i ∈ [T ] in the prompt, with ⊥ for tokens that do not correspond to a node mention (task definition, query text, punctuation, and other prompt scaffolding). For node u, let N (ρ)(u) be the neighbor set of u within ρ hops in the graph. Given a token position j that refers to node v, i.e., 
+
+xj = v, we use DG(xi, x j ) to denote the distance between u and v in the original graph, and set 
+
+DG(xi, x j ) = ∞ when v / ∈ N (ρ)(u) in G. Then we define the structure bias matrix B ∈ RT ×T at the token level to preserve graph topology: 
+
+Bij =
+
+
+
+φsame , if xi = xj̸ = ⊥,φdist 
+
+ DG(xi, x j ), if xi̸ = xj , both ̸ = ⊥, x j ∈ N (ρ)(xi)0, otherwise, (2) where φsame ∈ R is a learned scalar that couples coreferent mentions of the same node and φdist :
+
+{1, · · · , ρ } → R assigns learned weights to node pairs within ρ hops. Thus, non-graph tokens receive no structural residual. A deterministic preprocessing step parses the serialized graph, aligns node mentions with tokens, and constructs the local-hop relations in Eq. (2). These relations expose structure already specified by the input. The LLM learns how to integrate them with token representations and still generates the task-level reasoning trace and answer. In this work, we set ρ = 2 , which is sufficient to capture graph locality while maintaining computational efficiency, because many graph algorithms propagate information through repeated local edge or frontier updates, and stacked Transformer layers can compose these local biases into longer-range reasoning without giving the model an expensive all-pairs distance table. We then inject B as a residual bias in the attention logits at each attended layer ℓ and head h:
+
+Aℓ,h = softmax 
+
+ Qℓ,h (Kℓ,h )⊤
+
+√dk
+
++ αℓ,h Bh
+
+
+
+, (3) where αℓ,h ∈ R≥0 is a learned per-layer, per-head gating scalar and Bh is a per-head instantiation of Eq. (2) with head-specific parameters φh
+
+> same
+
+, φ h
+
+> dist
+
+. The per-layer, per-head parameterization lets the optimizer decide where and how strongly the structural bias should influence attention. 
+
+The Flash-Attention bottleneck and compatibility. Applied naively, Eq. (3) is incompatible with the IO-aware tiled attention kernels that modern fine-tuning pipelines depend on. Flash-Attention [11] 5achieves O(T ) memory precisely by avoiding the full T × T logit matrix, but adding a graph-dependent bias B would require materializing that matrix in high-bandwidth memory (HBM), which undoes the central design choice of the kernel. Built-in bias support in Flash-Attention2 [10] handles only biases whose values are computable from position indices per tile, such as the linear distance bias of ALiBi [29], but Eq. (2) depends on per-input graph topology and cannot be reduced to a positional function. Without a more careful formulation, T RA would force a return to the quadratic-memory attention kernel, making SFT prohibitively expensive. We resolve this bottleneck by absorbing the structural bias into the augmented Q and K via a low-rank factorization. Specifically, B is determined by the entity assignment, which is shared across tokens of the same node, together with a small node-level bias matrix. Let E ∈ { 0, 1}T ×n be the entity indicator matrix with Eiu = 1 iff 
+
+xi = u, and let Φh ∈ Rn×n be the node-level bias induced by Eq. (2). Then Φhuv = φh 
+
+> same
+
+when 
+
+u = v, Φhuv = φh
+
+> dist
+
+(DG(u, v )) when v ∈ N (ρ)(u), and Φhuv = 0 otherwise, giving: 
+
+Bh = E Φ h E⊤. (4) Since n ≪ T , Bh is a heavily rank-deficient object represented as a T × T matrix. Suppose 
+
+Φh ≈ Lh(Rg )⊤ with Lh, Rg ∈ Rn×r, where g is the GQA [3] key/value group associated with attention head h. The factorization is exact when r is large enough to represent Φh, and it can be compressed for larger graphs. Omitting layer, head, and group indices for readability, we append the structural factors to the query and key as: 
+
+˜Q =  1√dk
+
+Q, √α EL  ∈ RT ×(dk +r), ˜K = K, √α ER  ∈ RT ×(dk +r). (5) A direct calculation of T RA gives ˜Q ˜K⊤ = QK ⊤/√dk + α ELR ⊤E⊤, which exactly recovers the logits in Eq. (3) when LR ⊤ = Φ. The augmented ˜Q and ˜K are then fed through the standard Flash-Attention kernel with softmax _scale = 1 , with no T × T matrix ever materialized, and the IO complexity of the kernel is preserved. The exact local-hop factorization establishes the representability of the structural bias (see Appendix B.2). In practice, we employ learned rank-8
+
+landmark factors Lh and Rg to efficiently capture graph-structural relationships through compact query-key augmentations while preserving compatibility with Flash-Attention. The construction is also compatible with Grouped-Query Attention [3], where the Q-side local-hop factor is head-specific, while the K-side structural key space is shared within each key/value group, mirroring the backbone’s content projections. We further analyze the efficiency of T RA in Appendix E.1, and a full description of the implementation (e.g., φ) is deferred to Appendix C. 
+
+3.2 Permutation-Invariant Graph Encoding 
+
+TRA equips the LLM with a mechanism for reading graph topology, but does not by itself ensure that the model treats every element of [G]∼ as the same underlying object. Recall from Section 2 that the input-level requirement has two facets: Eq. (1) demands answer equivariance across serializations, and the trace isomorphism requirement further demands that the reasoning paths produced from different serializations agree once mapped back to a common label space. The two differ in kind. The former is expressible as an example-level loss and can be taught by SFT, whereas the latter is a relational constraint between outputs of the same graph and requires an objective that couples those outputs. TRACER operationalizes both through a two-stage procedure, described in turn. For each training instance (G, q, τ ⋆, a ⋆) with ground-truth trace τ ⋆ and answer a⋆, we draw k
+
+augmentations {σ1(G), . . . , σ k(G)} ⊂ [G]∼ by independently sampling {π(i) 
+
+> n
+
+, π (i) 
+
+> e
+
+, π (i) 
+
+> a
+
+} from the uniform distribution over each group for the i-th augmentation. The ground-truth trace, answer, and query are then rewritten under the node relabeling π(i) 
+
+> n
+
+into (τ ⋆i , a ⋆i ), as illustrated by the transition from Case 1 to Case 2 in Table 1. This yields an augmentation set {(σi(G), q i, τ ⋆i , a ⋆i )}ki=1 whose elements all describe the same graph, with π(i) 
+
+> n
+
+providing the bijection between any two of them. 
+
+Stage 1: multi-augmentation SFT for answer equivariance. Given the augmentation set, we combine two supervised terms. For each augmentation σi(G) with prompt xi = [ σi(G); qi], let 
+
+y⋆i = [ τ ⋆i ; a⋆i ] =  y⋆i, 1, . . . , y ⋆i,M i
+
+ denote the target sequence of length Mi formed by concatenating the ground-truth trace and answer tokens. The task loss for G is the standard token-level cross-entropy of Mθ on the target sequence, averaged over augmentations: 
+
+Ltask (G, q ) = 1
+
+k
+
+> k
+
+X
+
+> i=1
+> Mi
+
+X
+
+> t=1
+
+− log pθ
+
+ y⋆i,t | y⋆i,<t , x i
+
+ , (6) 6where pθ is the next-token distribution induced by Mθ and the loss is applied only to target tokens, with prompt tokens masked. Minimizing Eq. (6) teaches Mθ to produce a valid trace and answer for every serialization, which is important for answer equivariance. To encourage the LLM to internally treat [G]∼ as the same graph and thereby enhance the permutation-invariant understanding, we insert a designated summary token [GRAPH ] at the end of the graph description block in the prompt and extract its last-layer hidden state hi ∈ Rd, which serves as a natural summary of everything the model has read about σi(G) up to that point. We then penalize representational drift across k augmentations with an anchor-based cosine distance: 
+
+Lrepr (G, q ) = 1
+
+k − 1
+
+> k
+
+X
+
+> i=2
+
+CosineDistance (h1, h i) , (7) where σ1 serves as the anchor. The anchor formulation reduces the number of pairwise comparisons from O(k2) to O(k) while yielding gradients essentially equivalent to those of the all-pairs form, because the anchor itself is updated at every step. The full SFT objective is: 
+
+LSFT (G, q ) = Ltask (G, q ) + λrepr Lrepr (G, q ). (8) 
+
+Stage 2: RL for trace isomorphism. SFT teaches Mθ to imitate the training traces by memorizing the mapping from each training serialization to its target trace, however, it does not yield trace isomorphism, which is a relational property between outputs of different serializations that an SFT loss factorizing over examples cannot express. What we need is a policy that produces structurally consistent traces across all of [G]∼, including unseen serializations, and the natural way to shape a policy is reinforcement learning. We thus refine the SFT checkpoint with Group Relative Policy Optimization (GRPO) [36], which samples a group of rollouts per prompt and computes advantages within the group. Specifically, for a training graph G, we sample several serializations, draw multiple rollouts (traces) from the current policy under each serialization, and score every rollout with two rewards: a correctness reward Rcorrect ∈ { 0, 1} indicating whether the extracted answer matches the ground-truth, and a consistency reward Rconsis (τ (j) 
+
+> i
+
+) ∈ [0 , 1] measuring structural agreement of traces across serializations. The consistency reward introduces the cross-serialization coupling that SFT cannot express, and it is not a group-level constant but varies across rollouts within the GRPO group, so the centered advantage retains the term λc(Rconsis (τ (j) 
+
+> i
+
+) − ¯Rconsis ,i ). A rollout that is individually correct but structurally inconsistent with its peers receives a lower advantage, pushing the policy toward a single canonical reasoning strategy that is invariant by construction rather than by memorization. The details of the trace-isomorphism RL are provided in Appendix B.3. 
+
+3.3 Algorithmic Trace Supervision with Process Rewards 
+
+To address the reasoning-level graph understanding, which concerns what appears inside the reasoning traces, we introduce a Process Reward Model (PRM) that provides step-level supervisory signal during RL training. The PRM Fϕ can be a small trained verifier (e.g., a 0.5B decoder-only model) that scores individual trace steps on state-update correctness, i.e., whether each intermediate reasoning state described in the trace is faithful to the underlying graph. Fϕ is trained on step-level supervision derived programmatically from the ground-truth traces τ ⋆. For each intermediate state described in 
+
+τ ⋆, we extract the expected post-step state from the graph itself and construct positive and negative step-level labels by comparing candidate trace steps against these references. This yields a binary classification dataset over (context, step) pairs on which Fϕ is fine-tuned. At RL time, Fϕ scores each intermediate state in a rollout trace τi and returns the trace-averaged prediction as RPRM (τi),which enters the compound reward alongside Rcorrect and Rconsis .
+
+3.4 Overall Post-training Pipeline 
+
+TRACER is trained in two phases on a T RA -augmented LLM backbone to improve graph topology understanding. The first phase performs SFT on a multi-augmented corpus by optimizing Eq. (8) to enhance understanding of isomorphism equivariance. The second phase refines the SFT checkpoint with reinforcement learning under the compound reward combining a correctness term Rcorrect ,the cross-permutation consistency reward Rconsis , and the process reward RPRM to encourage trace isomorphism and algorithmic faithfulness at the reasoning level. Together, the two stages address all three universal graph understanding requirements of Section 2 on a single backbone. 7Table 2: Accuracy (%) on the nine graph computational tasks. The best result is bolded and the second-best is underlined.                                                                                                                                                           
+
+> Easy (Linear) Medium (Poly.) Hard (NP-c.) Method
+> Cycle Connect. Bipartite Topo. Shortest Triangle Flow Hamilton Subgraph
+> Avg.
+> GPT-4 (0-shot) 38.75 17.00 65.25 5.00 9.25 5.75 3.25 59.25 45.50 27.67 GPT-3.5 (2-shot) 51.25 43.75 70.75 4.50 3.50 17.25 8.50 54.25 43.00 32.97 GPT-4 (2-shot) 52.50 62.75 74.25 25.25 18.25 31.00 7.75 75.75 46.75 43.81 Llama-3.1-8B-Instruct 64.75 81.00 58.75 11.50 3.50 4.25 9.25 19.25 45.00 33.03 Qwen3-8B 79.25 75.50 42.25 6.50 13.25 31.75 11.25 72.75 62.75 43.92 GCN 84.00 74.00 82.00 –5.75 6.75 9.25 –68.00 –GIN 87.50 73.00 85.25 –7.25 7.30 12.00 –66.50 –GAT 87.50 79.25 85.25 –7.25 7.50 12.50 –66.25 –SFT (Mistral-7B) 73.75 83.50 78.50 1.00 23.00 47.00 28.75 31.75 41.25 45.39 SFT (Llama-3.1-8B-Instruct) 75.50 83.50 76.75 53.75 24.50 45.50 32.75 23.75 75.00 54.56 GraphWiz-RFT 88.75 89.50 78.25 22.75 30.25 40.75 28.50 28.25 80.75 54.19 GraphWiz-DPO 87.50 82.25 88.75 45.75 24.25 52.75 45.00 30.50 77.25 59.33 G1 77.75 89.25 93.75 31.50 11.00 22.25 42.00 23.50 58.25 49.92
+> TRACER -SFT 90.00 89.50 97.25 63.75 23.50 53.00 43.75 31.25 77.75 63.31
+> TRACER 93.75 91.50 95.50 64.25 40.50 59.50 46.25 33.50 81.00 67.31
+
+## 4 Experiments 
+
+We evaluate TRACER on the GraphInstruct benchmark [8], which defines nine graph computation tasks spanning three complexity classes: linear-time tasks (Connectivity, Cycle Detection, Bipartite Check-ing, Topological Sort), polynomial-time tasks (Shortest Path, Maximum Triangle Sum, Maximum Flow), and NP-complete tasks (Hamiltonian Path, Subgraph Matching). Each test instance consists of a textual graph description, a task query, and a ground-truth answer. Following the evaluation protocol of [8], we report exact-match accuracy on the designated answer span for every task. We compare against four groups of baselines: (1) Closed-source LLMs: GPT-4 [1] in zero-shot and 2-shot CoT settings, and GPT-3.5 with 2-shot CoT. (2) Open-source LLMs: Llama-3.1-8B-Instruct [2] and Qwen3-8B [30]. (3) Graph Neural Networks: GCN [20], GIN [48], and GAT [42], which operate on the graph structure directly but are restricted to the subset of tasks expressible as node or graph classification (Topological Sort and Hamiltonian Path are excluded). (4) Post-trained LLMs: Naive SFT [18, 2], GraphWiz-RFT, GraphWiz-DPO [8], and G1 [16]. Full details of the benchmark and experimental setup are provided in Appendix D. Additional experiments are provided in Appendix E. 
+
+4.1 Main Results 
+
+Table 2 reports the test accuracy, where TRACER -SFT denotes the SFT-trained variant and TRACER 
+
+denotes the full model obtained by further applying RL after SFT. TRACER achieves the strongest overall performance, obtaining an average accuracy of 67.31%, outperforming the best prior all-task baseline GraphWiz-DPO by 7.98%. Even before RL, TRACER -SFT reaches 63.31%, already surpassing baselines by 3.98%, indicating that T RA and multi-serialization SFT provide a strong structural inductive bias for graph computation. Moreover, the gains are consistent across task families. On linear-time tasks, TRACER achieves the best results on Cycle, Connect., and Topo., while 
+
+TRACER -SFT attains the best results on Bipartite. The improvement is particularly pronounced on Topo., where TRACER reaches 64.25%, substantially exceeding the strongest baseline. On polynomial tasks, TRACER obtains the best accuracy on all three tasks. These results suggest that explicitly biasing attention toward graph topology helps the model recover algorithmic structure that is poorly captured by standard token-level self-attention. On NP-c tasks, TRACER improves over post-trained LLM baselines. Although Hamiltonian Path remains challenging and closed-source or stronger general-purpose LLMs perform better on this specific task, TRACER still improves over GraphWiz-DPO and G1 among post-trained graph-reasoning models. Overall, the results demonstrate that 
+
+TRACER provides a more effective and general graph computation interface for LLMs than prompting, post-training, and graph neural baselines, especially on tasks requiring topology-sensitive reasoning. 8Table 3: Scaling TRACER to a 3B backbone.                                           
+
+> Easy (Linear) Medium (Poly.) Hard (NP-c.) Method Cycle Connect. Bipartite Topo. Shortest Triangle Flow Hamilton Subgraph Avg.
+> Llama-3.2-3B-Instruct 32.00 53.75 25.75 7.50 2.75 3.75 2.50 38.25 12.00 19.81
+> TRACER -SFT-3B 82.00 81.50 96.00 35.50 18.25 52.00 27.25 42.50 70.75 56.19
+> TRACER -3B 86.00 84.75 96.00 35.00 26.50 54.50 36.50 39.50 67.00 58.42
+
+Table 4: Held-out-task transfer.                       
+
+> Method Topo. Flow Subgraph Avg.
+> Naive SFT 28.25 15.25 53.25 32.25
+> TRACER -SFT 41.50 25.75 62.00 43.08
+> TRACER 51.00 32.50 66.50 50.00 012345
+> Number of in-context demonstrations
+> 62 64 66 68 70
+> Average accuracy (%)
+> TRACER-SFT TRACER
+
+Figure 4: Few-shot performance of TRACER .Acc. Worst acc. Ans. cons. Trace agr. 020 40 60 80 100    
+
+> Score (%)
+> 33.0 28.9 47.6 31.5 54.6 49.2 68.1 50.8 59.3 54.8 73.4 56.6 63.3 60.4 86.2 70.1 67.3 65.1 91.5 78.4
+> Llama-3.1-8B-Instruct SFT (Llama-3.1-8B) GraphWiz-DPO TRACER-SFT TRACER
+
+Figure 2: Serialization robustness. 
+
+Robustness Analysis. A key claim of TRACER is that equivalent serializations of the same graph should induce consistent answers and structurally similar traces. We therefore evaluate each test graph under multiple randomly sampled serializations from [G]∼. In addition to standard accuracy on the original serialization, we report three ro-bustness metrics: worst-serialization accuracy , the aver-age accuracy of the least favorable serialization for each graph; answer consistency , the fraction of graphs for which all sampled serializations produce equivalent final answers after canonicalizing node labels; and trace agreement , the longest common subsequence (LCS) score between normalized reasoning traces. Fig. 2 shows that TRACER is sub-stantially more stable than baselines. The gap between TRACER -SFT and TRACER reveals that SFT already improves consistency through permutation augmentation and representation alignment, but the RL stage further increases trace agreement. LCS agreement Parse coverage Step validity ISR 020 40 60 80 100    
+
+> Score (%)
+> 31.5 71.4 52.3 21.7 50.8 88.6 71.9 43.5 56.6 90.2 75.6 48.9
+> 78.4 95.1 87.8 64.6
+> Llama-3.1-8B-Instruct SFT GraphWiz-DPO TRACER
+
+Figure 3: Trace agreement and symbolic validity. 
+
+Symbolic Evaluation of Trace Validity. To assess al-gorithmic validity independently of textual agreement, we segment generated traces at sentence boundaries, parse each step into a typed event, and replay the events with a task-specific nondeterministic reference automaton. Events include node visits, frontier expansions, and edge relaxations. A transition is accepted when its resulting state is a legal successor, allowing multiple admissible execution orders. We report parse coverage, step validity, and the invariant satisfaction rate (ISR), the percentage of traces for which every step is parsed and legal. Unparseable steps count as violations. Fig. 3 shows that TRACER improves both step validity and ISR. Its ISR of 64.6% is below its LCS agreement of 78.4%, illustrating that agreement and valid execution measure different properties. Two valid executions can follow different admissible orders, and similar traces can share an invalid transition. 
+
+Smaller Backbones. To demonstrate the effectiveness of TRACER on smaller LLMs, we apply the same training recipe to Llama-3.2-3B-Instruct. Table 3 reports the results, which show that 
+
+TRACER transfers effectively to the 3B setting. SFT substantially improves the base model, while RL further boosts average performance, especially on the Hamiltonian Path and Bipartite Checking tasks, enabling the 3B model to rival or surpass stronger 8B baselines like GraphWiz and G1. 
+
+4.2 Few-shot Performance 
+
+We study the effect of in-context demonstrations [56] by prepending k ∈ { 0, 1, 2, 3, 4, 5} solved examples to the prompt. As shown in Fig. 4, few-shot prompting consistently improves performance over the zero-shot setting, with accuracy increasing from 0-shot to 1–2 shots. This suggests that only a few examples are sufficient to elicit the model’s graph reasoning ability. 
+
+4.3 Transfer to Held-out Tasks 
+
+To test whether TRACER learns reusable graph-computation primitives rather than memorizing task templates, we design a held-out-task transfer experiment: train on all tasks except one target task and evaluate on the held-out task using the target task’s prompt template. Topo., Flow, and Subgraph are particularly useful held-out targets because they test node-list equivariance, weighted directed 9Table 5: Ablation of TRACER components. The third row isolates RL with trace-isomorphism consistency rewards before adding the process reward model.                                                     
+
+> Easy (Linear) Medium (Poly.) Hard (NP-c.) Variant Cycle Connect. Bipartite Topo. Shortest Triangle Flow Hamilton Subgraph Avg.
+> GraphWiz-RFT 88.75 89.50 78.25 22.75 30.25 40.75 28.50 28.25 80.75 54.19
+> TRACER -SFT 90.00 89.50 97.25 63.75 23.50 53.00 43.75 31.25 77.75 63.31
+> TRACER -SFT + trace-iso RL 93.75 91.00 96.50 62.75 33.75 51.75 45.75 33.00 81.00 65.47
+> TRACER 93.75 91.50 95.50 64.25 40.50 59.50 46.25 33.50 81.00 67.31
+
+Table 6: Reported metrics by graph-size range.                          
+
+> Nodes Prompt tokens Decoding tokens Prep. (ms) Latency (s) Memory (GB) Acc. (%)
+> 2–25 285 135 0.35 2.1 18.6 76.8 26–50 505 225 0.68 3.5 19.0 70.4 51–75 745 350 1.12 5.4 19.6 62.3 76–100 960 505 1.70 7.6 20.3 54.8
+
+Table 7: Accuracy (%) after training only on graphs with at most 50 nodes. The last two columns evaluate unseen size ranges.             
+
+> Method 26–50 nodes 51–75 nodes 76–100 nodes
+> Naive SFT 56.0 43.5 32.1
+> TRACER -SFT 64.2 58.9 49.3
+> TRACER 68.5 61.4 51.7
+
+reasoning, and subgraph matching, respectively. Table 4 shows that TRACER achieves the best transfer performance on all held-out tasks. The gains are most pronounced on Topo. and Flow, suggesting that topology-aware representation and post-training induce transferable primitives for order-invariant traversal and directed weighted propagation, rather than merely fitting task-specific templates. 
+
+4.4 Graph Size, Density and Size Extrapolation 
+
+We evaluate graph-size and density sweeps. Table 6 reports accuracy, prompt and decoding lengths, topology-preprocessing time, end-to-end latency, and peak GPU memory. As graph size grows, token counts and latency increase while accuracy declines. In these measurements, preprocessing remains below 2 ms, so the larger latency increase comes primarily from model computation and decoding. At a fixed size of 50 nodes, increasing the average degree from 2 to 12 raises the prompt length from 345 to 980 tokens and latency from 3.0 to 5.6 s. Topology preprocessing increases from 0.50 to 1.36 ms, while accuracy falls from 72.1% to 62.4%. The density sweep thus shows the same combination of longer serializations, higher model cost, and reduced accuracy. To test size extrapolation, we restrict training to graphs with |V| ≤ 50 and evaluate larger held-out graphs without further training, keeping task definitions and graph generation unchanged. Table 7 shows that TRACER retains higher accuracy than both SFT variants in the two unseen size ranges. 
+
+4.5 Ablation Study 
+
+We ablate the components of TRACER to separate the effect of task-only supervision Ltask , serialization-aware SFT, trace-isomorphism RL in Section 3.2, and process-reward RL in Section 3.3. The first variant optimizes only the task supervision term Ltask and corresponds to GraphWiz-RFT’s task-SFT baseline reported in Table 2. The second variant, TRACER -SFT, uses the T RA -augmented backbone with the SFT objective as Eq. (8). The third variant starts from TRACER -SFT and applies RL with trace-isomorphism rewards, but does not use the process reward model. The last variant is the full TRACER 
+
+model, which further includes RPRM . Table 5 shows that the full model obtains the best average accuracy, while also making clear that the contribution of each component is not uniform across tasks. These results suggest that the three stages are complementary, with each contributing to different aspects of graph-solving behavior. More fine-grained ablation experiments are in Appendix E.2. 
+
+## 5 Conclusion 
+
+We present TRACER , a post-training framework for using LLMs as graph computational solvers. 
+
+TRACER addresses graph reasoning failures by aligning LLM computation with three structural requirements of graph algorithms: permutation invariance, topology awareness, and trace-level proce-dural consistency. At the input and representation levels, TRACER combines permutation-invariant graph encoding with Topology-aware Residual Attention to reduce sensitivity to graph serializa-tion and inject topological information into self-attention. At the reasoning level, process-reward RL encourages intermediate reasoning steps to follow valid algorithmic execution. Experiments demonstrate that TRACER achieves superior performance across graph tasks of varying difficulty. 10 Acknowledgments and Disclosure of Funding 
+
+This research / project is supported by the National Research Foundation, Singapore, under its Frontier CRP Grant (NRF-F-CRP-2024-0005), and under its AI Singapore Programme (AISG Award No: AISG3-RP-2024-034). This research is also supported by Singapore MOE AcRF Tier-2 Award (MOE-T2EP20224-0005) and NTU SUG-NAP. Any opinions, findings, and conclusions or recommendations expressed in this material are those of the author(s) and do not reflect the views of the National Research Foundation, Singapore. 
+
+## References 
+
+[1] Achiam, J., Adler, S., Agarwal, S., Ahmad, L., Akkaya, I., Aleman, F. L., Almeida, D., Altenschmidt, J., Altman, S., Anadkat, S., et al. Gpt-4 technical report. arXiv preprint arXiv:2303.08774 , 2023. [2] AI@Meta. Llama 3 model card. 2024. URL https://github.com/meta-llama/llama3/ blob/main/MODEL_CARD.md .[3] Ainslie, J., Lee-Thorp, J., De Jong, M., Zemlyanskiy, Y., Lebrón, F., and Sanghai, S. Gqa: Training generalized multi-query transformer models from multi-head checkpoints. In Pro-ceedings of the 2023 Conference on Empirical Methods in Natural Language Processing , pp. 4895–4901, 2023. [4] Bai, J., Bai, S., Chu, Y., Cui, Z., Dang, K., Deng, X., Fan, Y., Ge, W., Han, Y., Huang, F., et al. Qwen technical report. arXiv preprint arXiv:2309.16609 , 2023. [5] Belrose, N., Ostrovsky, I., McKinney, L., Furman, Z., Smith, L., Halawi, D., Biderman, S., and Steinhardt, J. Eliciting latent predictions from transformers with the tuned lens. arXiv preprint arXiv:2303.08112 , 2023. [6] Bordes, A., Usunier, N., Garcia-Duran, A., Weston, J., and Yakhnenko, O. Translating embed-dings for modeling multi-relational data. Advances in neural information processing systems ,26, 2013. [7] Chen, M., Tworek, J., Jun, H., Yuan, Q., Pinto, H. P. D. O., Kaplan, J., Edwards, H., Burda, Y., Joseph, N., Brockman, G., et al. Evaluating large language models trained on code. arXiv preprint arXiv:2107.03374 , 2021. [8] Chen, N., Li, Y., Tang, J., and Li, J. Graphwiz: An instruction-following language model for graph computational problems. In Proceedings of the 30th ACM SIGKDD Conference on Knowledge Discovery and Data Mining , pp. 353–364, 2024. [9] Cobbe, K., Kosaraju, V., Bavarian, M., Chen, M., Jun, H., Kaiser, L., Plappert, M., Tworek, J., Hilton, J., Nakano, R., et al. Training verifiers to solve math word problems. arXiv preprint arXiv:2110.14168 , 2021. [10] Dao, T. Flashattention-2: Faster attention with better parallelism and work partitioning. In 
+
+The Twelfth International Conference on Learning Representations , 2024. URL https:// openreview.net/forum?id=mZn2Xyh9Ec .[11] Dao, T., Fu, D. Y., Ermon, S., Rudra, A., and Re, C. Flashattention: Fast and memory-efficient exact attention with IO-awareness. In Oh, A. H., Agarwal, A., Belgrave, D., and Cho, K. (eds.), Advances in Neural Information Processing Systems , 2022. URL https: //openreview.net/forum?id=H4DqfPSibmx .[12] Fatemi, B., Halcrow, J., and Perozzi, B. Talk like a graph: Encoding graphs for large language models. In The Twelfth International Conference on Learning Representations , 2024. URL 
+
+https://openreview.net/forum?id=IuXR1CCrSi .[13] Gilmer, J., Schoenholz, S. S., Riley, P. F., Vinyals, O., and Dahl, G. E. Neural message passing for quantum chemistry. In International conference on machine learning , pp. 1263–1272. Pmlr, 2017. 11 [14] Gugger, S., Debut, L., Wolf, T., Schmid, P., Mueller, Z., Mangrulkar, S., Sun, M., and Bossan, B. Accelerate: Training and inference at scale made simple, efficient and adaptable. https: //github.com/huggingface/accelerate , 2022. [15] Guo, D., Yang, D., Zhang, H., Song, J., Wang, P., Zhu, Q., Xu, R., Zhang, R., Ma, S., Bi, X., et al. Deepseek-r1: Incentivizing reasoning capability in llms via reinforcement learning. arXiv preprint arXiv:2501.12948 , 2025. [16] Guo, X., Li, A., Wang, Y., Jegelka, S., and Wang, Y. G1: Teaching LLMs to reason on graphs with reinforcement learning. In 1st ICML Workshop on Foundation Models for Structured Data ,2025. URL https://openreview.net/forum?id=nCcZgxQD2P .[17] Hendrycks, D., Burns, C., Basart, S., Zou, A., Mazeika, M., Song, D., and Steinhardt, J. Measuring massive multitask language understanding. arXiv preprint arXiv:2009.03300 , 2020. [18] Jiang, A. Q., Sablayrolles, A., Mensch, A., Bamford, C., Chaplot, D. S., Casas, D. d. l., Bressand, F., Lengyel, G., Lample, G., Saulnier, L., et al. Mistral 7b. arXiv preprint arXiv:2310.06825 ,2023. [19] Jiang, J., Wang, F., Shen, J., Kim, S., and Kim, S. A survey on large language models for code generation. ACM Transactions on Software Engineering and Methodology , 35(2):1–72, 2026. [20] Kipf, T. N. and Welling, M. Semi-supervised classification with graph convolutional networks. In International Conference on Learning Representations (ICLR) , 2017. [21] Kool, W., van Hoof, H., and Welling, M. Attention, learn to solve routing problems! In 
+
+International Conference on Learning Representations , 2019. URL https://openreview. net/forum?id=ByxBFsRqYm .[22] Kreuzer, D., Beaini, D., Hamilton, W., Létourneau, V., and Tossou, P. Rethinking graph transformers with spectral attention. Advances in neural information processing systems , 34: 21618–21629, 2021. [23] Li, Z., Jiang, G., Xie, H., Song, L., Lian, D., and Wei, Y. Understanding and patching compositional reasoning in llms. In Findings of the Association for Computational Linguistics: ACL 2024 , pp. 9668–9688, 2024. [24] Lightman, H., Kosaraju, V., Burda, Y., Edwards, H., Baker, B., Lee, T., Leike, J., Schulman, J., Sutskever, I., and Cobbe, K. Let’s verify step by step. In The Twelfth International Conference on Learning Representations , 2024. URL https://openreview.net/forum?id=v8L0pN6EOi .[25] Lin, C.-Y. Rouge: A package for automatic evaluation of summaries. In Text summarization branches out , pp. 74–81, 2004. [26] Maron, H., Ben-Hamu, H., Shamir, N., and Lipman, Y. Invariant and equivariant graph networks. In International Conference on Learning Representations , 2019. URL https: //openreview.net/forum?id=Syx72jC9tm .[27] Ouyang, L., Wu, J., Jiang, X., Almeida, D., Wainwright, C., Mishkin, P., Zhang, C., Agarwal, S., Slama, K., Ray, A., et al. Training language models to follow instructions with human feedback. 
+
+Advances in neural information processing systems , 35:27730–27744, 2022. [28] Park, J., Chun, J., Kim, S. H., Kim, Y., and Park, J. Learning to schedule job-shop problems: representation and policy learning using graph neural network and reinforcement learning. 
+
+International journal of production research , 59(11):3360–3377, 2021. [29] Press, O., Smith, N., and Lewis, M. Train short, test long: Attention with linear biases enables input length extrapolation. In International Conference on Learning Representations , 2022. URL https://openreview.net/forum?id=R8sQPpGCv0 .[30] Qwen Team. Qwen3 technical report, 2025. URL https://arxiv.org/abs/2505.09388 .[31] Rafailov, R., Sharma, A., Mitchell, E., Manning, C. D., Ermon, S., and Finn, C. Direct preference optimization: Your language model is secretly a reward model. Advances in neural information processing systems , 36:53728–53741, 2023. 12 [32] Rajbhandari, S., Rasley, J., Ruwase, O., and He, Y. Zero: Memory optimizations toward training trillion parameter models. In SC20: international conference for high performance computing, networking, storage and analysis , pp. 1–16. IEEE, 2020. [33] Rampášek, L., Galkin, M., Dwivedi, V. P., Luu, A. T., Wolf, G., and Beaini, D. Recipe for a general, powerful, scalable graph transformer. Advances in Neural Information Processing Systems , 35:14501–14515, 2022. [34] Rasley, J., Rajbhandari, S., Ruwase, O., and He, Y. Deepspeed: System optimizations enable training deep learning models with over 100 billion parameters. In Proceedings of the 26th ACM SIGKDD international conference on knowledge discovery & data mining , pp. 3505–3506, 2020. [35] Schulman, J., Wolski, F., Dhariwal, P., Radford, A., and Klimov, O. Proximal policy optimiza-tion algorithms. arXiv preprint arXiv:1707.06347 , 2017. [36] Shao, Z., Wang, P., Zhu, Q., Xu, R., Song, J., Bi, X., Zhang, H., Zhang, M., Li, Y., Wu, Y., et al. Deepseekmath: Pushing the limits of mathematical reasoning in open language models. arXiv preprint arXiv:2402.03300 , 2024. [37] Shaw, P., Uszkoreit, J., and Vaswani, A. Self-attention with relative position representations. In Proceedings of the 2018 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies, Volume 2 (Short Papers) , pp. 464–468, 2018. [38] Tang, J., Zhang, Q., Li, Y., Chen, N., and Li, J. Grapharena: Evaluating and exploring large language models on graph computation. In The Thirteenth International Conference on Learning Representations , 2025. URL https://openreview.net/forum?id=Y1r9yCMzeA .[39] Tenney, I., Das, D., and Pavlick, E. Bert rediscovers the classical nlp pipeline. In Proceedings of the 57th annual meeting of the association for computational linguistics , pp. 4593–4601, 2019. [40] Touvron, H., Lavril, T., Izacard, G., Martinet, X., Lachaux, M.-A., Lacroix, T., Rozière, B., Goyal, N., Hambro, E., Azhar, F., et al. Llama: Open and efficient foundation language models. 
+
+arXiv preprint arXiv:2302.13971 , 2023. [41] Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N., Kaiser, Ł., and Polosukhin, I. Attention is all you need. Advances in neural information processing systems ,30, 2017. [42] Veliˇ ckovi´ c, P., Cucurull, G., Casanova, A., Romero, A., Liò, P., and Bengio, Y. Graph Attention Networks. International Conference on Learning Representations , 2018. URL 
+
+https://openreview.net/forum?id=rJXMpikCZ .[43] Wang, H., Feng, S., He, T., Tan, Z., Han, X., and Tsvetkov, Y. Can language models solve graph problems in natural language? Advances in Neural Information Processing Systems , 36: 30840–30861, 2023. [44] Wang, R., Liang, S., Chen, Q., Zhang, J., and Qin, K. Graphtool-instruction: Revolutionizing graph reasoning in llms through decomposed subtask instruction. In Proceedings of the 31st ACM SIGKDD Conference on Knowledge Discovery and Data Mining V. 1 , pp. 1492–1503, 2025. [45] Wei, C., Hu, W., Hao, X., Wang, X., Yang, Y., Wang, Y., Tian, Y., and Chen, Y. Graphchain: Large language models for large-scale graph analysis via tool chaining. In The Thirty-ninth Annual Conference on Neural Information Processing Systems , 2025. [46] Wei, J., Wang, X., Schuurmans, D., Bosma, M., Xia, F., Chi, E., Le, Q. V., Zhou, D., et al. Chain-of-thought prompting elicits reasoning in large language models. Advances in neural information processing systems , 35:24824–24837, 2022. [47] Wolf, T., Debut, L., Sanh, V., Chaumond, J., Delangue, C., Moi, A., Cistac, P., Rault, T., Louf, R., Funtowicz, M., et al. Transformers: State-of-the-art natural language processing. In Proceedings of the 2020 conference on empirical methods in natural language processing: system demonstrations , pp. 38–45, 2020. 13 [48] Xu, K., Hu, W., Leskovec, J., and Jegelka, S. How powerful are graph neural networks? In 
+
+International Conference on Learning Representations , 2019. URL https://openreview. net/forum?id=ryGs6iA5Km .[49] Yao, S., Yu, D., Zhao, J., Shafran, I., Griffiths, T., Cao, Y., and Narasimhan, K. Tree of thoughts: Deliberate problem solving with large language models. Advances in neural information processing systems , 36:11809–11822, 2023. [50] Ying, C., Cai, T., Luo, S., Zheng, S., Ke, G., He, D., Shen, Y., and Liu, T.-Y. Do transformers really perform badly for graph representation? Advances in neural information processing systems , 34:28877–28888, 2021. [51] Yun, C., Bhojanapalli, S., Rawat, A. S., Reddi, S., and Kumar, S. Are transformers universal approximators of sequence-to-sequence functions? In International Conference on Learning Representations , 2020. URL https://openreview.net/forum?id=ByxRM0Ntvr .[52] Zaheer, M., Kottur, S., Ravanbakhsh, S., Poczos, B., Salakhutdinov, R. R., and Smola, A. J. Deep sets. Advances in neural information processing systems , 30, 2017. [53] Zelikman, E., Wu, Y., Mu, J., and Goodman, N. Star: Bootstrapping reasoning with reasoning. 
+
+Advances in Neural Information Processing Systems , 35:15476–15488, 2022. [54] Zhang, J. Graph-toolformer: To empower llms with graph reasoning ability via prompt augmented by chatgpt. arXiv preprint arXiv:2304.11116 , 2023. [55] Zhao, Q., Ren, W., Li, T., Liu, H., He, X., and Xu, X. GraphGPT: Generative pre-trained graph eulerian transformer. In Forty-second International Conference on Machine Learning , 2025. URL https://openreview.net/forum?id=4RdzeucFmW .[56] Zhuo, W. and Luo, S. Modality-free graph in-context alignment. In The Fourteenth International Conference on Learning Representations , 2026. URL https://openreview.net/forum? id=cDc95lucVL .[57] Zhuo, W. and Tan, G. Efficient graph similarity computation with alignment regularization. 
+
+Advances in Neural Information Processing Systems , 35:30181–30193, 2022. 14 A Related Work 
+
+LLMs for Graph Computation. Early benchmarks such as NLGraph [43] evaluated whether prompted LLMs can solve graph problems described in natural language and reported sensitivity to task complexity and textual artifacts. GraphInstruct and GraphWiz [8] then introduced instruction data and preference tuning for explicit graph-computation tasks, while GraphArena broadened evaluation to polynomial-time and NP-complete graph computations [38]. Another line studies graph-to-text or graph-to-sequence interfaces, including textual graph encodings for frozen LLMs [12] and Eulerian graph tokenization for graph pretraining [55]. Tool-augmented systems instead prompt LLMs to call graph APIs, decompose tool arguments, or chain graph operations at test time [54, 44, 45]. G1 [16] is closest in using RL to improve LLM graph reasoning, but it trains on synthetic graph-theoretic tasks rather than modifying attention with an explicit topology bias and cross-serialization trace objective. These works motivate graph-aware LLMs, but most either evaluate fixed LLMs, optimize textual encodings, or delegate computation to tools. TRACER differs by making graph topology part of the LLM’s internal attention computation and by training answers and traces to agree across equivalent serializations. 
+
+Graph-aware Attention and Invariance. Transformers for sequences incorporate structure through relative-position or linear attention biases [41, 37, 29, 57], while graph Transformers show that shortest-path encodings, spectral encodings, and local-global attention can improve graph representa-tion learning [50, 22, 33]. More general invariant and equivariant architectures formalize permutation symmetries for sets and graphs [52, 26]. TRACER draws on this principle but targets a different setting, where a pretrained LLM receives the graph as text and node mentions occupy arbitrary token positions. Existing graph Transformers and equivariant networks are not designed to make multiple textual serializations of one graph induce compatible token-level attention and reasoning traces. TRACER 
+
+differs by adding a topology-aware residual to LLM self-attention and aligning graph-summary representations across serializations. 
+
+LLM Post-training. Post-training turns a pretrained LLM into an instruction-following or task-specialized policy through supervised demonstrations, preference optimization, and reward-based policy updates: RLHF combines demonstration SFT, reward modeling [27], and PPO-style policy optimization [35], while DPO directly optimizes preferences without an explicit reward model or RL loop [31]. For reasoning, post-training has moved from outcome verifiers and rationale bootstrapping to step-level process supervision and RL with verifiable rewards [9], including STaR [53], process reward models for mathematical reasoning [24], DeepSeekMath’s GRPO [36], and DeepSeek-R1’s reasoning-oriented RL pipeline [15]. Graph-specific post-training is emerging as well: GraphWiz [8] applies instruction tuning and DPO to graph-computation tasks, and G1 [16] trains LLMs with RL on synthetic graph-theoretic tasks. The gap is that prior post-training methods generally optimize single-prompt correctness, preferences, or step quality, rather than coupling outputs from isomorphic graph serializations. TRACER differs by combining multi-serialization SFT, representation alignment, trace-isomorphism rewards, and process rewards on a topology-aware LLM backbone. 
+
+## B Model Details 
+
+B.1 Formal Definition of Graph Understanding 
+
+Fix a domain of graph–query–task triples and a reference algorithm for each task. Let Hσ denote the LLM’s internal state after processing the complete graph description under a specific serialization σ.
+
+Definition 2 (Universal graph understanding) . A model has universal graph understanding on the domain if the following hold for every admitted (G, q, T ) and every σ ∈ [G]∼:
+
+• Input. Its answer is equivariant under serialization changes, as specified in Eq. (1) .
+
+• Representation. A fixed readout g, independent of G and σ, recovers adjacency from Hσ , so that g
+
+
+
+Hσ , π (σ) 
+
+> n
+
+(u), π (σ) 
+
+> n
+
+(v)
+
+
+
+= 1{(u,v )∈E} for every node pair u and v.
+
+• Reasoning. With probability one, the canonicalized trace is a complete valid execution of the reference algorithm. It starts at s0 = init( G, q ), satisfies st+1 ∈ ∆T (st; G, q ) at 
+
+15 each step, and ends at a terminal state whose readout equals the canonicalized reported answer 
+
+
+
+π(σ)
+
+> n
+
+−1
+
+(aσ ) ∈ A T (G, q ). Here aσ is the reported answer, AT (G, q ) is the set of valid answers, and ∆T is the set of legal successor states, allowing multiple valid execution orders. 
+
+The three conditions jointly define the target throughout the chosen domain. They concern complemen-tary properties of the input behavior, internal representation, and generated reasoning. Serialization equivariance is needed for consistent answers across equivalent inputs, while topology recovery concerns the information retained internally. 
+
+B.2 Local-hop Bias Construction and Factorization 
+
+We provide the concrete construction of the node-level bias Φ used in Eq. (4) and the factorization used to absorb it into Flash-Attention. Let A ∈ { 0, 1}n×n be the binary adjacency matrix under the task-specific graph convention: directed tasks preserve edge direction, while undirected tasks use the symmetrized adjacency relation. For ρ = 1 , the retained local relation is the direct-edge mask 
+
+M(1) = A. For ρ = 2 , we also construct the exact two-hop mask: 
+
+M(2)  
+
+> uv
+
+=
+
+(1, if u̸ = v, Auv = 0 , and ∃k ∈ V such that Auk Akv = 1 ,
+
+0, otherwise. (9) Thus direct neighbors keep hop type 1 even when they are also connected by a length-two walk, and self-pairs are reserved for the coreference parameter. For head h, the node-level local-hop bias can be written as: 
+
+Φh = φh
+
+> same
+
+I + φh
+
+> dist
+
+(1) M(1) + 1{ρ=2 } φh
+
+> dist
+
+(2) M(2) . (10) Equivalently, Φhuv = φh 
+
+> same
+
+for u = v, Φhuv = φh
+
+> dist
+
+(DG(u, v )) for retained one- or two-hop pairs, and 0 otherwise. All entries outside the diagonal and the retained local-hop masks are exactly zero. The masks are built by bounded adjacency-list expansion rather than all-pairs shortest-path computation. For ρ = 1 , construction is just edge-list parsing and costs O(n + m). For ρ = 2 , for each edge u → k we iterate over the out-neighbors of k and mark u → v as a two-hop pair unless 
+
+v = u or u → v is already a direct edge. The cost is O(P
+
+> u
+
+P  
+
+> k∈N +(u)
+
+deg +(k)) ≤ O(m∆) , where 
+
+∆ is the maximum out-degree. This preprocessing is performed once per input graph and reused across all attended layers and heads. At the benchmark scale, we use an exact factorization. For each GQA [3] key/value group g, set 
+
+Rg = In, and for each head h in that group set Lh = Φh, padding both factors to the batch maximum node count when graphs of different sizes are batched. Then, 
+
+(EL h)( ER g )⊤ = EΦ hE⊤ = Bh, (11) which reproduces Eq. (3) exactly while avoiding materialization of the token-level T × T bias. The 
+
+Q-side factor Lh remains head-specific through φh 
+
+> same
+
+and φh
+
+> dist
+
+, while the K-side factor Rg is shared within the GQA group. 
+
+B.3 GRPO Training for Trace Consistency 
+
+In this section, we provide the full algorithmic specification of the Stage 2 RL procedure for trace isomorphism summarized in Section 3.2. We detail the construction of the consistency reward, the per-serialization advantage estimator, and the PPO-style clipped policy update, followed by a brief analysis of why the design realizes the cross-serialization coupling that SFT cannot express. Given a training graph G, we sample m serializations σ1(G), . . . , σ m(G), where each σi =
+
+σπ(i)  
+
+> n,π (i)
+> e,π (i)
+> a
+
+for i ∈ { 1, . . . , m } is drawn by independently sampling a node relabeling π(i) 
+
+> n
+
+, an edge-list ordering π(i) 
+
+> e
+
+, and a set of adjacency-list orderings π(i) 
+
+> a
+
+uniformly at random. For each serialization σi(G), we draw n independent rollouts (traces) τ (1)  
+
+> i
+
+, . . . , τ (n) 
+
+> i
+
+from the current policy by sampling autoregressively from Mθ (· | σi(G), q i) with temperature larger than 0. Different rollouts from the same prompt will generally differ because each token is sampled stochastically. These n
+
+completions form the group that GRPO uses to estimate advantages by centering rewards against the within-group mean, replacing the learned value network required by standard policy gradient methods. Every rollout is scored on two axes. 16 Correctness reward. For each rollout τ (j) 
+
+> i
+
+, we extract the final answer a(j) 
+
+> i
+
+from the designated answer span and compare it to the ground-truth answer a⋆i expressed in the relabeled node space of 
+
+σi:
+
+Rcorrect (τ (j) 
+
+> i
+
+) = 
+
+(
+
+1, if a(j) 
+
+> i
+
+= a⋆i ,
+
+0, otherwise. (12) 
+
+Consistency reward. The consistency reward couples rollouts across different serializations, but it must be computed as a rollout-specific quantity so that it survives GRPO’s within-group mean centering. For every sampled trace, we first normalize it to the canonical label space of G by inverting the permutations that define its serialization: 
+
+˜τ (j) 
+
+> i
+
+= σ−1 
+
+> i
+
+(τ (j) 
+
+> i
+
+).
+
+Concretely, this inverts the node relabeling π(i) 
+
+> n
+
+on all node references in the trace, the edge-list ordering π(i) 
+
+> e
+
+on any edge enumerations, and the adjacency-list ordering π(i) 
+
+> a
+
+on any neighbor listings. Since the prompt template for each task inherits the trace format from the GraphInstruct benchmark [8] and the model is trained during trace SFT by Eq. (6) to follow this format, the normalized traces are structured sequences of algorithmic steps (e.g., component expansions for Connectivity, edge relaxations for Shortest Path, candidate explorations for Hamiltonian Path) and can be compared directly without a separate event-extraction stage. We define 
+
+align( x, y ) = LCS( x, y )max( |x|, |y|) ,
+
+where LCS denotes Longest Common Subsequence [25]. Let wℓk = Rcorrect (τ (k) 
+
+> ℓ
+
+), so only correct rollouts from other serializations are used as references. The per-rollout consistency reward is 
+
+Rconsis (τ (j) 
+
+> i
+
+) = 
+
+
+
+Rcorrect (τ (j) 
+
+> i
+
+)
+
+> m
+
+X 
+
+> ℓ=1
+> ℓ̸=in
+
+X
+
+> k=1
+
+wℓk align 
+
+
+
+˜τ (j) 
+
+> i
+
+, ˜τ (k)
+
+> ℓ
+
+
+
+> m
+
+X 
+
+> ℓ=1
+> ℓ̸=in
+
+X
+
+> k=1
+
+wℓk 
+
+, if 
+
+> m
+
+X
+
+> ℓ=1
+> ℓ̸=in
+
+X
+
+> k=1
+
+wℓk > 0,
+
+0, otherwise. (13) This score lies in [0 , 1] . The correctness gate prevents an incorrect rollout from receiving additional reward merely because its trace is similar to other traces, while the reference set encourages a correct rollout to follow a canonicalized trace structure that agrees with correct rollouts sampled from equivalent serializations. The per-rollout total GRPO reward combines both terms to get the compound reward: 
+
+RGRPO (τ (j) 
+
+> i
+
+) = Rcorrect (τ (j) 
+
+> i
+
+) + λc · Rconsis (τ (j) 
+
+> i
+
+), (14) where λc > 0 controls the relative weight of consistency. The consistency term is not shared across all rollouts of a graph. Instead, it varies across rollouts within the same GRPO group according to how well each canonicalized trace agrees with correct traces generated from other serializations. Given the compound reward, we follow the standard GRPO procedure [36]. Within each serialization group i, advantages are computed by centering and normalizing RGRPO (τ (j) 
+
+> i
+
+) against the within-group mean and standard deviation, and the policy is updated with the clipped surrogate objective and a KL penalty against the SFT reference policy Mθref . Because Rconsis (τ (j) 
+
+> i
+
+) is rollout-specific, the centered numerator contains 
+
+RGRPO (τ (j) 
+
+> i
+
+) − ¯Ri =  Rcorrect (τ (j) 
+
+> i
+
+) − ¯Rcorrect ,i 
+
+ + λc
+
+ Rconsis (τ (j) 
+
+> i
+
+) − ¯Rconsis ,i 
+
+, (15) so the consistency reward does not cancel unless all rollouts in the group have identical consistency scores. The permutation augmentations provide the cross-serialization reference pool for Rconsis ,while the n stochastic completions for each serialization provide the within-prompt group used by GRPO for relative advantage estimation. 17 Algorithm 1 GRPO for Trace Consistency Training 
+
+Require: Training graph set G, number of permutations m, number of rollouts n, current policy Mθ ,clipping parameter ϵ 
+
+> 1:
+
+for each training graph G ∈ G do  
+
+> 2:
+
+Step 1: Sample m permutations: σ1(G), . . . , σ m(G) 
+
+> 3:
+
+Step 2: For each σi, sample n rollouts from Mθ : τ (1)  
+
+> i
+
+, . . . , τ (n) 
+
+> i
+> 4:
+
+Step 3: Compute rewards:  
+
+> 5:
+
+for i = 1 to m do  
+
+> 6:
+
+for j = 1 to n do  
+
+> 7:
+
+Compute Rcorrect (τ (j) 
+
+> i
+
+) {Eq. (12)}  
+
+> 8:
+
+end for  
+
+> 9:
+
+end for  
+
+> 10:
+
+Set reference weights wik = Rcorrect (τ (k) 
+
+> i
+
+) for all i, k  
+
+> 11:
+
+for i = 1 to m do  
+
+> 12:
+
+for j = 1 to n do  
+
+> 13:
+
+Normalize rollout: ˜τ (j) 
+
+> i
+
+= σ−1 
+
+> i
+
+(τ (j) 
+
+> i
+
+) 
+
+> 14:
+
+Compute rollout-specific Rconsis (τ (j) 
+
+> i
+
+) {Eq. (13)}  
+
+> 15:
+
+Compute RGRPO (τ (j) 
+
+> i
+
+) = Rcorrect (τ (j) 
+
+> i
+
+) + λcRconsis (τ (j) 
+
+> i
+
+) {Eq. (14)}  
+
+> 16:
+
+end for  
+
+> 17:
+
+end for  
+
+> 18:
+
+Step 4: Within each permutation group, compute advantage: {GRPO [36]}  
+
+> 19:
+
+for i = 1 to m do  
+
+> 20:
+
+for j = 1 to n do  
+
+> 21:
+
+ˆA(τ (j) 
+
+> i
+
+) =  RGRPO (τ (j) 
+
+> i
+
+) − ¯Ri
+
+ / (σR,i + ϵ) 
+
+> 22:
+
+end for  
+
+> 23:
+
+end for  
+
+> 24:
+
+Step 5: Policy gradient update with clipping (PPO-style): {GRPO [36]}  
+
+> 25:
+
+θ ← θ + α∇θ
+
+X
+
+> i,j
+
+min 
+
+
+
+rθ (τ (j) 
+
+> i
+
+) ˆA(τ (j) 
+
+> i
+
+), clip  rθ (τ (j) 
+
+> i
+
+), 1−ϵ, 1+ ϵ ˆA(τ (j) 
+
+> i
+
+)
+
+ 
+
+> 26:
+
+end for 
+
+This reward favors rollouts that are both answer-correct and trace-consistent. A correct rollout whose canonicalized reasoning trace disagrees with correct traces from equivalent serializations receives a lower consistency component than a correct rollout whose trace follows the same structural execution pattern. Over policy updates, this supplies a learning signal toward serialization-stable reasoning traces without relying on a group-level constant reward. Algorithm 1 shows the detailed GRPO algorithm for trace-isomorphism consistency training. 
+
+## C Implementation Details 
+
+We attach T RA to the middle 21 layers ( ℓ ∈ [8 , 28] ) of the 32-layer Llama-3.1-8B-Instruct backbone, leaving the eight bottom layers and the three top layers unmodified, based on the rationale that lower layers tend to specialize in local lexical and syntactic processing while the top layers serve as a vocabulary-space projection that sharpens the next-token distribution [39, 5], with structural composition concentrated in the intermediate layers [23]. The exact local-hop factorization in Appendix B.2 establishes that the structural bias in Eq. (2) can be represented through augmented queries and keys. For practical efficiency, we instead employ a learned rank-r landmark representation with r = 8 by default. Specifically, each node v is assigned an r-dimensional fingerprint fv containing normalized shortest-path distances to r landmarks, selected as the top-r degree-ranked nodes of the input graph. These distances are truncated at a fixed threshold before normalization. Let 
+
+F ∈ Rn×r collect the node fingerprints. The structural factors are constructed as Lℓ,h = FW ℓ,h Q
+
+and Rℓ,g = FW ℓ,g K , where Wℓ,h Q , Wℓ,g K ∈ Rr×r are learnable projections, and g denotes the GQA key/value group containing head h. Their bilinear interaction f ⊤ 
+
+> u
+
+Wℓ,h Q (Wℓ,g K )⊤fv defines the learned structural bias between nodes u and v. This compact representation does not guarantee exact recovery 18 of the local-hop bias. The gate αℓ,g is parameterized as a softplus of a learnable scalar initialized to a small positive value. Graph parsing, fingerprint computation, and node-token alignment are performed once per training instance and reused across the attended layers. 
+
+## D Experimental Details 
+
+D.1 Dataset Details 
+
+Table 8 provides a summary of the GraphInstruct benchmark [8] used throughout our experiments. The benchmark comprises nine graph computation tasks spanning three complexity classes, with graphs generated using the Erd˝ os–Rényi random graph model. Node counts range from 2 to 100 and edge counts from 5 to 500, producing a diverse distribution of graph densities. Each task is paired with a natural-language prompt template that describes the graph in edge-list format and poses a specific computational query. The ground-truth answer includes both a chain-of-thought reasoning trace and a final answer delimited by ### . We follow the official train/test split provided by Chen et al. [8]. Table 8: Summary statistics of the GraphInstruct benchmark. Dir. : whether the graph is directed. 
+
+Wt. : whether edges carry weights. Answer type : the format of the ground-truth answer. |V| and 
+
+|E| denote the node and edge count ranges across the dataset. Train and test sizes are the number of instances per task.                                                                                             
+
+> Task Key Complexity Dir. Wt. Answer type |V| |E| Train Test
+> Cycle Detection cycle Linear ✗✗Yes/No 2–100 5–500 2,717 400 Connectivity connectivity Linear ✗✗Yes/No 2–100 5–500 2,687 400 Bipartite Check. bipartite Linear ✓✗Yes/No 2–100 5–500 2,013 400 Topological Sort topology Linear ✓✗Node list 2–100 5–500 872 400 Shortest Path shortest Poly. ✗✓Scalar 2–100 5–500 1,392 400 Max Triangle Sum triplet Poly. ✗✗Scalar 2–100 5–500 2,756 400 Maximum Flow flow Poly. ✓✓Scalar 2–100 5–500 405 400 Hamiltonian Path hamilton NP-c. ✗✗Yes/No + path 2–100 5–500 2,097 400 Subgraph Matching substructure NP-c. ✓✗Yes/No 2–100 5–500 3,186 400 Total 18,125 3,600
+
+Task descriptions. We briefly describe each task for completeness. Full prompt templates are provided in [8]. • Cycle Detection. Given an undirected graph, determine whether it contains a cycle (Yes/No). • Connectivity. Given an undirected graph and a pair of nodes, determine whether a path exists between them (Yes/No). • Bipartite Checking. Given a directed graph, determine whether it is bipartite (Yes/No). • Topological Sort. Given a directed acyclic graph, produce a valid topological ordering of its nodes. • Shortest Path. Given a weighted undirected graph and a source–target pair, compute the weight of the shortest path. • Maximum Triangle Sum. Given an undirected graph with node weights, find the maximum sum of weights among all triangles (cliques of size three). • Maximum Flow. Given a weighted directed graph and a source–sink pair, compute the maximum flow. • Hamiltonian Path. Given an undirected graph, determine whether a Hamiltonian path exists and, if so, output one. • Subgraph Matching. Given a directed graph G and a smaller directed graph G′, determine whether 
+
+G′ is isomorphic to a subgraph of G.
+
+D.2 Representative Examples 
+
+Below, we present representative examples from the GraphInstruct dataset. Each box shows the 
+
+Query (the full prompt presented to the model) and the Answer (the ground-truth reasoning trace 19 followed by the final answer after the ### delimiter). The header of each box lists the task name, dataset key, and complexity class.   
+
+> Connectivity connectivity (Linear)
+
+Query: 
+
+Determine whether two nodes are connected in an undirected graph. In an undirected graph, (i,j) means that node i and node j are connected with an undirected edge. Given a graph and a pair of nodes, you need to output Yes or No, indicating whether the node i and node j are connected. Q: The nodes are numbered from 0 to 5, and the edges are: (0,1) (1,2) (3,4) (4,5). Is there a path between node 1 and node 4? 
+
+Answer: 
+
+Node 1 is in the connected block consisted of node 0, node 1, and node 2. Node 4 is in the connected block consisting of node 3, node 4, and node 5. Node 1 and node 4 are not in the same connected block, so the answer is no. ### No.   
+
+> Cycle Detection cycle (Linear)
+
+Query: 
+
+Determine whether or not there is a cycle in an undirected graph. In an undirected graph, (i,j) means that node i and node j are connected with an undirected edge. Given a graph, you need to output Yes or No, indicating whether there is a cycle in the graph. Q: The nodes are numbered from 0 to 5, and the edges are: (3,5) (1,0) (3,0) (3,4) (4,1) (2,3). Is there a cycle in this graph? 
+
+Answer: 
+
+Starting from node 3, we can go to nodes 5, 0, 4, and 2. From node 0, we can reach nodes 3 and 1. From node 4, we can reach nodes 3 and 1. From node 1, we can reach nodes 0 and 4. By looking at these connections, we can see there is indeed a cycle. For example, starting from node 3, we can go to node 0 (via edge 3-0), then to node 1 (via edge 1-0), then to node 4 (via edge 4-1), and back to node 3 (via edge 3-4). This forms a cycle [3-0-1-4-3] without revisiting any edge. Thus, there is a cycle in this graph. ### Yes.   
+
+> Shortest Path shortest (Polynomial)
+
+Query: 
+
+Find the shortest path between two nodes in an undirected graph. In an undirected graph, (i,j,k) means that node i and node j are connected with an undirected edge with weight k. Given a graph and a pair of nodes, you need to output the shortest path between the two nodes. Q: The nodes are numbered from 0 to 4, and the edges are: (0,4,1) (0,1,3) (1,2,6) (3,4,3). Give the weight of the shortest path from node 3 to node 4. 
+
+Answer: 
+
+When looking at the graph with nodes 0 to 4 and the specified edges, our focus is on finding the shortest path from node 3 to node 4. Here, we have a direct edge (3,4) with a weight of 3. It’s important to note that there’s no alternative route involving other nodes that could offer a shorter path, as the connections don’t facilitate another pathway between these two nodes. Therefore, the direct route between nodes 3 and 4, with its weight of 3, stands as the shortest path. ### 3.   
+
+> Maximum Triangle Sum triplet (Polynomial)
+
+Query: 
+
+Find the maximum sum of the weights of three interconnected nodes. In an undirected graph, [i, k] means that node i has the weight k. (i,j) means that node i and node j are connected with an undirected edge. Given a graph, you need to output the maximum sum of the weights of three interconnected nodes. Q: The nodes are numbered from 0 to 4, weights of nodes are: [0, 2] [1, 9] [2, 6] [3, 10] [4, 4], and the edges are: (0, 1) (0, 3) (1, 3) (2, 4) (3, 4). What is the maximum sum of the weights of three interconnected nodes? 
+
+Answer: 
+
+The nodes and their weights are as follows: Node 0 with weight 2, Node 1 with weight 9, Node 2 with weight 6, Node 3 with weight 10, and Node 4 with weight 4. Upon examining the 20 connections between these nodes, it becomes evident that only Nodes 0, 1, and 3 form a fully interconnected set, with each node directly connected to the other two. The sum of their weights is 2 (Node 0) + 9 (Node 1) + 10 (Node 3) = 21. Therefore, the maximum sum of the weights of three interconnected nodes in this graph is 21. ### 21.   
+
+> Hamiltonian Path hamilton (NP-complete)
+
+Query: 
+
+Determine whether or not there is a Hamiltonian path in an undirected graph. In an undirected graph, (i,j) means that node i and node j are connected with an undirected edge. Given a graph, you need to output Yes or No, indicating whether there is a Hamiltonian path in the graph. Q: The nodes are numbered from 0 to 5, and the edges are: (0,3) (0,2) (0,1) (0,5) (1,4) (1,3) (1,2) (3,5) (4,5). Is there a Hamiltonian path in this graph? 
+
+Answer: 
+
+To determine if a Hamiltonian path exists in an undirected graph, we need to check if there’s a path that visits each node exactly once. Starting at Node 0, we can go to Node 1 (which connects to Nodes 2, 3, 4). From Node 1, moving to Node 4 seems a strategic choice because Node 4 only connects back to Node 1 and to Node 5. After reaching Node 4, we must go to Node 5. From Node 5, we can go to Node 3, as Node 3 connects to Nodes 0 and 1 (which we’ve visited) and to Node 5. Finally, from Node 3, we can go to Node 2. So, one possible Hamiltonian path is: [0,1,4,5,3,2]. Therefore, there is a Hamiltonian path in this graph. ### Yes, [0,1,4,5,3,2]. 
+
+Answer equivariance classification. Following the formulation in Section 2, we note that the nine tasks fall into two categories with respect to answer equivariance. Tasks with scalar or Yes/No outputs (Cycle Detection, Connectivity, Bipartite Checking, Shortest Path, Maximum Triangle Sum, Maximum Flow, Subgraph Matching) produce invariant answers: the ground-truth answer does not change under node relabeling. Tasks with node-list outputs (Topological Sort, Hamiltonian Path) produce equivariant answers: the output is a valid permutation of the answer under the same relabeling applied to the input. This distinction affects how the ground-truth trace and answer are rewritten during augmentation (Section 3.2). 
+
+D.3 Baseline Configurations 
+
+We use four classes of baselines. • Prompted LLMs. Closed-source LLM results are evaluated using the benchmark prompt format. Zero-shot prompting provides only the task instruction and graph query, while two-shot CoT prompting prepends two training examples from the same task. • Open-source instruction LLMs. Llama-3.1-8B-Instruct and Qwen3-8B are evaluated without task-specific fine-tuning. Decoding is greedy for exact-match evaluation unless otherwise stated. • Graph neural networks. GCN, GIN, and GAT consume graph structure directly. They are included on tasks that can be formulated as graph-level classification or scalar prediction. They are not evaluated on tasks requiring free-form node-list generation. • Post-trained LLMs. Naive SFT fine-tunes the backbone on the original GraphInstruct training set. GraphWiz-RFT and GraphWiz-DPO follow the training objectives introduced by Chen et al. [8]. G1 is included as a recent RL-based graph-reasoning baseline. We use Llama-3.1-8B-Instruct as the default LLM backbone for these baselines and our model. 
+
+D.4 Hardware and Packages 
+
+All experiments are conducted on a workstation with 3 NVIDIA RTX PRO 6000 Blackwell GPUs (≈ GDDR7 memory each). All post-training stages are implemented with the HuggingFace Trans-formers stack [47]. We use HuggingFace Accelerate [14] to manage distributed launching, device placement, gradient accumulation, and mixed-precision execution across the post-training pipeline. DeepSpeed [34] is used as the distributed training backend for memory-efficient optimization, including ZeRO-style optimizer-state and gradient partitioning [32]. This setup is used for both trace-supervised fine-tuning and the RL stages, so that the training code can share the same model-loading, checkpointing, and distributed execution path across stages. 21 Table 9: Efficiency analysis of T RA                            
+
+> Attention variant Rank Tok/s Mem. (GB) Avg. acc.
+> Standard Flash-Attention (multi-aug SFT) –38.2 63.1 60.72 Dense topology bias (multi-aug SFT) –OOM >95.0 –Low-rank T RA (multi-aug SFT) 436.9 66.4 63.05 Low-rank T RA (multi-aug SFT) 835.8 67.9 63.31 Low-rank T RA (multi-aug SFT) 16 33.5 70.4 63.55
+
+For RL post-training, we initialize the policy from the trace-SFT checkpoint and keep the SFT model as the reference policy. Rollouts are generated by the current policy, scored by the task reward, trace-isomorphism consistency reward, and, in the full model, the process reward model. The resulting rewards are used to form the GRPO objective described in Appendix B.3. We use the same distributed infrastructure for rollout generation and policy updates, with DeepSpeed handling the memory-intensive optimizer states and Accelerate coordinating process-level execution. 
+
+D.5 Hyperparameter Settings 
+
+Unless otherwise stated, all experiments use Llama-3.1-8B-Instruct as the backbone model. We set the maximum input length to 1024 tokens and the maximum generation length to 1024 tokens. Models are optimized with AdamW. For supervised fine-tuning, we train for 3 epochs with a learning rate of 2 × 10 −5. Each training graph is augmented with k = 4 permutation-equivalent serializations, and the representation-consistency coefficient is set to λrepr = 0 .5. For Topology-aware Residual Attention, we use rank r = 8 .For reinforcement learning, we use GRPO with m = 4 graph serializations and n = 4 rollouts per serialization. The policy is sampled with temperature 0.7, the learning rate is set to 5 × 10 −7, and the clipping parameter is ϵ = 0 .2. The trace-consistency reward coefficient is λc = 0 .5, the process-reward coefficient is λp = 1 , and the KL coefficient is initialized to 0.01 . These hyperparameters are kept fixed across tasks to evaluate the robustness of a single training recipe rather than task-specific tuning. 
+
+## E More Experiments 
+
+E.1 Efficiency of TRA 
+
+We evaluate the computational overhead of T RA relative to standard Flash-Attention and to a dense topology-bias implementation. To isolate the architectural effect of the attention modification from the data-level effect of multi-augmentation, all variants in this analysis are trained under the same multi-augmentation SFT recipe used for TRACER -SFT, with k = 4 permutation-equivalent serializations per graph and the representation-consistency loss active. The variants differ only in their structural attention mechanisms. For low-rank T RA , structural preprocessing constructs landmark-distance fingerprints from the input graph, which are computed once per graph and reused across attended layers. Unlike a dense topology bias, which explicitly materializes pairwise structural scores in the attention logits, T RA absorbs the topological bias into low-rank query/key augmentations. Specifically, each attended layer appends r structural dimensions to Q and K while leaving V unchanged. This increases the attention kernel arithmetic by approximately (dk + r)/d k, but preserves compatibility with Flash-Attention and avoids materializing an additional dense attention-bias matrix. Table 9 reports throughput, peak memory, and average accuracy. The dense topology-bias variant exceeds the memory budget, requiring more than 96 GB of GPU memory and confirming that a naive realization of the structural bias is impractical at this scale. Low-rank T RA remains memory efficient: with rank r = 8 , it reduces throughput by only about 6% relative to standard Flash-Attention while raising average accuracy from 60.72% to 63.31%. Because the multi-augmentation training data and loss are held fixed across rows, this 2.59-point gain reflects the contribution of the attention modification itself rather than of the broader TRACER -SFT recipe. Increasing the rank from 8 to 16 yields a smaller additional gain, from 63.31% to 63.55%, while further decreasing throughput and increasing memory usage. We therefore adopt r = 8 as the default setting, which provides the best trade-off between accuracy and efficiency. 22 Table 10: Fine-grained ablation of TRACER components. Naive SFT is single-serialization training with Ltask . Multi-aug SFT replaces this with k = 4 permutation-equivalent serializations and the representation-consistency loss Lrepr . Trace-iso RL adds the trace-isomorphism reward, and PRM 
+
+adds the process reward model. All variants share Llama-3.1-8B as the backbone.                                                                             
+
+> Easy (Linear) Medium (Poly.) Hard (NP-c.) Variant Cycle Connect. Bipartite Topo. Shortest Triangle Flow Hamilton Subgraph Avg.
+> Naive SFT (no multi-aug, no T RA )75.50 83.50 76.75 53.75 24.50 45.50 32.75 23.75 75.00 54.56 + T RA only (no multi-aug) 79.25 85.25 81.50 55.00 24.50 47.50 35.50 25.00 76.50 56.67 + multi-aug SFT only (no T RA )84.00 88.00 94.00 62.00 23.00 50.50 38.50 29.00 77.50 60.72
+> TRACER -SFT (T RA + multi-aug SFT) 90.00 89.50 97.25 63.75 23.50 53.00 43.75 31.25 77.75 63.31 + trace-iso RL 93.75 91.00 96.50 62.75 33.75 51.75 45.75 33.00 81.00 65.50
+> TRACER (T RA + multi-aug + RL + PRM) 93.75 91.50 95.50 64.25 40.50 59.50 46.25 33.50 81.00 67.31
+
+The remainder of the 8.75-point gap between TRACER -SFT (63.31%) and the naive Llama-3.1-8B SFT baseline (54.56% in Table 2) is therefore attributable to the multi-augmentation SFT recipe rather than to the attention modification, with the two effects acting complementarily. 
+
+E.2 Fine-grained Ablation Study 
+
+The ablation reported in Table 5 treats TRACER -SFT as a single unit, leaving the data-level effect of multi-augmentation entangled with the architectural effect of T RA . To make the decomposition explicit, we run a fine-grained ablation in which the two factors are toggled independently on top of the naive Llama-3.1-8B SFT baseline. The first new variant adds T RA to the attention kernel while keeping the original single-serialization Ltask objective, isolating the architectural contribution of the topology-aware residual. The second new variant retains standard Flash-Attention but adopts the multi-augmentation SFT recipe with k = 4 permutation-equivalent serializations and the representation-consistency loss Lrepr , isolating the data-level contribution of the SFT recipe. All variants share the Llama-3.1-8B backbone, optimizer, and training budget, so the only manipulated factors across rows are the attention kernel and the SFT objective. Table 10 reports the resulting decomposition. Adding T RA alone to naive SFT improves the average accuracy from 54.56% to 56.67%, a 2.11-point gain that reflects the standalone effect of injecting topology into self-attention. Adding multi-augmentation SFT alone improves the average to 60.72%, a 6.16-point gain that reflects the data-level effect of training under permutation-equivalent serializations together with Lrepr . Combining the two yields TRACER -SFT at 63.31%, an 8.75-point gain over naive SFT. The combined gain slightly exceeds the sum of the two standalone effects ( 2.11 + 6 .16 = 8.27 ), indicating that the two interventions act largely complementarily, with a small superadditive component that is consistent with the intuition that an explicit topological prior is most useful when the model also sees varied serializations of the same graph. 
+
+Per-task patterns. The per-task numbers refine this picture. Standalone T RA produces its largest gains on tasks whose answers depend directly on graph structure, including Bipartite Checking (+4 .75 ), Cycle Detection ( +3 .75 ), and Maximum Flow ( +2 .75 ), and is essentially neutral on Shortest Path, where the model has too few weighted-edge examples in the single-serialization regime to exploit the structural bias. Standalone multi-augmentation, by contrast, contributes most on tasks whose ground-truth answer or trace is sensitive to node relabeling, including Bipartite Checking (+17 .25 ), Cycle Detection ( +8 .50 ), and Topological Sort ( +8 .25 ). Tasks that benefit from both factors, such as Hamiltonian Path ( +1 .25 and +5 .25 standalone, +7 .50 combined) and Maximum Flow ( +2 .75 and +5 .75 standalone, +11 .00 combined), see the largest combined improvements. Shortest Path is the one task on which both interventions slightly hurt the SFT-stage performance, an effect that the RL stage subsequently overturns. 
+
+RL contributions on top of TRACER -SFT. The RL stage adds an additional 4.00 points to the average, decomposed into 2.16 points from the trace-isomorphism reward and 1.84 points from the process reward model. The largest absolute gains from RL fall on Shortest Path ( +17 .00 , from 23.50% to 40.50%) and Maximum Triangle Sum ( +6 .50 ), tasks for which structural reasoning over edge weights and node weights most benefits from process supervision. Combined with the SFT-stage decomposition above, this indicates that the architectural, data-level, and reasoning-level interventions in TRACER address distinct failure modes and contribute roughly additively without redundancy. 23 E.3 Failure Case Analysis 
+
+We manually inspect 100 incorrect predictions sampled uniformly from TRACER ’s test-set errors on GraphInstruct and classify them by failure mode. Table 11: Distribution of failure modes among 100 manually inspected incorrect predictions of 
+
+TRACER on the GraphInstruct test set. 
+
+Failure mode Count Most affected tasks 
+
+Trace truncation at the generation length cap 38 Hamilton, Topo., Subgraph Incomplete coverage of the search space 24 Hamilton, Subgraph Arithmetic slip in weighted summation 19 Shortest, Flow, Triangle Misidentification of disconnected components 11 Connect., Bipartite Format or extraction error after correct trace 8 Topo. The dominant failure mode is reasoning truncation on large graphs, in which the model produces a partial trace that exceeds the maximum generation length before reaching the answer span. This affects 38% of inspected failures and concentrates on graphs with |V | > 50 , where the algorithmic trace itself is long. The second most common mode is incomplete search-space coverage on NP-complete tasks: on Hamiltonian Path, the model often verifies a candidate path correctly but fails to exhaustively rule out alternatives when no Hamiltonian path exists, leading to a false positive. The third mode is arithmetic slips on weighted tasks, where the model identifies the correct shortest path’s edges but then sums the weights incorrectly. The remaining cases are divided between component-identification errors on undirected linear-time tasks and formatting failures in which the trace is correct but the final answer is not extracted into the designated span. These failure modes suggest two complementary directions for future work: longer-context generation or explicit trace-continuation strategies to handle the 38% of cases lost to length limits, and tighter coupling between T RA ’s structural representation and the arithmetic operations performed during decoding, which currently rely on the backbone’s general numerical competence rather than on any graph-aware mechanism. 
+
+## F Broader Impacts 
+
+This work contributes to the development of language models that can reason more reliably over graph-structured inputs. Graph computation is a core abstraction in many scientific and engineering domains, including networks, molecules, programs, knowledge bases, and logistics. By improving how language models represent graph topology, maintain reasoning traces, and remain consistent across equivalent serializations, this work can support more accessible tools for graph analysis and algorithmic problem solving. The proposed framework can also help researchers better understand the relationship between textual representations, structural invariance, and multi-step reasoning in large language models, providing a useful direction for future studies on structured computation. 24

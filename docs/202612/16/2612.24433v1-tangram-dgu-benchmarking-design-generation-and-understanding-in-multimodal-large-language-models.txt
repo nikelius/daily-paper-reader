@@ -1,0 +1,1000 @@
+Title: Tangram-DGU: Benchmarking Design Generation and Understanding in Multimodal Large Language Models
+
+URL Source: https://arxiv.org/pdf/2612.24433v1
+
+Published Time: Wed, 16 Dec 2026 03:17:08 GMT
+
+Number of Pages: 47
+
+Markdown Content:
+# TANGRAM -DGU: B ENCHMARKING DESIGN GENERATION AND 
+
+# UNDERSTANDING IN MULTIMODAL LARGE LANGUAGE 
+
+# MODELS 
+
+A P REPRINT 
+
+Zeping Li 1,2 Martin Bell 2 Fang Chen 1 Richard Cartwright 2 Catarina Moreira 1 Aninda Saha 21University of Technology Sydney 2Canva Research 
+
+uts-zli@canva.com martinbell@canva.com Fang.Chen@uts.edu.au richardc@canva.com Catarina.PintoMoreira@uts.edu.au anindasaha@canva.com 
+
+## ABSTRACT 
+
+Real-world design requires arranging elements in appropriate spatial configurations so that the re-sulting composition is both geometrically coherent and semantically expressive. Human observers naturally group spatially proximate elements into perceptual wholes, allowing meaning to emerge from their composition. Multimodal Large Language Models (MLLMs) are rapidly reshaping de-sign workflows, yet their ability to generate and understand such compositional designs has not been systematically evaluated. We introduce Tangram-DGU, a benchmark for design generation and understanding using abstract tangram designs. Tangram-DGU comprises two task families and six complementary tasks. Design Generation includes Open-Ended Design, Partial Completion, and Misplacement Repair, assessing whether models can construct and revise geometrically valid and semantically meaningful designs. Design Understanding includes Piece Naming, Partition Naming, and Piece Assignment, examining semantic grounding and part–whole reasoning at different levels of abstraction. We evaluate six open-source models spanning multiple scales and two proprietary models. Our results show that performance does not scale monotonically with model size. Multi-modal input generally benefits design understanding, whereas its effect on design generation varies substantially across models. Moreover, even the strongest models exhibit considerable differences from the human reference levels in both design generation and understanding. 
+
+## 1 Introduction 
+
+Design is everywhere, from a slide deck to a one-page résumé. A designer arranges discrete elements so that the whole conveys what the individual elements cannot. People group nearby elements into larger units and read meaning from the configuration [46]. A good design must be geometrically sound and express the intended concept. Multimodal Large Language Models (MLLMs) are entering design workflows as layout and interface generators [13, 40, 43], but evaluation has not kept pace. Standard benchmarks score recognition and question answering [15, 31, 51], spatial probes test relations between object pairs [7, 30], and compositionality studies find that vision-language models match text and images like bags of words [44, 52]. None asks whether a model can construct and understand a meaningful whole from parts under hard geometric constraints. Tangram puzzles give this question a minimal, controlled form. A tangram composes meaningful shapes from seven fixed polygonal pieces. People have used it for two centuries to depict everyday objects [41]. KiloGram [21] pro-vides more than 1,000 human silhouettes (i.e., the shapes) with labels (the whole-shape names) and part annotations. Without texture or photographic detail, a model’s performance here must come from spatial composition and semantic grounding. We introduce Tangram-DGU, a benchmark for tangram Design Generation and Understanding (Figures 1 and 2). The Design Generation family contains Open-Ended Design, Partial Completion, and Misplacement Repair. Models place arXiv:2612.24433v1 [cs.CV] 15 Dec 2026 Tangram-DGU A P REPRINT Open-Ended Design 
+
+Construct a geometrically valid silhouette looking like the label without seeing the references. 
+
+INPUT 
+
+Label “house” 
+
+Interaction OUTPUT 
+
+Valid: piece 1-7 exactly once 
+
+Batch: up to 4 turns; Incremental: up to 16 turns; Text: silhouette depicted by piece coordinates; Multimodal: an extra image of the model's current scene 
+
+Tangram pieces 
+
+Geometric rules 
+
+Function definition 
+
+Interaction rules 
+
+MLLM: 
+
+edit_piece calls (batch) one edit_piece (incremental) 
+
+Executor 
+
+Validator 
+
+feedback 
+
+invalid: piece 6 disconnected Partial Completion 
+
+Complete a connected partial silhouette while keeping every locked piece in place. 
+
+INPUT 
+
+Label “house” 
+
+Interaction OUTPUT 
+
+valid: locked poses unchanged 
+
+locked piece edits are ignored and returned as warnings 
+
+Partial scene 
+
+Geometric rules 
+
+Function definition 
+
+Interaction rules 
+
+MLLM: 
+
+edit_piece calls (batch) one edit_piece (incremental) 
+
+Executor 
+
+Validator 
+
+feedback 
+
+Locked: 4, 5, 6 Missing: 1, 2, 3, 7 Difficulty: 3, 4, or 5 locked pieces 
+
+invalid: piece 7 missing Misplacement Repair 
+
+Repair an invalid silhouette into a valid one with as few effective piece changes as possible. 
+
+INPUT 
+
+Label “house” 
+
+Interaction OUTPUT 
+
+valid repaired scene 
+
+the model may edit any piece and is not told which piece is misplaced 
+
+Invalid scene 
+
+Geometric rules 
+
+Function definition 
+
+Interaction rules 
+
+MLLM: 
+
+edit_piece calls (batch only) 
+
+Executor 
+
+Validator 
+
+feedback 
+
+Complete but invalid Difficulty: number and type of violations 
+
+invalid: pieces 3 and 6 overlap 
+
+Figure 1. The three Design Generation tasks of Tangram-DGU. 
+
+2Tangram-DGU A P REPRINT Piece Naming 
+
+Group the seven pieces into semantic parts and name every part. 
+
+INPUT 
+
+Label “house” 
+
+Interaction OUTPUT 
+
+One-shot JSON: only one round of interaction 
+
+Piece vertices 
+
+MLLM: 
+
+one JSON answer (single turn) 
+
+Validator 
+
+Interaction rules 
+
+window → [1] roof → [2, 5] frame → [3, 6, 7] door → [4] 
+
+valid: pieces 1–7 exactly once 
+
+window → [1] roof → [2, 5] frame → [3, 6] door → [4] 
+
+invalid: piece 7 missing 
+
+Naming rules Partition Naming 
+
+Name every part without changing the partition. 
+
+INPUT 
+
+Label “house” 
+
+Interaction OUTPUT 
+
+Piece vertices 
+
+MLLM: 
+
+one JSON answer (single turn) 
+
+Validator 
+
+Fixed partition 
+
+A = [1] B = [2, 5] C = [3, 6, 7] D = [4] 
+
+A → window B → roof C → frame D → door 
+
+valid: every part named 
+
+A → window B → roof C → frame 
+
+invalid: part D missing 
+
+Naming rules 
+
+Interaction rules 
+
+One-shot JSON: only one round of interaction Piece Assignment 
+
+Assign every piece to one of the parts. 
+
+INPUT 
+
+Label “house” 
+
+Interaction OUTPUT 
+
+Piece vertices 
+
+MLLM: 
+
+one JSON answer (single turn) 
+
+Validator 
+
+Fixed names 
+
+A: door B: frame C: roof D: window 
+
+D ← [1] C ← [2, 5] B ← [3, 6, 7] A ← [4] 
+
+valid: every part used 
+
+D ← [1] C ← [2, 5] A ← [3, 4, 6, 7] 
+
+invalid: part B unused 
+
+Assignment rules 
+
+Interaction rules 
+
+One-shot JSON: only one round of interaction 
+
+Figure 2. The three Design Understanding tasks of Tangram-DGU. 
+
+3Tangram-DGU A P REPRINT 
+
+pieces through an executable coordinate interface, and every silhouette is checked for geometric validity and scored for semantic agreement with the label. The Design Understanding family contains Piece Naming, Partition Naming, and Piece Assignment, in which models name the parts of a silhouette or match part names to pieces. We also compare interaction and input modes. Batch interaction applies a series of edits per turn, and Incremental interaction applies one. Text input gives exact polygon coordinates, and Multimodal input adds an image of the same state. Using this benchmark, we evaluate six open-source MLLMs and two proprietary models, 1.44 million scored outputs in total. Our contributions are as follows. • A public release of a six-task benchmark for design generation and understanding, built from KiloGram [21] with an executable coordinate interface, mechanical validity checking, and semantic agreement scoring. 1
+
+• A controlled study of eight MLLMs across interaction and input modes. • Evidence that model performance does not scale monotonically with size. Multimodal input raises semantic agreement in design understanding, but helps design generation only sometimes. 
+
+## 2 Related work 
+
+Spatial reasoning benchmarks. General MLLM benchmarks such as MME [15], MMBench [31], and MMMU [51] aggregate perception and reasoning over images and do not focus on spatial ability. Dedicated probes go further. VSR [30] tests linguistic spatial relations. SpatialVLM [7] trains and tests models on metric questions about scenes. CLEVR [22] builds compositional questions over synthetic scenes. ARC [9] asks the model to induce an abstract pattern and construct an output grid. Winoground [44] and ARO [52] show that vision-language models often fail at compositional image-text matching. Most of these studies ask the model to recognize or choose among given options. Tangram-DGU instead requires the model to construct, complete, and repair visual designs with exact coordinates. It also measures design understanding at the level of individual parts rather than whole scenes. 
+
+Tangram research. Tangrams have long been used to study human cognition [11]. Building on this work, Kilo-Gram [21] provides more than 1,000 silhouettes with whole and part level annotations, and releases CLIP [37] and ViLT [24] checkpoints fine-tuned for the domain. On the modeling side, Zhao et al .[57] treat tangram assembly as sequential decision making, searching discretized placements under an adversarially refined vision-language re-ward. TangramPuzzle [29] evaluates MLLMs on outline prediction and on emitting assembly codes for a reference silhouette. TangramSR [58] frames one- and two-piece tangram alignment as continuous pose prediction and adds a test-time verifier-refiner loop for frozen MLLMs. Our benchmark treats tangram composition as a general design task for pretrained MLLMs. Open-Ended Design reveals no reference silhouette, so models design toward a label instead of reverse-engineering a known answer. The KiloGram study asks models to pick the silhouette that matches a given description. We instead supply both the silhouette and its label and ask the model to name or ground its parts, which removes the ambiguity of what a silhouette depicts and probes perceptual grouping at a lower level. 
+
+Design and layout generation. Generating a visual artifact from structured output has been studied in neighboring domains. For graphic and document layout, models generate element arrangements, from GAN and self-attention generators [20, 25] to LLM-based planners [13, 43]. LayoutGAN also arranges the seven tangram pieces from random locations, without a label. For user interfaces, models map a screenshot or mockup to front-end code [3, 40]. For vector graphics, they generate SVG with dedicated sequence models [5] or LLMs [39, 49, 50]. Constructive benchmarks beyond tangrams cover brick assembly [10] and parametric CAD generation from text [23]. Layout and graphics work judges outputs by statistical plausibility or rendering fidelity, and its elements can usually overlap. Tangram-DGU combines exact spatial coordinates, hard geometric constraints, and semantic agreement with the given label. 
+
+## 3 Tangram-DGU 
+
+3.1 Data construction 
+
+The benchmark uses the same seven tangram pieces throughout, namely two large triangles, one medium triangle, two small triangles, one square, and one parallelogram. A silhouette is a placement of all seven pieces. A silhouette is valid if it uses each piece exactly once, has no overlapping pieces, and forms one connected whole (Section 3.4). Common violations are a wrong piece count, overlap, and disconnection. 
+
+> 1The codes and data will be released upon acceptance. Before that, they are available from the first author on request by email.
+
+4Tangram-DGU A P REPRINT 
+
+Source data and labels. We build all tasks from KiloGram [21]. Its latest data release contains 1,013 silhouettes and 10,173 annotations. Each annotation gives one label for the whole silhouette and one partition of the seven pieces into named parts. Each silhouette has several annotations. Label normalization has two steps. The first step cleans the text. It lowercases the label, converts it to a standard Unicode form, removes ’s , treats punctuation as spaces, and removes 
+
+a, an , or the at the start of the label. The second step merges labels with the same meaning. A plural noun maps to its singular when that singular also appears in the labels. Two-token labels that differ only in word order merge when one token is an action word. For example, “sitting dog” and “dog sitting” merge. The two steps map the 5,597 raw labels to 5,080 normalized labels. Silhouettes labeled “unknown” are excluded. 
+
+Reference construction for design generation. For the design generation tasks, we convert each SVG into standard piece poses in four steps. First, we fit every polygon to its standard piece shape with a least-squares similarity trans-form. The fit gives the piece a scale and an angle, and a flip for the parallelogram. Second, we bring the silhouette into the coordinates of the standard pieces. The fitted scale of a piece is the number of SVG units per unit of the standard piece. The global scale is the median of the seven piece scales. We divide all piece positions by the global scale, so the distances between pieces match the standard piece sizes. The global rotation is the circular mean of the piece angles, which averages angles as directions on a circle. We then snap every piece’s rotation to the nearest multiple of 45 degrees relative to the global rotation. Third, we replace every polygon with the exact standard piece at the fitted pose, which corrects deformed shapes. Fourth, the rebuilt silhouette may contain small overlaps or split into disconnected clusters. A deterministic repair then pushes each overlapping pair apart along the smallest separating direction and pulls the nearest clusters together. It stops when the validator accepts the silhouette. We then compare the rebuilt silhouette with the original. Both are centered and scaled to unit area, and the silhouette is kept when this IoU is at least 0.95. In total, 993 silhouettes enter the design generation tasks under this standard. 
+
+Task datasets. Table 1 summarizes the task datasets and the modes each task runs under. The annotations of these 993 silhouettes give 8,749 distinct silhouette-label pairs. One silhouette has 8.81 normalized labels on average, be-tween 1 and 23, because annotators read the same silhouette differently. One label can also describe several silhouettes. The 8,749 pairs contain 4,977 distinct labels. Of these, 4,119 labels (82.8%) describe exactly one silhouette, and a label describes 1.76 silhouettes on average, up to 141 for “bird”. Open-Ended Design uses each of the 4,977 labels as one sample. Partial Completion and Misplacement Repair build three samples per silhouette-label pair, one at each difficulty tier. The 8,749 pairs give 26,247 samples for each task. Alongside the full datasets, we freeze one 1,000-sample subset within each task and mode for expensive proprietary model evaluation, balanced 334/333/333 over the difficulty tiers of these two tasks. The design understanding tasks use the original coordinates of all 1,013 silhouettes and filter the annotations instead. Of the 10,173 annotations, 10,049 give a complete set of non-unknown part names. We drop 2 annotations in which two parts have different written names that become identical after normalization, because the two parts can no longer be told apart. We drop 31 annotations that give all seven pieces one name. This leaves 10,016 annotations. Piece Naming builds one sample per silhouette-label pair that keeps at least one annotation. After label normalization, this gives 8,811 samples. Several annotators can name the same pair differently, so a pair keeps every distinct naming as a reference. A pair has 1.12 references on average, at most 8. Partition Naming fixes the grouping and asks only for names, so it builds one sample per distinct human partition of a pair. This gives 9,565 samples, each with 2 to 7 parts. Piece Assignment fixes the set of part names and asks the model to assign every piece to one name, so it builds one sample per distinct name set of a pair. A set with a single name is dropped because the assignment would be trivial. This gives 9,857 samples.                     
+
+> Table 1. Benchmark composition. B/I: Batch/Incremental. T/M: Text/Multimodal. Task Samples Modes Open-Ended Design 4,977 B/I ×T/M Partial Completion 26,247 B/I ×T/M Misplacement Repair 26,247 B×T/M Piece Naming 8,811 T/M Partition Naming 9,565 T/M Piece Assignment 9,857 T/M
+
+5Tangram-DGU A P REPRINT 
+
+3.2 Design Generation tasks 
+
+The design generation tasks run under two interaction modes. Open-Ended Design and Partial Completion run in both Batch and Incremental mode, while Misplacement Repair runs in Batch mode only. Section 3.6 describes the two modes in detail. 
+
+Open-Ended Design. The model receives a label (e.g., house), the geometry of the seven pieces, the geometric and interaction rules, and the usage of the editing function. It constructs a complete silhouette from an empty state, which measures the ability to design from scratch. 
+
+Partial Completion. The model receives the same input as Open-Ended Design, plus a partially completed silhou-ette, and completes the silhouette with the remaining pieces. The initially placed pieces are locked, and edits that touch them are ignored and returned with a warning. Difficulty is set by the locked count, with five locked pieces on Easy, four on Medium, and three on Hard. The locked subset is always connected. 
+
+Misplacement Repair. The model receives the same input as Open-Ended Design, plus a geometrically invalid silhouette, produced from a correct silhouette by moving exactly one piece. The prompt says neither which piece moved nor how many edits are needed. The model is asked to repair the silhouette with as few edits as possible. Difficulty reflects the violation pattern. An Easy silhouette has exactly one overlapping pair or two disconnected clusters (a cluster is a connected group of pieces). A Medium silhouette has exactly two overlapping pairs or three disconnected clusters. Hard covers all remaining cases, including mixed violations. 
+
+3.3 Design Understanding tasks 
+
+The design understanding tasks are single turn, so the model returns its entire answer in one JSON call. 
+
+Piece Naming. The model receives the label and a complete silhouette, given as the exact coordinates of every piece. It returns a free semantic partition of pieces with one name for every part (i.e., a group of pieces). 
+
+Partition Naming. The model receives the same input as Piece Naming, plus an annotated partition, given as part IDs together with the pieces each part contains. It names every part of that partition. This isolates naming from segmentation. 
+
+Piece Assignment. The model receives the same input as Piece Naming, plus the annotated part names. It assigns exactly one part ID to each piece ID, using every part ID at least once. This isolates grounding from naming. 
+
+3.4 Geometric rules and validation 
+
+A silhouette should be geometrically valid and look like the label. A validator checks the geometric rules mechanically. It verifies that each piece appears exactly once. It flags two pieces as overlapping when their interior overlap exceeds 5% of the smaller piece’s area. It treats two pieces as connected when the gap between them is at most 1.5 units, about 3% of the 48-unit leg of a small triangle. Section 6.3 reports the Valid Rate under other thresholds. The design understanding tasks are validated mechanically as well. An answer must satisfy a fixed JSON schema and the ID-coverage constraints (i.e., using all piece or part IDs) of its task. In both families, a conservative handler strips a uniquely identifiable transport wrapper, such as a stray code fence. This reduces the effect of superficial formatting errors. 
+
+3.5 The editing function 
+
+In every design generation task, the model manipulates pieces through a single function, 
+
+> scene = edit_piece(scene, id, x, y, rotation, flip) ,
+
+which addresses pieces by their fixed IDs 1 to 7 (each ID is bound to one physical piece) and returns the updated scene. Every piece has an initial pose and an anchor point (Table 2), and every geometric argument is interpreted relative to them. x and y place the anchor. rotation turns the piece clockwise about the anchor relative to its initial pose and must be a multiple of 45 degrees. flip is a boolean that mirrors the piece horizontally about the anchor, which changes the geometry only for the parallelogram, since the other pieces are mirror symmetric. A call creates the 6Tangram-DGU A P REPRINT 
+
+piece at the stated pose if it is absent and otherwise updates exactly the stated fields. Rotation and flip stay absolute when a placed piece is edited, so the new values re-pose the piece from its initial pose rather than composing with its current pose. Each call applies the flip first, then the rotation, and finally the anchor placement. Calls execute in a sandboxed executor, shown in Figure 1. The benchmark uses screen coordinates, where x grows to the right and y grows downward. Table 2 lists the initial pose and anchor of every piece. A piece placed at (x, y ) with rotation 0 and no flip has its anchor at (x, y ) and its vertices at the stated anchor-relative offsets. In the initial pose, the legs of every right triangle run along +x and +y.The square extends toward +x and +y from its top-left corner. The parallelogram runs its short side of 48 along +x,and its long side descends at 45 degrees to the right. The design generation tasks address pieces by the IDs in Table 2.                                                
+
+> Table 2. Initial pose and anchor of the seven pieces. IDs Piece Initial pose (anchor-relative vertices) Anchor 1, 2 large triangle (0 ,0) ,(96 ,0) ,(0 ,96) right-angle vertex 3medium triangle (0 ,0) ,(48 √2,0) ,(0 ,48 √2) right-angle vertex 4, 5 small triangle (0 ,0) ,(48 ,0) ,(0 ,48) right-angle vertex 6square (0 ,0) ,(48 ,0) ,(48 ,48) ,(0 ,48) top-left corner 7parallelogram (0 ,0) ,(48 ,0) ,(96 ,48) ,(48 ,48) top-left acute corner
+
+We choose this interface over direct coordinate output. With direct output, the model has to compute every vertex of every piece, and the polygons it writes can differ from the seven piece shapes. Such an output is invalid whatever the design is, so Valid Rate would fall for a reason unrelated to design. The editing function fixes the piece shapes, and the model decides only the pose of each piece. 
+
+3.6 Interaction and input modes 
+
+Open-Ended Design and Partial Completion need several edits to reach a valid silhouette. We use two interaction modes to test whether editing one piece per turn helps. In Batch mode, the model emits any number of edit_piece 
+
+calls per turn. We execute them in order, and the geometric validator then checks the resulting silhouette and returns feedback. An executable but invalid silhouette becomes the starting state of the next turn, for up to 4 turns. In Incremental mode, the model emits exactly one call per turn, for up to 16 turns. The validator checks each edit right after it executes and returns feedback. The per-edit check covers every geometric rule except the piece count, which only the finished silhouette must satisfy. A locally invalid edit is rejected and leaves the state unchanged. In both modes the run ends as soon as a complete, geometrically valid silhouette appears. Misplacement Repair runs in Batch mode only, because exactly one piece is misplaced. The model edits pieces through text, but the silhouette is visual. We use two input modes to test whether visual information helps. Text and Multimodal input give the same polygon coordinates and differ only in the added image. In the design generation tasks, the image is an ID-labeled rendering of the model’s own current state. This is the partial or invalid starting state on the first turn, and the latest executed state afterwards. The image is refreshed after every turn in both interaction modes, and only the newest one stays in context. In the design understanding tasks, the image is an ID-labeled rendering of the supplied silhouette. Section A gives the prompts of every task and mode. 
+
+## 4 Evaluation 
+
+Valid Rate is the universal metric, defined as the fraction of samples whose final output passes mechanical validation. Every other metric is computed only on valid samples, because scoring the semantic agreement of an output that fails validation is not meaningful. A valid output still has to express the right meaning. We measure this semantic agreement against human data. For design generation, semantic agreement can be measured in two ways. Silhouette agreement compares a silhouette with the KiloGram silhouettes of the same label. Label agreement scores a silhouette against the label itself. For design understanding, it is measured as naming agreement, which compares the piece names with the KiloGram annotations. This section first explains the human reference levels against which we read every score. It then selects candidate metrics for each of the three, validates them against human ratings of model outputs, and defines the metrics of the benchmark. 7Tangram-DGU A P REPRINT 
+
+4.1 Human reference levels 
+
+A model score is hard to read on its own. We compare it with the score that human data reaches on the same metric, and we call this score the human reference level. The human reference levels come from the existing KiloGram silhouettes and their annotations, not from new designs that people make for the labels. Design aims at a result that satisfies people. The KiloGram silhouettes come from a published collection of tangram puzzles [41], so they are a filtered set of human designs. Each has a clear meaning for its annotators, even when they read it differently. Designs collected from new people would include poor ones. The reference levels describe the range of designs that people accept, not the level of an average person. For this reason, we report that the models differ from the human reference levels and do not claim that they fall below human design ability. Taking existing human samples as the reference is common practice. Density and Coverage compare generated sam-ples with a reference set of real samples [32]. Many text-to-image models train on images whose captions are written afterwards by a captioning model, and the image serves as the ground truth for the caption [4, 8]. We use the KiloGram labels and silhouettes in the same way. We compute the reference levels on pairs built from the KiloGram annotations. A matched pair joins items with the same meaning, and an unmatched pair joins items with different meanings. For silhouette agreement, a matched pair is two different silhouettes with the same normalized label (45,071 pairs per group). The unmatched counterpart keeps one of the two silhouettes as the anchor and draws a silhouette whose labels clearly differ from those of the anchor. The all-MiniLM-L6-v2 [38, 47] cosine between every label of the anchor and every label of the drawn silhouette must stay below 0.35. For label agreement, a matched pair is a silhouette with one of its own normalized labels (8,931 pairs per group). The unmatched counterpart keeps the silhouette and draws a label that clearly differs from every label of the silhouette, under the same threshold. For naming agreement, a matched pair is two different human seven-piece annotations of the same silhouette and label (1,690 pairs per group). The unmatched counterpart pairs the anchor annotation with an annotation of a different silhouette and a different label. The mean of a metric over the matched pairs is its human reference level. The mean over the unmatched pairs is the level of an unrelated answer, so a model score can be placed between the two. The same pairs also guide the choice of the metrics, because a good metric separates the two groups as much as possible. Density, Coverage, and Vendi describe a set of silhouettes and have no pairs. Their reference level is the value expected of a set of human silhouettes. 
+
+4.2 Metric selection 
+
+We select the metrics in two steps. We first screen candidate metrics on the matched and unmatched pairs, then validate the screened candidates on model outputs and make the final choice. 
+
+Candidates. Table 3 lists every candidate with the two group means and their standard errors, Cohen’s d, and the paired win rate. Cohen’s d is the pooled-standard-deviation effect size. The paired win rate is the proportion of anchors whose matched score is higher than their own unmatched score, with a tie counted as half. The neural candidates for silhouette agreement and for label agreement score the KiloGram rendering with black pieces, white internal borders, and white square padding at 224 × 224 . Each candidate for silhouette agreement takes two silhouettes and returns one similarity score. The KiloGram CLIP image similarity, for example, is the cosine between the two image embeddings, averaged over the three KiloGram CLIP checkpoints. The rule-based candidates for silhouette agreement center each silhouette, normalize it to unit area, and take the best alignment over the eight 45-degree rotations and reflection. Their boundary measures use a fixed 64 × 64 raster. Label agreement has neural candidates only, since no fixed rule scores a silhouette against free text. The candidates for naming agreement compare the normalized names piece by piece and average over the seven pieces. METEOR and the STS cross-encoder depend on which of the two names is the reference. For them we score each name pair in both directions and average. 
+
+Screening. We take the top candidate of each block of Table 3, marked in bold, to the validation in Section 4.3. The KiloGram CLIP image similarity, KiloGram ViLT, and METEOR have the largest Cohen’s d and the highest paired win rate of their blocks. In the neural block of naming agreement, the STS cross-encoder and SimCSE have nearly the same Cohen’s d, and SimCSE has the highest paired win rate, so we take SimCSE. We take no rule-based candidate for silhouette agreement, because Cohen’s d stays below 0.4 in that block. The final choice follows the validation results. 
+
+Distribution level metrics. In Open-Ended Design, a label has many acceptable silhouettes, so we also compare generated and human silhouettes at the distribution level. Density and Coverage [32] make this comparison in an embedding space. Each human silhouette defines a ball whose radius is the distance to its k-th nearest human silhou-ette, with k = 5 . Density is the number of balls that contain a generated silhouette, divided by k, averaged over the 8Tangram-DGU A P REPRINT 
+
+Table 3. Metric selection. A standard error printed as 0.000 is below 0.0005. Candidate metric Matched Unmatched Cohen’s d Paired win Silhouette agreement, neural 
+
+KiloGram CLIP image similarity (three checkpoints) [21, 37] 0.166 ±0.001 -0.003 ±0.001 1.186 80.00% SigLIP2 Base cosine [45] 0.899 ±0.000 0.869 ±0.000 0.802 74.80% SigLIP So400m cosine [53] 0.864 ±0.000 0.829 ±0.000 0.782 76.15% SigLIP2 So400m cosine [45] 0.881 ±0.000 0.851 ±0.000 0.761 74.52% DreamSim ensemble cosine [16] 0.786 ±0.000 0.748 ±0.000 0.726 71.15% OpenAI CLIP ViT-L/14 cosine [37] 0.857 ±0.000 0.826 ±0.000 0.597 71.08% LPIPS distance [54] 0.261 ±0.000 0.290 ±0.000 0.473 64.72% DINOv2 Base cosine [34] 0.853 ±0.000 0.826 ±0.000 0.466 65.58% DISTS distance [12] 0.201 ±0.000 0.214 ±0.000 0.462 64.50% SSIM [48] 0.828 ±0.000 0.817 ±0.000 0.372 61.94% Silhouette agreement, rule-based Intersection over union 0.514 ±0.001 0.475 ±0.001 0.398 62.88% 95th-percentile Hausdorff distance 0.269 ±0.000 0.297 ±0.000 0.368 60.74% Hausdorff distance 0.361 ±0.000 0.395 ±0.001 0.363 60.50% Average symmetric surface distance 0.109 ±0.000 0.119 ±0.000 0.349 59.93% Symmetric Chamfer distance 0.108 ±0.000 0.117 ±0.000 0.339 59.67% Boundary F-score 0.451 ±0.001 0.427 ±0.000 0.260 57.21% Hu-moment similarity 0.456 ±0.001 0.405 ±0.001 0.253 58.10% Label agreement, neural 
+
+KiloGram ViLT (three checkpoints) [21, 24] 1.390 ±0.037 -6.335 ±0.022 2.663 94.31% KiloGram CLIP (three checkpoints) [21, 37] 0.208 ±0.001 -0.002 ±0.001 2.101 91.58% SigLIP2 Base [45] 0.056 ±0.000 0.028 ±0.000 0.972 76.65% OpenAI CLIP ViT-L/14 [37] 0.167 ±0.000 0.146 ±0.000 0.733 70.56% BLIP matching [26] 0.045 ±0.001 0.027 ±0.001 0.201 61.38% Naming agreement, neural STS cross-encoder [6, 38] 0.441 ±0.006 0.058 ±0.002 2.013 94.08% 
+
+Supervised SimCSE cosine [17] 0.642 ±0.005 0.297 ±0.003 2.004 95.33% MPNet cosine [42] 0.640 ±0.005 0.316 ±0.003 1.961 93.31% MiniLM cosine [38, 47] 0.668 ±0.005 0.357 ±0.003 1.945 93.91% Qwen3 Embedding cosine [56] 0.816 ±0.002 0.678 ±0.002 1.696 91.48% BERTScore RoBERTa-large F1 [55] 0.939 ±0.001 0.916 ±0.001 0.525 70.83% Naming agreement, rule-based 
+
+METEOR [2] 0.234 ±0.003 0.026 ±0.001 1.923 91.07% ROUGE-L F1 [27] 0.440 ±0.007 0.048 ±0.003 1.905 90.41% Character-trigram Jaccard 0.423 ±0.006 0.055 ±0.002 1.841 90.92% Token Jaccard 0.419 ±0.007 0.045 ±0.002 1.827 90.30% Normalized Levenshtein 0.479 ±0.006 0.150 ±0.002 1.802 89.35% Partition Jaccard, partition level 0.531 ±0.008 0.180 ±0.004 1.320 84.44% 
+
+generated silhouettes. Coverage is the fraction of these balls that contain at least one generated silhouette. Vendi [14] measures the diversity of the generated silhouettes in the same space. These metrics need an image embedding, and the candidates are DINOv2 [34] and the KiloGram CLIP image encoder. We choose between them in Section 4.3. 
+
+4.3 Metric validation 
+
+The pairs of Section 4.2 come from the KiloGram annotations and only screen the candidates. The final choice has to hold on model outputs. We collect manual ratings of model outputs, validate the screened candidates against them, and choose the benchmark metrics by the result. The ratings cover a design part and a naming part. 
+
+Items. Each part has 160 items, 120 from models and 40 from KiloGram. For each part we sample the model items uniformly over the score ranges of the two candidates taken from Section 4.2. A design item is a label with a silhouette. The model items are valid Open-Ended Design outputs of the eight evaluated models (Section 5.1) in all four modes. The two candidates are KiloGram ViLT and the KiloGram CLIP image similarity. The KiloGram items are silhouettes 9Tangram-DGU A P REPRINT 
+
+from the dataset with one of their own labels. A naming item is a labeled silhouette with a name on every piece. The model items are valid Piece Naming outputs of the eight models in two modes. The two candidates are METEOR and SimCSE. The KiloGram items are annotations from the dataset. 
+
+Scores. A model item can have several KiloGram references. The KiloGram CLIP image similarity of a design item is the mean over all KiloGram silhouettes of its label. METEOR and SimCSE of a naming item are the mean over all KiloGram annotations of its sample. ViLT scores the silhouette against the label, so it needs no reference. 
+
+Ratings. Every item is rated on a scale of 1 (poor), 2 (fairly poor), 3 (fairly good), and 4 (good). A design rating states how well the silhouette depicts the label, and a naming rating states how well the names fit the silhouette. Items appear one per screen in a random order drawn separately for each rater, without their source and without any metric score. Five raters rate all design items and four rate all naming items. The score of an item is the mean of its ratings. We measure rater agreement on all 160 items of each part. Krippendorff’s alpha for ordinal ratings is 0.52 in the design part and 0.47 in the naming part (both p < 0.001 ). This is moderate agreement between single raters. The item score is the mean over raters. Averaging cancels part of the differences between single raters, so the mean is more reliable than one rating. Its intraclass correlation, ICC(2, k), is 0.86 in the design part and 0.80 in the naming part (both 
+
+p < 0.001 ). 
+
+Results. Table 4 reports the Spearman correlation between each metric and the item score on the 120 model items. In the design part, ViLT, the candidate for label agreement, reaches 0.499 ( p < 0.001 ). The KiloGram CLIP image similarity, the candidate for silhouette agreement, reaches 0.391 ( p < 0.001 ). So the benchmark measures semantic agreement in design generation with ViLT. In the naming part, METEOR reaches 0.565 ( p < 0.001 ) and SimCSE 0.568 ( p < 0.001 ). METEOR loses nothing against the neural candidate. As a rule-based metric, it is also easier to interpret and needs no model. So the benchmark measures semantic agreement in design understanding with METEOR. For Density we score each model item on its own. Its value is the number of KiloGram silhouettes whose k-nearest-neighbor ball contains it, divided by k, with k = 5 . With DINOv2 embeddings this value correlates with the item score at 0.496 ( p < 0.001 ). With the KiloGram CLIP image embeddings it reaches only 0.206 ( p = 0 .023 ). So the benchmark computes Density, Coverage, and Vendi on DINOv2 embeddings.                           
+
+> Table 4. Spearman correlation between metrics and item scores. Metric Spearman 95% interval p
+> Design part ViLT 0.499 0.284, 0.634 <0.001
+> KiloGram CLIP image similarity 0.391 0.191, 0.523 <0.001
+> Density, DINOv2 0.496 0.315, 0.632 <0.001
+> Density, KiloGram CLIP 0.206 0.016, 0.372 0.023 Naming part METEOR 0.565 0.365, 0.649 <0.001
+> SimCSE 0.568 0.355, 0.660 <0.001
+
+ViLT is also informative inside the open-source score range. On the 66 open-source items alone, ViLT correlates with the item score at 0.418 ( p < 0.001 ). This correlation is lower than on all 120 model items because the open-source items sit at the low end of the scale. Of their single ratings, 75.5% are 1, the lowest value. A four-point scale cannot separate items that most raters find poor. 
+
+4.4 Benchmark metrics 
+
+Table 5 lists the metrics of the benchmark with their human reference levels. Three choices come from the selection above. ViLT measures semantic agreement in design generation, METEOR measures it in design understanding, and Density, Coverage, and Vendi use DINOv2 embeddings. Density and Coverage compare all generated silhouettes with all human silhouettes as two sets and do not use the labels. The other metrics are computed directly from the outputs and need no selection. 
+
+Semantic agreement in design generation. For design generation, we measure semantic agreement with ViLT, the raw image-text matching logit between the generated silhouette and the label, averaged over the three KiloGram ViLT 10 Tangram-DGU A P REPRINT                                  
+
+> Table 5. Metrics of Tangram-DGU and their human reference levels. Metric Tasks Measures Human reference level Valid Rate all tasks mechanical validity –ViLT design generation semantic agreement -2.445 Density Open-Ended Design fidelity to human silhouettes 1Coverage Open-Ended Design coverage of human silhouettes 0.460 Vendi Open-Ended Design diversity 2.722 Unique Rate Open-Ended Design repetition –Extra Turns design generation interaction efficiency –Effective Edits Misplacement Repair repair efficiency –METEOR Piece Naming, Partition Naming semantic agreement 0.234 Accuracy Piece Assignment semantic agreement –
+
+checkpoints [21, 24]. The KiloGram ViLT checkpoints are fine-tuned on part of the KiloGram silhouettes [21], so the pairs of Table 3 include silhouettes that the checkpoints have seen. A generated silhouette is new to the checkpoints. We therefore compute the reference level on the 312 of the 993 task silhouettes that are held out from the ViLT fine-tuning data, with the matched and unmatched groups built in the same way. ViLT averages -2.445 on the matched pairs, which is its human reference level, and -6.185 on the unmatched pairs. 
+
+Fidelity and coverage. Density and Coverage compare the valid generated silhouettes with the human silhouettes in the DINOv2 embedding space. Density measures fidelity, which is how often a generated silhouette lies close to human silhouettes. Coverage measures how many of the human silhouettes have a generated silhouette close to them. The expectation of Density does not depend on the number of samples, so we use all valid samples. Coverage increases with the number of generated samples, so we report its mean over all subsets of 130 valid samples. We choose this number because the smallest cell (Qwen3.5-9B in Batch Multimodal mode) has only 133 valid samples. If the generated silhouettes followed the human distribution, the expected Density would be 1 and the expected Coverage 0.460 [32]. These two values are the human reference levels, and Section B derives them. 
+
+Diversity. In Open-Ended Design, models can emit the same silhouette for different labels. Frequent repetition shows that the model lacks diversity or does not understand the label. We report Unique Rate and Vendi. The former is the number of valid silhouettes after deduplication divided by the number of valid silhouettes. Deduplication happens after canonicalization (centering, scaling, and alignment). The latter builds a cosine similarity matrix from the DINOv2 embeddings of the valid samples and takes the exponential of the entropy of its normalized eigenvalues [14]. A higher Vendi means higher diversity. Like Coverage, it is computed on subsets of 130 valid samples. Random subsets of 130 human silhouettes have an average Vendi of 2.722, which is the human reference level. 
+
+Efficiency. The minimum number of turns is seven for Incremental Open-Ended Design, seven minus the number of locked pieces for Incremental Partial Completion, and one for other tasks and modes. Extra Turns is the actual number of turns minus the minimum, measuring interaction efficiency. In Misplacement Repair we report Effective Edits, the number of pieces actually changed across turns. Every starting silhouette contains exactly one misplaced piece, so the optimum is one edit and the count measures repair efficiency. 
+
+Semantic agreement in design understanding. For design understanding, we measure semantic agreement with METEOR [2] in both naming tasks, against the human annotations. It matches words by exact form, stem, and synonym, so related wording with different tokens still earns credit. METEOR is not symmetric, so we score each name pair in both directions and average. Scores are averaged per piece for Piece Naming and per part for Partition Naming. We report accuracy for Piece Assignment. This is the fraction of pieces mapped to the same part as the human annotation. When a task has several references, we average over them. METEOR averages 0.234 on matched pairs, which is its human reference level, and 0.026 on unmatched pairs. 
+
+## 5 Experiments 
+
+5.1 Experimental setting 
+
+We evaluate six open-source MLLMs, Ministral3-8B [28], Qwen3.5-9B [35], Qwen3.8-27B [36], Gemma4-31B [18], GLM-4.6V-106B [19], and Qwen3.5-122B [35], together with two proprietary models, GPT-5.6 Sol [33] and Fable-5 [1]. The six open-source models run on every sample of every task and mode, which gives 233,856 outputs per model, 11 Tangram-DGU A P REPRINT 
+
+with all inference on NVIDIA B300 GPUs. Full-dataset runs of the two proprietary models are too expensive, so they run on the fixed 1,000-sample subsets defined in Section 3.1, which gives 16,000 outputs per model. Their standard errors are sometimes larger for this reason. The total is 1,435,136 scored outputs. We also score the six open-source models on the same subsets to check that the subsets are representative. Over all tasks and modes, the subset Valid Rate differs from the full-set Valid Rate by at most 4.4%. In the design generation tasks, the subset ViLT differs from the full-set ViLT by at most 0.257 in every cell with at least 50 valid subset samples. Open-source inference uses deterministic decoding with temperature 0 and thinking disabled. GPT-5.6 Sol uses the same inference setting. Base output caps are 384 tokens per Batch turn, 64 per Incremental turn, and 256 per design understanding call. For every model except Fable-5, a sample counts as length-censored only when all of its turns are cut off at the cap. Such samples receive exactly one rerun at a fixed larger cap (1,024 Batch, 256 Incremental, 1,024 design understanding). After the rerun, length-censored samples average 0.06% across models, tasks, and modes, never exceeding 2.98% (Section C). We disable thinking for three reasons. First, open-source models can otherwise spend tens of thousands of thinking tokens on a single Incremental turn, which is too costly. Second, we want to measure the immediate interactive behavior that real design work requires. Third, thinking is not comparable across models. Ministral3-8B has no thinking mode. An open-source model has one thinking setting, which is on or off. A proprietary model lets the user set the thinking effort, so its result depends on the chosen level. Keeping thinking off may understate the ability of models that rely on long deliberation, so Section 6.4 repeats part of the evaluation with thinking on. Fable-5 requires adaptive thinking, so we request the lowest thinking effort and append a fixed minimal-reasoning instruction to the system prompt (Section A), reducing its thinking tokens by about 20% on Open-Ended Design. Its output caps are 8,192, 4,096, and 2,048 tokens. We count the thinking and text tokens of Fable-5 from its API records, pooled over the design generation tasks. For each turn, it averages 1,434 thinking and 111 text tokens in Batch Text, 1,357 and 111 in Batch Multimodal, 335 and 50 in Incremental Text, and 485 and 42 in Incremental Multimodal. The design understanding turns use almost no thinking. They average 30 thinking and 109 text tokens per turn in Text, and 7 and 110 in Multimodal. 
+
+5.2 Standard errors and significance tests 
+
+We report every metric as mean ± standard error. The standard errors of Valid Rate, ViLT, Density, METEOR, accuracy, Extra Turns, and Effective Edits follow the standard formulas. Coverage and Vendi describe a set of samples, so they use 200 bootstrap resamples. Unique Rate uses a delete-one jackknife. Whether a silhouette counts as unique depends on the other samples, so the binomial formula does not apply. A bootstrap would draw the same sample more than once and count it as a repeated silhouette. 
+
+Significance marks. Within each table block we mark the highest open-source Valid Rate with an asterisk when it is significantly higher than that of every other open-source model, using one-sided paired-sample McNemar tests with Holm correction at α = 0 .05 . We mark only Valid Rate. The other metrics use valid samples only, so models with very different Valid Rates are scored on different sample sets. Table 6 gives the proportion of samples that stay valid for all six open-source models in each design generation task and mode. Both Batch modes of Open-Ended Design keep none, and the other Batch modes keep at most 3.62%. The shared sets also consist mostly of Easy samples. In Batch Text, Easy samples make up 86.2% of the shared Partial Completion samples and 83.7% of the shared Misplacement Repair samples. A subset shared by all models is not usable. Imputing invalid outputs would need an arbitrary floor for unbounded logits, which is also unsuitable.                 
+
+> Table 6. Proportion (%) of samples valid for all six open-source models. Task Batch Text Batch Multimodal Incremental Text Incremental Multimodal Open-Ended Design 0.00 0.00 52.98 20.47 Partial Completion 2.61 2.74 39.86 38.37 Misplacement Repair 3.62 2.82 ––
+
+Pairwise comparisons. All other p-values in this paper are two-sided and indicative. For Valid Rate we use an exact McNemar test on paired samples. When we compare two models or two modes, a pair is the same test sample under both. When we compare two difficulty tiers, a pair is the two samples built from the same silhouette and label. The 1,000-sample subsets of the proprietary models draw the samples of each tier separately. Few silhouette and label pairs appear in two tiers, so two tiers cannot be paired there. For them we use Fisher’s exact test, which needs no pairing. ViLT, Density, METEOR, and accuracy are per-sample metrics. For them we use a paired sign-flip test on the samples 12 Tangram-DGU A P REPRINT 
+
+that are valid for both sides. Coverage, Vendi, and Unique Rate describe a set of samples. For them we use a z-test on the two reported values with their standard errors. 
+
+Bold values. Bold marks the best open-source value and the best proprietary value in each column. It is a visual aid and does not claim that one model is better than another. Most metrics use valid samples only, which can be different. As Section 5.3 shows, a model can raise scores by producing many repeated samples. Therefore, a model must be assessed on all metrics together. All result tables follow these conventions. 
+
+5.3 Open-Ended Design results 
+
+Table 7 reports Open-Ended Design in the four modes. 
+
+Table 7. Open-Ended Design. 
+
+Model Valid Rate (%) ↑ Density ↑ Coverage ↑ Vendi ↑ ViLT ↑ Unique Rate (%) ↑ Extra Turns ↓
+
+Batch, Text Ministral3-8B 5.36 ±0.32 0.120 ±0.011 0.027 ±0.002 1.750 ±0.018 -5.790 ±0.140 64.04 ±3.06 2.165 ±0.054 Qwen3.5-9B 3.98 ±0.28 0.245 ±0.013 0.008 ±0.001 1.443 ±0.025 -5.370 ±0.168 21.21 ±2.24 2.288 ±0.059 Qwen3.8-27B 14.37 ±0.50 0.146 ±0.005 0.014 ±0.001 1.619 ±0.013 -5.424 ±0.082 11.05 ±0.87 1.614 ±0.031 Gemma4-31B 59.19 ±0.70 ∗ 0.150 ±0.005 0.051 ±0.002 1.985 ±0.008 -5.494 ±0.042 87.41 ±0.73 1.896 ±0.017 GLM-4.6V-106B 17.78 ±0.54 0.057 ±0.005 0.016 ±0.001 1.614 ±0.010 -5.718 ±0.070 27.23 ±1.29 1.418 ±0.035 Qwen3.5-122B 34.88 ±0.68 0.267 ±0.004 0.021 ±0.001 1.294 ±0.009 -5.675 ±0.049 8.24 ±0.54 0.582 ±0.021 GPT-5.6 Sol 85.70 ±1.11 0.530 ±0.020 0.164 ±0.006 2.115 ±0.015 -4.740 ±0.082 77.83 ±1.54 1.470 ±0.034 Fable-5 99.80 ±0.14 0.706 ±0.019 0.227 ±0.005 2.327 ±0.025 -3.951 ±0.086 95.59 ±0.83 0.200 ±0.014 Batch, Multimodal Ministral3-8B 8.88 ±0.40 0.135 ±0.012 0.031 ±0.004 1.632 ±0.014 -5.846 ±0.110 69.91 ±2.35 2.190 ±0.041 Qwen3.5-9B 2.67 ±0.23 0.051 ±0.011 0.010 ±0.001 1.767 ±0.031 -5.529 ±0.202 37.59 ±3.64 1.835 ±0.094 Qwen3.8-27B 38.92 ±0.69 0.194 ±0.005 0.025 ±0.001 1.599 ±0.008 -5.322 ±0.048 8.42 ±0.43 1.362 ±0.020 Gemma4-31B 64.52 ±0.68 ∗ 0.141 ±0.004 0.047 ±0.001 1.940 ±0.007 -5.529 ±0.040 84.18 ±0.75 1.829 ±0.015 GLM-4.6V-106B 12.86 ±0.47 0.074 ±0.005 0.014 ±0.001 1.495 ±0.012 -5.550 ±0.083 27.81 ±1.52 1.600 ±0.033 Qwen3.5-122B 50.83 ±0.71 0.250 ±0.003 0.020 ±0.001 1.269 ±0.006 -5.714 ±0.040 7.55 ±0.45 0.232 ±0.014 GPT-5.6 Sol 77.10 ±1.33 0.602 ±0.023 0.182 ±0.006 2.091 ±0.016 -4.786 ±0.084 81.58 ±1.56 1.484 ±0.037 Fable-5 99.90 ±0.10 0.711 ±0.021 0.234 ±0.006 2.372 ±0.027 -3.766 ±0.088 94.19 ±0.90 0.225 ±0.016 Incremental, Text Ministral3-8B 62.31 ±0.69 0.251 ±0.006 0.061 ±0.002 1.764 ±0.006 -5.608 ±0.040 47.08 ±0.85 4.545 ±0.044 Qwen3.5-9B 97.11 ±0.24 0.012 ±0.001 0.007 ±0.001 1.527 ±0.005 -5.635 ±0.033 6.83 ±0.28 2.895 ±0.023 Qwen3.8-27B 98.13 ±0.19 0.309 ±0.003 0.032 ±0.001 1.542 ±0.009 -5.633 ±0.030 7.04 ±0.27 1.979 ±0.018 Gemma4-31B 99.10 ±0.13 ∗ 0.400 ±0.006 0.085 ±0.002 1.835 ±0.006 -5.737 ±0.031 32.10 ±0.59 3.559 ±0.023 GLM-4.6V-106B 92.10 ±0.38 0.005 ±0.001 0.002 ±0.001 1.395 ±0.006 -5.499 ±0.033 2.66 ±0.18 0.452 ±0.023 Qwen3.5-122B 96.46 ±0.26 0.183 ±0.005 0.055 ±0.002 1.775 ±0.004 -5.789 ±0.030 14.66 ±0.39 3.643 ±0.024 GPT-5.6 Sol 99.90 ±0.10 0.261 ±0.013 0.102 ±0.004 2.312 ±0.022 -4.832 ±0.081 93.09 ±1.02 1.843 ±0.040 Fable-5 99.20 ±0.28 0.678 ±0.021 0.230 ±0.006 2.388 ±0.022 -3.863 ±0.086 96.07 ±0.81 0.846 ±0.034 Incremental, Multimodal Ministral3-8B 74.00 ±0.62 0.180 ±0.005 0.047 ±0.001 1.757 ±0.004 -5.511 ±0.036 26.36 ±0.61 4.600 ±0.040 Qwen3.5-9B 68.90 ±0.66 0.010 ±0.001 0.005 ±0.001 1.708 ±0.006 -5.528 ±0.037 5.89 ±0.29 2.352 ±0.037 Qwen3.8-27B 98.05 ±0.20 ∗ 0.331 ±0.003 0.026 ±0.001 1.438 ±0.007 -5.759 ±0.030 7.01 ±0.28 2.215 ±0.018 Gemma4-31B 93.31 ±0.35 0.287 ±0.005 0.074 ±0.002 1.907 ±0.006 -5.952 ±0.031 40.35 ±0.66 3.574 ±0.029 GLM-4.6V-106B 83.12 ±0.53 0.007 ±0.001 0.002 ±0.000 1.511 ±0.004 -5.396 ±0.035 5.03 ±0.25 1.911 ±0.032 Qwen3.5-122B 55.23 ±0.70 0.336 ±0.008 0.047 ±0.001 1.658 ±0.007 -5.687 ±0.041 14.99 ±0.52 3.709 ±0.037 GPT-5.6 Sol 99.90 ±0.10 0.315 ±0.014 0.122 ±0.005 2.318 ±0.018 -4.756 ±0.079 93.49 ±1.02 1.520 ±0.039 Fable-5 98.90 ±0.33 0.658 ±0.021 0.218 ±0.006 2.435 ±0.027 -3.780 ±0.087 94.34 ±0.91 0.893 ±0.038 
+
+Geometric validity. The geometric constraints already separate the models before any semantic scoring. In Open-Ended Design under Batch Text, open-source Valid Rates span 3.98% (Qwen3.5-9B) to 59.19% (Gemma4-31B), while GPT-5.6 Sol reaches 85.70% and Fable-5 99.80%. Overlap is the most common violation. It appears in 52% to 99% of invalid open-source Batch Text samples per model and task, and disconnection is usually second (Section 6.1). Figure 3 gives one example. For the label “duck”, five of the six open-source outputs under Batch Text are invalid, and four of them contain overlap. The outputs of Gemma4-31B, GPT-5.6 Sol, and Fable-5 are valid. 
+
+Interaction mode. Incremental interaction raises the Valid Rate sharply. Qwen3.5-9B rises from 3.98% valid in Batch Text to 97.11% in Incremental Text ( p < 0.001 ), and every open-source model reaches at least a 62% Valid Rate in Incremental Text. The gain does not carry to semantic agreement. Open-source ViLT stays near the unmatched 13 Tangram-DGU A P REPRINT Reference 
+
+> invalid: overlap and disconnection
+> Ministral3-8B
+> invalid: pieces 1, 4, 6, 7 overlap
+> Qwen3.5-9B
+> invalid: pieces 1 and 2 disconnected
+> Qwen3.8-27B
+> valid, ViLT −2.712
+> Gemma4-31B
+> invalid: pieces 6 and 7 overlap
+> GLM-4.6V-106B
+> invalid: six pieces overlap
+> Qwen3.5-122B
+> valid, ViLT 0.335
+> GPT-5.6 Sol
+> valid, ViLT 1.516
+> Fable 5
+
+Figure 3. A reference silhouette of the label “duck” and each model’s Open-Ended Design Batch Text output. 
+
+level in both modes, at -5.37 to -5.79 in Batch Text and -5.50 to -5.79 in Incremental Text. Gemma4-31B’s Density rises from 0.150 to 0.400 and its Coverage from 0.051 to 0.085, but its Vendi falls from 1.985 to 1.835 and its Unique Rate from 87.41% to 32.10% (all p < 0.001 ). The rule that rejects invalid edits explains only a small part of the gain in Valid Rate (Section 6.2). Incremental interaction improves geometric validity but not semantic agreement. 
+
+Input mode. Multimodal input has mixed effects on design generation. Adding the image raises the Batch Valid Rate for some models. In Open-Ended Design, Qwen3.8-27B rises from 14.37% to 38.92% and Qwen3.5-122B from 34.88% to 50.83% (both p < 0.001 ). It lowers the Valid Rate for others. GLM-4.6V-106B drops from 17.78% to 12.86% ( p < 0.001 ). In Incremental mode, the image can lower the Valid Rate sharply. Qwen3.5-122B falls from 96.46% to 55.23% and Qwen3.5-9B from 97.11% to 68.90% (both p < 0.001 ). 
+
+Repeated silhouettes. Unique Rate shows whether a model reaches validity by repeating silhouettes. Gemma4-31B, GPT-5.6 Sol, and Fable-5 emit mostly unique silhouettes in Batch Text, but Qwen3.5-122B often repeats them. The extreme case is GLM-4.6V-106B in Incremental Text, where 92.10% of samples are valid but only 2.66% of them are unique. Its Coverage and Vendi are the lowest in that mode. Repetition can still give a high Density. In Incremental 14 Tangram-DGU A P REPRINT 
+
+Multimodal, Qwen3.8-27B has 7.01% unique silhouettes and a Density of 0.331, on par with GPT-5.6 Sol (0.315, 
+
+p = 0 .51 ), but its Coverage is 0.026 against 0.122 for GPT-5.6 Sol ( p < 0.001 ). High scores from repeating a few silhouettes do not show that the model designs towards the label. 
+
+Interaction efficiency. In Batch mode, Fable-5 needs almost no Extra Turns, so its silhouettes are usually valid in the first turn. Most open-source models spend 1.4 to 2.3 extra Batch turns. Among open-source models, the lowest counts pair with repetition. Qwen3.5-122B in Batch Text and GLM-4.6V-106B in Incremental Text need the fewest Extra Turns, and both have the lowest Unique Rates of their modes. 
+
+Comparison with the human reference levels. For human silhouettes, the expected Density is 1, the expected Coverage 0.460, and the average Vendi 2.722 (Table 5). Fable-5, the strongest model, reaches 0.658 to 0.711 Density, 0.218 to 0.234 Coverage, and 2.327 to 2.435 Vendi in Open-Ended Design, a clearly different distribution. Semantic agreement also differs. On the silhouettes held out from the ViLT fine-tuning data, a human silhouette scores -2.445 ViLT against its own label on average. Fable-5 averages -3.766 to -3.951 in Open-Ended Design, and the human silhouettes score higher ( p < 0.001 in every mode). The open-source models stay between -5.32 and -5.95 in Open-Ended Design, close to the unmatched level of -6.185. Models do not express the label the way human silhouettes do. The human ratings of Section 4.3 give the same picture. In the design part, the KiloGram items average 2.64, against 1.81 for the model items ( p < 0.001 ). The ratings also separate the two model groups. The items of the proprietary models average 2.39, and the items of the open-source models average 1.33 ( p < 0.001 ). This agrees with the ViLT results, where both proprietary models score above every open-source model in Open-Ended Design. 15 Tangram-DGU A P REPRINT 
+
+5.4 Partial Completion and Misplacement Repair results 
+
+Tables 8 and 9 report the two tasks pooled over difficulty. Sections D and E give every metric per difficulty tier. 
+
+Table 8. Partial Completion, pooled over difficulty. Model Valid Rate (%) ↑ ViLT ↑ Extra Turns ↓
+
+Batch, Text Ministral3-8B 16.46 ±0.23 -3.649 ±0.045 1.357 ±0.016 Qwen3.5-9B 39.48 ±0.30 -3.601 ±0.029 1.485 ±0.010 Qwen3.8-27B 47.79 ±0.31 -3.631 ±0.026 1.393 ±0.009 Gemma4-31B 72.76 ±0.27 ∗ -3.769 ±0.021 1.537 ±0.007 GLM-4.6V-106B 36.11 ±0.30 -3.646 ±0.030 1.419 ±0.011 Qwen3.5-122B 53.26 ±0.31 -3.717 ±0.025 1.461 ±0.009 GPT-5.6 Sol 96.30 ±0.60 -3.366 ±0.097 1.141 ±0.026 Fable-5 100.00 ±0.00 -2.868 ±0.097 0.200 ±0.015 Batch, Multimodal Ministral3-8B 19.80 ±0.25 -3.629 ±0.041 1.412 ±0.015 Qwen3.5-9B 37.90 ±0.30 -3.604 ±0.030 1.377 ±0.010 Qwen3.8-27B 47.96 ±0.31 -3.577 ±0.027 1.488 ±0.008 Gemma4-31B 71.75 ±0.28 ∗ -3.685 ±0.022 1.501 ±0.007 GLM-4.6V-106B 34.90 ±0.29 -3.674 ±0.031 1.504 ±0.011 Qwen3.5-122B 48.79 ±0.31 -3.816 ±0.026 1.480 ±0.009 GPT-5.6 Sol 94.30 ±0.73 -3.533 ±0.096 1.056 ±0.029 Fable-5 99.90 ±0.10 -2.778 ±0.094 0.196 ±0.014 Incremental, Text Ministral3-8B 61.47 ±0.30 -3.993 ±0.023 4.573 ±0.027 Qwen3.5-9B 91.79 ±0.17 -4.032 ±0.019 2.746 ±0.016 Qwen3.8-27B 85.22 ±0.22 -3.879 ±0.020 3.227 ±0.016 Gemma4-31B 99.21 ±0.05 ∗ -3.850 ±0.018 2.597 ±0.014 GLM-4.6V-106B 78.68 ±0.25 -3.845 ±0.020 3.348 ±0.020 Qwen3.5-122B 96.31 ±0.12 -4.017 ±0.018 2.714 ±0.016 GPT-5.6 Sol 99.90 ±0.10 -3.638 ±0.095 1.327 ±0.035 Fable-5 100.00 ±0.00 -2.920 ±0.097 0.447 ±0.023 Incremental, Multimodal Ministral3-8B 78.09 ±0.26 -3.995 ±0.020 4.311 ±0.023 Qwen3.5-9B 81.62 ±0.24 -4.096 ±0.020 2.412 ±0.015 Qwen3.8-27B 85.16 ±0.22 -3.855 ±0.020 3.288 ±0.017 Gemma4-31B 97.64 ±0.09 ∗ -3.793 ±0.019 2.594 ±0.014 GLM-4.6V-106B 79.37 ±0.25 -3.877 ±0.020 3.472 ±0.021 Qwen3.5-122B 79.90 ±0.25 -3.924 ±0.020 3.279 ±0.018 GPT-5.6 Sol 99.90 ±0.10 -3.624 ±0.095 1.098 ±0.038 Fable-5 100.00 ±0.00 -2.805 ±0.095 0.525 ±0.025 
+
+Geometric validity and semantic agreement. Gemma4-31B has the highest open-source Valid Rate in every mode of both tasks, as in Open-Ended Design. Both tasks reach higher ViLT than Open-Ended Design (Tables 8 and 9) because most pieces already start at reference positions. 
+
+Interaction mode. Partial Completion repeats the pattern of Open-Ended Design. Incremental interaction raises the open-source Valid Rates. They span 16.46% to 72.76% in Batch Text and 61.47% to 99.21% in Incremental Text, and every rise is significant ( p < 0.001 ). Semantic agreement does not rise with them. The ViLT of every open-source model is lower in Incremental Text than in Batch Text. Qwen3.5-9B has -4.032 against -3.601, and Gemma4-31B has -3.850 against -3.769. These means use each mode’s own valid samples. On the samples valid under both modes, the ViLT of Gemma4-31B is 0.051 higher in Incremental Text ( p = 0 .002 ) and that of GLM-4.6V-106B is 0.099 higher (p < 0.001 ). The other four models differ by at most 0.032, with p between 0.08 and 0.96. The samples that are valid only in Incremental Text score lower, between -4.08 and -4.35 per model. The lower Incremental Text means come 16 Tangram-DGU A P REPRINT                                                                         
+
+> Table 9. Misplacement Repair, pooled over difficulty. Model Valid Rate (%) ↑Effective Edits ↓ViLT ↑Extra Turns ↓
+> Batch, Text Ministral3-8B 19.33 ±0.24 2.679 ±0.031 -1.645 ±0.048 0.905 ±0.015 Qwen3.5-9B 23.23 ±0.26 4.022 ±0.041 -1.694 ±0.043 1.176 ±0.014 Qwen3.8-27B 50.38 ±0.31 2.246 ±0.011 -1.125 ±0.029 1.017 ±0.009 Gemma4-31B 78.89 ±0.25 ∗2.874 ±0.016 -1.375 ±0.023 1.049 ±0.007 GLM-4.6V-106B 34.69 ±0.29 2.250 ±0.012 -1.359 ±0.035 1.240 ±0.011 Qwen3.5-122B 60.75 ±0.30 2.898 ±0.019 -1.644 ±0.026 1.179 ±0.008 GPT-5.6 Sol 92.30 ±0.84 2.135 ±0.046 -0.975 ±0.112 0.855 ±0.031 Fable-5 100.00 ±0.00 1.383 ±0.025 -0.311 ±0.109 0.095 ±0.010 Batch, Multimodal Ministral3-8B 17.30 ±0.23 2.961 ±0.038 -1.656 ±0.051 0.888 ±0.016 Qwen3.5-9B 26.03 ±0.27 3.209 ±0.028 -1.322 ±0.041 1.131 ±0.012 Qwen3.8-27B 53.27 ±0.31 2.209 ±0.010 -0.916 ±0.028 1.008 ±0.008 Gemma4-31B 77.44 ±0.26 ∗3.037 ±0.018 -1.379 ±0.024 1.109 ±0.007 GLM-4.6V-106B 35.53 ±0.30 2.265 ±0.012 -1.393 ±0.034 1.247 ±0.012 Qwen3.5-122B 47.01 ±0.31 3.094 ±0.025 -1.713 ±0.029 1.093 ±0.009 GPT-5.6 Sol 88.70 ±1.00 2.220 ±0.047 -0.762 ±0.112 0.924 ±0.032 Fable-5 100.00 ±0.00 1.404 ±0.025 -0.207 ±0.109 0.092 ±0.010
+
+from these newly valid samples. The extra validity also costs more interaction. Ministral3-8B needs 4.573 Extra Turns in Incremental Text against 1.357 in Batch Text. 
+
+Input mode. In Partial Completion most pieces are locked, and the image changes little. The Batch Text and Batch Multimodal Valid Rates differ by less than 5% for every model. Gemma4-31B has 72.76% against 71.75% (p = 0 .004 ), and Qwen3.8-27B has 47.79% against 47.96% ( p = 0 .66 ). In Misplacement Repair the effect varies more. Qwen3.8-27B rises from 50.38% to 53.27% Valid Rate ( p < 0.001 ), and its ViLT rises from -1.125 to -0.916. On the samples valid with both inputs, its ViLT rises by 0.095 ( p < 0.001 ). Qwen3.5-122B falls from 60.75% to 47.01% Valid Rate ( p < 0.001 ). 
+
+Repair efficiency. In Misplacement Repair, Fable-5 stays near the minimum of one Effective Edit, and both pro-prietary models need fewer edits than every open-source model. Among open-source models, Qwen3.8-27B and GLM-4.6V-106B have the lowest counts, though GLM-4.6V-106B does so at a much lower Valid Rate. Gemma4-31B reaches its high Valid Rate with more edits. Open-source models tend to rebuild parts of the silhouette instead of fixing only the misplaced piece. 
+
+Difficulty. Valid Rate and ViLT fall from Easy to Hard in nearly every row of both tasks (Sections D and E), and in Misplacement Repair the Hard cases also raise Effective Edits. More design freedom and more varied geometric violations make completion and repair harder. The difficulty tiers separate the proprietary and open-source groups more sharply than the pooled tables suggest. In Partial Completion Batch Text, open-source Valid Rate falls from Easy to Hard. It falls from 62.49% to 19.24% for Qwen3.5-9B and from 85.70% to 59.96% for Gemma4-31B (both 
+
+p < 0.001 , Table 24). GPT-5.6 Sol drops only from 97.31% to 94.29% ( p = 0 .06 ). Fable-5 stays at 100.00% on every tier of both tasks in Batch Text. Difficulty affects the open-source models much more than the proprietary models. 
+
+5.5 Design Understanding results 
+
+Table 10 reports the three design understanding tasks with Text and Multimodal input. 
+
+Validity. Valid Rates are high in design understanding but not universal (Table 10). Multimodal input changes them in both directions. In Piece Naming, the image lowers the Valid Rate of Ministral3-8B from 89.75% to 82.19% and of Qwen3.5-9B from 98.14% to 79.82% (both p < 0.001 ). In Piece Assignment, it raises the Valid Rate of Ministral3-8B from 74.97% to 99.58% ( p < 0.001 ). GPT-5.6 Sol often fails the ID-coverage checks of Piece Assignment, reaching only 90.20% in Text and 88.30% in Multimodal. Section 6.1 splits the invalid answers by failure type. 17 Tangram-DGU A P REPRINT 
+
+Table 10. Piece Naming, Partition Naming, and Piece Assignment.                                                                                                               
+
+> Piece Naming Partition Naming Piece Assignment Model Valid (%) ↑METEOR ↑Valid (%) ↑METEOR ↑Valid (%) ↑Accuracy (%) ↑
+> Text Ministral3-8B 89.75 ±0.32 0.094 ±0.001 93.52 ±0.25 0.095 ±0.001 74.97 ±0.44 39.23 ±0.28 Qwen3.5-9B 98.14 ±0.14 0.116 ±0.001 98.56 ±0.12 0.125 ±0.001 69.82 ±0.46 41.06 ±0.33 Qwen3.8-27B 99.89 ±0.04 0.134 ±0.001 99.93 ±0.03 0.163 ±0.002 98.19 ±0.13 53.90 ±0.29 Gemma4-31B 99.46 ±0.08 0.140 ±0.001 99.46 ±0.08 0.164 ±0.002 99.25 ±0.09 ∗53.44 ±0.30 GLM-4.6V-106B 99.91 ±0.03 0.129 ±0.001 99.29 ±0.09 0.131 ±0.001 98.23 ±0.13 42.92 ±0.26 Qwen3.5-122B 99.75 ±0.05 0.122 ±0.001 99.86 ±0.04 0.134 ±0.001 97.13 ±0.17 45.28 ±0.27 GPT-5.6 Sol 100.00 ±0.00 0.161 ±0.004 99.70 ±0.17 0.197 ±0.005 90.20 ±0.94 60.54 ±1.01 Fable-5 100.00 ±0.00 0.156 ±0.004 100.00 ±0.00 0.204 ±0.005 99.80 ±0.14 72.97 ±0.85 Multimodal Ministral3-8B 82.19 ±0.41 0.107 ±0.001 98.83 ±0.11 0.106 ±0.001 99.58 ±0.06 ∗43.58 ±0.24 Qwen3.5-9B 79.82 ±0.43 0.142 ±0.001 99.44 ±0.08 0.144 ±0.001 70.65 ±0.46 54.54 ±0.34 Qwen3.8-27B 99.89 ±0.04 0.166 ±0.001 99.74 ±0.05 0.195 ±0.002 91.69 ±0.28 65.73 ±0.29 Gemma4-31B 99.31 ±0.09 0.176 ±0.001 99.68 ±0.06 0.203 ±0.002 98.77 ±0.11 68.13 ±0.28 GLM-4.6V-106B 98.08 ±0.15 0.151 ±0.001 99.75 ±0.05 0.156 ±0.001 97.09 ±0.17 53.47 ±0.27 Qwen3.5-122B 99.83 ±0.04 0.161 ±0.001 99.87 ±0.04 ∗0.177 ±0.002 97.42 ±0.16 63.05 ±0.27 GPT-5.6 Sol 100.00 ±0.00 0.177 ±0.004 99.90 ±0.10 0.215 ±0.005 88.30 ±1.02 67.84 ±0.99 Fable-5 99.90 ±0.10 0.181 ±0.004 99.90 ±0.10 0.228 ±0.005 99.70 ±0.17 78.47 ±0.79
+
+Input mode. Unlike in design generation, Multimodal input improves semantic agreement in design understanding. METEOR and assignment accuracy rise for all eight models (Table 10). Gemma4-31B improves from 0.140 to 0.176 METEOR in Piece Naming and from 53.44% to 68.13% accuracy in Piece Assignment (both p < 0.001 ). With the image, model outputs agree better with the human annotations. 
+
+Model comparison. Fable-5 has the highest semantic agreement in five of the six design understanding blocks. The lead is largest in grounding, where Fable-5 reaches 72.97% and 78.47% assignment accuracy against the best open-source values of 53.90% and 68.13% (both p < 0.001 ). Among open-source models, the mid-size ones lead. Gemma4-31B has the best open-source METEOR in all four naming blocks. Qwen3.8-27B leads Piece Assignment in Text, and Gemma4-31B in Multimodal. 
+
+Comparison with the human reference levels. The strongest model reaches 0.181 METEOR in Piece Naming, clearly below the human reference level of 0.234. In Partition Naming, where the partition is given, the strongest model reaches 0.228. Part of the difference may come from how models split a silhouette into parts. In the rating study of Section 4.3, the KiloGram naming items average 3.55, against 2.74 for the model items ( p < 0.001 ). 18 Tangram-DGU A P REPRINT 
+
+## 6 Further analysis 
+
+This section looks more closely at four questions. It asks why outputs fail validation, how much of the Incremental gain comes from the rejection of invalid edits, whether the results depend on choices of the protocol, and what changes when thinking is enabled. 
+
+6.1 Validation failures 
+
+Table 11 breaks the invalid design generation samples down by the main violation types in the validator report, for each task and Batch mode. Each cell is the proportion of a model’s invalid samples whose report contains that type. A row can sum to more than 100% because a sample can contain several types. Overlap is the most common type in most rows. In Batch Text it appears in 52.37% to 98.55% of the invalid samples of an open-source model. Disconnection comes first for Ministral3-8B in Partial Completion and Misplacement Repair, and for Qwen3.5-9B in Open-Ended Design Batch Text. Missing pieces are rare. No sample duplicates a piece type since the editing function only creates or updates pieces. Misplacement Repair edits a scene that already holds all seven pieces, so pieces cannot go missing there. The Incremental modes need no breakdown. A turn that would create a violation is rejected and not applied, so the final scene cannot hold an overlap or a disconnection. Every invalid Incremental sample misses pieces, because the interaction ends before all seven are placed.                                                                                                                                                        
+
+> Table 11. Validation failure breakdown of the design generation tasks in the Batch modes (%). Dashes mark modes with no invalid samples. Batch Text Batch Multimodal Model Overlap Disconnection Missing pieces Overlap Disconnection Missing pieces Open-Ended Design Ministral3-8B 90.45 48.64 0.00 88.56 62.71 0.02 Qwen3.5-9B 52.37 60.33 0.96 85.36 22.34 2.00 Qwen3.8-27B 98.55 10.14 0.02 91.22 16.81 0.00 Gemma4-31B 84.19 41.46 0.10 82.56 42.58 0.00 GLM-4.6V-106B 78.15 54.33 0.00 86.10 61.72 0.00 Qwen3.5-122B 96.95 44.21 0.09 90.07 55.74 3.39 GPT-5.6 Sol 92.31 16.08 0.00 95.20 11.79 0.00 Fable-5 50.00 0.00 50.00 0.00 0.00 100.00 Partial Completion Ministral3-8B 71.25 72.06 4.28 70.26 75.76 0.38 Qwen3.5-9B 89.08 36.52 0.00 90.93 36.92 0.00 Qwen3.8-27B 92.55 20.67 0.00 95.26 17.55 0.00 Gemma4-31B 84.56 25.59 0.06 85.41 26.44 0.03 GLM-4.6V-106B 94.57 14.78 0.00 92.18 24.25 0.00 Qwen3.5-122B 84.45 34.62 0.00 85.86 35.83 0.00 GPT-5.6 Sol 91.89 18.92 0.00 98.25 1.75 0.00 Fable-5 –––100.00 0.00 0.00 Misplacement Repair Ministral3-8B 67.00 83.64 0.00 70.95 87.88 0.00 Qwen3.5-9B 75.22 62.45 0.00 78.02 55.26 0.00 Qwen3.8-27B 75.66 44.06 0.00 78.18 38.76 0.00 Gemma4-31B 71.06 52.76 0.00 74.10 49.78 0.00 GLM-4.6V-106B 76.15 42.27 0.00 74.36 44.58 0.00 Qwen3.5-122B 78.34 53.08 0.00 84.04 49.10 0.00 GPT-5.6 Sol 72.73 46.75 0.00 81.42 33.63 0.00 Fable-5 ––––––
+
+The model acts only through edit_piece calls, so the scores also reflect function-calling ability. A run places all seven pieces only if its calls parse and execute. In Open-Ended Design and Partial Completion, missing pieces appear in at most 4.28% of the invalid Batch samples of any open-source model (Table 11). Nearly every invalid sample there holds all seven pieces and breaks a geometric rule, so the call format is rarely the reason for an invalid sample. Misplacement Repair starts from a complete silhouette, so this check does not apply to it. 19 Tangram-DGU A P REPRINT 
+
+Table 12 splits the invalid design understanding answers of each input mode into schema failures and coverage failures. Schema means the answer does not parse as JSON, or its ID list does not have the required type or length. Coverage means the answer parses, but a part entry is malformed or the IDs break the constraints of the task. The split is model specific. Ministral3-8B fails mostly on schema, except in Multimodal Piece Assignment, where the two types are close. Qwen3.5-9B, Qwen3.8-27B, and GPT-5.6 Sol fail mostly on coverage. GLM-4.6V-106B fails mostly on coverage except in Partition Naming, where it fails mostly on schema.                                                                                                      
+
+> Table 12. Validation failure breakdown of the design understanding tasks (%). Dashes mark modes with no invalid samples. Text Multimodal Model Schema Coverage Schema Coverage Piece Naming Ministral3-8B 96.12 3.88 84.83 15.17 Qwen3.5-9B 21.95 78.05 35.38 64.62 Qwen3.8-27B 0.00 100.00 0.00 100.00 Gemma4-31B 60.42 39.58 85.25 14.75 GLM-4.6V-106B 25.00 75.00 2.96 97.04 Qwen3.5-122B 68.18 31.82 53.33 46.67 GPT-5.6 Sol ––––Fable-5 ––100.00 0.00 Partition Naming Ministral3-8B 97.58 2.42 90.18 9.82 Qwen3.5-9B 0.72 99.28 7.41 92.59 Qwen3.8-27B 0.00 100.00 24.00 76.00 Gemma4-31B 76.92 23.08 58.06 41.94 GLM-4.6V-106B 97.06 2.94 79.17 20.83 Qwen3.5-122B 0.00 100.00 0.00 100.00 GPT-5.6 Sol 0.00 100.00 0.00 100.00 Fable-5 ––100.00 0.00 Piece Assignment Ministral3-8B 99.64 0.36 46.34 53.66 Qwen3.5-9B 0.07 99.93 0.03 99.97 Qwen3.8-27B 0.00 100.00 0.00 100.00 Gemma4-31B 51.35 48.65 28.10 71.90 GLM-4.6V-106B 0.57 99.43 0.00 100.00 Qwen3.5-122B 0.00 100.00 0.00 100.00 GPT-5.6 Sol 0.00 100.00 1.71 98.29 Fable-5 50.00 50.00 66.67 33.33
+
+6.2 Rejection of invalid edits 
+
+In Incremental mode, an edit that fails validation is rejected, and the scene stays unchanged. This rule could by itself raise the Incremental Valid Rate. We rerun the six open-source models in Open-Ended Design Incremental Text without it, on the 1,000 samples of the proprietary subset. A failed edit is then applied, and the feedback reports the problem. All other settings are unchanged. Table 13 gives the Valid Rates. Valid Rate falls from 96.60% to 76.10% for Qwen3.5-9B and from 61.50% to 46.90% for Ministral3-8B, the two smallest models. It falls from 96.30% to 90.20% for Qwen3.5-122B and changes by at most 2.20% for the other three models. Without the rule, every model still stays far above its Batch Text Valid Rate on the same samples. The rule explains only a small part of the gap between the two modes. 20 Tangram-DGU A P REPRINT                      
+
+> Table 13. Open-Ended Design Text Valid Rate (%), with and without rejection of invalid edits. Incremental Model Batch Rejection No rejection Ministral3-8B 4.70 61.50 46.90 Qwen3.5-9B 4.90 96.60 76.10 Qwen3.8-27B 15.10 97.80 96.80 Gemma4-31B 59.10 99.20 99.10 GLM-4.6V-106B 20.30 93.20 95.40 Qwen3.5-122B 35.90 96.30 90.20
+
+6.3 Robustness checks Validator thresholds. The Valid Rate depends on the validator thresholds of Section 3.4. Table 14 recomputes Open-Ended Design Batch Text Valid Rate under a grid of overlap tolerances and connectivity gaps. The open-source ordering is unchanged at the 5% and 10% tolerances for every gap. Under the stricter 1% tolerance, Gemma4-31B stays first. Qwen3.5-122B falls from 34.88% to 8.16% and moves from second to fourth among the open-source models. Both proprietary models stay above every open-source model on the whole grid.                                                                                    
+
+> Table 14. Open-Ended Design Batch Text Valid Rate (%) by overlap tolerance and connectivity gap. Overlap tolerance 1% Overlap tolerance 5% Overlap tolerance 10% Model 0.75 1.5 3.0 0.75 1.5 3.0 0.75 1.5 3.0 Ministral3-8B 3.60 3.60 3.66 5.36 5.36 5.42 6.47 6.47 6.55 Qwen3.5-9B 3.96 3.96 3.96 3.98 3.98 3.98 4.12 4.12 4.12 Qwen3.8-27B 14.08 14.08 14.08 14.37 14.37 14.37 14.41 14.41 14.41 Gemma4-31B 56.40 56.46 56.48 59.13 59.19 59.21 60.10 60.16 60.18 GLM-4.6V-106B 17.18 17.18 17.18 17.78 17.78 17.78 18.67 18.67 18.67 Qwen3.5-122B 8.16 8.16 8.16 34.88 34.88 34.88 39.72 39.72 39.72 GPT-5.6 Sol 84.40 84.40 84.40 85.70 85.70 85.70 86.00 86.00 86.00 Fable-5 98.70 98.70 98.70 99.80 99.80 99.80 99.80 99.80 99.80
+
+Samples from the same silhouette. Partial Completion and Misplacement Repair build three samples from each pair of silhouette and label, one per difficulty tier. The median silhouette gives 27 samples. In the design understanding tasks it gives 9 samples. Samples from one silhouette are not independent, so we repeat the analysis with the silhouette as the unit. For Valid Rate, ViLT, METEOR, accuracy, Extra Turns, and Effective Edits, we replace the standard error of the mean with the clustered standard error, with the silhouette as the cluster. For the open-source models, the silhouette-level standard error is about twice the reported one in Partial Completion and Misplacement Repair, and 1.0 to 1.8 times the reported one in design understanding. For the proprietary models the ratio stays at or below 1.21, because a 1,000-sample subset holds few samples of the same silhouette. We also repeat the tests at the silhouette level. All 30 table blocks of these tasks keep their Valid Rate result under the same Holm correction. Every comparison of these tasks reported with p < 0.001 stays below 0.001. The only exception is the ViLT rise of Qwen3.8-27B with Multimodal input in Misplacement Repair (0.095), which now has 
+
+p = 0 .012 . The two comparisons reported with p = 0 .002 and p = 0 .004 both have p = 0 .010 . No conclusion changes. 
+
+Mean and max over references. When a sample has several human references, the benchmark averages the score over them. An answer that agrees with one reference and differs from the others then loses credit. Table 15 repeats the design understanding metrics with the highest score over the references. Several references exist for 727 of the 8,811 Piece Naming samples, 276 of the 9,565 Partition Naming samples, and 42 of the 9,857 Piece Assignment samples. The scores rise by at most 0.006 METEOR and 0.07% accuracy. The leading model and the leading open-source model of every block stay the same, and Multimodal input still raises every score. ViLT scores a silhouette against its label and needs no reference, so design generation is not affected. 21 Tangram-DGU A P REPRINT 
+
+Table 15. Design understanding metrics with the mean and with the max over references. 
+
+Piece Naming, METEOR ↑ Partition Naming, METEOR ↑ Piece Assignment, Accuracy (%) ↑
+
+Model Mean Max Mean Max Mean Max Text Ministral3-8B 0.094 ±0.001 0.098 ±0.001 0.095 ±0.001 0.096 ±0.001 39.23 ±0.28 39.26 ±0.28 Qwen3.5-9B 0.116 ±0.001 0.120 ±0.001 0.125 ±0.001 0.127 ±0.001 41.06 ±0.33 41.09 ±0.33 Qwen3.8-27B 0.134 ±0.001 0.138 ±0.001 0.163 ±0.002 0.164 ±0.002 53.90 ±0.29 53.94 ±0.29 Gemma4-31B 0.140 ±0.001 0.145 ±0.001 0.164 ±0.002 0.165 ±0.002 53.44 ±0.30 53.48 ±0.30 GLM-4.6V-106B 0.129 ±0.001 0.134 ±0.001 0.131 ±0.001 0.133 ±0.001 42.92 ±0.26 42.95 ±0.26 Qwen3.5-122B 0.122 ±0.001 0.125 ±0.001 0.134 ±0.001 0.135 ±0.001 45.28 ±0.27 45.31 ±0.27 GPT-5.6 Sol 0.161 ±0.004 0.165 ±0.004 0.197 ±0.005 0.199 ±0.005 60.54 ±1.01 60.56 ±1.01 Fable-5 0.156 ±0.004 0.160 ±0.004 0.204 ±0.005 0.206 ±0.005 72.97 ±0.85 73.05 ±0.85 Multimodal Ministral3-8B 0.107 ±0.001 0.111 ±0.001 0.106 ±0.001 0.108 ±0.001 43.58 ±0.24 43.61 ±0.24 Qwen3.5-9B 0.142 ±0.001 0.147 ±0.001 0.144 ±0.001 0.146 ±0.001 54.54 ±0.34 54.56 ±0.34 Qwen3.8-27B 0.166 ±0.001 0.171 ±0.001 0.195 ±0.002 0.197 ±0.002 65.73 ±0.29 65.76 ±0.29 Gemma4-31B 0.176 ±0.001 0.182 ±0.001 0.203 ±0.002 0.205 ±0.002 68.13 ±0.28 68.17 ±0.28 GLM-4.6V-106B 0.151 ±0.001 0.156 ±0.001 0.156 ±0.001 0.158 ±0.001 53.47 ±0.27 53.50 ±0.27 Qwen3.5-122B 0.161 ±0.001 0.165 ±0.001 0.177 ±0.002 0.179 ±0.002 63.05 ±0.27 63.09 ±0.27 GPT-5.6 Sol 0.177 ±0.004 0.183 ±0.004 0.215 ±0.005 0.216 ±0.005 67.84 ±0.99 67.85 ±0.99 Fable-5 0.181 ±0.004 0.186 ±0.004 0.228 ±0.005 0.230 ±0.005 78.47 ±0.79 78.54 ±0.79 
+
+Contamination. KiloGram is public, so its annotations may appear in pretraining data. We count valid Piece Naming answers that reproduce a full seven-piece human annotation verbatim after normalization. The proportion stays at or below 1.01% for every model and mode, so verbatim recall does not explain the understanding scores. 22 Tangram-DGU A P REPRINT 
+
+6.4 Effect of thinking 
+
+The main protocol keeps thinking off (Section 5.1). As a check, we run the five open-source models that have a thinking mode and GPT-5.6 Sol with thinking on. The runs cover Open-Ended Design and Piece Naming on the 1,000-sample proprietary subsets. Every model receives the minimal-reasoning instruction and the Fable-5 caps of 8,192 tokens per turn in Batch mode and 4,096 in Incremental mode. GPT-5.6 Sol uses its low reasoning effort. A sample in which every turn ends at the cap is run again once, with four times the cap in every turn. Table 16 reports the metrics of Table 7 with thinking off and on, on the 1,000-sample subset. Table 17 reports the proportion of turns that end at the cap, the proportion of samples in which every turn ends at the cap, and the cost. Both tables use Text input. Tables 18 and 19 report the same for Multimodal input. A dash marks a cell with fewer than 130 valid samples, where Coverage and Vendi are not computed. 
+
+Table 16. Open-Ended Design with thinking off and on. 
+
+Model Thinking Valid Rate (%) ↑ Density ↑ Coverage ↑ Vendi ↑ ViLT ↑ Unique Rate (%) ↑ Extra Turns ↓
+
+Batch, Text Qwen3.5-9B Off 4.90 ±0.68 0.253 ±0.027 – – -5.030 ±0.397 36.73 ±6.21 2.265 ±0.123 On 2.80 ±0.52 0.179 ±0.053 – – -5.140 ±0.429 96.43 ±4.96 1.214 ±0.188 Qwen3.8-27B Off 15.10 ±1.13 0.158 ±0.012 0.017 ±0.003 1.614 ±0.029 -5.410 ±0.172 21.19 ±2.83 1.576 ±0.068 On 69.90 ±1.45 0.446 ±0.021 0.155 ±0.006 2.198 ±0.022 -4.792 ±0.096 97.57 ±0.73 1.300 ±0.040 Gemma4-31B Off 59.10 ±1.55 0.143 ±0.010 0.050 ±0.003 1.979 ±0.017 -5.452 ±0.094 94.59 ±1.21 1.851 ±0.036 On 86.30 ±1.09 0.343 ±0.017 0.129 ±0.005 2.180 ±0.018 -4.855 ±0.085 98.03 ±0.62 1.043 ±0.034 GLM-4.6V-106B Off 20.30 ±1.27 0.059 ±0.010 0.013 ±0.001 1.604 ±0.018 -5.919 ±0.143 47.78 ±3.36 1.433 ±0.075 On 19.30 ±1.25 0.135 ±0.016 0.047 ±0.003 1.823 ±0.036 -5.667 ±0.167 100.00 ±0.00 1.865 ±0.069 Qwen3.5-122B Off 35.90 ±1.52 0.263 ±0.011 0.022 ±0.003 1.288 ±0.018 -5.748 ±0.104 13.65 ±1.57 0.549 ±0.044 On 47.30 ±1.58 0.329 ±0.024 0.110 ±0.006 1.967 ±0.021 -5.194 ±0.108 98.52 ±0.75 1.304 ±0.051 GPT-5.6 Sol Off 85.70 ±1.11 0.530 ±0.020 0.164 ±0.006 2.115 ±0.015 -4.740 ±0.082 77.83 ±1.54 1.470 ±0.034 On 100.00 ±0.00 0.529 ±0.019 0.185 ±0.006 2.357 ±0.022 -4.183 ±0.085 97.70 ±0.61 0.131 ±0.012 Fable-5 On 99.80 ±0.14 0.706 ±0.019 0.227 ±0.005 2.327 ±0.025 -3.951 ±0.086 95.59 ±0.83 0.200 ±0.014 Incremental, Text Qwen3.5-9B Off 96.60 ±0.57 0.009 ±0.002 0.005 ±0.001 1.508 ±0.011 -5.610 ±0.075 13.15 ±0.87 2.920 ±0.051 On 75.40 ±1.36 0.155 ±0.009 0.051 ±0.003 1.936 ±0.013 -5.517 ±0.079 84.08 ±1.59 3.698 ±0.092 Qwen3.8-27B Off 97.80 ±0.46 0.304 ±0.008 0.033 ±0.002 1.572 ±0.018 -5.605 ±0.068 13.60 ±0.85 1.981 ±0.040 On 61.50 ±1.54 0.565 ±0.025 0.162 ±0.006 2.088 ±0.020 -4.924 ±0.097 99.02 ±0.56 3.855 ±0.097 Gemma4-31B Off 99.20 ±0.28 0.405 ±0.013 0.083 ±0.003 1.816 ±0.013 -5.712 ±0.070 47.38 ±1.53 3.559 ±0.050 On 44.60 ±1.57 0.504 ±0.027 0.153 ±0.006 2.174 ±0.027 -5.021 ±0.115 97.76 ±0.98 4.592 ±0.120 GLM-4.6V-106B Off 93.20 ±0.80 0.005 ±0.002 0.002 ±0.001 1.399 ±0.011 -5.547 ±0.072 4.29 ±0.46 0.447 ±0.048 On 93.80 ±0.76 0.106 ±0.009 0.044 ±0.003 1.881 ±0.013 -5.554 ±0.075 91.58 ±1.12 2.327 ±0.070 Qwen3.5-122B Off 96.30 ±0.60 0.190 ±0.012 0.058 ±0.004 1.773 ±0.009 -5.846 ±0.066 29.60 ±1.21 3.580 ±0.051 On 97.50 ±0.49 0.274 ±0.012 0.085 ±0.004 1.962 ±0.013 -5.546 ±0.069 94.77 ±0.91 2.787 ±0.063 GPT-5.6 Sol Off 99.90 ±0.10 0.261 ±0.013 0.102 ±0.004 2.312 ±0.022 -4.832 ±0.081 93.09 ±1.02 1.843 ±0.040 On 100.00 ±0.00 0.415 ±0.018 0.159 ±0.006 2.411 ±0.019 -4.393 ±0.083 97.90 ±0.61 0.217 ±0.015 Fable-5 On 99.20 ±0.28 0.678 ±0.021 0.230 ±0.006 2.388 ±0.022 -3.863 ±0.086 96.07 ±0.81 0.846 ±0.034 
+
+Table 17. Turns cut off at the cap with thinking on. Before the rerun After the rerun Output tokens per sample Model Turns (%) Samples (%) Turns (%) Samples (%) Thinking per turn Turns per sample Off On Batch, Text Qwen3.5-9B 74.7 29.6 67.9 13.0 11,614 3.95 729 46,017 Qwen3.8-27B 93.5 79.6 24.1 0.2 17,506 2.81 666 49,462 Gemma4-31B 40.7 4.6 34.9 0.1 7,336 2.31 638 17,239 GLM-4.6V-106B 12.2 0.2 12.1 0.0 1,486 3.78 510 6,067 Qwen3.5-122B 95.5 91.9 30.0 1.0 13,795 3.20 558 44,431 GPT-5.6 Sol 0.0 0.0 0.0 0.0 1,141 1.13 279 1,464 Incremental, Text Qwen3.5-9B 21.8 25.1 13.2 7.9 2,044 11.21 249 23,080 Qwen3.8-27B 44.2 0.5 44.1 0.1 2,805 10.48 245 29,506 Gemma4-31B 55.1 0.8 54.5 0.0 3,368 10.76 289 36,378 GLM-4.6V-106B 0.5 0.0 0.5 0.0 278 9.74 175 2,930 Qwen3.5-122B 1.5 0.1 1.5 0.0 666 9.93 299 6,794 GPT-5.6 Sol 0.0 0.0 0.0 0.0 158 7.22 261 1,358 
+
+23 Tangram-DGU A P REPRINT 
+
+Open-Ended Design with Text input. In Batch mode, thinking raises the Valid Rate of four models. Qwen3.8-27B rises from 15.10% to 69.90%, Gemma4-31B from 59.10% to 86.30%, Qwen3.5-122B from 35.90% to 47.30%, and GPT-5.6 Sol from 85.70% to 100.00% ( p < 0.001 for each). GLM-4.6V-106B does not change ( p = 0 .602 ), and Qwen3.5-9B falls from 4.90% to 2.80% ( p = 0 .022 ). The gain needs a large budget. Before the rerun, 93.5% of the turns of Qwen3.8-27B and 95.5% of the turns of Qwen3.5-122B end at the cap of 8,192 tokens. Every turn ends at the cap in 79.6% and 91.9% of their samples. After the rerun at 32,768 tokens, this proportion is 0.2% and 1.0%. Qwen3.5-9B is the exception. Every turn still ends at the larger cap in 13.0% of its samples. With thinking on, an open-source model spends 6,067 to 49,462 output tokens per sample, against 510 to 729 with thinking off. GPT-5.6 Sol spends 1,464. In Incremental mode, thinking lowers the Valid Rate of three models. Qwen3.5-9B falls from 96.60% to 75.40%, Qwen3.8-27B from 97.80% to 61.50%, and Gemma4-31B from 99.20% to 44.60% ( p < 0.001 for each). The other three models do not change ( p ≥ 0.155 ). The loss comes from the cap. After the rerun, 44.1% of the turns of Qwen3.8-27B and 54.5% of the turns of Gemma4-31B still end at the cap. A turn that ends at the cap before the answer makes no edit. Thinking changes the other metrics as well. The largest change is in Unique Rate. With thinking off, several open-source models reach validity with repeated silhouettes. The Unique Rate of Qwen3.8-27B is 21.19% in Batch mode and 13.60% in Incremental mode, and that of GLM-4.6V-106B is 4.29% in Incremental mode. With thinking on, the Unique Rate of every model is above 84% in both modes. Density rises for every open-source model in Incremental mode and for four of the five in Batch mode. Coverage and Vendi rise in all 11 pairs of cells that have at least 130 valid samples with thinking off and on. The open-source Coverage is 0.044 to 0.162 with thinking on, against 0.002 to 0.083 with thinking off. It stays below the 0.227 and 0.230 of Fable-5. Thinking also raises ViLT. On the shared valid samples of the two settings, it rises by 0.304 to 0.545 for Gemma4-31B, Qwen3.5-122B, and GPT-5.6 Sol in both modes and for Qwen3.8-27B in Incremental mode ( p ≤ 0.019 ). The proprietary models stay ahead. With thinking on, every open-source model has a lower ViLT than GPT-5.6 Sol, and GPT-5.6 Sol stays below Fable-5 ( p = 0 .018 in Batch mode and p < 0.001 in Incremental mode). We also read the thinking text that the open-source servers return. In Batch mode, a model typically splits the label into parts, such as a trunk and a canopy for a tall tree, and assigns pieces to the parts. It computes the vertices of each piece at its pose and checks pairs of pieces for shared edges and for overlap. It revises the layout when a check fails and then writes the program. Qwen3.8-27B and Gemma4-31B follow these steps in most of their texts, and Qwen3.5-122B in about half. GLM-4.6V-106B names the parts and the pieces and computes no vertices. Most texts of Qwen3.5-9B repeat the same lines until the cap, so a larger cap cannot help them. In the first Incremental turn, a model states a short plan and places the first piece. GPT-5.6 Sol returns summaries of its thinking instead of the text. They describe the same steps. 
+
+Open-Ended Design with Multimodal input. With Multimodal input, thinking again raises the Valid Rate of most models in Batch mode and lowers it in Incremental mode. In Batch mode, it rises for Qwen3.8-27B, Gemma4-31B, GLM-4.6V-106B, and GPT-5.6 Sol and falls for Qwen3.5-122B ( p < 0.001 for each). In Incremental mode, it falls for the three Qwen models and Gemma4-31B ( p < 0.001 for each). The loss again comes from the cap. GLM-4.6V-106B rarely reaches the cap, and its Valid Rate rises ( p < 0.001 ). The Unique Rate of every model is above 90% with thinking on. On the shared valid samples, ViLT rises for Qwen3.8-27B, Gemma4-31B, Qwen3.5-122B, and GPT-5.6 Sol in both modes ( p ≤ 0.003 ). It falls for GLM-4.6V-106B in Incremental mode ( p < 0.001 ). Fable-5 stays above GPT-5.6 Sol in both modes ( p < 0.001 ). The effect of Multimodal input on design generation still varies across models. The image raises the Valid Rate of Qwen3.8-27B in both modes and that of Gemma4-31B in Incremental mode. It lowers the Valid Rate of Qwen3.5-122B in both modes and that of Qwen3.5-9B in Incremental mode ( p < 0.001 for each). GLM-4.6V-106B and GPT-5.6 Sol do not change ( p ≥ 0.728 ). The image rarely changes semantic agreement. On the shared valid samples, ViLT differs between the two inputs only for Qwen3.5-122B in Incremental mode ( p = 0 .013 ). 
+
+Consistency with the main results. The conclusions of Section 5.3 mostly remain with thinking on. With Text input, model size still does not predict performance. In Batch mode, Qwen3.8-27B and Gemma4-31B have a higher Valid Rate than both 100B-class models ( p < 0.001 for each pair). On the shared valid samples, their ViLT is also higher in both modes ( p ≤ 0.033 ). The exception is the Incremental Valid Rate. There the two mid-size models fall below the 100B-class models, because many of their turns end at the cap. Incremental mode still does not improve semantic agreement and takes more turns. On the shared valid samples, ViLT does not differ between the modes for four open-source models ( p ≥ 0.478 ). It is lower in Incremental mode for Qwen3.5-122B and GPT-5.6 Sol ( p ≤ 0.020 ). A valid open-source sample takes 9.33 to 11.59 turns in Incremental 24 Tangram-DGU A P REPRINT 
+
+Table 18. Open-Ended Design with Multimodal input, with thinking off and on. 
+
+Model Thinking Valid Rate (%) ↑ Density ↑ Coverage ↑ Vendi ↑ ViLT ↑ Unique Rate (%) ↑ Extra Turns ↓
+
+Batch, Multimodal Qwen3.5-9B Off 2.60 ±0.50 0.054 ±0.026 – – -5.976 ±0.454 76.92 ±9.51 1.731 ±0.212 On 2.10 ±0.45 0.105 ±0.036 – – -4.977 ±0.521 100.00 ±0.00 0.952 ±0.263 Qwen3.8-27B Off 39.60 ±1.55 0.195 ±0.012 0.026 ±0.002 1.605 ±0.019 -5.255 ±0.107 17.68 ±1.39 1.348 ±0.044 On 78.70 ±1.29 0.524 ±0.023 0.175 ±0.006 2.269 ±0.025 -4.815 ±0.093 97.97 ±0.66 1.823 ±0.029 Gemma4-31B Off 65.40 ±1.50 0.134 ±0.009 0.043 ±0.003 1.927 ±0.014 -5.608 ±0.085 92.66 ±1.28 1.786 ±0.034 On 87.70 ±1.04 0.336 ±0.015 0.123 ±0.005 2.153 ±0.020 -4.938 ±0.087 98.63 ±0.53 1.072 ±0.034 GLM-4.6V-106B Off 12.20 ±1.03 0.103 ±0.014 – – -5.721 ±0.173 42.62 ±4.00 1.410 ±0.076 On 20.00 ±1.26 0.135 ±0.026 0.051 ±0.008 1.816 ±0.031 -5.723 ±0.149 99.00 ±0.99 2.000 ±0.066 Qwen3.5-122B Off 50.50 ±1.58 0.248 ±0.007 0.018 ±0.002 1.264 ±0.013 -5.689 ±0.091 12.67 ±1.33 0.248 ±0.032 On 37.20 ±1.53 0.425 ±0.030 0.141 ±0.009 2.018 ±0.027 -5.270 ±0.115 97.85 ±0.92 1.747 ±0.051 GPT-5.6 Sol Off 77.10 ±1.33 0.602 ±0.023 0.182 ±0.006 2.091 ±0.016 -4.786 ±0.084 81.58 ±1.56 1.484 ±0.037 On 100.00 ±0.00 0.521 ±0.018 0.180 ±0.006 2.320 ±0.022 -4.126 ±0.088 98.30 ±0.54 0.151 ±0.012 Fable-5 On 99.90 ±0.10 0.711 ±0.021 0.234 ±0.006 2.372 ±0.027 -3.766 ±0.088 94.19 ±0.90 0.225 ±0.016 Incremental, Multimodal Qwen3.5-9B Off 67.90 ±1.48 0.009 ±0.002 0.004 ±0.001 1.710 ±0.012 -5.518 ±0.083 12.67 ±1.03 2.390 ±0.087 On 1.40 ±0.37 0.243 ±0.089 – – -5.244 ±0.651 100.00 ±0.00 6.071 ±0.588 Qwen3.8-27B Off 97.50 ±0.49 0.325 ±0.006 0.025 ±0.002 1.454 ±0.015 -5.814 ±0.064 13.64 ±0.89 2.278 ±0.042 On 89.60 ±0.97 0.644 ±0.022 0.189 ±0.005 2.145 ±0.019 -4.826 ±0.082 97.21 ±0.75 2.758 ±0.076 Gemma4-31B Off 93.90 ±0.76 0.298 ±0.012 0.075 ±0.004 1.904 ±0.013 -5.944 ±0.069 59.32 ±1.62 3.579 ±0.065 On 68.30 ±1.47 0.491 ±0.019 0.159 ±0.005 2.140 ±0.021 -4.877 ±0.095 97.80 ±0.78 3.906 ±0.097 GLM-4.6V-106B Off 83.80 ±1.17 0.005 ±0.001 0.002 ±0.000 1.515 ±0.008 -5.345 ±0.079 10.98 ±0.82 1.864 ±0.071 On 93.40 ±0.79 0.103 ±0.008 0.039 ±0.003 1.854 ±0.011 -5.678 ±0.072 90.90 ±1.11 2.378 ±0.067 Qwen3.5-122B Off 53.60 ±1.58 0.324 ±0.017 0.041 ±0.002 1.655 ±0.015 -5.617 ±0.090 30.22 ±1.64 3.642 ±0.085 On 44.90 ±1.57 0.551 ±0.026 0.149 ±0.006 2.025 ±0.019 -5.038 ±0.105 99.11 ±0.62 4.445 ±0.121 GPT-5.6 Sol Off 99.90 ±0.10 0.315 ±0.014 0.122 ±0.005 2.318 ±0.018 -4.756 ±0.079 93.49 ±1.02 1.520 ±0.039 On 100.00 ±0.00 0.430 ±0.017 0.162 ±0.006 2.348 ±0.021 -4.383 ±0.083 98.60 ±0.51 0.244 ±0.015 Fable-5 On 98.90 ±0.33 0.658 ±0.021 0.218 ±0.006 2.435 ±0.027 -3.780 ±0.087 94.34 ±0.91 0.893 ±0.038 
+
+Table 19. Turns cut off at the cap with thinking on and Multimodal input. Before the rerun After the rerun Output tokens per sample Model Turns (%) Samples (%) Turns (%) Samples (%) Thinking per turn Turns per sample Off On Batch, Multimodal Qwen3.5-9B 90.8 64.3 84.8 42.5 21,654 3.96 742 85,754 Qwen3.8-27B 57.0 8.0 50.0 0.0 7,470 3.07 491 23,167 Gemma4-31B 35.9 3.3 31.5 0.0 7,110 2.31 573 16,707 GLM-4.6V-106B 11.9 0.1 11.8 0.0 1,456 3.80 497 5,961 Qwen3.5-122B 84.3 50.6 50.0 1.3 11,071 3.53 488 39,395 GPT-5.6 Sol 0.0 0.0 0.0 0.0 1,154 1.15 289 1,504 Incremental, Multimodal Qwen3.5-9B 76.4 0.1 76.4 0.0 3,437 9.65 293 33,218 Qwen3.8-27B 20.5 0.1 20.5 0.0 1,836 9.96 275 18,436 Gemma4-31B 41.0 0.2 40.8 0.0 3,037 11.42 294 34,867 GLM-4.6V-106B 0.3 0.0 0.3 0.0 219 9.81 221 2,375 Qwen3.5-122B 45.0 0.0 45.0 0.0 2,627 11.64 359 30,704 GPT-5.6 Sol 0.0 0.0 0.0 0.0 150 7.24 249 1,311 
+
+mode, against 2.04 to 2.87 in Batch mode. Incremental mode still raises the Valid Rate of Qwen3.5-9B, GLM-4.6V-106B, and Qwen3.5-122B. It lowers that of Qwen3.8-27B and Gemma4-31B, again because of the cap ( p < 0.001 
+
+for each of the five models). Feedback turns are also a cheaper way to a valid silhouette than thinking. For every open-source model, the Incremental Valid Rate with thinking off is higher than the Batch Valid Rate with thinking on. It costs 175 to 299 output tokens per sample, against 6,067 to 49,462. The same findings hold with Multimodal input. In Batch mode, the two mid-size models have a higher Valid Rate than both 100B-class models ( p < 0.001 for each pair) and a higher ViLT ( p ≤ 0.022 ). Incremental mode raises the Valid Rate of Qwen3.8-27B, GLM-4.6V-106B, and Qwen3.5-122B and lowers that of Gemma4-31B ( p < 0.001 for each). Between the modes, the ViLT of three open-source models does not differ ( p ≥ 0.447 ). That of Gemma4-31B is higher in Incremental mode ( p = 0 .034 ), and that of GPT-5.6 Sol is lower ( p = 0 .004 ). The difference from the human reference levels also remains. With thinking on and Text input, the highest ViLT is -4.183 and the highest Coverage is 0.185, both for GPT-5.6 Sol in Batch mode. With Multimodal input, they are -4.126 25 Tangram-DGU A P REPRINT 
+
+for GPT-5.6 Sol in Batch mode and 0.189 for Qwen3.8-27B in Incremental mode. All are below Fable-5 and below the human reference levels of -2.445 and 0.460. One observation of Section 5.3 does not remain. The repeated silhouettes of the open-source models mostly disappear with thinking on. 
+
+Piece Naming. In Piece Naming, a sample has one turn with a cap of 8,192 tokens. A sample that ends at the cap is run again once at 32,768 tokens. Table 20 reports the Valid Rate and METEOR, and Table 21 reports the samples that end at the cap.                                                                                                                 
+
+> Table 20. Piece Naming with thinking off and on. Text Multimodal Model Thinking Valid Rate (%) ↑METEOR ↑Valid Rate (%) ↑METEOR ↑
+> Qwen3.5-9B Off 97.90 ±0.45 0.125 ±0.004 81.10 ±1.24 0.141 ±0.004 On 69.90 ±1.45 0.130 ±0.005 34.90 ±1.51 0.172 ±0.007 Qwen3.8-27B Off 100.00 ±0.00 0.135 ±0.004 99.90 ±0.10 0.165 ±0.004 On 100.00 ±0.00 0.146 ±0.004 99.90 ±0.10 0.180 ±0.004 Gemma4-31B Off 99.50 ±0.22 0.142 ±0.004 99.20 ±0.28 0.178 ±0.004 On 99.60 ±0.20 0.150 ±0.004 98.80 ±0.34 0.183 ±0.004 GLM-4.6V-106B Off 99.80 ±0.14 0.129 ±0.004 97.70 ±0.47 0.151 ±0.004 On 97.50 ±0.49 0.123 ±0.004 97.90 ±0.45 0.149 ±0.004 Qwen3.5-122B Off 99.80 ±0.14 0.125 ±0.004 99.70 ±0.17 0.159 ±0.004 On 88.10 ±1.02 0.142 ±0.004 96.20 ±0.60 0.178 ±0.004 GPT-5.6 Sol Off 100.00 ±0.00 0.161 ±0.004 100.00 ±0.00 0.177 ±0.004 On 100.00 ±0.00 0.180 ±0.004 100.00 ±0.00 0.188 ±0.004 Fable-5 On 100.00 ±0.00 0.156 ±0.004 99.90 ±0.10 0.181 ±0.004 Table 21. Piece Naming samples that end at the cap with thinking on. Text Multimodal Model Before (%) After (%) Tokens Before (%) After (%) Tokens Qwen3.5-9B 47.8 30.1 12,435 79.7 65.1 23,433 Qwen3.8-27B 0.0 0.0 1,648 0.0 0.0 1,010 Gemma4-31B 12.5 0.4 5,321 5.6 1.2 3,509 GLM-4.6V-106B 0.8 0.0 2,572 0.2 0.0 2,133 Qwen3.5-122B 64.9 11.9 11,218 35.3 3.8 7,669 GPT-5.6 Sol 0.0 0.0 698 0.0 0.0 409
+
+Thinking does not raise the Valid Rate, which is already near 100% with thinking off. It lowers the Valid Rate of Qwen3.5-9B and Qwen3.5-122B with both inputs and that of GLM-4.6V-106B with Text input ( p < 0.001 for each). The other cases do not change ( p ≥ 0.481 ). The loss of the two Qwen3.5 models again comes from the cap. Thinking raises METEOR by a small amount. On the shared valid samples, METEOR rises by 0.008 to 0.019 for Qwen3.8-27B, Qwen3.5-122B, and GPT-5.6 Sol with both inputs and for Gemma4-31B with Text input ( p ≤ 0.022 ). It does not change in the other cases ( p ≥ 0.093 ). Multimodal input still helps Piece Naming. On the shared valid samples, it raises METEOR for all six models ( p ≤
+
+0.024 ). The best METEOR also stays below the human reference level. It is 0.188, for GPT-5.6 Sol with Multimodal input, against the human reference level of 0.234. It does not differ from that of Fable-5 on the same samples ( p =0.051 ). 
+
+## 7 Discussion 
+
+Scale does not predict performance under this benchmark’s no-thinking protocol for open-source models. 
+
+Gemma4-31B beats both 100B-class open-source models on validity in every design generation task and mode. In design understanding, mid-size models match or beat the larger ones on semantic agreement. Both 100B-class models are mixture-of-experts models. GLM-4.6V-106B activates about 12B parameters per token and Qwen3.5-122B about 10B, fewer than the mid-size dense models use. This may partly explain their failures at complex planning. Total parameter count does not predict performance here. 26 Tangram-DGU A P REPRINT 
+
+Both interaction and input modes can influence model performance. Incremental interaction raises the Valid Rate of every open-source model, but does not improve semantic agreement and takes far more turns. On valid Open-Ended Design Text runs, open-source models average 7.5 to 11.5 turns against 1.6 to 3.3 in Batch mode. Multimodal input helps design understanding, since most multimodal training targets visual interpretation. Its effect on design generation varies across models and is not always positive. 
+
+On the current data, model performance in both design generation and design understanding still differs clearly from the human reference levels. In design generation, the strongest model stays below the human Density and reaches about half of the human Coverage. Its semantic agreement is also below the human reference level. In Piece Naming, the best METEOR score stays well below inter-annotator agreement. The difference is semantic rather than purely geometric. Stronger models increasingly produce valid silhouettes, but they neither control nor read what a silhouette expresses the way people do. 
+
+Limitations. Some limits remain after the analysis of Section 6. All metrics other than Valid Rate are computed on each model’s own valid samples, so they have to be read together with Valid Rate and cannot serve alone as a ranking of the models (Section 5.2). The main protocol keeps thinking off, and the check with thinking on covers only Open-Ended Design and Piece Naming on the 1,000-sample subsets (Section 6.4). The proprietary models run on 1,000-sample subsets. 
+
+## 8 Conclusion 
+
+Tangram-DGU measures whether MLLMs can build, complete, and repair meaningful silhouettes, and whether they can read parts and wholes the way human annotators do. The domain is small enough to validate mechanically. Across 1.44 million scored outputs, performance does not scale monotonically with model size, Multimodal input helps design understanding but not always design generation, and the strongest models still differ clearly from the human reference levels. We release the benchmark builder, aggregate metrics, and per-sample outputs to support follow-up work on training and interaction strategies for compositional design. 
+
+## References 
+
+[1] Anthropic. Claude Fable 5 and Claude Mythos 5. https://www.anthropic.com/news/claude-fable-5-mythos-5 ,2026. [2] Satanjeev Banerjee and Alon Lavie. METEOR: An automatic metric for MT evaluation with improved correlation with human judgments. In Proceedings of the ACL Workshop on Intrinsic and Extrinsic Evaluation Measures for Machine Translation and/or Summarization , pages 65–72, 2005. [3] Tony Beltramelli. pix2code: Generating code from a graphical user interface screenshot. In Proceedings of the ACM SIGCHI Symposium on Engineering Interactive Computing Systems (EICS) , 2018. [4] James Betker, Gabriel Goh, Li Jing, Tim Brooks, Jianfeng Wang, Linjie Li, Long Ouyang, Juntang Zhuang, Joyce Lee, Yufei Guo, Wesam Manassra, Prafulla Dhariwal, Casey Chu, Yunxin Jiao, and Aditya Ramesh. Improving image generation with better captions. https://cdn.openai.com/papers/dall-e-3.pdf , 2023. [5] Alexandre Carlier, Martin Danelljan, Alexandre Alahi, and Radu Timofte. DeepSVG: A hierarchical generative network for vector graphics animation. In Advances in Neural Information Processing Systems (NeurIPS) , 2020. [6] Daniel Cer, Mona Diab, Eneko Agirre, Iñigo Lopez-Gazpio, and Lucia Specia. SemEval-2017 task 1: Semantic textual similarity multilingual and crosslingual focused evaluation. In Proceedings of the 11th International Workshop on Semantic Evaluation (SemEval-2017) , 2017. [7] Boyuan Chen, Zhuo Xu, Sean Kirmani, Brian Ichter, Dorsa Sadigh, Leonidas Guibas, and Fei Xia. SpatialVLM: Endowing vision-language models with spatial reasoning capabilities. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , 2024. [8] Junsong Chen, Jincheng Yu, Chongjian Ge, Lewei Yao, Enze Xie, Zhongdao Wang, James Kwok, Ping Luo, Huchuan Lu, and Zhenguo Li. PixArt-α: Fast training of diffusion transformer for photorealistic text-to-image synthesis. In Proceedings of the 12th International Conference on Learning Representations (ICLR) , 2024. [9] François Chollet. On the measure of intelligence. arXiv preprint arXiv:1911.01547 , 2019. [10] Hyunsoo Chung, Jungtaek Kim, Boris Knyazev, Jinhwi Lee, Graham W. Taylor, Jaesik Park, and Minsu Cho. Brick-by-brick: Combinatorial construction with deep reinforcement learning. In Advances in Neural Information Processing Systems (NeurIPS) , 2021. [11] Herbert H. Clark and Deanna Wilkes-Gibbs. Referring as a collaborative process. Cognition , 22(1):1–39, 1986. 
+
+27 Tangram-DGU A P REPRINT 
+
+[12] Keyan Ding, Kede Ma, Shiqi Wang, and Eero P Simoncelli. Image quality assessment: Unifying structure and texture similarity. IEEE Transactions on Pattern Analysis and Machine Intelligence , 44(5):2567–2581, 2022. [13] Weixi Feng, Wanrong Zhu, Tsu-Jui Fu, Varun Jampani, Arjun Akula, Xuehai He, Sugato Basu, Xin Eric Wang, and William Yang Wang. LayoutGPT: Compositional visual planning and generation with large language models. In Advances in Neural Information Processing Systems (NeurIPS) , 2023. [14] Dan Friedman and Adji Bousso Dieng. The Vendi score: A diversity evaluation metric for machine learning. Transactions on Machine Learning Research , 2023. [15] Chaoyou Fu, Peixian Chen, Yunhang Shen, Yulei Qin, Mengdan Zhang, Xu Lin, et al. MME: A comprehensive evaluation benchmark for multimodal large language models. In Advances in Neural Information Processing Systems (NeurIPS) Datasets and Benchmarks Track , 2025. [16] Stephanie Fu, Netanel Tamir, Shobhita Sundaram, Lucy Chai, Richard Zhang, Tali Dekel, and Phillip Isola. DreamSim: Learning new dimensions of human visual similarity using synthetic data. In Advances in Neural Information Processing Systems , 2023. [17] Tianyu Gao, Xingcheng Yao, and Danqi Chen. SimCSE: Simple contrastive learning of sentence embeddings. In Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing , pages 6894–6910, 2021. [18] Gemma Team. Gemma 4 technical report. arXiv preprint arXiv:2607.02770 , 2026. [19] GLM-V Team. GLM-4.5V and GLM-4.1V-Thinking: Towards versatile multimodal reasoning with scalable reinforcement learning. arXiv preprint arXiv:2507.01006 , 2025. [20] Kamal Gupta, Justin Lazarow, Alessandro Achille, Larry S. Davis, Vijay Mahadevan, and Abhinav Shrivastava. LayoutTrans-former: Layout generation and completion with self-attention. In Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV) , 2021. [21] Anya Ji, Noriyuki Kojima, Noah Rush, Alane Suhr, Wai Keen Vong, Robert D. Hawkins, and Yoav Artzi. Abstract visual rea-soning with tangram shapes. In Proceedings of the 2022 Conference on Empirical Methods in Natural Language Processing (EMNLP) , pages 582–601, 2022. [22] Justin Johnson, Bharath Hariharan, Laurens van der Maaten, Li Fei-Fei, C. Lawrence Zitnick, and Ross Girshick. CLEVR: A diagnostic dataset for compositional language and elementary visual reasoning. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR) , 2017. [23] Mohammad Sadil Khan, Sankalp Sinha, Talha Uddin Sheikh, Didier Stricker, Sk Aziz Ali, and Muhammad Zeshan Afzal. Text2CAD: Generating sequential CAD designs from beginner-to-expert level text prompts. In Advances in Neural Informa-tion Processing Systems (NeurIPS) , 2024. [24] Wonjae Kim, Bokyung Son, and Ildoo Kim. ViLT: Vision-and-language transformer without convolution or region supervi-sion. In Proceedings of the 38th International Conference on Machine Learning (ICML) , 2021. [25] Jianan Li, Jimei Yang, Aaron Hertzmann, Jianming Zhang, and Tingfa Xu. LayoutGAN: Generating graphic layouts with wireframe discriminators. In International Conference on Learning Representations (ICLR) , 2019. [26] Junnan Li, Dongxu Li, Caiming Xiong, and Steven Hoi. BLIP: Bootstrapping language-image pre-training for unified vision-language understanding and generation. In International Conference on Machine Learning , pages 12888–12900, 2022. [27] Chin-Yew Lin. ROUGE: A package for automatic evaluation of summaries. In Text Summarization Branches Out , pages 74–81, 2004. [28] Alexander H. Liu, Kartik Khandelwal, Sandeep Subramanian, et al. Ministral 3. arXiv preprint arXiv:2601.08584 , 2026. [29] Daixian Liu, Jiayi Kuang, Yinghui Li, Yangning Li, Di Yin, Haoyu Cao, Xing Sun, Ying Shen, Hai-Tao Zheng, Liang Lin, and Philip S. Yu. TangramPuzzle: Evaluating multimodal large language models with compositional spatial reasoning. arXiv preprint arXiv:2601.16520 , 2026. [30] Fangyu Liu, Guy Emerson, and Nigel Collier. Visual spatial reasoning. Transactions of the Association for Computational Linguistics , 11:635–651, 2023. [31] Yuan Liu, Haodong Duan, Yuanhan Zhang, Bo Li, Songyang Zhang, Wangbo Zhao, et al. MMBench: Is your multi-modal model an all-around player? In Proceedings of the European Conference on Computer Vision (ECCV) , 2024. [32] Muhammad Ferjad Naeem, Seong Joon Oh, Youngjung Uh, Yunjey Choi, and Jaejun Yoo. Reliable fidelity and diversity metrics for generative models. In Proceedings of the 37th International Conference on Machine Learning (ICML) , pages 7176–7185, 2020. [33] OpenAI. GPT-5.6. https://openai.com/index/gpt-5-6/ , 2026. [34] Maxime Oquab, Timothée Darcet, Théo Moutakanni, Huy Vo, Marc Szafraniec, Vasil Khalidov, Pierre Fernandez, Daniel Haziza, Francisco Massa, Alaaeldin El-Nouby, et al. DINOv2: Learning robust visual features without supervision. Transac-tions on Machine Learning Research , 2024. [35] Qwen Team. Qwen3.5: Towards native multimodal agents. https://qwen.ai/blog?id=qwen3.5 , 2026. [36] Qwen Team. Qwen3.8-27B. https://huggingface.co/Qwen/Qwen3.8-27B , 2026. 
+
+28 Tangram-DGU A P REPRINT 
+
+[37] Alec Radford, Jong Wook Kim, Chris Hallacy, Aditya Ramesh, Gabriel Goh, Sandhini Agarwal, Girish Sastry, Amanda Askell, Pamela Mishkin, Jack Clark, Gretchen Krueger, and Ilya Sutskever. Learning transferable visual models from natural language supervision. In Proceedings of the 38th International Conference on Machine Learning (ICML) , 2021. [38] Nils Reimers and Iryna Gurevych. Sentence-BERT: Sentence embeddings using Siamese BERT-networks. In Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing and the 9th International Joint Conference on Natural Language Processing (EMNLP-IJCNLP) , 2019. [39] Juan A. Rodriguez, Abhay Puri, Shubham Agarwal, Issam H. Laradji, Pau Rodriguez, Sai Rajeswar, David Vazquez, Christo-pher Pal, and Marco Pedersoli. StarVector: Generating scalable vector graphics code from images and text. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , 2025. [40] Chenglei Si, Yanzhe Zhang, Ryan Li, Zhengyuan Yang, Ruibo Liu, and Diyi Yang. Design2Code: Benchmarking multimodal code generation for automated front-end engineering. In Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics (NAACL) , 2025. [41] Jerry Slocum, Jack Botermans, et al. The Tangram Book: The Story of the Chinese Puzzle with over 2000 Puzzles to Solve .Sterling, 2003. [42] Kaitao Song, Xu Tan, Tao Qin, Jianfeng Lu, and Tie-Yan Liu. MPNet: Masked and permuted pre-training for language understanding. In Advances in Neural Information Processing Systems , 2020. [43] Zecheng Tang, Chenfei Wu, Juntao Li, and Nan Duan. LayoutNUWA: Revealing the hidden layout expertise of large language models. In International Conference on Learning Representations (ICLR) , 2024. [44] Tristan Thrush, Ryan Jiang, Max Bartolo, Amanpreet Singh, Adina Williams, Douwe Kiela, and Candace Ross. Winoground: Probing vision and language models for visio-linguistic compositionality. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , 2022. [45] Michael Tschannen, Alexey Gritsenko, Xiao Wang, Muhammad Ferjad Naeem, Ibrahim Alabdulmohsin, Nikhil Parthasarathy, Talfan Evans, Lucas Beyer, Ye Xia, Basil Mustafa, Olivier Hénaff, Jeremiah Harmsen, Andreas Steiner, and Xiaohua Zhai. SigLIP 2: Multilingual vision-language encoders with improved semantic understanding, localization, and dense features. 
+
+arXiv preprint arXiv:2502.14786 , 2025. [46] Johan Wagemans, James H. Elder, Michael Kubovy, Stephen E. Palmer, Mary A. Peterson, Manish Singh, and Rüdiger von der Heydt. A century of Gestalt psychology in visual perception: I. Perceptual grouping and figure-ground organization. 
+
+Psychological Bulletin , 138(6):1172–1217, 2012. [47] Wenhui Wang, Furu Wei, Li Dong, Hangbo Bao, Nan Yang, and Ming Zhou. MiniLM: Deep self-attention distillation for task-agnostic compression of pre-trained transformers. In Advances in Neural Information Processing Systems , 2020. [48] Zhou Wang, Alan C Bovik, Hamid R Sheikh, and Eero P Simoncelli. Image quality assessment: From error visibility to structural similarity. IEEE Transactions on Image Processing , 13(4):600–612, 2004. [49] Ronghuan Wu, Wanchao Su, and Jing Liao. Chat2SVG: Vector graphics generation with large language models and image diffusion models. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , 2025. [50] Ximing Xing, Juncheng Hu, Guotao Liang, Jing Zhang, Dong Xu, and Qian Yu. Empowering LLMs to understand and generate complex vector graphics. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , 2025. [51] Xiang Yue, Yuansheng Ni, Kai Zhang, Tianyu Zheng, Ruoqi Liu, Ge Zhang, et al. MMMU: A massive multi-discipline mul-timodal understanding and reasoning benchmark for expert AGI. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , 2024. [52] Mert Yuksekgonul, Federico Bianchi, Pratyusha Kalluri, Dan Jurafsky, and James Zou. When and why vision-language models behave like bags-of-words, and what to do about it? In International Conference on Learning Representations (ICLR) , 2023. [53] Xiaohua Zhai, Basil Mustafa, Alexander Kolesnikov, and Lucas Beyer. Sigmoid loss for language image pre-training. In 
+
+Proceedings of the IEEE/CVF International Conference on Computer Vision , pages 11975–11986, 2023. [54] Richard Zhang, Phillip Isola, Alexei A Efros, Eli Shechtman, and Oliver Wang. The unreasonable effectiveness of deep features as a perceptual metric. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition , pages 586–595, 2018. [55] Tianyi Zhang, Varsha Kishore, Felix Wu, Kilian Q Weinberger, and Yoav Artzi. BERTScore: Evaluating text generation with BERT. In International Conference on Learning Representations , 2020. [56] Yanzhao Zhang, Mingxin Li, Dingkun Long, Xin Zhang, Huan Lin, Baosong Yang, Pengjun Xie, An Yang, Dayiheng Liu, Junyang Lin, Fei Huang, and Jingren Zhou. Qwen3 embedding: Advancing text embedding and reranking through foundation models. arXiv preprint arXiv:2506.05176 , 2025. [57] Zirui Zhao, Boye Niu, Harold Soh, David Hsu, and Wee Sun Lee. When diffusion breaks constraints: Sequential autoregres-sive generation with RL and MCTS. arXiv preprint arXiv:2512.01242 , 2025. [58] Yikun Zong and Cheston Tan. TangramSR: A benchmark for recursive self-improvement in continuous geometric reasoning. In ICLR Workshop on AI with Recursive Self-Improvement , 2026. 
+
+29 Tangram-DGU A P REPRINT 
+
+## A Prompts 
+
+This section shows the prompts of every task and mode. A run is one conversation. It opens with a system prompt, which states the task, the piece geometry, the placement rules, the editing function, and the interaction protocol. The system prompt stays fixed over the run. The first user prompt gives the label and the starting scene. In the design generation tasks, every later user prompt is a feedback turn. It reports the result of the model’s last output and shows the current scene. A Batch run has at most 4 turns and an Incremental run at most 16. The run ends at the first complete valid scene, and no feedback follows the last turn. The design understanding tasks have one user prompt and no feedback turn. A prompt is built from shared blocks and task-specific parts. We first list the shared blocks. We then give the task-specific parts of each task and state how each task assembles its prompts. The last two parts of the section give the additions for Multimodal input and for Fable-5. In the listings, text in angle brackets is a placeholder that is filled for each sample or turn, such as the label or the current scene. Lists of piece ids such as [1, 2, 5] are examples. 
+
+A.1 Shared blocks 
+
+The first five blocks belong to the system prompt of every design generation task. The other blocks appear in user prompts and feedback turns. 
+
+Coordinate and pose conventions. This block defines the coordinate frame and the fields that describe a piece.    
+
+> ## Coordinate and pose conventions The origin is (0, 0). x grows to the right, y grows DOWN. There is NO canvas boundary – pieces can be placed at any coordinates. A scene is a list of piece dicts; each dict has: id (int, 1..7), x, y (float: anchor position), rotation (int: clockwise degrees, one of {0, 45, 90, 135, 180, 225, 270, 315}), flip (bool: mirror the piece – the fixed derivation order is given below).
+
+Piece geometry. This block lists the seven pieces with their ids, initial vertices, and anchors, as in Table 2. It also fixes the order in which flip, rotation, and translation apply.                
+
+> ## The 7 pieces – fixed id -> type; place each id exactly once Canonical vertices (rotation=0, flip=False) as (dx, dy) offsets from the anchor – the piece’s actual vertices are (x_a + dx, y_a + dy): id=1,2 large_triangle (0,0) (96,0) (0,96) right angle at the anchor, legs 96 id=3 medium_triangle (0,0) (67.882,0) (0,67.882) right angle at the anchor, legs 67.882 id=4,5 small_triangle (0,0) (48,0) (0,48) right angle at the anchor, legs 48 id=6 square (0,0) (48,0) (48,48) (0,48) anchor = top-left corner, side 48 id=7 parallelogram (0,0) (48,0) (96,48) (48,48) anchor = top-left acute corner; short side 48, long side 67.882 at 45 deg Use flip only for the parallelogram (id 7), the one chiral piece. A piece’s actual vertices are always derived from its canonical vertices in this fixed order: 1. if flip=True, mirror the CANONICAL vertices left-right through the anchor (negate every vertex’s x-offset; y-offsets unchanged); 2. rotate the result clockwise by ‘rotation‘ around the anchor; 3. translate the anchor to (x, y).
+
+Placement rules. These are the rules that the validator checks. The validator applies them with the tolerances given in Section 3.4. 
+
+> ## Placement rules The final scene MUST satisfy all of these: 1. All 7 pieces (ids 1..7) are placed. 2. Every piece’s boundary must touch the boundary of at least one other piece at one or more points (a shared edge segment, or any single shared point – whether at a vertex of one of the pieces or anywhere along an edge). The 7 pieces together must form ONE connected shape (no floating piece). 3. No two pieces may overlap; their interiors must be disjoint.
+
+Editing function reference. This block documents edit_piece , the only function the model may call. Its heading ends with “build the scene” in Open-Ended Design, “continue the scene” in Partial Completion, and “repair the scene” in Misplacement Repair. 
+
+> ## Helper function (the ONLY way to build the scene) edit_piece(scene, piece_id, x=None, y=None, rotation=None, flip=None) -> new_scene
+
+30 Tangram-DGU A P REPRINT 
+
+Set the pose of the piece with the given id. - NEW id (not in the scene yet): the piece is created with its fixed type; omitted parameters take the creation defaults x=0, y=0, rotation=0, flip=False. - EXISTING id: omitted parameters keep the piece’s current values; passed parameters REPLACE the old ones. rotation and flip are always measured from the canonical orientation, never relative to the current pose: rotation=90 puts the piece AT 90 degrees, not 90 further. Examples: scene = edit_piece(scene, 1, x=20, y=20) # new id -> created at (20, 20), rotation 0 scene = edit_piece(scene, 1, rotation=90) # update -> stays at (20, 20), now AT 90 deg scene = edit_piece(scene, 1, rotation=45) # update -> AT 45 deg (absolute, not 90+45) scene = edit_piece(scene, 3, x=50, y=30, rotation=45) # new id -> created already rotated to 45 scene = edit_piece(scene, 7, x=120, y=48, flip=True) # new id -> created mirrored at the stated anchor 
+
+Output rules. This block comes last in every design generation system prompt, before the addition for Multimodal input. 
+
+## Output rules * Always write the full assignment ‘scene = edit_piece(scene, id, ...)‘. edit_piece does not modify ‘scene‘ itself – it returns the updated list, so a call without the assignment changes nothing. * No imports, no prints, no markdown fences. Plain Python only. * Comments are allowed only when very brief. * Do not return status words or completion markers – validation ends the interaction automatically. * Validity (no overlap, connected) AND semantic resemblance to the target are both important. 
+
+Batch output-format reminder. It is appended to feedback turns and to the Misplacement Repair user prompt. The Open-Ended Design and Partial Completion user prompts end with a variant that also states the required assignment count and ids. Their sections show it. 
+
+Return only a Python program immediately, as raw text, using one or more ‘scene = edit_piece(scene, id, ...)‘ assignments. The first non-whitespace text must be ‘scene =‘. Use no prose or markdown: do not wrap the program in code fences or add prose before or after it. Comments, if any, must be very brief. 
+
+Incremental output-format reminder. It is appended to user and feedback turns. 
+
+Return only a Python program immediately, as raw text, using exactly one ‘scene = edit_piece(scene, id, ...)‘ assignment. The first non-whitespace text must be ‘scene =‘. Use no prose or markdown: do not wrap the program in code fences or add prose before or after it. Comments, if any, must be very brief. 
+
+Goal restatement. It is prepended to the reminder on every feedback turn. 
+
+Goal: arrange all 7 pieces so the silhouette looks like "<label>". 
+
+State serialization. Every prompt that shows a scene uses this format. Each line gives the id, type, anchor, rotation, and vertices of one piece. A flipped parallelogram also shows flip=True after its rotation. The example shows a two-piece scene. The first user prompt of Partial Completion and Misplacement Repair uses the same format under the heading Initial locked scene or Initial invalid scene .
+
+Current scene state (each piece’s actual vertex coordinates shown): id=1 large_triangle anchor=(0.000,0.000) rot= 0 -> verts: (0.000,0.000) (96.000,0.000) (0.000,96.000) id=5 small_triangle anchor=(96.000,0.000) rot= 90 -> verts: (96.000,0.000) (96.000,48.000) (48.000,0.000) 
+
+Validator complaints. A feedback turn lists one line per problem. The placeholders for validator complaints and geometric problems in the listings below stand for lines of the four kinds shown here. They report overlapping pieces, disconnected groups, missing pieces, and a rotation that is not a multiple of 45 degrees. The per-edit check of Incremental mode skips the piece count, so its feedback never holds the third kind. 
+
+pieces id=1 and id=2 overlap (interior overlap area = 2888.00; piece interiors must be disjoint) scene is not connected: connected groups are [[1, 2], [6]] piece count wrong: parallelogram expected 1, got 0 piece id=3 has rotation=30; rotation must be one of [0, 45, 90, 135, 180, 225, 270, 315] degrees 
+
+Feedback after a turn without a result. A turn has no result when the output holds no edit_piece assignment, when the program cannot be executed, or when generation fails. The scene stays as it was. An Incremental run ends after six such turns in a row. The feedback below then replaces the task-specific feedback in every design generation task and mode. The parentheses hold the error message. The feedback ends with the output-format reminder of the mode. In Partial Completion, the instruction line also names the locked ids. 31 Tangram-DGU A P REPRINT 
+
+Your last turn could not be executed (<error message>). No operation from that turn was applied; ‘scene‘ is unchanged. <Current scene state, serialized one line per piece as above> Continue from the scene shown above; do not write ‘scene = []‘. Goal: arrange all 7 pieces so the silhouette looks like "<label>". <Output-format reminder of the mode as above> 
+
+In Open-Ended Design Batch mode, the scene can still be empty after such a turn. The first three paragraphs then read as follows, and the feedback ends with the reminder of the first user prompt. 
+
+Your last turn could not be executed (<error message>). No operation from that turn was applied; ‘scene‘ remains empty and ready to use. Current scene state: (empty – no pieces placed yet) Build the complete design from the current empty ‘scene‘. 
+
+A.2 Open-Ended Design 
+
+The system prompt joins eight blocks in order. They are the task introduction, the coordinate and pose conventions, the piece geometry, the placement rules, the placement strategy, the editing function reference, the interaction protocol, and the output rules. The introduction, the placement strategy, and the interaction protocol are specific to the task and follow below. Batch and Incremental mode differ only in the interaction protocol. The first user prompt joins the target line, the instruction, and the output-format reminder. A feedback turn joins the report on the last output, the current scene, the instruction for the next turn, the goal restatement, and the reminder. 
+
+Introduction. 
+
+You are an expert tangram solver. Given a target shape description, you must arrange ALL 7 standard tangram pieces (ids 1..7) so that the resulting silhouette looks like the target. 
+
+Placement strategy. 
+
+## Placement strategy - Useful subassemblies: pieces 4+5 joined along their hypotenuses -> a square of side 48; joined along a leg -> a triangle the size of piece 3; pieces 1+2 joined along their hypotenuses -> a square of side 96. - Place the FIRST piece at (0, 0); each new piece should touch one already placed. - Anchors are not always whole numbers – an anchor meeting a 45-degree edge usually needs fractional coordinates. 
+
+Batch interaction protocol. 
+
+## Interaction protocol Each turn, return ONLY a Python program that builds the complete scene. Before Round 1, ‘scene‘ is empty and ready to use. Call ‘scene = edit_piece(scene, id, ...)‘ for every id 1..7 at least once, with the FIRST piece at x=0, y=0. The final assignment MUST leave ‘scene‘ holding all 7 pieces. After your program runs, the system validates the scene. A VALID scene ends the interaction immediately (no confirmation turn); otherwise you receive the validator’s specific complaints (e.g. " pieces 3 and 5 overlap") and you reply with a repair program. On every later round ‘scene‘ already holds your previous arrangement – do NOT reset it; call ‘edit_piece(...)‘ only for the ids you want to change. You may also move pieces that were not flagged – moving one piece can break a neighbour’s connection, and the silhouette must keep resembling the target. 
+
+Incremental interaction protocol. 
+
+## Interaction protocol Each turn, return ONLY a single Python statement of the form scene = edit_piece(scene, <piece_id>, x=..., y=..., rotation=..., flip=...) placing a new piece or adjusting an already-placed one – the scene is built ONE CALL AT A TIME. Round 1 starts from an empty scene, with the FIRST piece at x=0, y=0. After each call the system executes it, reports any geometric problem (e.g. overlap with an already-placed piece, or separation into disconnected groups) – a call with a problem is NOT applied – and tells you which piece types are still missing and how many of each. ‘scene‘ persists across turns and always holds the current arrangement. Once all 7 pieces are placed and pass validation, the interaction ends immediately (no confirmation turn). You may also adjust pieces that were not flagged – moving one piece can break a neighbour’s connection, and the silhouette must keep resembling the target. 
+
+Batch user prompt. It asks for the complete design in one program. 
+
+Target shape: <label> Arrange all 7 tangram pieces so the silhouette looks like "<label>". Return only a Python program immediately, as raw text, using at least seven ‘scene = edit_piece(scene, id, ...)‘ assignments and calling every id from 1 through 7 at least once. The 
+
+32 Tangram-DGU A P REPRINT 
+
+first non-whitespace text must be ‘scene = edit_piece(‘. Use no prose or markdown: do not wrap the program in code fences or add prose before or after it. Comments, if any, must be very brief. 
+
+Incremental user prompt. It asks for the first piece only. 
+
+Target shape: <label> Current scene: scene = [] (no pieces placed yet) Place the FIRST piece. <Incremental output-format reminder as above> 
+
+Batch feedback turn after a failed validation. It follows a program that executes into an invalid scene. That scene is kept, and the next program edits it. 
+
+Your previous attempt failed validation: - <validator complaint> - <validator complaint> <Current scene state, serialized one line per piece as above> The variable ‘scene‘ still holds your previous arrangement. Emit ‘scene = edit_piece(scene, id, ...)‘ calls for the pieces you want to change – you may need to move pieces beyond the ones flagged above so the figure stays valid and still looks like the target. Do NOT write ‘scene = []‘, and don’t bother re-emitting pieces that don’t need changes. Goal: arrange all 7 pieces so the silhouette looks like "<label>". <Batch output-format reminder as above> 
+
+Incremental feedback turn. The listing shows the feedback after a rejected call. A rejected call leaves the scene unchanged, so the scene shown is the last accepted one. The line on missing pieces counts the piece types that are not placed yet. 
+
+Your last call had a problem (it was NOT applied): - <geometric problem> <Current scene state, serialized one line per piece as above> Still need to place: 1 square, 1 parallelogram Place one of the missing pieces, or adjust an existing piece if needed. Goal: arrange all 7 pieces so the silhouette looks like "<label>". <Incremental output-format reminder as above> 
+
+After a successful turn, the next turn differs only in its opening line. 
+
+Last call applied successfully. 
+
+A.3 Partial Completion 
+
+The system prompt joins the same eight blocks in the same order, with its own introduction, placement strategy, and interaction protocol. The pieces of the starting scene are locked. The first user prompt gives the label, the locked scene, and the lists of locked and unused ids. Every feedback turn repeats the locked ids and lists the ids that the model has added and the ids that are still missing. A call on a locked id is ignored and reported with a warning line. 
+
+Introduction. 
+
+You are an expert tangram designer completing an existing design. Given a target shape description and a partial scene, add the unused standard tangram pieces so the final seven-piece silhouette resembles the target. Every piece present in the initial scene is LOCKED: its id, type, position, rotation, and flip must remain unchanged. Pieces that you add are editable on later turns. 
+
+Placement strategy. 
+
+## Placement strategy - The scene is NOT empty. Your choices can cause overlap or disconnection with the locked layout. - Use the supplied locked-piece vertices to identify possible contact points. Place each new piece so that its boundary touches the existing scene while its area does not overlap any already-placed piece. - A shared vertex or edge is sufficient for contact. 
+
+Batch interaction protocol. 
+
+33 Tangram-DGU A P REPRINT 
+
+## Interaction protocol Round 1 starts from the supplied partial scene; ‘scene‘ already contains the locked pieces. Return ONLY a Python program containing ‘scene = edit_piece(scene, id, ...)‘ assignments for unused ids. A bare ‘edit_piece(...)‘ call changes nothing. Do NOT write ‘scene = []‘, and do NOT call ‘edit_piece‘ on a locked id. Infer the unused ids from the supplied scene and the fixed seven-piece inventory above. Infer each unused piece’s semantic role and placement from the target description and the current design. Any ‘edit_piece‘ operation on a locked id is ignored and returned as a warning; other allowed operations in the same program still execute. After the program runs, the system validates the scene. A complete valid scene ends the interaction immediately. Otherwise, the attempted arrangement and validator feedback are returned for repair. On later rounds, adjust only pieces that you added or add another unused piece; the initial pieces remain locked. The failed arrangement remains in ‘scene‘ for the next round. 
+
+Incremental interaction protocol. 
+
+## Interaction protocol Round 1 starts from the supplied partial scene; ‘scene‘ already contains the locked pieces. Each turn, return ONLY one statement of the form scene = edit_piece(scene, <piece_id>, x=..., y=..., rotation=..., flip=...) Use an unused id to add one piece, or adjust a piece that you added on an earlier turn. Do NOT write ‘scene = []‘, and do NOT call ‘edit_piece‘ on a locked id. Infer the unused ids from the supplied scene and the fixed seven-piece inventory above. Infer each unused piece’s semantic role and placement from the target description and the current design. An operation on a locked id is not executed and produces a warning. An edit that violates geometry or changes a locked piece is not applied. The interaction ends immediately when all seven pieces form a valid scene. 
+
+Batch user prompt. It asks for all missing pieces in one program. The required number of assignments equals the number of unused ids. 
+
+Target shape: <label> <Initial locked scene, serialized one line per piece as above> Locked ids: [1, 2, 5]. Unused ids available to add: [3, 4, 6, 7]. Do not edit a locked id. Complete the design. Every executable line must begin with ‘scene = edit_piece(‘; a bare call has no effect. Return only a Python program immediately, as raw text, using at least 4 ‘scene = edit_piece(scene, id, ...)‘ assignments and calling every unused id in [3, 4, 6, 7] at least once. The first non-whitespace text must be ‘scene = edit_piece(‘. Use no prose or markdown: do not wrap the program in code fences or add prose before or after it. Comments, if any, must be very brief. 
+
+Incremental user prompt. It asks for one additional piece. 
+
+Target shape: <label> <Initial locked scene, serialized one line per piece as above> Locked ids: [1, 2, 5]. Unused ids available to add: [3, 4, 6, 7]. Do not edit a locked id. Place one additional piece. < Incremental output-format reminder as above> 
+
+Batch feedback turn. The listing shows the feedback after a program that changes the scene but leaves it invalid. 
+
+Your program executed; allowed operations were applied and retained, but the resulting scene is not yet valid: - <validator complaint> <Current scene state, serialized one line per piece as above> Locked ids: [1, 2, 5]; movable ids already added: [3, 4, 6]; still missing: [7]. Do not reset ‘scene‘ or edit a locked id. In the next program, add one or more missing ids and/or adjust one or more movable ids as needed to reach a valid completion. Goal: arrange all 7 pieces so the silhouette looks like "<label>". <Batch output-format reminder as above> 
+
+When the program changes no pose, the turn opens with the line below instead. 
+
+Your program executed, but no allowed pose change was applied; the scene is unchanged: 
+
+When the program calls a locked id, that call is ignored. One warning line for each such id then precedes the validator complaints. 
+
+WARNING: edit_piece operation on locked piece id=1 was ignored; locked pieces cannot be moved 
+
+Incremental feedback turn after a rejected turn. The edit is not applied, so the scene shown is the last accepted one. 34 Tangram-DGU A P REPRINT 
+
+Your allowed edit was NOT applied because it failed geometry validation: - <geometric problem> <Current scene state, serialized one line per piece as above> Locked ids: [1, 2, 5]; movable ids already added: []; still missing: [3, 4, 6, 7]. Do not reset ‘scene‘ or edit a locked id. In the next program, add one missing id or adjust one movable id as needed to reach a valid completion. Goal: arrange all 7 pieces so the silhouette looks like "<label>". <Incremental output-format reminder as above> 
+
+Incremental feedback turn after a successful turn. The edit is applied, and the scene shown includes it. 
+
+Last call applied successfully. <Current scene state, serialized one line per piece as above> Locked ids: [1, 2, 5]; still missing: [4, 6, 7]. Add one missing piece or adjust only a piece that you added. Goal: arrange all 7 pieces so the silhouette looks like "<label>". <Incremental output-format reminder as above> 
+
+A call on a locked id is not executed. The feedback then has the form of the rejected turn and opens with the two lines below. 
+
+No allowed pose change was applied; the scene is unchanged: WARNING: edit_piece operation on locked piece id=1 was ignored; locked pieces cannot be moved 
+
+A.4 Misplacement Repair 
+
+Misplacement Repair runs in Batch mode only. The system prompt joins seven blocks in order. They are the task introduction, the coordinate and pose conventions, the piece geometry, the placement rules, the editing function refer-ence, the interaction protocol, and the output rules. It has no placement strategy block. The first user prompt gives the label, the invalid scene, and the validator problems of that scene. It does not say which piece was moved. 
+
+Introduction. 
+
+You are an expert tangram designer repairing an existing seven-piece design. The design should resemble the supplied target, but it currently fails geometric validation. You may edit ANY piece. Preserve the current design as much as possible. Make the fewest effective piece-pose changes needed to obtain a connected, non-overlapping seven-piece scene that still resembles the target. Do not reset, delete, or rebuild the scene. The listed coordinates are exact current poses. 
+
+Interaction protocol. 
+
+## Interaction protocol The first turn starts from the supplied invalid seven-piece scene; ‘scene‘ already contains all pieces. Return ONLY a Python program using ‘scene = edit_piece(scene, id, ...)‘ assignments for whichever pieces you judge necessary. Unnecessary effective pose changes are penalized. Do NOT write ‘scene = []‘ and do not recreate the complete design. After execution, the system validates the resulting scene. A valid scene ends the interaction immediately. Otherwise the attempted scene and exact geometry complaints are returned. The failed scene remains in ‘scene‘ for the next turn. 
+
+User prompt. 
+
+Target shape: <label> <Initial invalid scene, serialized one line per piece as above> Validator problems: - <validator complaint> Repair the current scene while preserving exact poses that do not need adjustment. Unnecessary effective pose changes are penalized. <Batch output-format reminder as above> 
+
+Feedback turn. It follows a program that executes but leaves the scene invalid. 
+
+Your previous repair remains invalid: 
+
+35 Tangram-DGU A P REPRINT 
+
+> - <validator complaint> <Current scene state, serialized one line per piece as above> Do not reset, delete, or rebuild ‘scene‘. Preserve exact poses that do not need adjustment, decide which pieces require new poses, and avoid unnecessary effective changes. Goal: arrange all 7 pieces so the silhouette looks like "<label>". <Batch output-format reminder as above>
+
+A.5 Multimodal input 
+
+In the design generation tasks, the Multimodal input changes the prompts in two places. It adds one section to the end of the system prompt, and it attaches an image to user prompts. All other text is the same as with Text input. 
+
+System prompt section in Batch mode. 
+
+> ## Visual feedback When an IMAGE is provided in the latest user message, it shows the current scene state rendered on a coordinate grid (grid spacing = 48, axis coordinates labeled, each piece filled in a distinct color with its id printed at its center). Overlapping pieces show as blended/darker regions. Earlier turns keep their text only. The image shows YOUR OWN current arrangement – use it to judge shape and spot problems, then fix them with edit_piece calls.
+
+The section of Incremental mode is identical except that it drops the sentence on overlapping pieces, because in Incremental mode a turn that fails validation is not applied. 
+
+User prompts with an image. The image is a rendering of the model’s own current scene, drawn as the section above describes. It never shows a reference silhouette. A user prompt with an image has three parts in order. The first part is the text of the prompt, which ends with the caption in the first line of the listing below. The second part is the image. The third part is the reminder in the last line of the listing. 
+
+> [Attached image: rendering of the current scene state.] Do not describe or analyze the image in your answer. Return the requested raw Python program immediately, with no prose, Markdown, or code fences.
+
+Every feedback turn carries an image. In Batch mode it shows the scene after the last program ran, even when that scene is invalid. In Incremental mode it shows the last accepted scene, so a rejected edit is not drawn. The first user prompt of Partial Completion and Misplacement Repair carries a rendering of the supplied scene. The first user prompt of Open-Ended Design is text only, because its scene is still empty. Only the newest user prompt keeps its image. Earlier ones keep their text without the caption. 
+
+A.6 Design Understanding 
+
+The three design understanding tasks are single turn. The system prompt joins the shared input description and the instructions of the task. With Multimodal input, one sentence about the image is inserted between them. The user prompt joins the task text shown below and the vertex coordinates of the seven polygons. The answer is one JSON object. 
+
+Shared input description. 
+
+> You analyze the semantic structure of an already completed seven-piece tangram design. The user supplies a target interpretation and the exact coordinates of every polygon. Each polygon is identified by an id from 1 through 7.
+
+The Multimodal variant appends the sentence below. 
+
+> The user also supplies an image of the same complete design, with each polygon marked by its id.
+
+Piece Naming instructions. 
+
+> Name what each polygon represents WITHIN THE TARGET. If several polygons together represent one semantic part, put their ids in the same group. The numbers identify polygons only; they are not semantic hints. Use semantic object-part names rather than names of geometric piece types. Return only one raw JSON object with this schema: {"parts":[{"name":"short English noun phrase","piece_ids":[1,2]}]} Rules:
+
+36 Tangram-DGU A P REPRINT 
+
+- ids 1 through 7 must each appear exactly once across all groups; - each name must be a non-empty English noun phrase; - use one group when multiple polygons jointly depict the same part; - do not repeat the same part name across entries: if multiple polygons have the same part name, merge all of their ids into a single entry; - the first non-whitespace character must be ‘{‘ and the last must be ‘}‘; - do not include explanations, markdown fences, confidence, or extra keys. 
+
+Piece Naming user prompt. 
+
+Target interpretation: <label> The supplied representation shows the complete tangram with polygon ids 1 through 7. Name and group all seven polygons. Return the raw JSON object only: begin with ‘{‘, end with ‘}‘, and use no prose or markdown, including code fences. 
+
+Partition Naming instructions. 
+
+The user supplies a fixed human part grouping. Name what each supplied group represents WITHIN THE TARGET. The group ids and polygon ids identify entries only; they are not semantic hints. Use semantic object-part names rather than names of geometric piece types. Return only one raw JSON object with this schema: {"parts":[{"group_id":"A","name":"short English noun phrase"}]} Rules: - use every supplied group_id exactly once and add no other group_id; - give each group one non-empty English noun phrase; - do not split, merge, or otherwise change the supplied groups; - the first non-whitespace character must be ‘{‘ and the last must be ‘}‘; - do not include explanations, markdown fences, confidence, or extra keys. 
+
+Partition Naming user prompt. The listing shows a sample with two groups. 
+
+Target interpretation: <label> Fixed human part groups: group_id=A: piece_ids=[1, 2] group_id=B: piece_ids=[3, 4, 5, 6, 7] Name every supplied group without changing its membership. Return the raw JSON object only: begin with ‘{‘, end with ‘}‘, and use no prose or markdown, including code fences. 
+
+Piece Assignment instructions. 
+
+The user supplies a fixed inventory of human part names. Assign every polygon to the supplied semantic part it depicts WITHIN THE TARGET. The part ids and polygon ids identify entries only; they are not semantic hints. Return only one raw JSON object with this schema: {"assignments":[{"piece_id":1,"part_id":"A"}]} Rules: - return exactly seven assignments, one for each polygon id 1 through 7; - each polygon id must appear exactly once and choose exactly one supplied part_id; - every supplied part_id must be used at least once; add no other part_id; - do not rename, add, remove, split, or merge the supplied semantic parts; - the first non-whitespace character must be ‘{‘ and the last must be ‘}‘; - do not include explanations, markdown fences, confidence, or extra keys. 
+
+Piece Assignment user prompt. The listing shows a sample with two part names. 
+
+Target interpretation: <label> Fixed human part names: part_id=A: name=<part name> part_id=B: name=<part name> Assign each polygon id to one supplied part_id. Return exactly seven assignments with piece_id values 1,2,3,4,5,6,7 appearing once each, and use every one of the 2 supplied part_ids at least once. Return the raw JSON object only: begin with ‘{‘, end with ‘}‘, and use no prose or markdown, including code fences. 
+
+Polygon coordinates. The user prompt of every task ends with the block below. It lists the vertices of each polygon in the original KiloGram coordinates, under the polygon ids of the KiloGram file. The listing shows three of the seven lines. 
+
+Exact polygon vertices in the shared coordinate frame: id=1: (127.575,3.596) (179.290,15.535) (167.351,67.250) (115.636,55.311) id=2: (36.876,125.720) (36.876,50.660) (74.406,13.130) (74.406,88.190) id=3: (4.203,201.017) (79.263,201.017) (41.733,238.547) 
+
+37 Tangram-DGU A P REPRINT 
+
+Multimodal user prompt. With Multimodal input, the user prompt holds the same text, then the image, and then the reminder below. The image renders the silhouette on a coordinate grid, with each polygon in a distinct color and its id at its center. 
+
+> Do not describe or analyze the image in your answer. Output the raw JSON object immediately: begin with ‘{‘, end with ‘}‘, and use no prose, Markdown, or code fences.
+
+A.7 Fable-5 minimal-reasoning instruction 
+
+The fixed minimal-reasoning instruction below is appended to the system prompt of Fable-5. 
+
+> Respond directly in the required format. Do not provide analysis or explanation, and use only the minimum internal reasoning necessary.
+
+## B Derivation of the human reference levels 
+
+For the distribution level metrics, the human reference levels are a Density of 1, a Coverage of 0.460, and a Vendi of 2.722. The first two are the expected values when the generated silhouettes follow the human distribution [32]. We derive them here. Let X1, . . . , X N be the embeddings of the human silhouettes and Y1, . . . , Y M those of the generated silhouettes. The ball Bi has its center at Xi, and its radius is the distance from Xi to its k-th nearest human silhouette. We assume that all N + M embeddings are independent draws from one continuous distribution, so ties have probability zero. 
+
+Density. Density counts the balls that contain each generated silhouette, 
+
+D = 1
+
+kM 
+
+> M
+
+∑︂ 
+
+> j=1
+> N
+
+∑︂ 
+
+> i=1
+
+1[Yj ∈ Bi]. (1) Fix i and j, and sort Yj and the other N − 1 human silhouettes by their distance to Xi. The sample Yj lies in Bi
+
+exactly when it is among the first k of these N points. The N points are exchangeable, so every rank of Yj is equally likely and P (Yj ∈ Bi) = k/N . Summing over the M N pairs gives 
+
+E[D] = 1
+
+kM · M N · kN = 1 . (2) The value does not depend on N , M , or k. This is why we compute Density on all valid samples. 
+
+Coverage. Coverage is the fraction of balls that contain at least one generated silhouette, 
+
+C = 1
+
+N
+
+> N
+
+∑︂ 
+
+> i=1
+
+1[∃j, Y j ∈ Bi]. (3) Fix i and sort the other N − 1 human silhouettes and the M generated silhouettes by their distance to Xi. The ball 
+
+Bi contains no generated silhouette exactly when the first k of these N + M − 1 points are all human. The points are exchangeable, so this event has probability (︁ N −1
+
+> k
+
+)︁ /(︁ N +M −1
+
+> k
+
+)︁ . Taking the complement gives 
+
+E[C] = 1 −
+
+> k
+
+∏︂ 
+
+> ℓ=1
+
+N − ℓN + M − ℓ . (4) With N = 993 , M = 130 , and k = 5 , the value is 0.460. It grows with M . This is why we report Coverage on subsets of 130 valid samples. 
+
+Check on KiloGram. We check both values on the KiloGram silhouettes. We draw 130 of the 993 silhouettes as the generated set and keep the other 863 as the human set, and we repeat this 10,000 times. The mean Density is 0.999. The mean Coverage is 0.505, and the formula with N = 863 also gives 0.505. 
+
+Subsets of 130 samples. The smallest cell of the Open-Ended Design table has 133 valid samples, so Coverage and Vendi use subsets of 130. For Coverage, the mean over all subsets has a closed form. Let a model have n valid samples, and let c of them lie in a ball. A random subset of 130 samples misses this ball with probability (︁ n−c
+
+> 130
+
+)︁ /(︁ n
+
+> 130
+
+)︁ . Coverage is one minus the mean of this probability over the balls. Vendi has no closed form, so we average it over 10,000 random subsets of 130 samples. The human reference level of Vendi is the same average over the 993 KiloGram silhouettes, which gives 2.722. 38 Tangram-DGU A P REPRINT 
+
+## C Length censoring 
+
+Table 22 pairs the proportion of fully length-censored design generation samples before and after the censoring rerun. The rerun clears most of them. No Incremental sample is fully length-censored at either stage, and GPT-5.6 Sol never triggers the rerun. Table 23 reports the same proportions for the design understanding tasks. Only Ministral3-8B, Qwen3.5-9B, and Gemma4-31B have nonzero cells, and most of the censoring is in Piece Naming. Ministral3-8B reaches 1.88% before and 0.53% after in Text Piece Naming. The Gemma4-31B cells stay at or below 0.47% before and 0.03% after. Averaged over all 128 model, task, and mode cells, the proportion after the rerun is 0.06%, and it never exceeds 2.98%. Fable-5 runs once at its larger native caps and is outside the censoring protocol. Seven of its 4,000 Open-Ended Design samples end every turn at the cap, one in each Batch mode, two in Incremental Text, and three in Incremental Multimodal. All seven are invalid. 
+
+## D Partial Completion by difficulty 
+
+Tables 24 to 27 report all Partial Completion metrics per difficulty tier for each mode. Easy locks five pieces, Medium four, and Hard three. 
+
+## E Misplacement Repair by difficulty 
+
+Tables 28 and 29 report all Misplacement Repair metrics per difficulty tier. Easy silhouettes have exactly one overlap-ping pair or split into exactly two clusters. Medium silhouettes have exactly two overlapping pairs or three clusters. Hard covers the remaining cases, including mixed violations. 39 Tangram-DGU A P REPRINT 
+
+Table 22. Fully length-censored design generation samples (%). Model Rerun Batch Text Batch Multimodal Incremental Text Incremental Multimodal Open-Ended Design Ministral3-8B Before 0.00 0.12 0.00 0.00 After 0.00 0.00 0.00 0.00 Qwen3.5-9B Before 1.43 2.55 0.00 0.00 After 0.92 1.95 0.00 0.00 Qwen3.8-27B Before 0.00 0.00 0.00 0.00 After 0.00 0.00 0.00 0.00 Gemma4-31B Before 0.00 0.00 0.00 0.00 After 0.00 0.00 0.00 0.00 GLM-4.6V-106B Before 0.00 0.00 0.00 0.00 After 0.00 0.00 0.00 0.00 Qwen3.5-122B Before 0.00 0.00 0.00 0.00 After 0.00 0.00 0.00 0.00 GPT-5.6 Sol Before 0.00 0.00 0.00 0.00 After 0.00 0.00 0.00 0.00 Partial Completion Ministral3-8B Before 7.27 0.33 0.00 0.00 After 2.98 0.08 0.00 0.00 Qwen3.5-9B Before 0.00 0.00 0.00 0.00 After 0.00 0.00 0.00 0.00 Qwen3.8-27B Before 0.00 0.00 0.00 0.00 After 0.00 0.00 0.00 0.00 Gemma4-31B Before 0.00 0.00 0.00 0.00 After 0.00 0.00 0.00 0.00 GLM-4.6V-106B Before 0.00 0.00 0.00 0.00 After 0.00 0.00 0.00 0.00 Qwen3.5-122B Before 0.00 0.00 0.00 0.00 After 0.00 0.00 0.00 0.00 GPT-5.6 Sol Before 0.00 0.00 0.00 0.00 After 0.00 0.00 0.00 0.00 Misplacement Repair Ministral3-8B Before 0.41 0.06 – –After 0.11 0.00 – –Qwen3.5-9B Before 0.93 0.21 – –After 0.79 0.14 – –Qwen3.8-27B Before 0.08 0.01 – –After 0.00 0.00 – –Gemma4-31B Before 0.04 0.07 – –After 0.01 0.00 – –GLM-4.6V-106B Before 0.00 0.00 – –After 0.00 0.00 – –Qwen3.5-122B Before 0.01 0.00 – –After 0.00 0.00 – –GPT-5.6 Sol Before 0.00 0.00 – –After 0.00 0.00 – –
+
+40 Tangram-DGU A P REPRINT 
+
+Table 23. Fully length-censored design understanding samples (%). Model Rerun Text Multimodal Piece Naming Ministral3-8B Before 1.88 0.02 After 0.53 0.00 Qwen3.5-9B Before 0.00 0.07 After 0.00 0.03 Qwen3.8-27B Before 0.00 0.00 After 0.00 0.00 Gemma4-31B Before 0.34 0.47 After 0.01 0.00 GLM-4.6V-106B Before 0.00 0.00 After 0.00 0.00 Qwen3.5-122B Before 0.00 0.00 After 0.00 0.00 GPT-5.6 Sol Before 0.00 0.00 After 0.00 0.00 Partition Naming Ministral3-8B Before 0.00 0.00 After 0.00 0.00 Qwen3.5-9B Before 0.00 0.00 After 0.00 0.00 Qwen3.8-27B Before 0.00 0.00 After 0.00 0.00 Gemma4-31B Before 0.17 0.04 After 0.01 0.03 GLM-4.6V-106B Before 0.00 0.00 After 0.00 0.00 Qwen3.5-122B Before 0.00 0.00 After 0.00 0.00 GPT-5.6 Sol Before 0.00 0.00 After 0.00 0.00 Piece Assignment Ministral3-8B Before 0.00 0.00 After 0.00 0.00 Qwen3.5-9B Before 0.00 0.00 After 0.00 0.00 Qwen3.8-27B Before 0.00 0.00 After 0.00 0.00 Gemma4-31B Before 0.17 0.09 After 0.02 0.00 GLM-4.6V-106B Before 0.00 0.00 After 0.00 0.00 Qwen3.5-122B Before 0.00 0.00 After 0.00 0.00 GPT-5.6 Sol Before 0.00 0.00 After 0.00 0.00 
+
+41 Tangram-DGU A P REPRINT 
+
+Table 24. Partial Completion by difficulty, Batch Text. Model Valid Rate (%) ↑ ViLT ↑ Extra Turns ↓
+
+Easy Ministral3-8B 29.73 ±0.49 -3.047 ±0.058 1.241 ±0.021 Qwen3.5-9B 62.49 ±0.52 -3.062 ±0.040 1.325 ±0.014 Qwen3.8-27B 60.91 ±0.52 -2.971 ±0.041 1.350 ±0.014 Gemma4-31B 85.70 ±0.37 ∗ -2.992 ±0.035 1.243 ±0.012 GLM-4.6V-106B 56.57 ±0.53 -3.049 ±0.042 1.301 ±0.015 Qwen3.5-122B 74.82 ±0.46 -3.015 ±0.037 1.297 ±0.013 GPT-5.6 Sol 97.31 ±0.89 -2.428 ±0.166 0.908 ±0.041 Fable-5 100.00 ±0.00 -1.889 ±0.162 0.132 ±0.020 Medium Ministral3-8B 12.66 ±0.36 -4.382 ±0.082 1.510 ±0.032 Qwen3.5-9B 36.72 ±0.52 -3.949 ±0.050 1.620 ±0.018 Qwen3.8-27B 46.97 ±0.53 -3.831 ±0.044 1.409 ±0.015 Gemma4-31B 72.61 ±0.48 ∗ -3.996 ±0.036 1.623 ±0.012 GLM-4.6V-106B 33.89 ±0.51 -4.023 ±0.052 1.518 ±0.018 Qwen3.5-122B 50.35 ±0.53 -4.063 ±0.042 1.538 ±0.016 GPT-5.6 Sol 97.30 ±0.89 -3.522 ±0.166 1.170 ±0.045 Fable-5 100.00 ±0.00 -2.996 ±0.168 0.171 ±0.023 Hard Ministral3-8B 6.97 ±0.27 -4.881 ±0.113 1.577 ±0.043 Qwen3.5-9B 19.24 ±0.42 -4.691 ±0.064 1.743 ±0.024 Qwen3.8-27B 35.50 ±0.51 -4.497 ±0.050 1.444 ±0.017 Gemma4-31B 59.96 ±0.52 ∗ -4.605 ±0.037 1.853 ±0.013 GLM-4.6V-106B 17.86 ±0.41 -4.824 ±0.067 1.604 ±0.027 Qwen3.5-122B 34.60 ±0.51 -4.730 ±0.049 1.706 ±0.019 GPT-5.6 Sol 94.29 ±1.27 -4.176 ±0.157 1.354 ±0.047 Fable-5 100.00 ±0.00 -3.723 ±0.160 0.297 ±0.034 
+
+42 Tangram-DGU A P REPRINT 
+
+Table 25. Partial Completion by difficulty, Batch Multimodal. Model Valid Rate (%) ↑ ViLT ↑ Extra Turns ↓
+
+Easy Ministral3-8B 34.32 ±0.51 -3.088 ±0.054 1.332 ±0.020 Qwen3.5-9B 62.27 ±0.52 -3.061 ±0.040 1.225 ±0.013 Qwen3.8-27B 61.62 ±0.52 -2.799 ±0.041 1.425 ±0.013 Gemma4-31B 84.94 ±0.38 ∗ -2.865 ±0.035 1.233 ±0.012 GLM-4.6V-106B 52.37 ±0.53 -3.003 ±0.044 1.387 ±0.015 Qwen3.5-122B 65.71 ±0.51 -3.085 ±0.040 1.397 ±0.013 GPT-5.6 Sol 97.90 ±0.78 -2.497 ±0.168 0.869 ±0.048 Fable-5 100.00 ±0.00 -1.876 ±0.166 0.135 ±0.021 Medium Ministral3-8B 16.81 ±0.40 -4.084 ±0.071 1.458 ±0.029 Qwen3.5-9B 35.92 ±0.51 -4.111 ±0.049 1.507 ±0.017 Qwen3.8-27B 47.00 ±0.53 -3.874 ±0.045 1.490 ±0.014 Gemma4-31B 71.96 ±0.48 ∗ -3.912 ±0.036 1.572 ±0.013 GLM-4.6V-106B 33.89 ±0.51 -4.099 ±0.051 1.587 ±0.019 Qwen3.5-122B 47.25 ±0.53 -4.185 ±0.043 1.503 ±0.016 GPT-5.6 Sol 94.89 ±1.21 -3.788 ±0.160 1.044 ±0.047 Fable-5 100.00 ±0.00 -3.023 ±0.158 0.174 ±0.024 Hard Ministral3-8B 8.25 ±0.29 -4.950 ±0.098 1.655 ±0.040 Qwen3.5-9B 15.51 ±0.39 -4.610 ±0.074 1.688 ±0.025 Qwen3.8-27B 35.25 ±0.51 -4.540 ±0.049 1.597 ±0.017 Gemma4-31B 58.34 ±0.53 ∗ -4.597 ±0.038 1.804 ±0.014 GLM-4.6V-106B 18.44 ±0.41 -4.800 ±0.064 1.683 ±0.025 Qwen3.5-122B 33.42 ±0.50 -4.730 ±0.049 1.612 ±0.019 GPT-5.6 Sol 90.09 ±1.64 -4.395 ±0.153 1.273 ±0.055 Fable-5 99.70 ±0.30 -3.438 ±0.151 0.280 ±0.028 
+
+43 Tangram-DGU A P REPRINT 
+
+Table 26. Partial Completion by difficulty, Incremental Text. Model Valid Rate (%) ↑ ViLT ↑ Extra Turns ↓
+
+Easy Ministral3-8B 73.86 ±0.47 -3.148 ±0.037 4.183 ±0.044 Qwen3.5-9B 92.84 ±0.28 -3.108 ±0.033 2.227 ±0.025 Qwen3.8-27B 85.52 ±0.38 -2.917 ±0.035 2.897 ±0.026 Gemma4-31B 99.61 ±0.07 ∗ -2.906 ±0.032 1.911 ±0.020 GLM-4.6V-106B 83.50 ±0.40 -2.970 ±0.035 2.572 ±0.029 Qwen3.5-122B 97.27 ±0.17 -3.090 ±0.032 2.165 ±0.025 GPT-5.6 Sol 100.00 ±0.00 -2.602 ±0.163 0.961 ±0.052 Fable-5 100.00 ±0.00 -2.024 ±0.163 0.254 ±0.027 Medium Ministral3-8B 59.57 ±0.52 -4.202 ±0.039 4.808 ±0.049 Qwen3.5-9B 92.86 ±0.28 -4.157 ±0.031 2.794 ±0.027 Qwen3.8-27B 84.28 ±0.39 -3.997 ±0.034 3.372 ±0.029 Gemma4-31B 99.13 ±0.10 ∗ -4.003 ±0.031 2.701 ±0.024 GLM-4.6V-106B 78.45 ±0.44 -3.972 ±0.034 3.567 ±0.036 Qwen3.5-122B 96.13 ±0.21 -4.191 ±0.031 2.753 ±0.028 GPT-5.6 Sol 99.70 ±0.30 -3.895 ±0.163 1.343 ±0.055 Fable-5 100.00 ±0.00 -3.127 ±0.170 0.453 ±0.037 Hard Ministral3-8B 50.99 ±0.53 -4.971 ±0.039 4.865 ±0.048 Qwen3.5-9B 89.68 ±0.33 -4.859 ±0.030 3.234 ±0.029 Qwen3.8-27B 85.87 ±0.37 -4.722 ±0.031 3.413 ±0.029 Gemma4-31B 98.88 ±0.11 ∗ -4.648 ±0.029 3.184 ±0.025 GLM-4.6V-106B 74.09 ±0.47 -4.697 ±0.034 3.990 ±0.038 Qwen3.5-122B 95.54 ±0.22 -4.786 ±0.029 3.235 ±0.030 GPT-5.6 Sol 100.00 ±0.00 -4.422 ±0.149 1.679 ±0.069 Fable-5 100.00 ±0.00 -3.611 ±0.160 0.634 ±0.049 
+
+44 Tangram-DGU A P REPRINT 
+
+Table 27. Partial Completion by difficulty, Incremental Multimodal. Model Valid Rate (%) ↑ ViLT ↑ Extra Turns ↓
+
+Easy Ministral3-8B 84.31 ±0.39 -3.120 ±0.035 3.651 ±0.039 Qwen3.5-9B 83.94 ±0.39 -3.194 ±0.035 1.807 ±0.022 Qwen3.8-27B 84.32 ±0.39 -2.837 ±0.036 2.838 ±0.027 Gemma4-31B 98.61 ±0.13 ∗ -2.895 ±0.033 1.894 ±0.021 GLM-4.6V-106B 84.96 ±0.38 -2.998 ±0.035 2.735 ±0.031 Qwen3.5-122B 83.24 ±0.40 -3.022 ±0.036 2.630 ±0.027 GPT-5.6 Sol 100.00 ±0.00 -2.647 ±0.157 0.746 ±0.051 Fable-5 100.00 ±0.00 -1.963 ±0.166 0.302 ±0.036 Medium Ministral3-8B 77.22 ±0.45 -4.152 ±0.034 4.439 ±0.040 Qwen3.5-9B 82.64 ±0.40 -4.233 ±0.033 2.445 ±0.026 Qwen3.8-27B 85.60 ±0.38 -4.001 ±0.033 3.300 ±0.030 Gemma4-31B 97.47 ±0.17 ∗ -3.921 ±0.031 2.657 ±0.024 GLM-4.6V-106B 79.52 ±0.43 -4.022 ±0.034 3.659 ±0.036 Qwen3.5-122B 79.07 ±0.43 -4.061 ±0.034 3.330 ±0.032 GPT-5.6 Sol 99.70 ±0.30 -3.788 ±0.168 1.220 ±0.069 Fable-5 100.00 ±0.00 -3.016 ±0.155 0.514 ±0.042 Hard Ministral3-8B 72.75 ±0.48 -4.841 ±0.033 4.941 ±0.040 Qwen3.5-9B 78.29 ±0.44 -4.916 ±0.033 3.025 ±0.029 Qwen3.8-27B 85.55 ±0.38 -4.713 ±0.032 3.720 ±0.031 Gemma4-31B 96.85 ±0.19 ∗ -4.578 ±0.030 3.244 ±0.026 GLM-4.6V-106B 73.63 ±0.47 -4.734 ±0.034 4.121 ±0.039 Qwen3.5-122B 77.38 ±0.45 -4.755 ±0.033 3.924 ±0.034 GPT-5.6 Sol 100.00 ±0.00 -4.438 ±0.155 1.330 ±0.069 Fable-5 100.00 ±0.00 -3.439 ±0.162 0.760 ±0.047 
+
+45 Tangram-DGU A P REPRINT 
+
+Table 28. Misplacement Repair by difficulty, Batch Text. Model Valid Rate (%) ↑ Effective Edits ↓ ViLT ↑ Extra Turns ↓
+
+Easy Ministral3-8B 32.04 ±0.50 2.252 ±0.035 -1.302 ±0.064 0.797 ±0.020 Qwen3.5-9B 37.46 ±0.52 2.893 ±0.044 -1.228 ±0.058 1.031 ±0.019 Qwen3.8-27B 64.04 ±0.51 1.928 ±0.015 -0.719 ±0.044 0.891 ±0.014 Gemma4-31B 89.58 ±0.33 ∗ 1.936 ±0.014 -0.821 ±0.037 0.806 ±0.010 GLM-4.6V-106B 48.57 ±0.53 2.100 ±0.017 -0.882 ±0.051 1.112 ±0.017 Qwen3.5-122B 76.93 ±0.45 2.265 ±0.018 -1.210 ±0.039 1.102 ±0.012 GPT-5.6 Sol 93.71 ±1.33 1.636 ±0.055 -0.212 ±0.183 0.591 ±0.050 Fable-5 100.00 ±0.00 1.216 ±0.037 0.067 ±0.181 0.075 ±0.017 Medium Ministral3-8B 17.06 ±0.40 2.964 ±0.058 -2.015 ±0.088 1.007 ±0.028 Qwen3.5-9B 19.02 ±0.42 5.033 ±0.077 -2.187 ±0.081 1.355 ±0.026 Qwen3.8-27B 49.05 ±0.53 2.380 ±0.020 -1.277 ±0.051 1.077 ±0.015 Gemma4-31B 77.92 ±0.44 ∗ 3.011 ±0.026 -1.441 ±0.040 1.121 ±0.013 GLM-4.6V-106B 34.28 ±0.51 2.289 ±0.021 -1.601 ±0.061 1.271 ±0.019 Qwen3.5-122B 59.09 ±0.53 2.997 ±0.034 -1.682 ±0.045 1.147 ±0.014 GPT-5.6 Sol 93.69 ±1.33 2.218 ±0.075 -1.126 ±0.189 0.958 ±0.053 Fable-5 100.00 ±0.00 1.315 ±0.037 -0.643 ±0.186 0.102 ±0.019 Hard Ministral3-8B 8.89 ±0.30 3.670 ±0.105 -2.168 ±0.120 1.100 ±0.040 Qwen3.5-9B 13.21 ±0.36 5.770 ±0.110 -2.304 ±0.095 1.330 ±0.032 Qwen3.8-27B 38.05 ±0.52 2.612 ±0.024 -1.613 ±0.058 1.153 ±0.018 Gemma4-31B 69.16 ±0.49 ∗ 3.934 ±0.039 -2.019 ±0.042 1.283 ±0.014 GLM-4.6V-106B 21.21 ±0.44 2.529 ±0.027 -2.059 ±0.075 1.482 ±0.025 Qwen3.5-122B 46.22 ±0.53 3.823 ±0.052 -2.320 ±0.051 1.350 ±0.017 GPT-5.6 Sol 89.49 ±1.68 2.574 ±0.096 -1.618 ±0.202 1.023 ±0.056 Fable-5 100.00 ±0.00 1.619 ±0.053 -0.359 ±0.198 0.108 ±0.019 
+
+46 Tangram-DGU A P REPRINT 
+
+Table 29. Misplacement Repair by difficulty, Batch Multimodal. Model Valid Rate (%) ↑ Effective Edits ↓ ViLT ↑ Extra Turns ↓
+
+Easy Ministral3-8B 30.22 ±0.49 2.303 ±0.038 -1.211 ±0.066 0.759 ±0.020 Qwen3.5-9B 40.85 ±0.53 2.382 ±0.027 -0.971 ±0.056 1.014 ±0.016 Qwen3.8-27B 67.74 ±0.50 1.894 ±0.013 -0.592 ±0.043 0.873 ±0.013 Gemma4-31B 89.14 ±0.33 ∗ 1.964 ±0.014 -0.714 ±0.038 0.835 ±0.011 GLM-4.6V-106B 47.41 ±0.53 2.117 ±0.017 -0.950 ±0.051 1.116 ±0.017 Qwen3.5-122B 64.84 ±0.51 2.267 ±0.023 -1.291 ±0.043 0.974 ±0.013 GPT-5.6 Sol 91.92 ±1.49 1.710 ±0.055 -0.109 ±0.182 0.664 ±0.049 Fable-5 100.00 ±0.00 1.231 ±0.033 0.250 ±0.181 0.093 ±0.019 Medium Ministral3-8B 13.89 ±0.37 3.702 ±0.080 -2.247 ±0.097 1.034 ±0.032 Qwen3.5-9B 22.85 ±0.45 3.682 ±0.049 -1.683 ±0.074 1.184 ±0.023 Qwen3.8-27B 54.39 ±0.53 2.288 ±0.018 -1.041 ±0.048 1.058 ±0.014 Gemma4-31B 75.49 ±0.46 ∗ 3.283 ±0.028 -1.475 ±0.041 1.210 ±0.013 GLM-4.6V-106B 36.22 ±0.51 2.293 ±0.020 -1.520 ±0.059 1.286 ±0.020 Qwen3.5-122B 44.38 ±0.53 3.478 ±0.047 -1.854 ±0.052 1.145 ±0.017 GPT-5.6 Sol 90.09 ±1.64 2.290 ±0.079 -0.854 ±0.192 1.000 ±0.055 Fable-5 100.00 ±0.00 1.354 ±0.041 -0.369 ±0.185 0.090 ±0.017 Hard Ministral3-8B 7.78 ±0.29 4.192 ±0.124 -2.328 ±0.128 1.131 ±0.044 Qwen3.5-9B 14.40 ±0.38 4.805 ±0.086 -1.744 ±0.094 1.382 ±0.030 Qwen3.8-27B 37.66 ±0.52 2.660 ±0.024 -1.320 ±0.058 1.177 ±0.017 Gemma4-31B 67.68 ±0.50 ∗ 4.176 ±0.042 -2.146 ±0.042 1.356 ±0.014 GLM-4.6V-106B 22.96 ±0.45 2.526 ±0.030 -2.106 ±0.072 1.455 ±0.024 Qwen3.5-122B 31.82 ±0.50 4.246 ±0.068 -2.376 ±0.061 1.262 ±0.021 GPT-5.6 Sol 84.08 ±2.00 2.704 ±0.099 -1.380 ±0.202 1.129 ±0.060 Fable-5 100.00 ±0.00 1.628 ±0.051 -0.504 ±0.197 0.093 ±0.017 
+
+47

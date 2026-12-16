@@ -48,7 +48,7 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-12-15</span>
+      <span class="dpr-home-dashboard-kicker">2026-12-16</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
     <strong class="dpr-home-dashboard-count">共 17 篇</strong>
@@ -58,7 +58,7 @@
     <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>6</dd></div>
     <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>11</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-12-15 14:51:33 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-16 09:38:45 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,7 +69,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>今日精选 17 篇论文（精读 6 篇、速读 11 篇），聚焦多模态大模型共情评测与对齐多样性度量两大高分方向。最值得看：一是《Can Multimodal Large Language Models Empathize with You?》提出面向生理信号、兼顾隐私保护的大模型共情准确度基准（9.0/10），二是《On Measuring Alignment and Pluralism in Large Language Models》关注对齐与多元性如何测量（9.0/10）。普通读者可先读这两篇精读论文的摘要与评测设计，再按兴趣延伸至循环语言模型扩展、零阶微调等速读方向。</p>
+<p>今日精选17篇多模态与对齐研究，精读6篇速读11篇，Tangram-DGU以9.0分领跑。最值得关注的是多模态大模型的设计生成与理解基准评测，以及GMM-RAG跨模态检索增强框架。建议普通读者优先精读这两篇，再速览MIGPruner等高效化方向，把握多模态评测与效率的当前动向。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -81,7 +81,7 @@
     <strong class="dpr-home-dashboard-count">6 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Can Multimodal Large Language Models Empathize with You? A Physiology-Oriented, Privacy-Preserving Benchmark for Empathy Accuracy">Can Multimodal Large Language Models Empathize with You? A Physiology-Oriented, Privacy-Preserving Benchmark for Empathy Accuracy</span></li><li><span class="dpr-home-dashboard-paper-title" title="On Measuring Alignment and Pluralism in Large Language Models">On Measuring Alignment and Pluralism in Large Language Models</span></li><li><span class="dpr-home-dashboard-paper-title" title="Consistency Is Not Correctness: Measuring Surface-Form Sensitivity and Misgeneralization in Language Models">Consistency Is Not Correctness: Measuring Surface-Form Sensitivity and Misgeneralization in Language Models</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Tangram-DGU: Benchmarking Design Generation and Understanding in Multimodal Large Language Models">Tangram-DGU: Benchmarking Design Generation and Understanding in Multimodal Large Language Models</span></li><li><span class="dpr-home-dashboard-paper-title" title="GMM-RAG:A Cross-Modal Retrieval-Augmented Generation Framework via Graph Enhancement and Unified Multimodal Embedding">GMM-RAG:A Cross-Modal Retrieval-Augmented Generation Framework via Graph Enhancement and Unified Multimodal Embedding</span></li><li><span class="dpr-home-dashboard-paper-title" title="CALM: Construct Alignment in Language Models">CALM: Construct Alignment in Language Models</span></li></ul>
   </div>
   <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">genai-llm <strong>6</strong></span></div>
 </section>
@@ -94,7 +94,7 @@
     <strong class="dpr-home-dashboard-count">11 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Scaling Looped Language Models: Regularization and Efficiency in Depth">Scaling Looped Language Models: Regularization and Efficiency in Depth</span></li><li><span class="dpr-home-dashboard-paper-title" title="DiZO: Sample-Heterogeneity-Aware Direction Reweighting for Zeroth-Order Fine-Tuning of Large Language Models">DiZO: Sample-Heterogeneity-Aware Direction Reweighting for Zeroth-Order Fine-Tuning of Large Language Models</span></li><li><span class="dpr-home-dashboard-paper-title" title="Benchmarking Discriminative Fine-Tuning vs. Generative In-Context Prompting for Nepali Named Entity Recognition on the EverestNER Corpus">Benchmarking Discriminative Fine-Tuning vs. Generative In-Context Prompting for Nepali Named Entity Recognition on the EverestNER Corpus</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="MIGPruner: Exploring Adaptive Visual Token Allocation via Marginal Information Gain for Efficient MLLMs">MIGPruner: Exploring Adaptive Visual Token Allocation via Marginal Information Gain for Efficient MLLMs</span></li><li><span class="dpr-home-dashboard-paper-title" title="SAEVoting: Auditable Feature-Level Cross-Lingual Safety Alignment via Sparse Autoencoders">SAEVoting: Auditable Feature-Level Cross-Lingual Safety Alignment via Sparse Autoencoders</span></li><li><span class="dpr-home-dashboard-paper-title" title="Learning What to Remember: Generative Memory Alignment via Downstream Verifiable Rewards">Learning What to Remember: Generative Memory Alignment via Downstream Verifiable Rewards</span></li></ul>
   </div>
   <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">genai-llm <strong>11</strong></span></div>
 </section>

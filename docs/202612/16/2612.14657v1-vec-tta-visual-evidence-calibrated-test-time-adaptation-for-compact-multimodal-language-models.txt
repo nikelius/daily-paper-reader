@@ -1,0 +1,379 @@
+Title: VEC-TTA: Visual-Evidence-Calibrated Test-Time Adaptation for Compact Multimodal Language Models
+
+URL Source: https://arxiv.org/pdf/2612.14657v1
+
+Published Time: Fri, 11 Dec 2026 17:34:30 GMT
+
+Number of Pages: 12
+
+Markdown Content:
+# VEC-TTA: VISUAL -E VIDENCE -C ALIBRATED TEST -TIME ADAPTATION FOR COMPACT MULTIMODAL 
+
+# LANGUAGE MODELS 
+
+Chen He 
+
+University of Electronic Science and Technology of China 
+
+Ping Hu 
+
+University of Electronic Science and Technology of China 
+
+Lei Wang 
+
+Singapore Management University 
+
+Yuhao Wu 
+
+Singapore University of Technology and Design 
+
+Fumin Shen ∗
+
+University of Electronic Science and Technology of China 
+
+Heng Tao Shen 
+
+Tongji University 
+
+## ABSTRACT 
+
+Test-time computation provides an opportunity to improve multimodal large lan-guage models (MLLMs) beyond their pretrained capabilities. However, reinforc-ing model predictions does not ensure that the resulting answers are driven by query-relevant visual evidence. Models can favor answers elicited without vi-sual evidence even when the original image is present, and retain original an-swers after critical visual evidence is altered. To address these limitations, we propose Visual Evidence Calibrated Test-Time Adaptation (VEC-TTA) , an instance-specific adaptation framework for compact MLLMs that performs tem-porary low-rank updates while keeping the backbone frozen. Specifically, VEC-TTA comprises three complementary modules: (1) Query-Conditioned Evidence Elicitation (QEE), which constructs pseudo-supervision from the current image– query instance; (2) Invariant Evidence Consolidation (IEC), which supplements answer fitting with visual consistency, jointly fitting pseudo-targets and aligning predictions across online content-preserving views; and (3) Counterfactual Evi-dence Calibration (CEC),which constrains persistent answer support by encour-aging stronger support for the same pseudo-target when visual content is present than when it is removed. Experiments on two compact MLLMs across multiple benchmarks show consistent improvements over representative test-time methods. 
+
+## 1 INTRODUCTION 
+
+Multimodal large language models (MLLMs) Marafioti et al. (2025); Yang et al. (2025); Lu et al. (2025) support a range of image-conditioned tasks, including visual question answering and image captioning. Beyond their pretrained capabilities, additional computation at test time provides an op-portunity to improve their predictions. Test-time scaling (TTS) Wang et al. (2025); Hu et al. (2026) allocates this computation to exploring and aggregating predictions from a frozen model, whereas test-time adaptation (TTA) Lafon et al. (2026); Dastmalchi et al.; Kaya et al. (2026) temporarily updates model parameters using inference-time signals to enable instance-specific correction. How-ever, accuracy improvements alone do not characterize whether the prediction is grounded in the given image Sun et al. (2025). A generative MLLM may produce the correct answer without relying sufficiently on the relevant visual content Liu et al. (2025b); Shi et al. (2026). In this work, we focus on compact MLLMs and examine how visual evidence and language priors contribute to their predictions, using the diagnostics in Figure 1. Specifically, Figure 1(a) shows that visual evidence gains influence in later layers, but the language-prior advantage grows more rapidly and remains stronger near the output. This pattern suggests that the presence of visual information does not necessarily translate into a preference for the reference answer near the output. 
+
+> ∗
+
+Corresponding author. 
+
+1arXiv:2612.14657v1 [cs.CV] 9 Dec 2026 0 5 10 15 20       
+
+> Language layer
+> −5 0510
+> Logit advantage  Visual evidence Language prior
+> 05914 18 23
+> Language layer
+> COCO OCRVQA GQA 020 40 60 80 100
+> Performance w/ Original w/ Counterfactual
+> Prior 0Visual
+> (a) (b) (c)
+
+Figure 1: Diagnostics motivating VEC-TTA: (a) Layer-wise visual-evidence and language-prior diagnostics. (b) Per-instance logit margins across language layers. (c) Qwen3-VL-2B performance under original and annotated counterfactual images. Figure 1(b) further reveals substantial variation across samples. For some instances, the answer elicited under the null-visual condition remains favored in later layers even when the original image is present, whereas others establish a clear preference for the reference answer. These cases suggest that the presence of visual input alone may be insufficient to overcome answer preferences that persist without visual evidence. At the behavioral level, Figure 1(c) shows that the model retains substantial performance against the original references even after counterfactual images alter critical visual evidence. This persistence suggests that predictions can remain anchored to answers that are no longer supported by the modified evidence. Together, these observations reveal two related limitations in how model predictions reflect visual evidence: (1) even with the original image present, the model can favor an answer elicited without visual evidence over the reference answer; and (2) when critical visual evidence is altered, predic-tions can remain anchored to the original answer despite the change in its visual support. Motivated by these observations, we propose a novel framework termed Visual Evidence Cali-brated Test-Time Adaptation (VEC-TTA) . VEC-TTA adapts a compact MLLM to each image– query pair through temporary low-rank updates while keeping the backbone parameters frozen. As illustrated in Figure 2, VEC-TTA comprises three complementary modules: (1) Query-Conditioned Evidence Elicitation (QEE) , which constructs query-conditioned pseudo-supervision from auxiliary questions and visual variations; (2) Invariant Evidence Consolidation (IEC) , which supplements answer agreement with visual consistency, jointly fitting pseudo-targets and aligning predictions across content-preserving views; (3) Counterfactual Evidence Calibration (CEC) , which constrains persistent answer support when visual content is absent. It encourages stronger support for the same pseudo-target under its associated image than under an all-black counterpart. Specifically, IEC and CEC extend pseudo-answer fitting with constraints on prediction consistency when visual content is preserved and relative answer support when it is removed. Our contributions are summarized as follows: • We propose VEC-TTA, an instance-specific adaptation framework that complements query-conditioned pseudo-answer fitting with explicit constraints across visual conditions. • We develop IEC for joint pseudo-target fitting and cross-view consistency, and CEC for relative-support calibration between associated images and all-black counterparts. • Experiments on two compact MLLMs show task performance gains and complementary benefits from IEC and CEC, with matched visual interventions indicating increased selec-tive sensitivity to answer-relevant regions. 
+
+## 2 RELATED WORK 
+
+2.1 VISUAL EVIDENCE AND LANGUAGE PRIORS 
+
+Prior work examines how MLLMs use visual evidence and how language priors affect their re-sponses. Diagnostic studies identify failures despite recognizing relevant content Liu et al. (2025a), 2Query Image        
+
+> Query-Conditioned Evidence Elicitation
+> Frozen MLLM
+> Semantic QA:
+> Augments the original question.
+> Original: Supporting: Equivalent:
+> Visual QA: Two visual views.
+> Black
+> Weak Frozen MLLM
+> Invariant Evidence Consolidation
+> Update LoRA:
+> Counterfactual Evidence Calibration
+> MLLM
+> LoRA Low High Answer Support
+> Update LoRA:
+> Online weak Pairing
+> weak view
+> MLLM
+> LoRA
+> Next-token distribution
+> Before Fitting After Fitting
+> Pseudo-target fitting :Increase the probalility under and .
+> Bring Closer
+> Distribution Alighment:
+> Make the full next-token distributions of and closer.
+> Visual Evidence Approximation
+> Relative Answer Support
+> stronger
+> weaker
+> Evidence-margin ranking :Compare the support of the same pseudo-target under and .
+> Minimize
+
+Figure 2: Overview of the VEC-TTA: (1) QEE constructs query-conditioned pseudo-supervision. (2) IEC combines pseudo-target fitting with cross-view consistency. (3) CEC further calibrates relative support for each pseudo-target between its associated image and an all-black counterpart. limitations in fine-grained visual grounding Li et al. (2026), and prompt-induced hallucinations under conflicting textual and visual information Rudman et al. (2026). Related analyses show that extended reasoning can weaken visual grounding Xu et al. (2026), while reinforcement post-training can improve reasoning performance even when essential input information is corrupted Zhang et al. (2026). To mitigate these issues, decoding methods contrast predictions under original and distorted images Leng et al. (2024) or strengthen image–text dependency through mutual-information-based calibration Fang et al. (2026). Other inference-time approaches intervene in attention heads or in-ternal representations to reduce hallucinations Ji et al. (2026); Liu et al. (2026). Training-based approaches include visual and textual grounding in PostAlign Wu et al. (2026), modality-aware invariance and sensitivity constraints in MoD-DPO Chaubey et al. (2026). 2.2 TEST -T IME SCALING AND ADAPTATION 
+
+Test-time computation can improve predictions through frozen-model inference or adaptation us-ing inference-time signals. Test-time scaling explores sampled responses through self-consistency Wang et al. (2023b), structured reasoning Xu et al. (2025), and reward-guided decoding Ma˜ nas et al. (2025). Multimodal approaches further extend this paradigm through iterative perception Yan et al. (2026), multi-round reasoning and refinement Chen et al. (2026), and self-verification in diffusion-based multimodal models Xin et al. (2026). For compact VLMs, TTAug aggregates token-level predictions across augmented inputs without parameter updates, whereas TTAdapt uses the result-ing consensus-based pseudo-labels for parameter adaptation Kaya et al. (2026). Adaptation meth-ods for contrastive VLMs additionally explore statistical anchoring Zanella et al. (2025), Bayesian adaptation Zhou et al. (2025), retrieval Fan et al. (2025), and statistics caching Guan et al. (2026). Evaluations under realistic and unified protocols highlight sensitivity to test-distribution assump-tions and trade-offs between accuracy and reliability Zanella et al. (2025); Sheng et al. (2026). For generative language models, QueST performs query-conditioned self-training by fitting generated auxiliary problem–solution pairs with a cross-entropy objective Song et al. (2026). 
+
+## 3 PROPOSED METHOD 
+
+3.1 METHOD OVERVIEW 
+
+Given a test instance x = ( I, q ), our goal is to answer query q using the visual content of image 
+
+I. VEC-TTA addresses this through three sequential stages. Specifically, QEE constructs query-conditioned pseudo-supervision, IEC jointly optimizes pseudo-target fitting and prediction consis-tency across content-preserving visual views, and CEC further calibrates relative answer support by comparing the support for the same answer under each image and its all-black counterpart. Through-3out adaptation, the base parameters θ remain frozen and only the LoRA parameters ϕ are updated. For each instance, ϕ starts from ϕ0 and is reset after the final prediction, making VEC-TTA episodic. 3.2 QUERY -C ONDITIONED EVIDENCE ELICITATION 
+
+QEE uses the current MLLM to construct an instance-specific set Dx from (I, q ), providing query-conditioned pseudo-supervision shared by the subsequent IEC and CEC updates. 
+
+Semantic QA Construction. A single question provides limited supervision about the visual evi-dence required by the current instance. QEE therefore augments the original question with support-ing and equivalent questions sampled from the current MLLM conditioned on (I, q ). The support-ing question qs asks for a simpler, directly observable fact that can inform the original answer. The equivalent question qe varies the wording while retaining the required visual evidence and answer type. For each question qk ∈ { q, q s, q e}, the corresponding answer is generated independently as        
+
+> yk= Decode ( pθ(· | I, q k)) ,(1)
+
+where pθ indicates the frozen base model and Decode indicates decoding operation. This produces the original, supporting, and equivalent triples (I, q, y ), (I, q s, y s), and (I, q e, y e).
+
+Visual QA Construction. QEE further augments the Dx with two visual views of the original image. The weak view provides semantics-preserving augmentation, while the black-image view provides a reference with the visual content removed. A weak transformation applies random pho-tometric perturbations, such as brightness and contrast changes, while preserving task-relevant con-tent, producing a base weak image Iw. Then QEE reuses y to form (Iw, q, y ). For the black-image view, QEE replaces the original image with a black image In and decodes       
+
+> ˆyn= Decode ( pθ(· | In, q )) .(2)
+
+We use ˆyn to construct a prior-aware version qp of the original question. QEE then restores the original image and reuses y to form (I, q p, y ). Thus, the answer generated from the black image is used only for question construction and never as a pseudo-target.        
+
+> Dx={(Jk, q k, y k)}Nk=1 ,(3)
+
+where Jk denotes the visual input associated with each entry. The same dataset Dx is shared by IEC and CEC without regenerating its questions or targets. 3.3 INVARIANT EVIDENCE CONSOLIDATION 
+
+Given Dx, IEC supplements pseudo-target fitting with an explicit cross-view consistency constraint, jointly optimizing answer likelihood and prediction agreement across paired visual inputs. 
+
+Online Weak Pairing. The weak image constructed by QEE is a fixed entry in Dx, whereas IEC additionally samples new weak views for each entry in Dx during adaptation. At each IEC update 
+
+s, we sample a new weak perturbation ϵ(s) 
+
+> k
+
+for every (Jk, q k, y k) ∈ D x and construct ˜︁                
+
+> J(s)
+> k=Tw(︂ Jk;ϵ(s)
+> k)︂ ,˜︁ D(s)
+> x={︂ (˜︁ J(s)
+> k, q k, y k)}︂ Nk=1
+> .(4)
+
+These online views are resampled at every update and are used only during IEC. Since Tw preserves task-relevant visual content, each pair shares the same query and pseudo-target. 
+
+Invariant Evidence Fitting. Given the paired views (Jk,˜︁ J(s) 
+
+> k
+
+), IEC fits the same pseudo-target under both views, which are assumed to preserve the task-relevant content. For a visual input J and a query–answer pair (qk, y k), the answer-only teacher-forced cross-entropy is              
+
+> LCE (J, q k, y k) = −1
+> |yk|
+> |yk|∑︂
+> t=1
+> log pθ,ϕ (yk,t |J, q k, y k,<t ).(5)
+
+Prompt and padding positions are masked so that supervision is applied only to the pseudo-target answer tokens. IEC applies this objective to both the bank entries and their online weak views:              
+
+> Rpos =1
+> N
+> N∑︂
+> k=1
+> LCE (Jk, q k, y k),R(s)w=1
+> N
+> N∑︂
+> k=1
+> LCE (˜︁ J(s)
+> k, q k, y k).(6)
+
+4Beyond fitting the same answer, IEC encourages the two views to produce consistent next-token distributions. For the same query qk and teacher-forced prefix yk,<t , we denote the full-vocabulary next-token distributions under Jk and ˜︁ J(s) 
+
+> k
+
+by pk,t and ˜︁ p (s)
+
+> k,t
+
+, respectively. We align them using stop-gradient symmetric KL divergence:                
+
+> D(s)SKL =12N
+> N∑︂
+> k=1
+> 1
+> |yk|
+> |yk|∑︂
+> t=1 [︂
+> DKL (︂ sg[ pk,t ]∥˜︁ p(s)
+> k,t )︂ +DKL (︂ sg[ ˜︁ p(s)
+> k,t ]∥pk,t )︂]︂ .(7)
+
+Here, sg stops gradients through the reference distribution in each direction. With θ frozen, IEC updates the LoRA parameters from ϕ0 to ϕIEC with the following objective:        
+
+> L(s)IEC =Rpos +λwR(s)w+λKL D(s)SKL .(8)
+
+3.4 COUNTERFACTUAL EVIDENCE CALIBRATION 
+
+Given Dx, CEC calibrates relative answer support by comparing the support for each pseudo-target under its associated image and an all-black counterpart. 
+
+Visual Evidence Approximation. To constrain answer support in the absence of visual evidence, CEC replaces each associated image with an all-black counterpart. This provides an annotation-free reference for comparing support for the same pseudo-target with and without visual input content. For each (Jk, q k, y k) ∈ D x, CEC constructs Jn 
+
+> k
+
+= Tn(Jk), where Tn replaces Jk with an all-black image of the same size. The two conditions keep qk and yk fixed and differ only in the visual input. Thus, Jn 
+
+> k
+
+serves as an annotation-free approximation. 
+
+Evidence-margin Ranking. CEC keeps qk and yk fixed and defines the evidence margin through their length-normalized cross-entropy:               
+
+> ∆k=LCE (Jn
+> k, q k, y k)− L CE (Jk, q k, y k),LCEC =1
+> N
+> N∑︂
+> k=1
+> softplus( −∆k).(9)
+
+Minimizing LCEC favors ∆k > 0, giving the same pseudo-target lower loss under Jk than under 
+
+Jn 
+
+> k
+
+. The black-image condition introduces no additional target and is used only to compare the support for the same pseudo-target. Starting from ϕIEC , CEC minimizes LCEC to obtain ϕCEC . The resulting adapter is used for the final prediction and reset before processing the next instance. 
+
+## 4 EXPERIMENTS 
+
+4.1 EXPERIMENTAL SETUPS 
+
+Evaluation Setup. We evaluate VEC-TTA on two MLLMs, SmolVLM2-2.2B-Instruct Marafioti et al. (2025) and Qwen3-VL-2B-Instruct Yang et al. (2025), which we refer to as SmolVLM-2B and Qwen-2B, respectively. We conduct experiments on five benchmarks, including COCO Chen et al. (2015), AMBER Wang et al. (2023a), GQA Hudson & Manning (2019), VizWiz Gurari et al. (2018), and HalluBench Guan et al. (2024). We report ROUGE-L on COCO and accuracy on the remaining four benchmarks. We compare VEC-TTA with representative test-time computation methods from two categories: (1) test-time scaling methods that keep model parameters frozen, including Self-Consistency Wang et al. (2023b), which aggregates multiple predictions through majority voting, and SCI Tang et al. (2026); (2) test-time adaptation methods that update model parameters, including TTAdapt Kaya et al. (2026) and QueST Song et al. (2026). Vanilla denotes direct inference without additional test-time computation. 
+
+Implementation Details. We use LoRA with rank r = 4 and scaling factor α = 8 for test-time adaptation. For each test instance, we perform 5 update steps in each of IEC and CEC, using AdamW with a learning rate of 1 × 10 −4. For IEC, we set λw = 0 .5 and λKL = 0 .1. All experiments are conducted on 8 NVIDIA A6000 GPUs. 4.2 OVERALL COMPARISONS 
+
+Main Results. Table 1 summarizes the overall performance of VEC-TTA. The gains are particularly pronounced on SmolVLM-2B, where VEC-TTA reaches 45.3 % ROUGE-L on COCO, outperform-5Table 1: Comparison with representative test-time computation methods on two compact MLLMs.                                                                                
+
+> Backbone Method Benchmark Avg. COCO AMBER GQA VizWiz HalluBench
+> SmolVLM-2B Vanilla 8.8 63.9 55.7 8.9 57.0 38.9 Self-Consistency 8.1 68.9 54.9 11.7 58.5 40.4 SCI 9.3 74.6 52.5 19.9 53.2 41.9 TTAdapt 15.9 75.4 53.9 10.2 59.4 43.0 Quest 11.5 75.2 53.9 26.8 59.9 45.5
+> VEC-TTA 45.3 75.7 57.7 33.0 62.4 54.9
+> Qwen-2B Vanilla 15.8 62.9 58.9 25.0 64.1 45.3 Self-Consistency 15.3 65.6 58.2 25.9 64.4 45.9 SCI 16.7 70.3 59.5 25.5 62.7 46.9 TTAdapt 15.9 61.6 59.1 24.5 64.5 45.1 Quest 24.1 76.7 58.5 26.2 61.4 49.38
+> VEC-TTA 30.8 77.4 59.5 26.2 66.5 52.1
+
+ing the strongest methods by 29.4 %. VEC-TTA also achieves strong performance on Qwen-2B, showing consistent improvements across the evaluated benchmarks. Overall, these results demon-strate that VEC-TTA generalizes across different compact MLLM backbones and image-conditioned tasks, supporting the effectiveness of the proposed test-time adaptation framework. 4.3 FURTHER ANALYSIS 
+
+Ablation Study. Table 2 examines the contributions of IEC and CEC. We keep QEE fixed because it provides the pseudo-supervision shared by both stages, and removing it would change their common supervision source rather than isolate either optimization component. (1) Comparing Experiments 0 and 1 shows that IEC improves performance across all five benchmarks, supporting the effectiveness of combining pseudo-target fitting with cross-view consistency. (2) Comparing Experiments 0 and 2 shows that CEC also improves performance without the IEC stage, supporting the utility of relative answer-support calibration between associated images and all-black counterparts. (2) Experiment 3 improves upon the IEC-only setting in Experiment 1. IEC fits pseudo-targets under semantics-preserving visual variations, while CEC further enlarges their support margin against the all-black counterpart, making them complementary. 
+
+Hyperparameter Analysis. Figure 3 examines 3 aspects of the adaptation configuration. (a) In-creasing the pseudo-supervision budget improves performance across five benchmarks, with limited gains beyond four to five entries. Our default N = 5 covers all five QEE entry types, while expand-ing to ten entries yields diminishing returns. (b) With α/r = 2 , performance varies across nonzero LoRA ranks, and larger ranks do not consistently improve results. This suggests that the adaptation benefits do not require a large low-rank update capacity. (c) The two IEC loss weights affect perfor-mance: increasing λw from the lower end of the tested range improves scores, while increasing λKL 
+
+produces a non-monotonic response. The stronger results at intermediate KL weights suggest that cross-view consistency benefits from a balance with pseudo-target fitting. 
+
+Sequential vs. Joint Optimization. In this section, we aim to answer a natural question: Why does VEC-TTA adopt sequential IEC–CEC optimization instead of jointly optimizing the two objectives from initialization? We therefore compare the sequential IEC–CEC schedule with Joint, which optimizes both objectives simultaneously. As shown in Figure 4, sequential optimization achieves better overall performance on both evaluated backbones. This result suggests that first fitting the pseudo-supervision under weak-view consistency and then calibrating its relative answer support is more effective than imposing both objectives from the beginning. 
+
+Sequential vs. Joint LoRA Updates. To further characterize the difference between the two op-timization schedules, Figure 5 compares their final effective LoRA updates on SmolVLM-2B. Fig-ure 5(a) shows that the Sequential and Joint updates remain positively aligned overall, but exhibit noticeable directional differences across instances and benchmarks. In contrast, Figure 5(b) shows closely matched cumulative spectral-energy profiles in both visual and language modules. Together with the performance results above, these observations suggest that the advantage of sequential op-6timization is associated with a distinct update direction rather than a substantially different spectral concentration. This further supports fitting the pseudo-supervision before applying relative visual-support calibration, rather than optimizing both objectives jointly from initialization. Table 2: Ablation study of our VEC-TTA on SmolVLM-2B. 
+
+No. Components Benchmarks IEC CEC COCO AMBER GQA VizWiz HalluBench 
+
+0 – – 8.8 63.9 55.7 8.9 57.0 1 ✓ – 44.2 73.2 56.6 32.8 61.3 2 – ✓ 26.1 72.9 55.8 26.3 60.6 3 ✓ ✓ 45.3 75.7 57.7 33.0 62.4 0 2 4 6 8 10 Sample Number 020 40 60 80 Performance 
+
+> COCO AMBER GQA VizWiz HalluBench
+
+(a) 0 4 8 16 32 Rank 020 40 60 80 Performance 
+
+> COCO AMBER GQA VizWiz HalluBench
+
+(b) w
+
+> 0.2 0.4 0.6
+> KL
+> 0.00 0.10 0.20 Performance 25 30 35 40 45 50
+
+(c) 
+
+Figure 3: Hyperparameter analysis of (a) the number of pseudo-supervision samples, (b) LoRA rank, and (c) IEC loss weights. COCO AMBER GQA VizWiz Hallu Bench 0 20 40 60 80 
+
+> (a) SmolVLM-2B
+> Vanilla Joint VEC-TTA
+> COCO AMBER GQA VizWiz Hallu Bench 0 20 40 60 80
+> (b) Qwen-2B
+> Vanilla Joint VEC-TTA
+
+Figure 4: Performance comparison between sequential and joint optimization on (a) SmolVLM-2B and (b) Qwen-2B. COCO AMBER GQA VizWiz Hallu Bench −0.50 −0.25 0.00 0.25 0.50 0.75 1.00 Cosine similarity     
+
+> (a) Update alignment
+> Vision Language
+> 1234Singular-value index 0.0 0.2 0.4 0.6 0.8 1.0 Cumulative energy
+> (b) Cumulative spectral energy
+> VEC-TTA (Vision) VEC-TTA (Language) Joint (Vision) Joint (Language)
+
+Figure 5: LoRA updates produced by sequential and joint optimization: (a) update-direction cosine similarity and (b) cumulative spectral-energy. 
+
+Analysis of Stage-wise LoRA Updates. We analyze the stage-specific LoRA updates of IEC and CEC to characterize how the two stages modify the adapter. We compare their update magnitude, spectral-energy distribution, and stable rank Ipsen & Saibaba (2025). Figure 6(a) shows that IEC and CEC produce updates of comparable magnitude across datasets, indicating that CEC introduces a non-negligible correction after IEC. Despite their similar scale, the two stages exhibit distinct spectral structures. As shown in Figure 6(b), IEC distributes more update energy across the spec-trum, whereas CEC concentrates more energy in the leading singular components. Consistently, Figure 6(c) shows that CEC exhibits lower stable rank Ipsen & Saibaba (2025) across both visual and language modules. These results show that IEC and CEC introduce comparable but structurally distinct updates, supporting their complementary roles in the two-stage adaptation process. 
+
+Analysis of Visual Evidence. We evaluate on the region-annotated training split of the Vision-OPD-6K Yuan et al. (2026), using reference answers only for scoring. To assess selective sensitivity to answer-relevant visual content, we compare the original image with matched masking of either the annotated evidence region or a same-sized, non-overlapping control region. As shown in Ta-ble 3, IEC-only improves original-image accuracy over Vanilla on both backbones and increases the evidence–control NLL gap (ES). These results suggest that pseudo-target fitting with weak-view consistency already contributes to predictions that are more selectively sensitive to answer-relevant 7visual content. Building on IEC, CEC improves original-image accuracy and increases ES, while accuracy under control masking remains close to that on the original images. Together, these com-parisons support the complementary contributions of evidence consolidation and relative-support calibration to improving predictions and their selective sensitivity to visual evidence. We further examine the proxy gap (PG) to assess the discrepancy between black-image replacement and local evidence masking. Although IEC-only improves accuracy and ES, it does not consistently reduce PG relative to Vanilla. Adding CEC reduces PG on both backbones, tightening the theoretical bound on the calibration-objective discrepancy. Table 3: Visual intervention results on Vision-OPD-6K. ES denotes the evidence–control NLL gap, and PG denotes the black-image–evidence-masking NLL gap. 
+
+Backbone Method Accuracy (%) NLL Diagnostics Original Evidence Control ES PG 
+
+SmolVLM-2B Vanilla 36.6 29.8 34.1 0.18 0.61 TTAdapt 36.3 29.8 34.1 0.19 0.61 IEC-only 37.6 27.1 36.5 0.25 0.80 
+
+VEC-TTA 39.3 23.2 38.6 0.65 0.32 Qwen-2B Vanilla 45.2 27.3 43.6 0.71 1.71 TTAdapt 45.0 27.5 44.4 0.71 1.70 IEC-only 45.4 27.9 44.8 0.87 1.46 
+
+VEC-TTA 46.7 25.9 45.6 1.93 0.90 
+
+Table 4: Prediction transitions on SmolVLM-2B relative to the vanilla model and TTAdapt. “T” and “F” denote correct and incorrect predictions, respectively. 
+
+Dataset Vanilla vs. VEC-TTA TTAdapt vs. VEC-TTA F→T T→F T→T F→T T→F T→T
+
+AMBER 17.7 5.9 58.0 6.3 6.0 69.4 GQA 6.4 4.4 51.3 5.1 1.3 52.6 VizWiz 25.7 1.6 7.3 22.9 0.1 10.1 HalluBench 13.8 8.4 48.6 12.5 9.5 49.9 0.9 1.0 1.1      
+
+> |Δ W|F
+> COCO AMBER GQA VizWiz Hallu Bench
+> IEC CEC
+> (a) 148COCO AMBER GQA VizWiz Hallu Bench IEC
+> 148CEC
+> 0.0 0.2 0.4 0.6 Singular component index
+> (b) 1.5 2.0 Stable Rank COCO AMBER GQA VizWiz Hallu Bench
+> IEC-Vision IEC-Language CEC-Vision CEC-Language
+> (c)
+
+Figure 6: Stage-wise LoRA update geometry of IEC and CEC: (a) Frobenius-norm magnitude, (b) singular-value energy distribution, and (c) stable rank of visual and language modules. 
+
+Analysis on Prediction Transition. To better understand how VEC-TTA changes model predic-tions, we analyze instance-level correctness transitions relative to the vanilla model and TTAdapt. Table 4 reports results on four accuracy-based benchmarks; COCO is excluded because its primary metric is ROUGE-L. Across all benchmarks, F →T transitions consistently exceed T →F transitions, showing that the performance gains are driven primarily by correcting previous errors. This pat-tern is particularly pronounced on VizWiz, where VEC-TTA yields 25.7% F →T versus 1.6% T →Frelative to the vanilla model, and 22.9% versus 0.1% relative to TTAdapt. 
+
+Analysis of Training Dynamics. Figure 7 examines the two-stage adaptation process on VizWiz. We extend each stage from the default 5 steps to 10 to track how the optimization metrics evolve over a longer adaptation horizon. During IEC, the pseudo-target cross-entropy decreases for both the entries in Dx and their online weak views in Figure 7(a), while the decreasing symmetric KL in Figure 7(b) indicates increasingly consistent full-vocabulary next-token distributions across paired 81 3 5 8 10         
+
+> Update steps
+> 0.0 0.5 1.0 1.5 2.0
+> Cross-entropy
+> (a) IEC fitting
+> Base view Weak view
+> 135810
+> Update steps
+> 0.000 0.001 0.002 0.003 0.004 0.005
+> Symmetric KL
+> (b) IEC consistency
+> 135810
+> Update steps
+> 10 −3
+> 10 −2
+> 10 −1
+> 10 0
+> 10 1
+> Cross-entropy
+> (c) CEC calibration
+> Positive view Black image
+
+Figure 7: Training dynamics on VizWiz: (a) pseudo-target fitting, (b) weak-view consistency during IEC, and (c) relative visual-support calibration during CEC. COCO AMBER GQA VizWiz Hallu Bench 0 20 40 60 80 
+
+> (a) SmolVLM-2B
+> Vanilla Degraded VEC-TTA
+> COCO AMBER GQA VizWiz Hallu Bench 0 20 40 60 80
+> (b) Qwen-2B
+> Vanilla Degraded VEC-TTA
+
+Figure 8: Visualization of performance under degraded pseudo-supervision. Question: Please describe this image in general. Directly provide the description, do not include prefix like “This image depicts”.       
+
+> VEC-TTA (Ours): A cat is standing on top of a dresser with a blue basket next to it. ... The wall behind the dresser and chair ...
+> Vanilla: The image shows ..., on top of the dresser, there is a small blue bag with a white handle . The chair is ....
+
+Figure 9: Qualitative comparison on COCO be-tween the vanilla model and VEC-TTA. views. During CEC, the black-image cross-entropy increases substantially while the cross-entropy under the associated image remains comparatively low. This widens the support margin primarily by reducing pseudo-target support in the absence of visual content, consistent with CEC’s role in constraining persistent answer support under this condition. 
+
+Effect of Pseudo-Supervision Quality. To examine the role of pseudo-supervision quality in Dx,we construct a degraded variant in which auxiliary questions are generated from the original im-age, while their answers are generated using an all-black image. During adaptation, these degraded answers are fitted using the original or weakly augmented images, and CEC continues to compare their support under the original and black-image conditions. Evaluation is performed on the origi-nal benchmark images. As shown in Figure 8, this degraded supervision substantially reduces the gains of VEC-TTA across both backbones and most benchmarks. These results highlight the im-portance of pseudo-supervision quality for both IEC and CEC. IEC fits the supplied pseudo-targets while encouraging cross-view consistency, but agreement across views does not by itself ensure that these targets are correct. CEC subsequently calibrates the relative support for the same targets under the associated and black-image conditions, without directly verifying their correctness. The perfor-mance degradation therefore suggests that evidence consolidation and relative-support calibration cannot fully compensate for degraded pseudo-supervision. 
+
+Qualitative Analysis. Since most evaluated benchmarks require short direct answers, we use COCO for qualitative visualization, where free-form descriptions provide a clearer view of how visual con-tent is reflected in model outputs. As shown in Figure 9, the vanilla model overlooks the salient cat in the scene and introduces an inaccurate fine-grained attribute by describing the blue handle of the basket as white. In contrast, VEC-TTA identifies the cat and focuses on other directly observable content, including the blue basket. This suggests that our proposed method VEC-TTA ties model predictions more closely to key visual evidence. 
+
+## 5 CONCLUSION 
+
+We introduced VEC-TTA, a test-time adaptation framework for compact MLLMs motivated by the observation that model predictions can remain insufficiently grounded in query-relevant vi-sual evidence. Using temporary low-rank updates, VEC-TTA combines query-conditioned pseudo-supervision with pseudo-target fitting and weak-view consistency, followed by relative-support cal-ibration between associated images and their all-black counterparts. Experiments on two compact 9MLLMs show improved performance across multiple benchmarks, while ablations support the com-plementary roles of IEC and CEC. Matched visual interventions further indicate that the adapted predictions are more selectively sensitive to answer-relevant visual regions. 
+
+## REFERENCES 
+
+Ashutosh Chaubey, Jiacheng Pang, and Mohammad Soleymani. Mod-dpo: Towards mitigating cross-modal hallucinations in omni llms using modality decoupled preference optimization. arXiv preprint arXiv:2603.03192 , 2026. Leon Liangyu Chen, Haoyu Ma, Zhipeng Fan, Ziqi Huang, Animesh Sinha, Xiaoliang Dai, Jialiang Wang, Zecheng He, Jianwei Yang, Chunyuan Li, et al. Unit: Unified multimodal chain-of-thought test-time scaling. arXiv preprint arXiv:2602.12279 , 2026. Xinlei Chen, Hao Fang, Tsung-Yi Lin, Ramakrishna Vedantam, Saurabh Gupta, Piotr Doll´ ar, and C Lawrence Zitnick. Microsoft coco captions: Data collection and evaluation server. arXiv preprint arXiv:1504.00325 , 2015. Hamidreza Dastmalchi, Aijun An, and Ali Cheraghian. Etta: Efficient test-time adaptation for vision-language models through dynamic embedding updates. Xinqi Fan, Xueli Chen, Luoxiao Yang, Chuin Hong Yap, Rizwan Qureshi, Qi Dou, Moi Hoon Yap, and Mubarak Shah. Test-time retrieval-augmented adaptation for vision-language models. In 
+
+2025 IEEE/CVF International Conference on Computer Vision (ICCV) , pp. 8810–8819. IEEE, 2025. Hao Fang, Changle Zhou, Jiawei Kong, Kuofeng Gao, Bin Chen, Tao Liang, Guojun Ma, and Shu-Tao Xia. Grounding language with vision: A conditional mutual information calibrated decoding strategy for reducing hallucinations in lvlms. Advances in Neural Information Processing Sys-tems , 38:105233–105258, 2026. Tianrui Guan, Fuxiao Liu, Xiyang Wu, Ruiqi Xian, Zongxia Li, Xiaoyu Liu, Xijun Wang, Lichang Chen, Furong Huang, Yaser Yacoob, et al. Hallusionbench: an advanced diagnostic suite for entangled language hallucination and visual illusion in large vision-language models. In 2024 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , pp. 14375–14385. IEEE, 2024. Zenghao Guan, Yucan Zhou, Wu Liu, and Xiaoyan Gu. Statistics caching test-time adaptation for vision-language models. Advances in Neural Information Processing Systems , 38:6616–6639, 2026. Danna Gurari, Qing Li, Abigale J Stangl, Anhong Guo, Chi Lin, Kristen Grauman, Jiebo Luo, and Jeffrey P Bigham. Vizwiz grand challenge: Answering visual questions from blind people. In 
+
+2018 IEEE/CVF Conference on Computer Vision and Pattern Recognition , pp. 3608–3617. IEEE, 2018. Jingcheng Hu, Yinmin Zhang, Shijie Shang, Xiaobo Yang, Yue Peng, Zhewei Huang, Hebin Zhou, Xin Wu, Jie Cheng, Fanqi Wan, et al. Pacore: Learning to scale test-time compute with par-allel coordinated reasoning. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , pp. 27200–27215, 2026. Drew A Hudson and Christopher D Manning. Gqa: A new dataset for real-world visual reasoning and compositional question answering. In 2019 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , pp. 6693–6702. IEEE, 2019. Ilse CF Ipsen and Arvind K Saibaba. Stable rank and intrinsic dimension of real and complex matrices. SIAM Journal on Matrix Analysis and Applications , 46(3):1988–2007, 2025. Junyang Ji, Qifan Liu, Wenming Yang, and Zhihai He. Causallens: Sensitivity-guided multi-head causal intervention for hallucination mitigation in large vision-language models. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , pp. 4199–4209, 2026. 10 Mehmet Onurcan Kaya, Desmond Elliott, and Dim Papadopoulos. Efficient test-time scaling for small vision-language models. In The Fourteenth International Conference on Learning Repre-sentations , 2026. Marc Lafon, Gustavo Vargas Hakim, Cl´ ement Rambour, Christian Desrosiers, and Nicolas Thome. Cliptta: Robust contrastive vision-language test-time adaptation. Advances in Neural Information Processing Systems , 38:71849–71883, 2026. Sicong Leng, Hang Zhang, Guanzheng Chen, Xin Li, Shijian Lu, Chunyan Miao, and Lidong Bing. Mitigating object hallucinations in large vision-language models through visual contrastive de-coding. In 2024 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) ,pp. 13872–13882. IEEE, 2024. Rang Li, Lei Li, Shuhuai Ren, Hao Tian, Shuhao Gu, Shicheng Li, Zihao Yue, Yudong Wang, Wenhan Ma, Zhe Yang, et al. Groundingme: Exposing the visual grounding gap in mllms through multi-dimensional evaluation. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , pp. 2412–2422, 2026. Shuliang Liu, Songbo Yang, Dong Fang, Sihang Jia, Yuqi Tang, Lingfeng Su, Ruoshui Peng, Yibo Yan, Xin Zou, and Xuming Hu. Vision-language introspection: Mitigating overconfident halluci-nations in mllms via interpretable bi-causal steering. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , pp. 38518–38543, 2026. Yexin Liu, Zhengyang Liang, Yueze Wang, Xianfeng Wu, Feilong Tang, Muyang He, Jian Li, Zheng Liu, Harry Yang, Sernam Lim, et al. Unveiling the ignorance of mllms: Seeing clearly, answering incorrectly. In 2025 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) ,pp. 9087–9097. IEEE, 2025a. Yufang Liu, Yao Du, Tao Ji, Jianing Wang, Yang Liu, Yuanbin Wu, Aimin Zhou, Mengdi Zhang, and Xunliang Cai. The role of visual modality in multimodal mathematical reasoning: Challenges and insights. In Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , pp. 22596–22611, 2025b. Shiyin Lu, Yang Li, Yu Xia, Yuwei Hu, Shanshan Zhao, Yanqing Ma, Zhichao Wei, Yinglun Li, Lunhao Duan, Jianshan Zhao, et al. Ovis2. 5 technical report. arXiv preprint arXiv:2508.11737 ,2025. Oscar Ma˜ nas, Pierluca D’Oro, Koustuv Sinha, Adriana Romero-Soriano, Michal Drozdzal, and Aishwarya Agrawal. Controlling multimodal llms via reward-guided decoding. In 2025 IEEE/CVF International Conference on Computer Vision (ICCV) , pp. 1391–1401. IEEE, 2025. Andr´ es Marafioti, Orr Zohar, Miquel Farr´ e, Merve Noyan, Elie Bakouch, Pedro Cuenca, Cyril Za-kka, Loubna Ben Allal, Anton Lozhkov, Nouamane Tazi, et al. Smolvlm: Redefining small and efficient multimodal models. arXiv preprint arXiv:2504.05299 , 2025. William Rudman, Michal Golovanevsky, Dana Arad, Yonatan Belinkov, Carsten Eickhoff, Rita-mbhara Singh, and Kyle Mahowald. Mechanisms of prompt-induced hallucination in vision– language models. In Proceedings of the 64th Annual Meeting of the Association for Computa-tional Linguistics (Volume 1: Long Papers) , pp. 41894–41912, 2026. Lijun Sheng, Jian Liang, Ran He, Zilei Wang, and Tieniu Tan. The illusion of progress? a crit-ical look at test-time adaptation for vision-language models. Advances in Neural Information Processing Systems , 38, 2026. Yang Shi, Huanqian Wang, Xie Xie, Huanyao Zhang, Lijie Zhao, Xinfeng Li, Chaoyou Fu, Zhuoer Wen, Wenting Liu, Zhuoran Zhang, et al. Mme-videoocr: Evaluating ocr-based capabilities of multimodal llms in video scenarios. Advances in Neural Information Processing Systems , 38, 2026. Chaehee Song, Minseok Seo, Yeeun Seong, Doyi Kim, and Changick Kim. Query-conditioned test-time self-training for large language models. arXiv preprint arXiv:2605.13369 , 2026. 11 Hai-Long Sun, Zhun Sun, Houwen Peng, and Han-Jia Ye. Mitigating visual forgetting via take-along visual conditioning for multi-modal long cot reasoning. In Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , pp. 5158– 5171, 2025. Kaihua Tang, Jiaxin Qi, Jinli Ou, Yuhua Zheng, and Jianqiang Huang. Scaling test-time robustness of vision-language models via self-critical inference framework. ArXiv , abs/2603.07659, 2026. Junyang Wang, Yuhang Wang, Guohai Xu, Jing Zhang, Yukai Gu, Haitao Jia, Jiaqi Wang, Haiyang Xu, Ming Yan, Ji Zhang, et al. Amber: An llm-free multi-dimensional benchmark for mllms hallucination evaluation. arXiv preprint arXiv:2311.07397 , 2023a. Xuezhi Wang, Jason Wei, Dale Schuurmans, Quoc V Le, Ed H. Chi, Sharan Narang, Aakanksha Chowdhery, and Denny Zhou. Self-consistency improves chain of thought reasoning in language models. In The Eleventh International Conference on Learning Representations , 2023b. Zixiao Wang, Yuxin Wang, Xiaorui Wang, Mengting Xing, Jie Gao, Jianjun Xu, Guangcan Liu, Chenhui Jin, Zhuo Wang, Shengzhuo Zhang, et al. Test-time scaling with reflective generative model. arXiv preprint arXiv:2507.01951 , 2025. Yixuan Wu, Yang Zhang, Jian Wu, Philip Torr, and Jindong Gu. Postalign: Multimodal grounding as a corrective lens for mllms. In International Conference on Learning Representations , volume 2026, pp. 78875–78894, 2026. Yi Xin, Siqi Luo, Tianxiang Xu, Qi Qin, Haoxing Chen, Kaiwen Zhu, Zhiwei Zhang, Yangfan He, Rongchao Zhang, Jinbin Bai, et al. dmllm-tts: Self-verified and efficient test-time scaling for diffusion multi-modal large language models. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , pp. 35726–35735, 2026. Guowei Xu, Peng Jin, Ziang Wu, Hao Li, Yibing Song, Lichao Sun, and Li Yuan. Llava-cot: Let vision language models reason step-by-step. In 2025 IEEE/CVF International Conference on Computer Vision (ICCV) , pp. 2087–2098. IEEE, 2025. Zhongxing Xu, Chengzhi Liu, Qingyue Wei, Juncheng Wu, James Zou, Xin Wang, Yuyin Zhou, and Sheng Liu. More thinking, less seeing? assessing amplified hallucination in multimodal reasoning models. Advances in Neural Information Processing Systems , 38:82878–82905, 2026. Ziang Yan, Yinan He, Xinhao Li, Zhengrong Yue, Xiangyu Zeng, Yali Wang, Yu Qiao, Limin Wang, and Yi Wang. Videochat-r1. 5: Visual test-time scaling to reinforce multimodal reasoning by iterative perception. Advances in Neural Information Processing Systems , 38:119152–119184, 2026. An Yang, Anfeng Li, Baosong Yang, Beichen Zhang, Binyuan Hui, Bo Zheng, Bowen Yu, Chang Gao, Chengen Huang, Chenxu Lv, et al. Qwen3 technical report. arXiv preprint arXiv:2505.09388 , 2025. Qianhao Yuan, Jie Lou, Xing Yu, Hongyu Lin, Le Sun, Xianpei Han, and Yaojie Lu. Vision-opd: Learning to see fine details for multimodal llms via on-policy self-distillation. arXiv preprint arXiv:2605.18740 , 2026. Maxime Zanella, Cl´ ement Fuchs, Christophe De Vleeschouwer, and Ismail Ben Ayed. Realistic test-time adaptation of vision-language models. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , pp. 25103–25112, 2025. Gengwei Zhang, Jie Peng, Zhen Tan, Mufan Qiu, Hossein Nourkhiz Mahjoub, Vaishnav Tadiparthi, Kwonjoon Lee, Yanyong Zhang, and Tianlong Chen. Understanding the role of hallucination in reinforcement post-training of multimodal reasoning models. arXiv preprint arXiv:2604.03179 ,2026. Lihua Zhou, Mao Ye, Shuaifeng Li, Nianxin Li, Xiatian Zhu, Lei Deng, Hongbin Liu, and Zhen Lei. Bayesian test-time adaptation for vision-language models. In 2025 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , pp. 29999–30009. IEEE, 2025. 12

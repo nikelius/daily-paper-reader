@@ -1,0 +1,2518 @@
+SLA: Sample- and Layer-Adaptive Acceleration for Multimodal In-Context
+Learning Models
+Wenbo Li∗, Ji Ma∗, Wei Suo†, Peng Wang
+School of Computer Science, Northwestern Polytechnical University
+Xi’an 710129, China
+{liwenbo00, maji}@mail.nwpu.edu.cn, {suowei, peng.wang}@nwpu.edu.cn
+Abstract
+Multimodal in-context learning (M-ICL) enables large vision-
+language models (LVLMs) to adapt to downstream tasks via
+a few demonstrations, but its high computational cost limits
+practical deployment in resource-constrained scenarios. Ex-
+isting acceleration methods largely focus on pruning redun-
+dant visual tokens and typically apply uniform compression
+policies for all user queries. In this paper, we first conduct ex-
+tensive empirical analyses and show that M-ICL redundancy
+is highly query- and model-dependent. At the sample level,
+many simple queries can be answered in the zero-shot set-
+ting, and model uncertainty serves as an effective proxy for
+sample difficulty. At the model level, the importance of visual
+tokens varies significantly across layers, with intermediate
+layers exhibiting higher redundancy. Building on these in-
+sights, we propose Sample- and Layer-adaptive Acceleration
+(SLA), a training-free framework that adaptively determines
+whether to enable M-ICL for each query and how to prune vi-
+sual tokens across layers. Specifically, SLA combines sample-
+level uncertainty-guided routing with layer-level dynamic to-
+ken pruning, thereby reducing unnecessary computation while
+preserving multimodal reasoning performance. Extensive ex-
+periments on eight benchmarks with four LVLMs show that
+SLA improves model-level average relative performance by
+3.4%. On OpenFlamingo-9B, SLA respectively reduces aver-
+age Attention-FLOPs and latency by 59.2% and 55.3%.
+Code —
+https://github.com/DOUSHABAOLIDHONGDOU/SLA
+1
+Introduction
+In-context learning (ICL) has emerged as a powerful
+paradigm that enables Large Language Models (LLMs) to
+solve new tasks by leveraging a few In-Context Demon-
+strations (ICDs) (Dong et al. 2024; Akyürek et al. 2024).
+Building on this success, Multimodal In-Context Learning
+(M-ICL) extends this technique to Large Vision-Language
+Models (LVLMs) by using image–text pairs as context, en-
+abling flexible adaptation to downstream multimodal tasks,
+∗These authors contributed equally.
+†Corresponding author.
+Copyright © 2027, Association for the Advancement of Artificial
+Intelligence (www.aaai.org). All rights reserved.
+Figure 1: Comparison of different M-ICL acceleration meth-
+ods. (a) Prior visual token pruning approaches use attention-
+based ranking or diversity-based clustering to discard redun-
+dant tokens. (b) Our SLA introduces a sample- and layer-
+adaptive framework to dynamically adjust the acceleration
+strategy for different user queries and model layers.
+such as visual question answering (Li et al. 2019; Team
+et al. 2023; Tsimpoukelli et al. 2021) and complex mul-
+timodal reasoning (Laurençon et al. 2023; Alayrac et al.
+2022; Li et al. 2025). Although M-ICL models have made
+notable progress, they still suffer from substantial computa-
+tional overhead (Gao et al. 2025). For example, 32-shot infer-
+ence with OpenFlamingo-9B (Awadalla et al. 2023) incurs
+approximately 25.1× higher computational overhead than
+zero-shot inference, limiting the applicability in resource-
+constrained scenarios.
+To accelerate inference, recent studies have explored prun-
+ing redundant visual tokens using attention ranking (Shang
+et al. 2025; Chen et al. 2024b) or diversity clustering (Al-
+var et al. 2025; Zhao et al. 2025). As illustrated in Fig. 1(a),
+attention-based methods prune low-contribution tokens iden-
+tified by attention maps, whereas diversity-based methods
+retain representative tokens and discard repetitive ones in
+the visual feature space. While these methods can effec-
+tively preserve the reasoning capability of M-ICL models
+and improve inference efficiency, they typically employ pre-
+defined pruning ratios for all user queries, leading to two
+major limitations: (1) From the input perspective, a fixed
+Accepted at AAAI 2027
+arXiv:2612.18674v1  [cs.CV]  11 Dec 2026
+
+
+pruning ratio fails to capture differences in sample difficulty,
+whereas an ideal scheme should preserve more computation
+for hard samples and apply more aggressive acceleration to
+easy ones. (2) From the model perspective, recent studies
+have revealed that LVLMs process visual information differ-
+ently across layers (Zhang et al. 2025a; Neo et al. 2024; Basu
+et al. 2024). Since M-ICL builds upon LVLMs, it remains
+unclear whether a pre-defined pruning scheme should be ap-
+plied to all layers without considering layer-wise differences.
+In this paper, we first conduct exploratory experiments to
+further analyze the aforementioned limitations and derive the
+following insights (see Sec. 3 for detailed discussions). (1)
+Sample-level: We experimentally demonstrate that a sub-
+stantial portion of simple questions can be answered in the
+zero-shot setting, suggesting considerable room for reducing
+inference overhead. Moreover, we find that M-ICL models’
+internal uncertainty serves as an effective proxy for sam-
+ple difficulty, enabling us to distinguish between easy and
+hard user queries in a principled manner. (2) Layer-level:
+We observe that the contribution of visual tokens is highly
+layer-dependent. Attention visualizations show that shallow
+and deep layers attend more to visual tokens and therefore
+should avoid aggressive pruning, whereas intermediate lay-
+ers exhibit greater visual token redundancy and are more
+suitable for adaptive token pruning.
+Building on these insights, we propose a training-free
+framework called Sample- and Layer-adaptive Acceleration
+(SLA) for M-ICL models, which dynamically determines
+whether to enable M-ICL for each sample and how to prune
+tokens at each layer. As shown in Fig. 1(b), SLA uses the
+model’s internal uncertainty to identify samples that can
+be answered without context demonstrations, and performs
+layer-aware visual token pruning when M-ICL is enabled.
+Specifically, we first design an uncertainty-guided routing
+module that leverages the predictive uncertainty under the
+zero-shot setting to determine whether additional in-context
+demonstrations are necessary. Moreover, as the redundancy
+of visual tokens differs across layers, we further propose a dy-
+namic token pruning module that adaptively determines the
+pruning ratio for each layer according to the semantic simi-
+larity between the query and the image. Benefiting from the
+above designs, SLA not only reduces the computational costs
+of M-ICL models by a large margin, but also effectively pre-
+serves their general perception and reasoning capabilities.
+More importantly, our method is training-free and highly
+compatible with different context selection strategies (e.g.,
+cosine similarity (Luo et al. 2023) and RICES (Awadalla
+et al. 2023)), demonstrating strong potential for practical de-
+ployment in diverse M-ICL scenarios.
+In summary, we make the following contributions:
+• We analyze the limitations of existing M-ICL acceleration
+methods from both the sample and layer perspectives. Our
+results show that many simple queries can be handled in a
+zero-shot manner, while the importance of visual tokens
+varies across layers.
+• We propose Sample- and Layer-adaptive Acceleration
+(SLA), a training-free framework for M-ICL models that
+dynamically determines whether to invoke M-ICL for each
+query and how to prune visual tokens at the layer level
+when M-ICL is enabled.
+• Extensive experiments on eight multimodal benchmarks
+with four LVLMs show that SLA improves model-level av-
+erage relative performance by 3.4%. On OpenFlamingo-
+9B, SLA respectively reduces average Attention-FLOPs
+and latency by 59.2% and 55.3%.
+2
+Related Work
+2.1
+Multimodal In-Context Learning
+Large Vision-Language Models (LVLMs), including Open-
+Flamingo (Awadalla et al. 2023), IDEFICS (Laurençon et al.
+2023), Qwen-VL (Bai et al. 2025), and LLaVA (Li et al.
+2024a), jointly process visual tokens and text for multimodal
+reasoning (Liang et al. 2024; Laurençon et al. 2024; Bor-
+des et al. 2024). Multimodal in-context learning (M-ICL)
+conditions LVLMs on interleaved image–text demonstra-
+tions, whose utility can be improved through demonstration-
+selection strategies, including similarity-based retrieval and
+diversity-aware selection (Dong et al. 2024; Akyürek et al.
+2024; Li et al. 2025; Ye et al. 2023; Luo et al. 2023). How-
+ever, additional demonstrations lengthen the visual sequence
+and substantially increase attention computation (Chen et al.
+2024b; Zhang et al. 2024; Alvar et al. 2025), motivating effi-
+cient inference that preserves M-ICL benefits while reducing
+redundant visual computation.
+2.2
+Efficient Multimodal In-Context Inference
+Existing acceleration methods include visual-token reduc-
+tion, cache optimization, and fine-tuning. FastV (Chen et al.
+2024b), FitPrune (Ye et al. 2025), and related methods use
+attention, sparsity, or diversity for pruning (Arif et al. 2025;
+Zhang et al. 2024; Alvar et al. 2025). CATP (Li et al. 2026)
+is the closest training-free acceleration method specifically
+designed for M-ICL, using progressive visual-token pruning
+within the demonstration-conditioned context. Unlike CATP,
+SLA jointly decides whether M-ICL should be invoked for
+each query and how to allocate the final Slow-path visual-
+token budget across layers. KV-cache methods instead com-
+press cached states (Huang et al. 2025; Zhang et al. 2023;
+Li et al. 2024b), while M3 (Cai et al. 2024) and withdrawal-
+based approaches (Lin et al. 2025) require additional training.
+3
+Exploring Redundancy in Multimodal
+In-Context Learning
+3.1
+Preliminary
+Unlike traditional LVLMs, M-ICL models prepend a set of
+demonstration samples to the query, enabling flexible down-
+stream task adaptations. In particular, given a demonstration
+pool S, the input sequence is constructed as
+D = {(I1, Q1, y1), . . . , (IN, QN, yN), (ˆI, ˆQ)},
+(1)
+where S = {(Ii, Qi, yi)}|S|
+i=1, and Ii, Qi, and yi denote the
+image, question, and answer of the i-th sample, respectively.
+The first N triplets are in-context demonstrations, and ˆQ is
+the user query. Each image Ii is encoded into visual tokens
+by a Perceiver Resampler (Awadalla et al. 2023; Alayrac
+
+
+Figure 2: Qualitative analysis of easy and hard user queries.
+For easy queries, M-ICL models can produce correct an-
+swers with zero-shot inference, while hard queries require
+in-context examples to yield accurate responses.
+et al. 2022), which interacts with text tokens through the
+cross-attention mechanism (Vaswani et al. 2017).
+While effective, this M-ICL paradigm introduces substan-
+tial computational overhead due to the long context sequence.
+Recent studies improve efficiency through visual-token prun-
+ing (Chen et al. 2024b; Alvar et al. 2025; Zhang et al. 2024),
+but they mainly optimize computation after the multimodal
+demonstration context has already been constructed. In this
+section, we examine two complementary questions that are
+not jointly addressed by existing approaches: (1) whether ev-
+ery user query benefits from enabling in-context demonstra-
+tions, and (2) how visual-token redundancy evolves across
+layers once M-ICL is invoked.
+3.2
+Finding 1: M-ICL Is Unnecessary for Simple
+Queries
+Intuitively, humans tend to answer simple questions quickly,
+while complex ones often require external hints or addi-
+tional context (Kahneman 2011; Bonnefon and Rahwan
+2020; Booch et al. 2021). In this section, we extend this in-
+tuition to M-ICL models and investigate whether all queries
+indeed require in-context demonstrations. As shown in Fig. 2,
+we conduct a qualitative analysis using OpenFlamingo-
+9B (Awadalla et al. 2023). For easy queries, such as identify-
+ing the largest fruit in an image, the model already produces
+the correct answer under zero-shot inference. In contrast, for
+more challenging queries that require contextual guidance,
+zero-shot inference may fail, while M-ICL can effectively
+correct the prediction.
+To quantitatively validate the above observations, we first
+sample 5,000 data instances from VQAv2 (Antol et al. 2015),
+OK-VQA (Marino et al. 2019), TextVQA (Singh et al. 2019),
+and COCO Captions (Chen et al. 2015). Then, these samples
+are divided into easy and hard splits by three graduate-level
+annotators. In general, easy queries mainly involve direct vi-
+sual recognition, while hard queries require more complex
+reasoning. For data quality, the annotators achieve a high
+inter-annotator agreement with mean pairwise Cohen’s κ =
+0.8, indicating the reliability of the human annotations (Co-
+hen 1960). After obtaining the labels, we compare zero-shot
+Figure 3: Comparison of zero-shot and 4-shot M-ICL on
+VQAv2. Left: per-sample computational cost. Right: accu-
+racy on easy and hard queries.
+inference with 4-shot M-ICL and report the results in Fig. 3.
+From the figure, it can be observed that the results reveal
+a clear performance-efficiency imbalance. On the one hand,
+M-ICL incurs substantially higher computational overhead,
+increasing the per-sample FLOPs from 0.12 to 3.83. On the
+other hand, the performance gains of M-ICL vary signifi-
+cantly across sample difficulty. In particular, for easy queries,
+zero-shot inference already achieves strong performance, im-
+proving only marginally from 51.2% to 51.8% (i.e., +0.6%)
+with M-ICL. In contrast, for hard queries, M-ICL yields ob-
+vious performance improvements, boosting accuracy from
+28.7% to 44.3% (i.e., +15.6%).
+Based on the above experiments, we conclude that the
+usefulness of in-context demonstrations is highly query-
+dependent: for easy queries, they bring limited performance
+gains despite substantial computational cost; for hard queries,
+the performance improvements become more pronounced.
+These observations suggest that a substantial portion of sim-
+ple queries can be handled in the zero-shot setting, showing
+considerable room for reducing the inference overhead of
+standard M-ICL.
+3.3
+Finding 2: Model Uncertainty Indicates
+Sample Difficulty
+The above analyses show that M-ICL is unnecessary for sim-
+ple queries. However, the sample difficulty labels used in
+the analyses rely on human annotation, which is unavail-
+able in practical deployments. Inspired by prior works on
+uncertainty estimation (Chen et al. 2024c; Zou et al. 2025),
+we investigate whether the model’s internal uncertainty cap-
+tures sample difficulty and can therefore serve as an effective
+signal to determine the necessity of external demonstrations.
+To quantitatively verify this hypothesis, we perform
+zero-shot inference on 5,000 samples from four datasets:
+VQAv2 (Antol et al. 2015), TextVQA (Singh et al. 2019),
+OK-VQA (Marino et al. 2019), and COCO Captions (Chen
+et al. 2015). Here, OpenFlamingo (Awadalla et al. 2023) is
+used as the backbone LVLM. Given an input image ˆI and a
+question ˆQ, the M-ICL model generates a response autore-
+gressively conditioned on the input context. At each decoding
+
+
+Figure 4: Model uncertainty for easy and hard samples across
+four benchmarks. Easy samples consistently show lower un-
+certainty than hard samples.
+step t, the model outputs a probability distribution pt ∈R|V|
+over the vocabulary V. We define the predictive uncertainty
+at step t as the normalized entropy:
+et = −∑︁|V|
+v=1 pt(v) log pt(v)
+log |V|
+.
+(2)
+To obtain an overall uncertainty score for each input sample,
+we calculate the sample-level uncertainty U( ˆQ) by averaging
+et over all decoding steps.
+Figure 4 shows lower uncertainty for human-annotated
+easy samples than for hard samples across all four datasets.
+Predictive entropy further predicts positive sample-level
+ICL gain, achieving a macro-average AUROC/AUPRC of
+0.720/0.400. Moreover, confidence-signal and operating-
+point comparisons are provided in Supplementary Sec. B.1,
+with failure cases in Sec. B.2. To conclude, these results
+show that model uncertainty is positively associated with
+sample difficulty and can serve as an effective signal for de-
+termining whether in-context demonstrations are needed.
+3.4
+Finding 3: Visual Redundancy Varies Across
+Layers
+The necessity of demonstrations is sample-dependent, but
+enabling M-ICL introduces many visual tokens. Methods use
+fixed pruning schedules after the context is enabled (Chen
+et al. 2024b; Alvar et al. 2025; Zhang et al. 2024). We ask
+how visual dependence evolves across layers in M-ICL with
+interleaved demonstration images: does the contribution of
+visual tokens remain uniform across layers?
+To answer this question, we analyze the layer-wise atten-
+tion distributions between question tokens and visual tokens.
+The experiments are conducted using OpenFlamingo-9B un-
+der the 4-shot setting, with ICDs selected via the RICES
+strategy (Awadalla et al. 2023). The analysis is performed
+on 5,000 samples from VQAv2. Specifically, we use cross-
+attention scores from question tokens to visual tokens as
+a proxy and aggregate them across all attention heads to
+Figure 5: Layer-wise visual attention in M-ICL models.
+The qualitative example shows how attention is distributed
+across layers. Quantitative gated-residual contribution and
+matched-budget pruning analyses are provided in Supple-
+mentary Sec. C.4.
+measure the overall contribution of visual information. We
+find that shallow layers account for nearly 80% of the vi-
+sual contribution, while middle layers contribute less than
+20%. This non-uniform pattern indicates that shallow layers
+dominate visual grounding, whereas matched-budget prun-
+ing produces a larger average drop in deep than in middle
+layers, suggesting greater sensitivity near final prediction.
+Moreover, we conduct qualitative analyses to provide an
+intuitive understanding of this observation. As shown in
+Fig. 5, shallow layers establish visual grounding, middle
+layers exhibit reduced visual reliance, and deep layers ag-
+gregate the retained visual evidence to support stable out-
+put generation. Overall, these findings suggest that visual
+redundancy in M-ICL models is highly layer-dependent.
+Therefore, applying a pre-defined pruning ratio across all
+layers is suboptimal.
+4
+Sample- and Layer-adaptive Acceleration
+Framework
+Sec. 3 shows that (1) model uncertainty reflects sample
+difficulty, and simple queries can be answered zero-shot;
+(2) visual contributions vary across layers, with greater re-
+dundancy in middle layers. Building on these insights, we
+propose Sample- and Layer-adaptive Acceleration (SLA)
+for multimodal in-context learning models. As illustrated
+in Fig. 6, SLA is a training-free framework that dynami-
+cally adjusts inference at both the sample and layer levels.
+At the sample level, the Uncertainty-Guided Routing mod-
+ule in Sec. 4.1 assesses query uncertainty and directs simple
+queries to the zero-shot path without context demonstrations.
+For complex queries routed to M-ICL, the Dynamic Token
+Pruning module in Sec. 4.2 adapts pruning across layers.
+
+
+Figure 6: Overview of SLA, which combines uncertainty-
+guided routing with layer-adaptive visual token pruning for
+efficient M-ICL inference.
+4.1
+Uncertainty-Guided Routing Module
+Given the query image ˆI and question ˆQ, we first perform a
+lightweight zero-shot inference and estimate internal uncer-
+tainty. Specifically, we quantify predictive uncertainty using
+normalized entropy (i.e., Eq. (2)) and average the resulting
+scores for each input sample. Since the uncertainty of M-ICL
+models correlates with sample difficulty, a higher uncertainty
+value indicates that the query is more challenging and may re-
+quire additional in-context demonstrations, whereas a lower
+value reflects higher model confidence. Each query is then
+routed to one of two computational paths:
+Path( ˆQ) =
+{︄
+Fast
+if U( ˆQ) < τ,
+Slow
+if U( ˆQ) ≥τ.
+(3)
+Here, τ denotes a predefined uncertainty threshold. For
+queries assigned to the Fast path, the zero-shot prediction
+is returned directly, thereby bypassing the costly ICD re-
+trieval process and accelerating inference. In contrast, for
+queries assigned to the Slow path, N demonstration triples
+(Ik, Qk, yk)N
+k=1 are retrieved and prepended to the query to
+enable multimodal in-context learning.
+4.2
+Dynamic Token Pruning Module
+For Slow-path queries, we perform dynamic pruning across
+cross-attention layers. Motivated by the layer-wise pattern
+in Sec. 3.4, SLA preserves the complete visual sequence
+in early layers, progressively prunes only within a selected
+intermediate-layer window, and stops pruning before the late
+layers. The late layers therefore operate on a fixed query-
+relevant subset without further token loss. Pruning-window
+boundaries are evaluated in Sec. 3.
+Semantic Similarity. At intermediate layers ℓ, we compute
+the semantic similarity between query and image tokens as
+follows:
+s(ℓ)
+j
+=
+1
+|H|
+∑︂
+h∈H
+(︄
+1
+Tq
+∑︂
+i∈Q
+sim
+(︂
+q(ℓ,h)
+i
+, k(ℓ,h)
+j
+)︂)︄
+,
+(4)
+where Q denotes the last Tq query token positions and
+sim(·, ·) is cosine similarity. Crucially, at each pruning layer,
+the semantic scores of the surviving visual tokens are recom-
+puted using the current query representations, allowing the
+pruning decisions to adapt to the evolving hidden states.
+Dynamic pruning. Let Lp = (ℓ1, . . . , ℓn) be the ordered
+pruning layers, where t ∈{1, . . . , n} indexes the pruning
+stage. We maintain a cumulative mask m(ℓ) ∈{0, 1}N over
+the N initial visual tokens. At stage t, the active tokens are
+Vt = {j | m(ℓt−1)
+j
+= 1}. Their semantic similarity scores
+are normalized to measure redundancy:
+p(t)
+j
+=
+exp
+(︂
+s(ℓt)
+j
+/Ts
+)︂
+∑︁
+u∈Vt exp
+(︂
+s(ℓt)
+u
+/Ts
+)︂.
+(5)
+With temperature Ts, score concentration is measured by
+Dt = 1 +
+∑︁
+j∈Vt p(t)
+j
+log p(t)
+j
+log |Vt|
+.
+(6)
+The redundancy score Dt ∈[0, 1] is one minus the normal-
+ized entropy. A larger Dt indicates that relevance is concen-
+trated on fewer tokens and therefore permits stronger pruning.
+Accordingly, the layer-wise retention ratio is determined by
+αt =
+exp[γ(Dt −µ)]
+exp[γ(Dt −µ)] + n −t,
+ρt =
+(︃
+r
+Rt−1
+)︃αt
+.
+(7)
+Here, Rt−1 is the cumulative retention before stage t, r is the
+target final retention, µ is a reference redundancy level, and γ
+controls adaptation strength. We retain the top kt = ⌈|Vt|ρt⌉
+tokens and update Rt = Rt−1ρt, with R0 = 1. Since
+αn = 1, the final stage gives Rn = r; after rounding, we
+set kn = ⌈rN⌉. When Dt = µ at all stages, the formulation
+recovers uniform cascading with ρt = r1/n. Pruned tokens
+remain inactive in all subsequent layers. Thus, both token
+identities and retention ratios adapt across layers under the
+same budget.
+4.3
+Overview of our Framework
+SLA first performs a lightweight zero-shot pass to esti-
+mate U( ˆQ). Low-uncertainty queries directly return this
+prediction without demonstration retrieval; high-uncertainty
+queries retrieve N demonstrations and enable M-ICL. On
+the latter path, the complete visual sequence is preserved
+in early layers, progressively pruned within the selected
+intermediate-layer window, and kept unchanged throughout
+the late layers.
+5
+Experiment
+5.1
+Experimental Setup
+Benchmarks, Models, and Evaluation. Following each
+benchmark’s metric and protocol, we evaluate SLA on eight
+multimodal benchmarks: VQAv2 (Antol et al. 2015), OK-
+VQA (Marino et al. 2019), MS-COCO Captions (Chen et al.
+2015), VizWiz (Bigham et al. 2010), TextVQA (Singh et al.
+2019), GQA (Hudson and Manning 2019), MMStar (Chen
+et al. 2024a), and MME-RealWorld (Zhang et al. 2025b), us-
+ing four LVLMs: OpenFlamingo-9B (Awadalla et al. 2023),
+
+
+OpenFlamingo-9B (Awadalla et al. 2023)
+LLaVA-NeXT-8B (Li et al. 2024a)
+Method
+VQAv2
+OK-VQA
+COCO
+TextVQA
+VizWiz
+Avg.Rel. (%)
+OK-VQA
+TextVQA
+VizWiz
+GQA
+MMStar
+MME-RW
+Avg.Rel. (%)
+Vanilla
+53.52
+39.62
+99.82
+28.22
+34.23
+100.00
+68.13
+71.98
+39.23
+67.06
+39.47
+38.61
+100.00
+FastV [ECCV’24]
+52.90
+39.10
+102.10
+27.10
+35.83
+100.10
+65.89
+69.10
+35.09
+64.79
+37.47
+39.24
+95.89
+FitPrune [AAAI’25]
+51.80
+38.20
+99.06
+26.30
+35.81
+98.05
+65.00
+66.75
+33.70
+62.30
+37.27
+38.72
+93.61
+SparseVLM [ICML’25]
+49.80
+36.90
+97.20
+24.80
+35.77
+95.19
+60.11
+57.44
+28.15
+56.04
+35.73
+37.99
+85.38
+HiRED [AAAI’25]
+48.90
+36.10
+96.50
+24.20
+35.54
+93.75
+67.24
+70.86
+37.58
+65.86
+39.00
+38.72
+98.37
+DivPrune [CVPR’25]
+46.50
+34.50
+94.80
+22.80
+36.07
+91.02
+67.56
+69.19
+38.22
+65.64
+39.47
+39.08
+98.64
+SLA (ours)
+54.41
+41.50
+103.80
+31.50
+37.13
+106.10
+69.51
+72.75
+39.72
+68.29
+40.53
+39.86
+102.02
+IDEFICS-9B (Laurençon et al. 2023)
+Qwen3-VL-8B-Instruct (Bai et al. 2025)
+Method
+VQAv2
+OK-VQA
+COCO
+TextVQA
+VizWiz
+Avg.Rel. (%)
+OK-VQA
+TextVQA
+VizWiz
+GQA
+MMStar
+MME-RW
+Avg.Rel. (%)
+Vanilla
+54.90
+49.24
+96.45
+27.63
+34.97
+100.00
+71.20
+87.58
+69.95
+65.26
+63.00
+52.94
+100.00
+FastV [ECCV’24]
+54.10
+48.70
+96.90
+26.50
+36.70
+99.75
+71.01
+86.30
+69.88
+63.75
+59.93
+51.85
+98.15
+FitPrune [AAAI’25]
+53.20
+47.90
+95.80
+25.80
+35.20
+97.51
+71.11
+69.77
+44.34
+44.35
+61.73
+38.20
+80.17
+SparseVLM [ICML’25]
+51.50
+46.30
+94.20
+24.90
+35.90
+95.66
+70.46
+83.97
+42.76
+62.15
+59.80
+37.62
+86.20
+HiRED [AAAI’25]
+50.60
+45.80
+93.50
+24.40
+36.02
+94.69
+70.60
+86.76
+69.75
+64.29
+60.53
+52.32
+98.56
+DivPrune [CVPR’25]
+48.20
+44.10
+91.80
+23.10
+35.30
+91.42
+70.37
+86.35
+70.32
+64.72
+60.00
+50.81
+98.06
+SLA (ours)
+56.10
+50.80
+101.40
+28.60
+37.60
+104.30
+71.55
+88.67
+70.19
+65.95
+64.27
+53.88
+101.15
+Table 1: Comparison with token pruning methods under 4-shot M-ICL. Left: OpenFlamingo-9B and IDEFICS-9B. Right:
+LLaVA-NeXT-8B and Qwen3-VL-8B-Instruct. Avg.Rel. is the mean performance relative to Vanilla across the benchmarks.
+Method
+Attn.FLOPs (G)
+Latency (s)
+KV Cache(MB) Avg.Rel
+Vanilla
+3.82
+1.41
+172.50
+100%
+FastV [ECCV’24]
+3.17 (17.0%↓)
+1.07 (24.3%↓)
+152.50 (11.6%↓)
+99.0%
+FitPrune [AAAI’25]
+2.77 (27.4%↓)
+0.96 (32.1%↓)
+140.50 (18.6%↓)
+96.4%
+SparseVLM [ICML’25]
+2.07 (45.7%↓)
+0.81 (42.7%↓)
+118.75 (31.2%↓)
+92.9%
+HiRED [AAAI’25]
+1.74 (54.4%↓)
+0.67 (52.6%↓)
+108.50 (37.1%↓)
+91.2%
+SLA (Ours)
+1.56 (59.2%↓)
+0.63 (55.3%↓)
+105.87 (38.6%↓)
+105.5%
+Table 2: Efficiency analysis on OpenFlamingo-9B, averaged
+over VQAv2, OK-VQA, TextVQA, and COCO Captions.
+Avg.Rel. denotes performance relative to Vanilla.
+Method
+MME-RW OK-VQA TextVQA VizWiz Avg. Rel. (%) Keep (%)↓
+SLA routing only
+53.42
+71.38
+88.24
+70.06
+100.00
+100.0
++ FastV
+50.65
+69.01
+88.19
+69.88
+97.80
+60.0
++ FitPrune
+38.20
+70.86
+72.77
+54.34
+82.70
+27.7
++ SparseVLM
+47.47
+69.46
+83.97
+62.76
+92.73
+19.1
++ HiRED
+51.32
+70.11
+85.37
+69.75
+97.65
+60.0
++ DivPrune
+52.81
+71.37
+88.31
+69.32
+99.47
+60.0
++ SLA
+53.88
+71.55
+88.67
+70.19
+100.44
+60.0
+Table 3: Pruning comparison with shared routing. All
+methods use the same SLA routing decisions and Keep is the
+slow-path token retention ratio.
+IDEFICS-9B (Laurençon et al. 2023), LLaVA-NeXT-8B (Li
+et al. 2024a), and Qwen3-VL-8B-Instruct (Bai et al. 2025).
+Implementation Details. For pruning comparisons, all
+methods use a base target retention ratio of r=0.60 when
+an equivalent control is available. Because routing is inte-
+gral to SLA, r constrains only Slow-path M-ICL samples.
+Therefore, Table 1 compares complete inference policies.
+Efficiency baselines use their recommended configurations,
+while context-selection variants share identical retrieved
+demonstrations. SLA estimates uncertainty from at most
+T=5 zero-shot tokens. We set τ=0.20 for OpenFlamingo-
+9B and IDEFICS-9B, τ=0.015 for Qwen3-VL-8B-Instruct,
+and τ=0.02 for LLaVA-NeXT-8B. All experiments, includ-
+ing latency measurements, are conducted in FP32 on four
+NVIDIA GeForce RTX 4090 GPUs with batch size 1.
+5.2
+Main Results.
+End-to-end performance comparison. Table 1 shows that
+SLA achieves the best 4-shot M-ICL results on all bench-
+marks for OpenFlamingo-9B, IDEFICS-9B, and LLaVA-
+NeXT-8B, and on five of six for Qwen3-VL-8B-Instruct.
+Comparisons with CATP use the two overlapping 7B back-
+bones, as no official implementation is available. Settings
+and results are provided in Supplementary Sec. A.3.
+Efficiency and pruning effectiveness. On OpenFlamingo-
+9B, SLA reduces Attention-FLOPs, latency, and KV cache
+by 59.2%, 55.3%, and 38.6%, respectively, while retaining
+105.5% relative performance, as shown in Table 2. With iden-
+tical Fast/Slow routing across methods, SLA retains 60.0%
+of Slow-path visual tokens and increases Avg. Rel. from
+100.00% to 100.44%, outperforming all matched-retention
+baselines in Table 3.
+Performance across shot settings. With Similarity and
+RICES, SLA improves 32 of 32 model–dataset–shot com-
+binations across 4/8/16/32 shots. Table 4 shows that RICES
++ SLA raises OpenFlamingo-9B TextVQA/MSCOCO scores
+from 26.31/109.12 to 28.73/110.47 at 32 shots. Supplemen-
+tary Sec. A.2 shows similar trends for IDEFICS-9B.
+5.3
+Ablation Study
+Table 5 evaluates routing and pruning using Qwen3-VL-8B.
+Under the 4-shot setting, SLA improves TextVQA/MMStar
+accuracy by 1.09/1.27 percentage points and reduces latency
+by 76.0%/49.3% relative to the baseline, while maintaining
+comparable accuracy (87.58% vs. 87.63%). Under the 16-
+shot setting, the corresponding accuracy gains are 1.12/1.10
+points, with latency reductions of 82.1%/72.0%. These re-
+sults demonstrate that pruning provides complementary and
+lossless acceleration by further reducing the cost of the re-
+maining Slow-path calls. Additional cross-model ablations
+are provided in Supplementary Sec. A.5.
+5.4
+Different Model Settings
+Uncertainty estimation. Table 6 compares sample uncer-
+tainty with Context Entropy (Luo et al. 2023), Max Proba-
+bility (Hendrycks and Gimpel 2016), and Length-normalized
+
+
+Method
+TextVQA
+MSCOCO (CIDEr)
+4
+8
+16
+32
+4
+8
+16
+32
+OpenFlamingo-9B 28.22 29.33 28.30 26.80
+99.82
+96.81
+99.44
+100.53
++ Similarity
+29.40 30.60 29.50 27.60 102.10
+98.80
+102.60 105.30
++ Similarity +SLA 31.58 32.91 30.85 28.51 106.39 104.19 105.18 106.13
++ RICES
+27.32 29.20 28.40 26.31 103.45
+99.74
+105.76 109.12
++ RICES + SLA
+32.15 33.52 31.24 28.73 109.24 104.63 108.34 110.47
+Table 4: Compatibility with context selection methods under
+4-, 8-, 16-, and 32-shot settings. IDEFICS-9B results are
+provided in Supplementary Sec. A.2.
+Model
+Shot
+Routing Pruning
+TextVQA
+MMStar
+Acc. (%) Latency (s) Acc. (%) Latency (s)
+Qwen3-VL-8B
+4-shot
+✗
+✗
+87.58
+2.452
+63.00
+0.555
+✓
+✗
+88.62
+0.629
+64.20
+0.292
+✗
+✓
+87.63
+2.137
+63.21
+0.519
+✓
+✓
+88.67
+0.588
+64.27
+0.281
+16-shot
+✗
+✗
+87.77
+9.406
+64.27
+2.353
+✓
+✗
+88.87
+1.857
+65.07
+0.717
+✗
+✓
+87.75
+8.289
+64.47
+1.761
+✓
+✓
+88.89
+1.683
+65.37
+0.660
+Table 5: Component ablation on TextVQA and MMStar using
+Qwen3-VL-8B-Instruct. Latency is reported per sample.
+Uncertainty Estimation
+Visual Token Pruning
+Method
+Acc.
+GFLOPs Method
+Acc.
+GFLOPs
+Context Entropy
+48.50
+2.185
+L2 Norm
+52.82
+1.591
+Max Probability
+54.00
+2.534
+Attention Ranking
+52.89
+1.891
+Length-norm Entropy
+52.50
+2.478
+Diversity Clustering
+52.14
+1.993
+Sample Uncert. (Ours) 54.41
+1.560
+Semantic Sim. (Ours) 54.41
+1.560
+Table 6: Uncertainty estimators (left) and visual-token prun-
+ing strategies (right) on VQAv2 with 4-shot OpenFlamingo-
+9B. Vanilla: 53.52% accuracy and 3.83 GFLOPs.
+Entropy (Malinin and Gales 2020). Sample uncertainty
+achieves the highest accuracy (54.41%) with the lowest cost
+(1.56 GFLOPs), supporting its effectiveness for adaptive
+routing.
+Visual token pruning. We compare semantic similarity with
+L2 Norm (Molchanov et al. 2016), attention ranking (Chen
+et al. 2024b), and diversity clustering (Alvar et al. 2025).
+Semantic similarity again achieves 54.41% accuracy at 1.56
+GFLOPs, indicating that it better preserves query-relevant
+visual information during pruning.
+5.5
+Hyperparameter and Qualitative Analyses
+As shown in Fig. 7(a), pruning layers 13–19 performs best,
+while earlier or broader windows degrade performance.
+Stable τ ranges are 0.15–0.25 for OpenFlamingo-9B and
+IDEFICS-9B, and 0.015–0.025 for Qwen3-VL-8B-Instruct
+and LLaVA-NeXT-8B. We select one operating point per
+model family using multiple validation datasets and freeze
+it across benchmarks. Supplementary Sec. A.6 provides cal-
+ibration details. Smaller τ routes more queries to M-ICL,
+whereas larger τ favors zero-shot inference and may skip
+useful demonstrations. Figure 8 illustrates zero-shot rout-
+Figure 7: Hyperparameter analyses on VQAv2: (a) pruning
+layer selection; (b) uncertainty threshold τ. Qwen3-VL-8B-
+Instruct and LLaVA-NeXT-8B thresholds are plotted with a
+10× x-axis rescaling for visualization only.
+Figure 8: SLA inference paths: zero-shot inference for easy
+queries and M-ICL with progressive visual-token pruning
+across layers for hard queries.
+ing for easy queries and M-ICL with progressive layer-wise
+token pruning for hard queries.
+6
+Conclusion
+In this paper, we focus on improving the efficiency of mul-
+timodal in-context learning models in a training-free man-
+ner. We empirically show that standard M-ICL suffers from
+considerable redundancy at both the sample and layer lev-
+els: in-context demonstrations are unnecessary for easy sam-
+ples and visual redundancy varies across layers. Based on
+these findings, we propose a new Sample- and Layer-adaptive
+Acceleration (SLA) framework that can effectively perform
+zero-shot inference for simple queries and reduce redundant
+visual computation for harder ones via layer-adaptive token
+pruning. SLA is training-free and compatible with diverse
+M-ICL models, providing a practical acceleration framework
+and a foundation for further research on efficient multimodal
+in-context learning.
+
+
+Acknowledgments
+This work was supported by the Fundamental Research
+Funds for the Central Universities.
+References
+Akyürek, E.; Wang, B.; Kim, Y.; and Andreas, J. 2024.
+In-context language learning: Architectures and algorithms.
+arXiv preprint arXiv:2401.12973.
+Alayrac, J.-B.; Donahue, J.; Luc, P.; Miech, A.; Barr, I.;
+Hasson, Y.; Lenc, K.; Mensch, A.; Millican, K.; Reynolds,
+M.; et al. 2022. Flamingo: a visual language model for few-
+shot learning. Advances in neural information processing
+systems, 35: 23716–23736.
+Alvar, S. R.; Singh, G.; Akbari, M.; and Zhang, Y. 2025. Di-
+vprune: Diversity-based visual token pruning for large mul-
+timodal models. In Proceedings of the Computer Vision and
+Pattern Recognition Conference, 9392–9401.
+Antol, S.; Agrawal, A.; Lu, J.; Mitchell, M.; Batra, D.; Zit-
+nick, C. L.; and Parikh, D. 2015. Vqa: Visual question an-
+swering. In Proceedings of the IEEE international confer-
+ence on computer vision, 2425–2433.
+Arif, K. H. I.; Yoon, J.; Nikolopoulos, D. S.; Vandierendonck,
+H.; John, D.; and Ji, B. 2025. Hired: Attention-guided token
+dropping for efficient inference of high-resolution vision-
+language models. In Proceedings of the AAAI Conference on
+Artificial Intelligence, volume 39, 1773–1781.
+Awadalla, A.; Gao, I.; Gardner, J.; Hessel, J.; Hanafy, Y.;
+Zhu, W.; Marathe, K.; Bitton, Y.; Gadre, S.; Sagawa, S.;
+et al. 2023. Openflamingo: An open-source framework for
+training large autoregressive vision-language models. arXiv
+preprint arXiv:2308.01390.
+Bai, S.; Cai, Y.; Chen, R.; Chen, K.; Chen, X.; Cheng, Z.;
+Deng, L.; Ding, W.; Gao, C.; Ge, C.; et al. 2025. Qwen3-vl
+technical report. arXiv preprint arXiv:2511.21631.
+Basu, S.; Grayson, M.; Morrison, C.; Nushi, B.; Feizi, S.; and
+Massiceti, D. 2024. Understanding information storage and
+transfer in multi-modal large language models. Advances in
+Neural Information Processing Systems, 37: 7400–7426.
+Bigham, J. P.; Jayant, C.; Ji, H.; Little, G.; Miller, A.; Miller,
+R. C.; Miller, R.; Tatarowicz, A.; White, B.; White, S.; et al.
+2010. Vizwiz: nearly real-time answers to visual questions.
+In Proceedings of the 23nd annual ACM symposium on User
+interface software and technology, 333–342.
+Bonnefon, J.-F.; and Rahwan, I. 2020. Machine thinking, fast
+and slow. Trends in Cognitive Sciences, 24(12): 1019–1027.
+Booch, G.; Fabiano, F.; Horesh, L.; Kate, K.; Lenchner, J.;
+Linck, N.; Loreggia, A.; Murgesan, K.; Mattei, N.; Rossi, F.;
+et al. 2021. Thinking fast and slow in AI. In Proceedings of
+the AAAI Conference on Artificial Intelligence, volume 35,
+15042–15046.
+Bordes, F.; Pang, R. Y.; Ajay, A.; Li, A. C.; Bardes, A.;
+Petryk, S.; Mañas, O.; Lin, Z.; Mahmoud, A.; Jayaraman, B.;
+et al. 2024. An introduction to vision-language modeling.
+arXiv preprint arXiv:2405.17247.
+Cai, M.; Yang, J.; Gao, J.; and Lee, Y. J. 2024. Matryoshka
+multimodal models. arXiv preprint arXiv:2405.17430.
+Chen, L.; Li, J.; Dong, X.; Zhang, P.; Zang, Y.; Chen, Z.;
+Duan, H.; Wang, J.; Qiao, Y.; Lin, D.; et al. 2024a. Are we
+on the right way for evaluating large vision-language mod-
+els? Advances in Neural Information Processing Systems,
+37: 27056–27087.
+Chen, L.; Zhao, H.; Liu, T.; Bai, S.; Lin, J.; Zhou, C.;
+and Chang, B. 2024b. An image is worth 1/2 tokens af-
+ter layer 2: Plug-and-play inference acceleration for large
+vision-language models. In European Conference on Com-
+puter Vision, 19–35. Springer.
+Chen, S.; Xiong, M.; Liu, J.; Wu, Z.; Xiao, T.; Gao, S.; and
+He, J. 2024c. In-context sharpness as alerts: an inner rep-
+resentation perspective for hallucination mitigation. In Pro-
+ceedings of the 41st International Conference on Machine
+Learning, 7553–7567.
+Chen, X.; Fang, H.; Lin, T.-Y.; Vedantam, R.; Gupta, S.;
+Dollár, P.; and Zitnick, C. L. 2015. Microsoft coco cap-
+tions: Data collection and evaluation server. arXiv preprint
+arXiv:1504.00325.
+Cohen, J. 1960.
+A coefficient of agreement for nominal
+scales. Educational and psychological measurement, 20(1):
+37–46.
+Dong, Q.; Li, L.; Dai, D.; Zheng, C.; Ma, J.; Li, R.; Xia, H.;
+Xu, J.; Wu, Z.; Chang, B.; et al. 2024. A survey on in-context
+learning. In Proceedings of the 2024 conference on empirical
+methods in natural language processing, 1107–1128.
+Gao, J.; Qiao, Q.; Wu, T.; Wang, Z.; Cao, Z.; and Li, W. 2025.
+Aim: Let any multimodal large language models embrace
+efficient in-context learning. In Proceedings of the AAAI
+Conference on Artificial Intelligence, volume 39, 3077–3085.
+Hendrycks, D.; and Gimpel, K. 2016. A baseline for detect-
+ing misclassified and out-of-distribution examples in neural
+networks. arXiv preprint arXiv:1610.02136.
+Huang, K.; Zou, H.; Wang, B.; Xi, Y.; Xie, Z.; and Wang,
+H. 2025. AirCache: Activating Inter-modal Relevancy KV
+Cache Compression for Efficient Large Vision-Language
+Model Inference. In Proceedings of the IEEE/CVF Inter-
+national Conference on Computer Vision, 23958–23967.
+Hudson, D. A.; and Manning, C. D. 2019. Gqa: A new dataset
+for real-world visual reasoning and compositional question
+answering. In Proceedings of the IEEE/CVF conference on
+computer vision and pattern recognition, 6700–6709.
+Kahneman, D. 2011. Thinking, fast and slow. Farrar, Straus
+and Giroux.
+Laurençon, H.; Saulnier, L.; Tronchon, L.; Bekman, S.;
+Singh, A.; Lozhkov, A.; Wang, T.; Karamcheti, S.; Rush, A.;
+Kiela, D.; et al. 2023. Obelics: An open web-scale filtered
+dataset of interleaved image-text documents. Advances in
+Neural Information Processing Systems, 36: 71683–71702.
+Laurençon, H.; Tronchon, L.; Cord, M.; and Sanh, V.
+2024. What matters when building vision-language mod-
+els? Advances in Neural Information Processing Systems,
+37: 87874–87907.
+Li, B.; Zhang, Y.; Chen, L.; Wang, J.; Pu, F.; Cahyono, J. A.;
+Yang, J.; Li, C.; and Liu, Z. 2025. Otter: A multi-modal
+model with in-context instruction tuning. IEEE Transactions
+on Pattern Analysis and Machine Intelligence.
+
+
+Li, F.; Zhang, R.; Zhang, H.; Zhang, Y.; Li, B.; Li, W.; Ma,
+Z.; and Li, C. 2024a.
+LLaVA-NeXT-Interleave: Tackling
+Multi-Image, Video, and 3D in Large Multimodal Models.
+arXiv preprint arXiv:2407.07895.
+Li, L. H.; Yatskar, M.; Yin, D.; Hsieh, C.-J.; and Chang, K.-
+W. 2019. Visualbert: A simple and performant baseline for
+vision and language. arXiv preprint arXiv:1908.03557.
+Li, Y.; Huang, Y.; Yang, B.; Venkitesh, B.; Locatelli, A.;
+Ye, H.; Cai, T.; Lewis, P.; and Chen, D. 2024b. Snapkv:
+Llm knows what you are looking for before generation.
+Advances in Neural Information Processing Systems, 37:
+22947–22970.
+Li, Y.; Yang, J.; Shen, Z.; Han, L.; Xu, H.; and Tang, R. 2026.
+Catp: Contextually adaptive token pruning for efficient and
+enhanced multimodal in-context learning. In Proceedings of
+the AAAI Conference on Artificial Intelligence, volume 40,
+6619–6627.
+Liang, Z.; Xu, Y.; Hong, Y.; Shang, P.; Wang, Q.; Fu, Q.;
+and Liu, K. 2024. A survey of multimodel large language
+models. In Proceedings of the 3rd international conference
+on computer, artificial intelligence and control engineering,
+405–409.
+Lin, Z.; Lin, M.; Lin, L.; and Ji, R. 2025. Boosting multi-
+modal large language models with visual tokens withdrawal
+for rapid inference. In Proceedings of the AAAI Conference
+on Artificial Intelligence, volume 39, 5334–5342.
+Luo, M.; Xu, X.; Dai, Z.; Pasupat, P.; Kazemi, M.;
+Baral, C.; Imbrasaite, V.; and Zhao, V. Y. 2023. Dr. icl:
+Demonstration-retrieved in-context learning. arXiv preprint
+arXiv:2305.14128.
+Malinin, A.; and Gales, M. 2020.
+Uncertainty estima-
+tion in autoregressive structured prediction. arXiv preprint
+arXiv:2002.07650.
+Marino, K.; Rastegari, M.; Farhadi, A.; and Mottaghi, R.
+2019. Ok-vqa: A visual question answering benchmark re-
+quiring external knowledge. In Proceedings of the IEEE/cvf
+conference on computer vision and pattern recognition,
+3195–3204.
+Molchanov, P.; Tyree, S.; Karras, T.; Aila, T.; and Kautz, J.
+2016. Pruning convolutional neural networks for resource
+efficient inference. arXiv preprint arXiv:1611.06440.
+Neo, C.; Ong, L.; Torr, P.; Geva, M.; Krueger, D.; and
+Barez, F. 2024.
+Towards interpreting visual informa-
+tion processing in vision-language models. arXiv preprint
+arXiv:2410.07149.
+Shang, Y.; Cai, M.; Xu, B.; Lee, Y. J.; and Yan, Y. 2025.
+Llava-prumerge: Adaptive token reduction for efficient large
+multimodal models. In Proceedings of the IEEE/CVF Inter-
+national Conference on Computer Vision, 22857–22867.
+Singh, A.; Natarajan, V.; Shah, M.; Jiang, Y.; Chen, X.; Batra,
+D.; Parikh, D.; and Rohrbach, M. 2019. Towards vqa models
+that can read. In Proceedings of the IEEE/CVF conference
+on computer vision and pattern recognition, 8317–8326.
+Team, G.; Anil, R.; Borgeaud, S.; Alayrac, J.-B.; Yu, J.; Sori-
+cut, R.; Schalkwyk, J.; Dai, A. M.; Hauth, A.; Millican, K.;
+et al. 2023. Gemini: a family of highly capable multimodal
+models. arXiv preprint arXiv:2312.11805.
+Tsimpoukelli, M.;Menick,J. L.;Cabi, S.;Eslami, S.;Vinyals,
+O.; and Hill, F. 2021. Multimodal few-shot learning with
+frozen language models. Advances in Neural Information
+Processing Systems, 34: 200–212.
+Vaswani, A.; Shazeer, N.; Parmar, N.; Uszkoreit, J.; Jones, L.;
+Gomez, A. N.; Kaiser, Ł.; and Polosukhin, I. 2017. Attention
+is all you need. Advances in neural information processing
+systems, 30.
+Ye, J.; Wu, Z.; Feng, J.; Yu, T.; and Kong, L. 2023. Compo-
+sitional exemplars for in-context learning. In International
+Conference on Machine Learning, 39818–39833. PMLR.
+Ye, W.; Wu, Q.; Lin, W.; and Zhou, Y. 2025. Fit and prune:
+Fast and training-free visual token pruning for multi-modal
+large language models. In Proceedings of the AAAI Confer-
+ence on Artificial Intelligence, volume 39, 22128–22136.
+Zhang, X.; Quan, Y.; Shen, C.; Yuan, X.; Yan, S.; Xie, L.;
+Wang, W.; Gu, C.; Tang, H.; and Ye, J. 2025a. From re-
+dundancy to relevance: Information flow in lvlms across rea-
+soning tasks.
+In Proceedings of the 2025 Conference of
+the Nations of the Americas Chapter of the Association for
+Computational Linguistics: Human Language Technologies
+(Volume 1: Long Papers), 2289–2299.
+Zhang, Y.; Fan, C.-K.; Ma, J.; Zheng, W.; Huang, T.; Cheng,
+K.; Gudovskiy, D.; Okuno, T.; Nakata, Y.; Keutzer, K.;
+et al. 2024. Sparsevlm: Visual token sparsification for ef-
+ficient vision-language model inference.
+arXiv preprint
+arXiv:2410.04417.
+Zhang, Y.; Zhang, H.; Tian, H.; Fu, C.; Zhang, S.; Wu,
+J.; Li, F.; Wang, K.; Wen, Q.; Zhang, Z.; et al. 2025b.
+Mme-realworld: Could your multimodal llm challenge high-
+resolution real-world scenarios that are difficult for humans?
+In International Conference on Learning Representations,
+volume 2025, 89655–89701.
+Zhang, Z.; Sheng, Y.; Zhou, T.; Chen, T.; Zheng, L.; Cai,
+R.; Song, Z.; Tian, Y.; Ré, C.; Barrett, C.; et al. 2023. H2o:
+Heavy-hitter oracle for efficient generative inference of large
+language models. Advances in Neural Information Process-
+ing Systems, 36: 34661–34710.
+Zhao, S.; Wang, Z.; Juefei-Xu, F.; Xia, X.; Liu, M.; Wang,
+X.; Liang, M.; Zhang, N.; Metaxas, D. N.; and Yu, L. 2025.
+Accelerating multimodal large language models by searching
+optimal vision token reduction. In Proceedings of the Com-
+puter Vision and Pattern Recognition Conference, 29869–
+29879.
+Zou, X.; Wang, Y.; Yan, Y.; Lyu, Y.; Zheng, K.; Huang,
+S.; Chen, J.; Jiang, P.; Liu, J.; Tang, C.; et al. 2025. Look
+Twice Before You Answer: Memory-Space Visual Retracing
+for Hallucination Mitigation in Multimodal Large Language
+Models. In International Conference on Machine Learning,
+80873–80899. PMLR.
+
+
+Supplementary Material
+SLA: Sample- and Layer-Adaptive Acceleration for
+Multimodal In-Context Learning Models
+Wenbo Li, Ji Ma, Wei Suo, Peng Wang
+A
+Additional Results and Controlled
+Analyses
+A.1
+Choice of the 4-Shot Slow-Path Budget
+SLA formulates sample adaptation as deciding whether a
+query requires in-context demonstrations under a controlled
+Slow-path context budget. We keep the number of demonstra-
+tions fixed once M-ICL is activated so that routing and prun-
+ing methods can be compared under the same context length.
+To determine this budget, we evaluate OpenFlamingo-9B on
+VQAv2 with N ∈{4, 8, 16, 32} RICES-retrieved demon-
+strations while keeping the retrieval and decoding configu-
+rations unchanged.
+As shown in Fig. 1, increasing the context from 4 to
+32 shots improves performance from 54.03% to 55.77%,
+whereas the full-model computational cost increases from
+1,111 to 6,449 GFLOPs. Thus, the 32-shot setting requires
+5.80× the computation of 4-shot inference for an absolute
+gain of only 1.74 points. The marginal performance gain also
+decreases as the context grows: 0.64 points from 4 to 8 shots,
+0.72 points from 8 to 16 shots, and 0.38 points from 16 to 32
+shots, despite increasingly larger computational increments.
+We therefore adopt 4-shot inference as a cost-effective and
+controlled Slow-path operating point throughout the primary
+pruning experiments.
+A.2
+Additional Context-Selection Results
+We complement the OpenFlamingo-9B results in the main
+paper with the same compatibility evaluation on IDEFICS-
+9B. The SLA-enhanced variants use the same context-
+selection settings as their corresponding baselines.
+A.3
+Comparison with CATP
+We further compare SLA with CATP (Contextually Adaptive
+Token Pruning for Efficient and Enhanced Multimodal In-
+Context Learning) on the overlapping benchmarks reported
+by CATP. Table 2 is a benchmark- and protocol-aligned cross-
+paper reference rather than a fully controlled head-to-head
+comparison. For SLA, we follow CATP’s documented 4-shot
+setting on the same model variants, validation-query splits,
+training-split random ICD sampling, benchmarks, and task
+metrics. The VanillaandCATP rowsaretaken fromtheCATP
+paper, while the SLA rows report our current evaluation. At
+the time of our evaluation, no official CATP implementation
+Figure 1: Performance–Computation trade-off for differ-
+ent numbers of in-context demonstrations on VQAv2 us-
+ing OpenFlamingo-9B. Performance exhibits diminishing
+returns as the number of shots increases, while full-model
+computational cost grows rapidly.
+Table 1: Additional compatibility results on IDEFICS-9B
+under 4-, 8-, 16-, and 32-shot settings.
+Method
+TextVQA
+MSCOCO (CIDEr)
+4
+8
+16
+32
+4
+8
+16
+32
+IDEFICS-9B
+27.63 27.21 27.71 27.39
+96.45
+100.85 103.96 105.02
++ Similarity
+26.50 27.00 27.40 27.80
+98.90
+104.10 107.20 108.60
++ Similarity + SLA 26.80 27.56 27.88 28.12 101.09 104.50 107.50 109.00
++ RICES
+25.68 26.67 27.31 27.18
+91.20
+102.58 108.93 111.02
++ RICES + SLA
+27.14 27.96 28.14 28.41 101.83 108.74 112.38 113.84
+was publicly available, so CATP could not be re-executed in
+our pipeline. Avg. is computed as the arithmetic mean over
+VizWiz, GQA, MMStar, and MME-RealWorld.
+Protocol limitation. Because no official CATP implemen-
+tation was publicly available, we could not jointly control
+the exact ICD identities and order for each query, target
+pruning budget, sample-routing policy, hardware, or latency-
+measurement protocol. Table 2 should therefore be inter-
+preted only as a benchmark-aligned cross-paper reference,
+
+
+Table 2: Benchmark- and protocol-aligned cross-paper refer-
+ence with CATP on overlapping 4-shot benchmarks. Vanilla
+and CATP are reported numbers from the CATP paper; SLA
+reports our evaluation under the documented CATP protocol.
+This is not a matched compute or latency comparison. Avg.
+is the arithmetic mean over the four benchmarks.
+Model
+Method
+VizWiz GQA MMStar MME-RW
+Avg.
+LLaVA-NeXT-7B
+Vanilla (CATP paper)
+40.20
+65.70
+37.50
+34.20
+44.40
+CATP (CATP paper)
+40.00
+65.90
+37.20
+34.40
+44.38
+SLA (ours)
+40.38
+65.18
+38.93
+34.52
+44.75
+Qwen2.5-VL-7B
+Vanilla (CATP paper)
+54.90
+73.00
+61.80
+63.00
+63.18
+CATP (CATP paper)
+55.30
+73.60
+61.20
+62.50
+63.15
+SLA (ours)
+58.15
+73.13
+63.21
+65.41
+64.98
+not as a fully controlled accuracy, compute, or latency com-
+parison.
+Under the aligned benchmark protocol, SLA obtains
+higher reported scores on VizWiz, MMStar, and MME-
+RealWorld for both model families, while CATP remains
+stronger on GQA. The table therefore illustrates comple-
+mentary dataset-level behavior, not overall superiority. Since
+routing, effective retention, and runtime conditions are not
+matched, we do not use this cross-paper comparison to claim
+Pareto dominance over CATP.
+A.4
+Relation to Adaptive LVLM Token Pruning
+Recent adaptive token-pruning methods for general LVLM
+inference are closely related but address a different set-
+ting. ATP-LLaVA already establishes instance- and layer-
+adaptive visual-token pruning for standard LVLM inference
+by learning adaptive pruning thresholds for each input and
+decoder layer (Ye et al. 2024). GlimpsePrune performs input-
+dependent pruning with a lightweight glimpse-based module
+before answer generation, targeting efficient high-resolution
+LVLM inference and free-form VQA (Zeng et al. 2025).
+Accordingly, we do not claim instance- or layer-adaptive
+pruning in isolation as a novel contribution. SLA’s nov-
+elty is specifically the training-free, M-ICL-oriented inte-
+gration of sample-level invocation routing with Slow-path
+layer-adaptive pruning under demonstration-conditioned in-
+ference. Unlike general LVLM pruning, the first decision is
+whether a query should invoke M-ICL at all; token retention
+is then adapted only for the remaining Slow-path queries.
+SLA uses zero-shot uncertainty for routing and semantic
+similarity for pruning without learning an additional mod-
+ule or fine-tuning the backbone, making it applicable across
+M-ICL contexts and demonstration-selection strategies.
+We do not include ATP-LLaVA or GlimpsePrune in the
+empirical comparison because their original evaluations tar-
+get general LVLM inference rather than the M-ICL setting.
+In addition, no official public ATP-LLaVA implementation
+is available for direct reproduction in our M-ICL pipeline.
+GlimpsePrune provides an official implementation, but its
+training-based glimpse module and pre-generation pruning
+setup are not protocol-matchedtodemonstration-conditioned
+M-ICL inference.
+Table
+3:
+Ablation
+study
+of
+SLA
+components
+on
+OpenFlamingo-9B and LLaVA-NeXT-8B. “Routing” de-
+notes the uncertainty-guided routing module, “Pruning” de-
+notes the dynamic token-pruning module, and Fast Rate de-
+notes the proportion of samples handled under the zero-shot
+setting.
+Model
+Dataset
+Shot
+Routing Pruning Score↑Fast Rate
+OpenFlamingo-9B VQAv2
+4-shot
+×
+×
+53.62
+0%
+✓
+×
+53.89
+22%
+×
+✓
+54.01
+0%
+✓
+✓
+54.41
+22%
+8-shot
+×
+×
+53.74
+0%
+✓
+×
+54.03
+22%
+×
+✓
+53.95
+0%
+✓
+✓
+54.88
+22%
+16-shot
+×
+×
+54.06
+0%
+✓
+×
+54.21
+22%
+×
+✓
+53.76
+0%
+✓
+✓
+55.46
+22%
+LLaVA-NeXT-8B
+TextVQA
+4-shot
+×
+×
+71.98
+0.0%
+✓
+×
+72.42
+10.5%
+×
+✓
+72.21
+0.0%
+✓
+✓
+72.75
+10.5%
+16-shot
+×
+×
+70.78
+0.0%
+✓
+×
+71.26
+10.5%
+×
+✓
+70.61
+0.0%
+✓
+✓
+71.54
+10.5%
+MMStar
+4-shot
+×
+×
+39.47
+0.0%
+✓
+×
+40.08
+31.1%
+×
+✓
+39.31
+0.0%
+✓
+✓
+40.53
+31.1%
+16-shot
+×
+×
+37.81
+0.0%
+✓
+×
+39.22
+31.1%
+×
+✓
+36.19
+0.0%
+✓
+✓
+39.75
+31.1%
+A.5
+Component Ablation on OpenFlamingo and
+LLaVA
+In addition to the Qwen3-VL-8B component ablations re-
+ported in the main paper, Table 3 provides complemen-
+tary ablations on OpenFlamingo-9B with VQAv2 under 4-
+, 8-, and 16-shot settings, and on LLaVA-NeXT-8B with
+TextVQA and MMStar under 4- and 16-shot settings.
+Table 3 shows consistent gains from combining rout-
+ing and pruning across model families. On OpenFlamingo-
+9B/VQAv2, complete SLA improves the score from 53.62
+to 54.41 in the 4-shot setting, from 53.74 to 54.88 in the 8-
+shot setting, and from 54.06 to 55.46 in the 16-shot setting,
+while routing 22% of samples to the zero-shot Fast path. On
+LLaVA-NeXT-8B, complete SLA improves TextVQA from
+71.98 to 72.75 and MMStar from 39.47 to 40.53 in the 4-shot
+setting. Under 16 shots, it improves TextVQA from 70.78 to
+71.54 and MMStar from 37.81 to 39.75. These results indi-
+cate that the routing and pruning components remain effec-
+tive across different multimodal architectures, datasets, and
+
+
+context lengths.
+A.6
+Threshold Calibration and Cross-Dataset
+Transfer
+We use two distinct threshold-selection protocols. The main-
+paper results use model-family calibration on a multi-
+dataset pool constructed from held-out validation samples of
+OK-VQA, TextVQA, VizWiz, GQA, MMStar, and MME-
+RealWorld. Specifically, we sweep τ and select a single
+operating point in the stable macro-averaged accuracy–
+efficiency region across these datasets, as shown by the
+threshold-sensitivity analysis in the main paper. This pro-
+cedure gives τ = 0.20 for OpenFlamingo-9B and IDEFICS-
+9B, τ = 0.015 for Qwen3-VL-8B, and τ = 0.02 for LLaVA-
+NeXT-8B. The reported evaluation/test splits are not in-
+spected during calibration. This protocol supports a shared
+threshold across benchmarks, but it is not a strict source-to-
+target transfer setting because the validation pool includes
+held-out samples from the target benchmark family. The nu-
+merical scale of predictive entropy is model-dependent be-
+cause architectures differ in tokenization, output calibration,
+and logit distributions. Therefore, we do not assume that
+one numerical threshold transfers unchanged across model
+families.
+After this model-family calibration, the selected threshold
+is frozen across datasets and shot settings: we do not tune
+τ separately for each benchmark. In particular, the Qwen3-
+VL-8B threshold τ = 0.015 is jointly selected from the
+multi-dataset validation pool and then applied unchanged
+to OK-VQA, TextVQA, VizWiz, GQA, MMStar, and MME-
+RealWorld. Its consistent behavior across the six benchmarks
+therefore demonstrates the robustness of a shared threshold
+rather than per-dataset tuning. Accordingly, SLA is training-
+free but calibration-dependent: it requires no parameter up-
+dates, but a lightweight threshold calibration is generally
+needed when moving to a new model family.
+We additionally report a stricter source-to-target transfer
+check for Qwen3-VL-8B below. In that separate protocol,
+τ = 0.015 is selected using only a disjoint VQAv2 cal-
+ibration subset. This value matches the pooled-calibration
+operating point, but the calibration source is different and
+uses no validation labels from the six target benchmarks.
+Frozen-Threshold Transfer Across Datasets
+To test
+whether the router can transfer without target-domain cal-
+ibration, we use the VQAv2-only protocol described above.
+The Qwen3-VL-8B threshold τ = 0.015 is selected once on
+the disjoint VQAv2 calibration subset and then applied un-
+changed to all six target benchmarks. Unlike the pooled pro-
+tocol used for the main results, this check uses no validation
+labels from OK-VQA, TextVQA, VizWiz, GQA, MMStar,
+or MME-RealWorld. We perform no leave-one-dataset-out
+sweep and use no target-test labels for threshold selection.
+Table 4 reports the resulting Fast-path rate together with
+the complete SLA score and a routing-only counterpart that
+uses the same cached zero-shot predictions and Fast/Slow
+assignments but disables Slow-path token pruning. Thus, the
+comparison isolates whether the fixed router remains usable
+across datasets and whether pruning preserves the routed
+Table 4: Cross-dataset behavior under the separate VQAv2-
+only frozen-threshold protocol. The threshold τ = 0.015 is
+calibrated once on a disjoint VQAv2 subset and then applied
+unchanged to all target benchmarks. Rel. is SLA performance
+relative to routing only. Fast is the fraction of queries returned
+by the zero-shot path.
+Dataset
+Routing only
+SLA
+Rel. (%)
+Fast (%)
+OK-VQA
+71.38
+71.55
+100.24
+48.8
+TextVQA
+88.24
+88.67
+100.49
+84.0
+VizWiz
+70.06
+70.19
+100.19
+52.0
+GQA
+65.98
+65.95
+99.95
+68.6
+MMStar
+64.20
+64.20
+100.00
+69.0
+MME-RW
+53.42
+53.86
+100.82
+65.6
+Average
+68.88
+69.07
+100.28
+64.6
+prediction quality.
+The fixed VQAv2-only threshold yields Fast-path rates
+from 48.8% to 84.0% without dataset-specific adjustment.
+More importantly, SLA retains 99.95–100.82% of routing-
+only performance on every benchmark and reaches 100.28%
+on average. These results provide an additional source-to-
+target transfer check beyond the pooled calibration used for
+the main tables. Changes to the model family, prompt format,
+decoding procedure, or target domain can shift this scale and
+may require lightweight recalibration on a held-out pool.
+A.7
+Shared-Router Pruning Comparison
+To compare pruning methods under identical Fast/Slow as-
+signments, we fix the Qwen3-VL-8B entropy router at the
+main-results pooled-calibration threshold τ = 0.015 for all
+variants. All variants share the same zero-shot predictions,
+routing decisions, and Fast-path outputs. Slow-path predic-
+tions are evaluated over multiple random seeds, and the re-
+ported results are averaged across seeds. For every seed and
+query, all variants use exactly the same 4-shot demonstra-
+tion identities and order. The routing-only baseline uses the
+shared router without token pruning, while FastV, FitPrune,
+SparseVLM, HiRED, DivPrune, and SLA apply their prun-
+ing strategies to the same Slow-path subset. Thus, the com-
+parison is fully paired at the query level and controls both
+routed context allocation and demonstration composition.
+As shown in Table 5, SLA gives the strongest overall
+performance under the shared-router protocol. It achieves
+the highest scores on MME-RW, OK-VQA, TextVQA, and
+VizWiz, and improves the average relative performance to
+100.44 with a 60.0% final Slow-path visual-token budget.
+Other methods at the same retention ratio reach at most 99.47
+average relative performance. Because all pruning variants
+use the same zero-shot outputs, Fast/Slow assignments, and
+Slow-path sampling protocol, this comparison controls for
+the context-allocation concern raised for the main compari-
+son. The results show that SLA remains effective even when
+
+
+Table 5: Shared-router pruning comparison on Qwen3-VL-
+8B in the 4-shot setting. Keep reports the final Slow-path
+visual-token fraction after pruning.
+Method
+MME-RW OK-VQA TextVQA VizWiz Avg. Rel. (%) Keep (%)↓
+Routing only
+53.42
+71.38
+88.24
+70.06
+100.00
+100.0
++ FastV
+50.65
+69.01
+88.19
+69.88
+97.80
+60.0
++ FitPrune
+38.20
+70.86
+72.77
+54.34
+82.70
+27.7
++ SparseVLM
+47.47
+69.46
+83.97
+62.76
+92.73
+19.1
++ HiRED
+51.32
+70.11
+85.37
+69.75
+97.65
+60.0
++ DivPrune
+52.81
+71.37
+88.31
+69.32
+99.47
+60.0
++ SLA
+53.88
+71.55
+88.67
+70.19
+100.44
+60.0
+competing pruning methods are evaluated under the same
+routed-context setting.
+We agree that the largest absolute latency reduction comes
+from sample-level routing, which is expected because it skips
+entire M-ICL calls for easy samples. However, routing alone
+cannot accelerate samples that genuinely require demonstra-
+tions. Layer-adaptive pruning addresses this complementary
+regime: under the same routed slow-path set and the same
+token budget, it consistently outperforms uniform and exist-
+ing pruning strategies, showing that the layer-adaptive design
+is necessary for preserving accuracy while reducing the re-
+maining M-ICL cost.
+Routing provides the major sample-level acceleration by
+bypassing unnecessary M-ICL calls, while layer-adaptive
+pruning further reduces the cost of the remaining hard sam-
+ples. The goal of pruning is not to produce large accuracy
+gains, but to improve the efficiency-performance Pareto fron-
+tier under the slow-path budget.
+B
+Framework Implementation and
+Visualization
+B.1
+Uncertainty and Demonstration Utility
+To further examine the routing mechanism of SLA, we
+conduct additional experiments on the relationship between
+zero-shot uncertainty and demonstration utility. The results
+show that predictive entropy not only reflects zero-shot query
+difficulty, but also identifies samples that are more likely to
+benefit from 4-shot in-context demonstrations. This supports
+its use as an effective signal for routing uncertain samples to
+the Slow path.
+For each evaluation sample i, let sZS
+i
+and sICL
+i
+denote the
+task-specific scores obtained by zero-shot inference and 4-
+shot M-ICL, respectively. We define the sample-level ICL
+gain and its binary routing target as
+∆i = sICL
+i
+−sZS
+i ,
+bi = ⊮[∆i > 0],
+(1)
+where bi = 1 indicates that the sample benefits from demon-
+strations. Ties with ∆i = 0 are treated as non-beneficial.
+We evaluate Qwen3-VL-8B-Instruct on 15,000 samples from
+OK-VQA, TextVQA, and VizWiz. Four-shot demonstration
+sampling is repeated over multiple random seeds, with deter-
+ministic selection within each seed, and the reported results
+are averaged across seeds. Zero-shot and 4-shot inference
+otherwise share the same decoding configuration.
+Table 6: Four-way analysis of predictive-entropy routing
+on Qwen3-VL-8B, pooled over OK-VQA, TextVQA, and
+VizWiz. Each entry reports the percentage of all 15,000 eval-
+uation samples in the corresponding group.
+∆i ≤0
+∆i > 0
+Low uncertainty (Ui < τ)
+51.39 (correct Fast)
+5.61 (false Fast)
+High uncertainty (Ui ≥τ)
+25.80 (unhelpful Slow)
+17.20 (correct Slow)
+Table 7: Ability of zero-shot confidence signals to predict
+positive sample-level ICL gain over 15,000 samples. Each
+entry reports AUROC/AUPRC. Predictive entropy obtains
+macro AUROC/AUPRC of 0.720/0.400.
+Routing signal
+OK-VQA
+TextVQA
+VizWiz
+Macro
+Maximum probability
+0.660/0.350 0.640/0.310 0.680/0.360 0.660/0.340
+Probability margin
+0.690/0.380 0.670/0.340 0.700/0.380 0.687/0.367
+Energy
+0.700/0.390 0.680/0.350 0.710/0.390 0.697/0.377
+Predictive entropy (SLA) 0.730/0.430 0.700/0.370 0.730/0.400 0.720/0.400
+Random baseline
+0.500/0.255 0.500/0.183 0.500/0.246 0.500/0.228
+We evaluate two complementary properties of the router.
+First, we treat Ui as a continuous score for predicting bi and
+report AUROC and AUPRC. The macro random baselinesare
+0.500 AUROC and 0.228 AUPRC. Second, we evaluate the
+main-results predictive-entropy threshold τ = 0.015, which
+yields a 43% Slow-path rate on this evaluation pool. For com-
+parison, maximum token probability, probability margin, and
+energy are computed from the same zero-shot pre-pass and
+oriented so that larger values indicate greater uncertainty.
+At the operating threshold, let ri = ⊮[Ui ≥τ] denote
+the Slow-path decision. We report the Slow-path rate and the
+false-fast rate (FFR):
+SlowRate = 1
+n
+∑︂
+i
+ri,
+FFR =
+∑︁
+i(1 −ri)bi
+∑︁
+i bi
+.
+(2)
+FFR measures the fraction of ICL-beneficial samples routed
+to the zero-shot path. We also report Slow-path precision,
+recall, and the unhelpful-slow rate (USR), i.e., the fraction
+of Slow-path samples with non-positive ICL gain.
+Table 6 shows the operating behavior of the uncertainty
+router. Of the 15,000 samples, 3,422 (22.81%) have positive
+sample-level ICL gain. SLA assigns 8,550 samples (57.0%)
+to the Fast path, including 7,708 samples (51.39% of the full
+evaluation pool) that have no positive ICL gain. The Slow
+path is therefore not an oracle set of ICL-beneficial examples;
+rather, it is a compute budget selected by zero-shot uncer-
+tainty. Within this 43.0% budget, 40.00% of routed samples
+have positive ICL gain, compared with the 22.81% base rate,
+while 60.00% remain unhelpful for 4-shot demonstrations.
+Table 7 evaluates each signal as a ranking score for pos-
+itive ICL gain. Predictive entropy obtains the strongest AU-
+ROC/AUPRC on all three datasets and the best macro result,
+0.720/0.400. We therefore use predictive entropy as the de-
+fault SLA routing signal while recognizing that its ranking
+remains imperfect.
+
+
+Table 8: Routing quality on 15,000 samples under a matched
+43.0% Slow-path budget. Predictive entropy uses the frozen
+Qwen3-VL threshold τ = 0.015. Random routing selects the
+same expected fraction of samples, while the oracle priori-
+tizes all positive-gain samples and fills the remaining Slow-
+path budget with non-positive samples.
+Metric
+Entropy routing Random @ 43% Slow Oracle @ 43% Slow
+Precision
+40.00%
+22.81%
+53.05%
+Recall
+75.39%
+43.00%
+100.00%
+False-fast rate
+24.61%
+57.00%
+0.00%
+Unhelpful-slow rate
+60.00%
+77.19%
+46.95%
+Slow rate
+43.00%
+43.00%
+43.00%
+Table 8 compares predictive-entropy routing with random
+and oracle allocation under the same 43.0% Slow-path bud-
+get. Entropy routing recovers 75.39% of ICL-beneficial sam-
+ples with 40.00% precision, reducing the false-fast rate from
+57.00% under random routing to 24.61% and the unhelpful-
+slow rate from 77.19% to 60.00%. The matched-budget ora-
+cle reaches 100.00% recall and zero false-fast errors, but its
+46.95% unhelpful-slow rate is nonzero because the 43.0%
+Slow-path budget exceeds the 22.81% positive prevalence.
+Thus, predictive entropy substantially enriches the Slow path
+relative to random allocation, while the remaining gap to the
+oracle leaves room for improved routing.
+B.2
+Failure-Case Analysis
+We analyze three failure modes. False-fast samples satisfy
+Ui < τ and ∆i > 0, meaning that SLA returns the zero-shot
+prediction although 4-shot M-ICL would improve the answer.
+Unhelpful-slow samples satisfy Ui ≥τ and ∆i ≤0, meaning
+that the selected demonstrations provide no positive gain
+despite Slow-path computation. Pruning-regression samples
+are routed to the Slow path but score lower after SLA pruning
+than under unpruned 4-shot M-ICL.
+As shown in Fig. 2(a) and Fig. 2(b), false-fast errors occur
+when predictive entropy is low but demonstrations would
+correct the prediction. Fig. 2(c) shows an unhelpful-slow
+case, where the selected context does not improve the an-
+swer. These examples illustrate the practical boundaries of
+uncertainty-based routing and demonstration selection.
+We then quantify the prevalence of these failure modes in
+Table 9. Let sSLA
+i
+denote the score produced by the complete
+SLA framework. In addition to FFR in Eq. (2), we report
+USR =
+∑︁
+i ri⊮[∆i ≤0]
+∑︁
+i ri
+,
+PRR =
+∑︁
+i ri⊮[sSLA
+i
+< sICL
+i
+]
+∑︁
+i ri
+,
+(3)
+where USR is the unhelpful-slow rate and PRR is the
+pruning-regression rate among Slow-path samples. For
+MME-RealWorld, TextVQA, and VizWiz, we use the cor-
+responding per-sample benchmark score.
+Table 9 further quantifies the failure modes illustrated
+above. The FFR values show that a single zero-shot un-
+certainty signal misses a nontrivial fraction of samples that
+Table 9: Summary of SLA failure modes on MME-
+RealWorld, TextVQA, and VizWiz. FFR measures ICL-
+beneficial samples incorrectly assigned to the Fast path, USR
+measures Slow-path samples with non-positive ICL gain, and
+PRR measures Slow-path samples whose score decreases af-
+ter pruning relative to unpruned 4-shot M-ICL.
+Dataset
+FFR↓
+USR↓
+PRR↓
+MME-RealWorld
+21.98%
+76.38%
+0.00%
+TextVQA
+30.80%
+66.53%
+0.00%
+VizWiz
+28.00%
+74.81%
+0.14%
+Macro average
+26.93%
+72.57%
+0.05%
+benefit from demonstrations. The USR values show the com-
+plementary limitation: many Slow-path samples do not re-
+ceive positive gain from the selected demonstrations. In con-
+trast, the macro PRR is only 0.05%, indicating that visual-
+token pruning rarely introduces additional regression once
+a query enters the Slow path. Thus, the main limitation is
+sample-level routing and demonstration utility, rather than
+the pruning module itself.
+B.3
+Token Pruning Visualization
+Figure 3 visualizes a representative visual-token pruning tra-
+jectory. The amount of visual-token pruning at each layer is
+determined by the layer-wise redundancy score rather than a
+uniform per-layer ratio. SLA assigns more pruning to layers
+with concentrated importance distributions while preserving
+the target final token ratio r. This 6-shot example is used
+only to provide a visually compact trajectory with multiple
+demonstrations, whereas the primary quantitative pruning
+experiments use the 4-shot setting specified in the main pa-
+per.
+C
+Implementation Details
+C.1
+Uncertainty Estimation
+At each decoding step t, we compute the normalized Shannon
+entropy over the vocabulary V:
+et = −
+1
+log |V|
+|V|
+∑︂
+v=1
+pt(v) log pt(v),
+et ∈[0, 1].
+(4)
+To reduce noise from punctuation, whitespace, and model-
+specific special tokens, we compute the uncertainty score
+only over the valid generated tokens Tvalid:
+U( ˆQ) =
+1
+|Tvalid|
+∑︂
+t∈Tvalid
+et.
+(5)
+For most VQA queries, the number of valid tokens is
+small, making this estimate efficient and stable. In the
+OpenFlamingo-9B setting, the zero-shot routing pre-pass
+costs only 0.12G Attention-FLOPs, which is 3.1% of the
+standard 4-shot attention cost (3.82G). Therefore, the ad-
+ditional routing cost for difficult samples is small, and the
+relative computation saving becomes more pronounced as
+the context length increases.
+
+
+For routine check-ups, which period 
+has the highest value: Mar-25 YTD, 
+Mar-26 YTD, or Mar-26 YTDB?
+What will the awning-tricycle do 
+when the bike in front suddenly stops 
+in the image?
+What will the people do in the image?
+(a) False Fast
+(b) False Fast
+(c) Unhelpful Slow
+Uncertainty = 0.0008    Route=Fast
+Zero-shot
+(C) Mar-2
+(C) Mar-2
+4-shot
+(B)
+SLA(ours)
+Ground truth:    (B)
+Uncertainty = 0.0010    Route=Fast
+Zero-shot
+(E) The image does
+4-shot
+(A)
+SLA(ours)
+Ground truth:    (A)
+(E) The image does
+Uncertainty = 0.0900    Route=Slow
+Zero-shot
+(A)
+4-shot
+(B)
+SLA(ours)
+Ground truth:             (D)
+(B)
+Figure 2: Representative routing failure cases. Fig. 2(a) and Fig. 2(b) are false-fast cases: low-uncertainty queries are assigned
+to the Fast path even though the 4-shot prediction matches the ground truth. Fig. 2(c) is an unhelpful-slow case: the query is
+assigned to the Slow path, but the selected 4-shot context does not correct the prediction. Each case reports uncertainty U,
+routing decision, zero-shot prediction, 4-shot prediction, SLA output, and ground truth.
+C.2
+Dynamic Token Pruning
+We partition model layers into three functional groups. Early
+layers act as probe layers, where the complete visual-token
+sequence is preserved to establish initial visual grounding.
+Intermediate layers serve as pruning layers, where redun-
+dant visual tokens are progressively removed. After the final
+pruning layer, no additional tokens are discarded, and late
+layers operate on the fixed post-pruning subset produced by
+the intermediate layers.
+At an intermediate layer ℓ, the importance of visual slot j
+is computed using query-key similarity:
+s(ℓ)
+j
+=
+1
+|H|Tq
+∑︂
+h∈H
+∑︂
+i∈Q
+cos
+(︂
+q(ℓ,h)
+i
+, k(ℓ,h)
+j
+)︂
+,
+(6)
+where Q indexes the last Tq = 30 query tokens. This score
+measures how strongly each visual token is related to the
+current textual context.
+Let Lp = (ℓ1, . . . , ℓn) denote the ordered pruning layers
+and Vt the active visual tokens before the t-th pruning layer.
+We first normalize the current semantic scores and compute
+a layer-wise redundancy score:
+p(t)
+j
+=
+exp(s(ℓt)
+j
+/Ts)
+∑︁
+u∈Vt exp(s(ℓt)
+u
+/Ts)
+,
+Dt = 1 +
+∑︁
+j∈Vt p(t)
+j
+log p(t)
+j
+log |Vt|
+.
+(7)
+Here, a larger Dt indicates a more concentrated importance
+distribution and permits stronger pruning.
+The adaptive layer-wise ratio for the t-th pruning layer is
+αt =
+exp[γ(Dt −µ)]
+exp[γ(Dt −µ)] + n −t,
+ρt =
+(︃
+r
+Rt−1
+)︃αt
+.
+(8)
+SLA prunes to kt = ⌈|Vt|ρt⌉active tokens and updates
+Rt = Rt−1ρt, with R0 = 1. Since αn = 1, the final prun-
+ing layer satisfies Rn = r before integer rounding. Thus,
+both the active token identities and the pruning ratios vary
+across layers while respecting the same final token budget.
+The complete SLA inference procedure is summarized in Al-
+gorithm 1, including uncertainty-based routing, Slow-path
+demonstration selection, layer-adaptive visual-token prun-
+ing, and final decoding.
+C.3
+Complexity Analysis
+SLA reduces computation through a dual-level adaptive
+mechanism that combines sample-level routing and layer-
+
+
+Progressive layer-adaptive visual-token pruning
+ICD
+ICD
+ICD
+ICD
+ICD
+ICD
+Layer 3
+Layer 9
+Layer 15
+Layer 21
+Layer 27
+Final
+Figure 3: Representative visual-token pruning trajectory per cross-attention layer under the 6-shot setting with target final token
+ratio r = 0.60. The non-uniform reductions reflect layer-adaptive allocation of the pruning budget.
+wise token pruning. Let α denote the fraction of queries
+routed to the zero-shot Fast path, C0 the routing pre-pass cost
+incurred by every query, and Cpruned the additional pruned
+M-ICL cost incurred by a Slow-path query. The expected
+per-sample Attention-FLOPs are
+E[CSLA] = C0 + (1 −α)Cpruned,
+(9)
+where C0 ≈0.12G and the unpruned 4-shot M-ICL cost is
+CN ≈3.82G under the same attention-operation accounting
+protocol. The overall acceleration arises from two comple-
+mentary sources. Sample routing eliminates the complete
+M-ICL computation for Fast-path queries, whereas dynamic
+pruning reduces visual-token computation for the remain-
+ing Slow-path queries. Therefore, the reported end-to-end
+FLOPs and latency should be interpreted as the combined
+benefit of both components rather than the effect of token
+pruning alone.
+C.4
+Quantitative Analysis of Layer-Wise Visual
+Redundancy
+In addition to the qualitative visualization in the main paper,
+we conduct two quantitative analyses of layer-wise visual
+redundancy. The first analysis measures the layer-wise gated
+cross-attention residual contribution, while the second evalu-
+ates pruning sensitivity over different layer groups. Together,
+these experiments quantify where visual information is most
+concentrated across depth and validate the design choice of
+
+
+Algorithm 1 SLA: Sample- and Layer-Adaptive Accelera-
+tion
+Overview. SLA first routes low-uncertainty queries to the Fast path.
+High-uncertainty queries enter the Slow path, where demonstrations
+are retrieved and visual tokens are progressively pruned using layer-
+wise redundancy before decoding.
+Require: Model M, query (ˆI, ˆQ), ICD pool P, thresholds τ, r,
+pruning parameters Ts, µ, γ
+Ensure: Prediction ˆy
+1: Run a zero-shot forward pass and collect token distributions
+{pt}.
+2: Compute normalized entropy U( ˆQ) over valid generated to-
+kens.
+3: if U( ˆQ) < τ then
+4:
+Return the zero-shot prediction.
+5: end if
+6: Retrieve N in-context demonstrations from P.
+7: Initialize visual token mask m(0) = 1, cumulative token ratio
+R0 = 1, and pruning-layer index t = 0.
+8: for each layer ℓdo
+9:
+if ℓis an intermediate pruning layer then
+10:
+t ←t + 1.
+11:
+Compute query-visual importance scores s(ℓ)
+j .
+12:
+Compute the score distribution p(t)
+j
+and redundancy Dt.
+13:
+Allocate the remaining budget to obtain ρt.
+14:
+Keep the top kt active tokens and update m(ℓ) and Rt.
+15:
+else
+16:
+Preserve the previous mask m(ℓ) = m(ℓ−1).
+17:
+end if
+18: end for
+19: Decode and return ˆy.
+applying visual-token pruning mainly in intermediate layers.
+Layer-wise gated cross-attention contribution. We mea-
+sure the relative magnitude of the gated cross-attention resid-
+ual at the cross-attention block contained in each diagnostic
+window:
+cℓ=
+1
+|Q|
+∑︂
+i∈Q⃦⃦⃦
+tanh(gℓ) CAℓ(h(ℓ)
+i , V)⃦⃦⃦
+2⃦⃦⃦
+h(ℓ)
+i⃦⃦⃦
+2 + ϵ
+,
+(10)
+where gℓis the learned cross-attention gate and Q contains
+the last 30 query-side prompt tokens. We use the cross-
+attention blocks in three architecture-aligned four-layer win-
+dows: shallow L1–L4, middle L13–L16, and deep L29–L32.
+Their contributions are normalized as
+˜cℓ=
+cℓ
+c4 + c16 + c32
+.
+(11)
+We use OpenFlamingo-9B in the 4-shot setting and the full
+evaluation split of each dataset. Demonstration sampling is
+repeated over multiple random seeds, with deterministic se-
+lection within each seed, and the reported results are averaged
+across seeds for consistency with the other controlled abla-
+tions. For MME-RealWorld, which has no separate demon-
+stration split, demonstrations are sampled from the evalua-
+tion pool after excluding the query. Table 10 shows a strongly
+depth-dependent contribution pattern: the shallow window
+accounts for 77.08% on average, whereas the middle and
+Table 10: Normalized gated cross-attention residual contri-
+bution (%) at three architecture-aligned layer windows of
+OpenFlamingo-9B in the 4-shot setting. Shallow+Deep is
+the sum of the two boundary-window contributions.
+Dataset
+Shallow
+Middle
+Deep
+Shallow+Deep
+MME-RealWorld
+73.76
+13.70
+12.54
+86.30
+TextVQA
+78.61
+16.81
+4.59
+83.19
+OK-VQA
+78.86
+16.59
+4.55
+83.41
+Average
+77.08
+15.70
+7.22
+84.30
+deep windows account for 15.70% and 7.22%, respectively.
+Thus, nearly 80% of the normalized residual contribution is
+concentrated in the shallow window, confirming its primary
+role in visual grounding. The lower residual magnitude in the
+deep window should not be interpreted as a motivation for
+late pruning, because these layers are immediately upstream
+of the final prediction and operate on post-pruning visual
+evidence for semantic aggregation and output generation.
+Moreover, pruning in deep layers provides limited additional
+computation saving because only a small number of layers
+remain afterward.
+Layer-group pruning sensitivity. Cross-attention contribu-
+tion is an informative proxy, but it does not by itself establish
+the causal contribution of visual tokens to model predictions.
+We therefore conduct a matched-budget layer-wise pruning
+intervention using OpenFlamingo-9B under the 4-shot set-
+ting. The same evaluation samples are used for all variants,
+and demonstration sampling is repeated over multiple ran-
+dom seeds. For every seed and query, all variants use exactly
+the same demonstration identities and order, and the reported
+results are averaged across seeds. Uncertainty-guided rout-
+ing is disabled so that every sample follows the M-ICL path.
+For MME-RealWorld, demonstrations are sampled from the
+evaluation pool after excluding the query because the bench-
+mark provides no separate demonstration split. We compare
+three equal-length pruning windows: shallow layers L1–L4,
+middle layers L13–L16, and deep layers L29–L32. Each win-
+dow uses the same final token ratio r = 0.60 and the same
+semantic-similarity pruning criterion. This diagnostic exper-
+iment prunes only within the selected window, whereas SLA
+inference keeps pruned tokens inactive in subsequent layers.
+We
+evaluate
+the
+resulting
+performance
+on
+MME-
+RealWorld, OK-VQA, and TextVQA and report the perfor-
+mance drop relative to the unpruned model, averaged across
+the three datasets. The shallow, middle, and deep windows
+yield average drops of 0.24, 0.09, and 0.21 points, respec-
+tively. The middle window is therefore the least sensitive to
+matched-budget pruning, whereas the larger degradation in
+the deep window suggests that altering visual evidence close
+to the output can interfere with final semantic aggregation
+and output stability.
+Together, these analyses move beyond a purely qualitative
+interpretation of attention. The residual-contribution statis-
+tics reveal that visual grounding is concentrated in the shal-
+low window, while the matched-budget intervention identi-
+fies the middle window as the least sensitive to token removal.
+
+
+Table 11: Matched-budget layer-wise pruning intervention
+on OpenFlamingo-9B under the 4-shot setting. Each window
+contains four language-model layers and one cross-attention
+block and uses the same final token ratio r = 0.60. Avg. Drop
+is the performance decrease relative to the unpruned model,
+averaged across MME-RealWorld, OK-VQA, and TextVQA.
+Pruning Window
+Avg. Drop↓
+No pruning
+0.00
+Shallow L1–L4
+0.24
+Middle L13–L16
+0.09
+Deep L29–L32
+0.21
+Deep-window pruning produces a larger drop than middle-
+window pruning and offers limited additional savings be-
+cause few layers remain. The evidence therefore supports a
+layer-wise policy that preserves all visual tokens during early
+grounding, progressively prunes them in intermediate layers,
+and freezes the post-pruning subset before final semantic ag-
+gregation and prediction.
+D
+Limitations
+Although SLA improves the accuracy–efficiency trade-off
+across the evaluated models and benchmarks, it has several
+limitations. First, SLA is training-free but not calibration-
+free: its routing and pruning hyperparameters may require
+lightweight calibration when transferred to a new model
+family, architecture, or domain. As discussed in Sec. A.6, a
+calibrated threshold transfers across datasets within a model
+family, but we do not claim that the same numerical thresh-
+old transfers without calibration across model families. Sec-
+ond, predictive entropy cannot eliminate all overconfident
+zero-shot errors, as quantified by the false-fast analysis in
+Sec. B.2. Third, token-concatenation architectures require
+model-specific identification and masking of visual-token
+positions. Future work will explore more adaptive calibration
+strategies and broader architecture-aware implementations.
+References
+Ye, X.; Gan, Y.; Ge, Y.; Zhang, X.-P.; and Tang, Y. 2024.
+ATP-LLaVA: Adaptive Token Pruning for Large Vision Lan-
+guage Models. arXiv preprint arXiv:2412.00447.
+Zeng, Q.-S.; Li, Y.; Wang, Q.; Jiang, P.-T.; Wu, Z.; Cheng,
+M.-M.; and Hou, Q. 2025. A Glimpse to Compress: Dynamic
+Visual Token Pruning for Large Vision-Language Models.
+arXiv preprint arXiv:2508.01548.

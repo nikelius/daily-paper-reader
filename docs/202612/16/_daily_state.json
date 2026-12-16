@@ -1,0 +1,281 @@
+{
+  "date": "20261216",
+  "date_label": "",
+  "generated_at": "2026-12-16 09:38:45 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2612.24433v1",
+      "route": "202612/16/2612.24433v1-tangram-dgu-benchmarking-design-generation-and-understanding-in-multimodal-large-language-models",
+      "title": "Tangram-DGU: Benchmarking Design Generation and Understanding in Multimodal Large Language Models",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "多模态LLM设计生成与理解评测基准",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.14382v1",
+      "route": "202612/16/2612.14382v1-gmm-raga-cross-modal-retrieval-augmented-generation-framework-via-graph-enhancement-and-unified-multimodal-embedding",
+      "title": "GMM-RAG:A Cross-Modal Retrieval-Augmented Generation Framework via Graph Enhancement and Unified Multimodal Embedding",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向大语言模型的跨模态检索增强生成与统一多模态嵌入",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.17769v1",
+      "route": "202612/16/2612.17769v1-calm-construct-alignment-in-language-models",
+      "title": "CALM: Construct Alignment in Language Models",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "评估大语言模型与视觉语言模型评测是否测量目标构念的框架",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.18674v1",
+      "route": "202612/16/2612.18674v1-sla-sample--and-layer-adaptive-acceleration-for-multimodal-in-context-learning-models",
+      "title": "SLA: Sample- and Layer-Adaptive Acceleration for Multimodal In-Context Learning Models",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向多模态上下文学习大视觉语言模型的样本与层自适应加速",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.19300v1",
+      "route": "202612/16/2612.19300v1-decodable-semantics-divergent-decisions-plural-homogeneity-in-language-models",
+      "title": "Decodable Semantics, Divergent Decisions: Plural Homogeneity in Language Models",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "以复数同质性为例评估语言模型判断与评测设计",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.19987v1",
+      "route": "202612/16/2612.19987v1-docrlvr-self-supervised-reinforcement-learning-with-verifiable-rewards-for-long-document-understanding",
+      "title": "DocRLVR: Self-Supervised Reinforcement Learning with Verifiable Rewards for Long Document Understanding",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向多模态文档大模型的自监督可验证奖励强化学习后训练",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.20431v1",
+      "route": "202612/16/2612.20431v1-migpruner-exploring-adaptive-visual-token-allocation-via-marginal-information-gain-for-efficient-mllms",
+      "title": "MIGPruner: Exploring Adaptive Visual Token Allocation via Marginal Information Gain for Efficient MLLMs",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向高效多模态大语言模型的自适应视觉Token剪枝",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.21562v1",
+      "route": "202612/16/2612.21562v1-saevoting-auditable-feature-level-cross-lingual-safety-alignment-via-sparse-autoencoders",
+      "title": "SAEVoting: Auditable Feature-Level Cross-Lingual Safety Alignment via Sparse Autoencoders",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向大模型的特征级跨语言安全对齐方法",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.21862v1",
+      "route": "202612/16/2612.21862v1-learning-what-to-remember-generative-memory-alignment-via-downstream-verifiable-rewards",
+      "title": "Learning What to Remember: Generative Memory Alignment via Downstream Verifiable Rewards",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "基于可验证下游奖励的大语言模型生成式记忆对齐",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.23088v1",
+      "route": "202612/16/2612.23088v1-large-language-models-as-graph-computational-solvers-via-topology-aware-residual-attention",
+      "title": "Large Language Models as Graph Computational Solvers via Topology-aware Residual Attention",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "用拓扑感知残差注意力改造Transformer以求解图计算",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.12709v1",
+      "route": "202612/16/2612.12709v1-leap-label-efficient-evidence-augmented-prompting-for-annotation-scarce-large-label-space-in-context-learning",
+      "title": "LEAP: Label-Efficient Evidence-Augmented Prompting for Annotation-Scarce Large-Label-Space In-Context Learning",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "面向大标签空间大语言模型上下文学习的提示框架",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.13048v1",
+      "route": "202612/16/2612.13048v1-tri-component-attention-profiling-for-training-time-backdoor-defense-in-multimodal-large-language-models",
+      "title": "Tri-Component Attention Profiling for Training-Time Backdoor Defense in Multimodal Large Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "通过注意力画像为微调多模态大语言模型提供后门防御",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.13362v1",
+      "route": "202612/16/2612.13362v1-hyperbolic-embedding-layers-for-language-modeling",
+      "title": "Hyperbolic Embedding Layers for Language Modeling",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "兼容标准Transformer语言建模骨干的双曲嵌入层",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.14657v1",
+      "route": "202612/16/2612.14657v1-vec-tta-visual-evidence-calibrated-test-time-adaptation-for-compact-multimodal-language-models",
+      "title": "VEC-TTA: Visual-Evidence-Calibrated Test-Time Adaptation for Compact Multimodal Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "面向紧凑多模态大语言模型的测试时自适应框架",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.12461v1",
+      "route": "202612/16/2612.12461v1-variance-restored-associative-right-whitening-for-continual-low-rank-adaptation-of-large-language-models",
+      "title": "Variance-Restored Associative Right-Whitening for Continual Low-Rank Adaptation of Large Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "面向大语言模型持续训练与适配的低秩适应方法",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.14254v1",
+      "route": "202612/16/2612.14254v1-average-forgetting-hides-individual-leaks-risk-sensitive-constrained-unlearning-for-language-models",
+      "title": "Average Forgetting Hides Individual Leaks: Risk-Sensitive Constrained Unlearning for Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "面向语言模型训练与安全的风险敏感遗忘方法",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    },
+    {
+      "paper_id": "2612.14925v1",
+      "route": "202612/16/2612.14925v1-diffsched-closed-loop-semantic-computation-scheduling-for-efficient-compositional-text-to-image-generation",
+      "title": "DIFFSCHED: Closed-Loop Semantic Computation Scheduling for Efficient Compositional Text-to-Image Generation",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "基于智能体语义调度的生成式文本到图像框架",
+      "first_seen_at": "2026-12-16 09:38:45 UTC",
+      "updated_at": "2026-12-16 09:38:45 UTC"
+    }
+  ]
+}

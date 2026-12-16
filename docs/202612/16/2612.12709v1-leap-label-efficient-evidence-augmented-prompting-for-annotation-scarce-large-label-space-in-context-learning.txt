@@ -1,0 +1,668 @@
+Title: LEAP: Label-Efficient Evidence-Augmented Prompting for Annotation-Scarce Large-Label-Space In-Context Learning
+
+URL Source: https://arxiv.org/pdf/2612.12709v1
+
+Published Time: Wed, 09 Dec 2026 02:36:17 GMT
+
+Number of Pages: 14
+
+Markdown Content:
+# LEAP: Label-Efficient Evidence-Augmented Prompting for Annotation-Scarce Large-Label-Space In-Context Learning 
+
+## Ruixuan Sun 1, Fausto Giunchiglia 1,2 , Yingji Li 1, Rui Song 1∗, Hao Xu 1∗
+
+> 1
+
+College of Computer Science and Technology, Jilin University, Changchun, China 
+
+> 2
+
+Department of Information Engineering and Computer Science, University of Trento, Trento, Italy sunrx24@mails.jlu.edu.cn, fausto.giunchiglia@unitn.it, {yingjili, songrui, xuhao}@jlu.edu.cn 
+
+Abstract 
+
+Large language models (LLMs) have shown strong in-context learning (ICL) abilities, but their performance remains lim-ited in annotation-scarce classification tasks with large and fine-grained label spaces. Existing ICL methods mainly fo-cus on demonstration retrieval while treating prediction over the full label space as a single-stage decision process. As the label space grows, this formulation introduces excessive label competition and makes fine-grained semantic distinc-tions increasingly difficult. In this paper, we propose LEAP , a 
+
+Label-Efficient Evidence-Augmented Prompting framework for annotation-scarce large-label-space ICL. We reformulate this ICL task as a two-stage semantic reasoning problem. In-stead of directly predicting labels from the entire label space, LEAP first localizes a compact candidate label set and then performs semantic boundary refinement within the reduced search space. In the first stage, a Query-Label Matching Re-triever (QLMR) scores query-label pairs to recall a compact candidate label set with high gold-label coverage. Then, LEAP performs ICL within the recalled label space using demonstra-tions and label cards as label-level evidence for fine-grained discrimination. Experiments on seven datasets ranging from 28 to 451 labels and eight LLMs show that the accuracy of LEAP consistently outperforms the strongest baselines by 1.79%–3.52%. Extensive analyses further verify the comple-mentary roles of candidate label localization and semantic boundary refinement, validating the effectiveness of the pro-posed two-stage reasoning framework. 
+
+## 1 Introduction 
+
+Large language models (LLMs) have demonstrated strong in-context learning (ICL) capabilities across a wide range of natural language processing tasks. By conditioning on input-output demonstrations provided in the prompt, ICL enables LLMs to perform downstream tasks without updating their parameters (Brown et al. 2020; Li et al. 2023), making it particularly appealing when full-scale supervised adaptation is costly. However, the effectiveness of ICL depends not only on the underlying capabilities of the LLM, but also critically on how the prompt is constructed. Prior studies have shown 
+
+> ∗
+
+Corresponding author. Copyright © 2027, Association for the Advancement of Artificial Intelligence (www.aaai.org). All rights reserved. 1 2 3 4 5 6 7 8 9 10 Demos per label 0.70 0.75 0.80 0.85 Accuracy     
+
+> Fixed Label Space Qwen-3-14B GLM-4-9B 77 54 39 24 8Label space size 0.80 0.82 0.84 0.86 0.88 Accuracy
+> Fixed Demo Nums per Label Qwen-3-14B GLM-4-9B
+
+Figure 1: Effects of demonstration quantity and oracle label-space size on ICL accuracy. that ICL performance can be substantially affected by factors such as demonstration selection, example ordering, label ver-balization, and input-label mappings (Zhao et al. 2021; Lu et al. 2022; Liu et al. 2022; Rubin, Herzig, and Berant 2022; Hu et al. 2026; Sun et al. 2025; Liu et al. 2025). Most existing ICL methods improve prompts through instance-level demonstration retrieval, typically selecting examples according to their semantic similarity to the query (Liu et al. 2022; Rubin, Herzig, and Berant 2022; Liu et al. 2025; Xing et al. 2026). However, in large-label-space settings, adequately covering the candidate labels often re-quires a substantially larger number of demonstrations, lead-ing to increased context length and inference costs (Song et al. 2023b). Moreover, excessively long prompts may introduce redundant, noisy, or distracting information, thereby creating additional performance bottlenecks for effective in-context learning (Milios, Reddy, and Bahdanau 2023; Bertsch et al. 2025; Zhang et al. 2025; Tang et al. 2025; Song et al. 2023a). To address this issue, several methods first retrieve a subset of candidate labels, thereby reducing the number of labels that need to be considered during inference (Vandemoortele et al. 2025). However, these approaches often produce candidate label sets containing highly similar or overlapping labels, increasing the difficulty of fine-grained label discrimination during inference (Song et al. 2025b; Park et al. 2025). As illustrated in Figs. 1 and 2, our preliminary findings provide empirical evidence for these two challenges. Figure 1 shows that increasing the number of demonstrations per la-bel improves ICL performance when the full label space is retained, but requires the total number of labeled examples to grow with the label space. By contrast, under an oracle arXiv:2612.12709v1 [cs.AI] 8 Dec 2026 (a) Banking77 
+
+> verify ID why verify ID withdrawal fee exchange rate card delivery physical card
+> (b) GoEmotions
+> approval relief grief sadness fear nervousness
+> Embedding Spaces under Overlapping Label Semantics
+
+Figure 2: Embedding distributions of semantically overlap-ping labels in Banking77 and GoEmotions. setting in which the reduced label space contains the gold label, ICL accuracy continues to improve as the label space becomes more compact, despite using fewer demonstrations. This result confirms that performance is constrained not only by demonstration coverage, but also by the number of com-peting labels. However, label-space reduction alone does not eliminate the remaining ambiguity. As shown in Fig. 2, ex-amples from closely related labels are heavily entangled in the embedding space, indicating that the labels retained after candidate retrieval may still be difficult to distinguish using instance-level similarity alone. These observations suggest that effective large-label-space ICL requires both a compact, high-recall candidate label set and explicit label-level evi-dence that clarifies the semantic distinctions and their fine-grained semantic boundaries among the retained candidates. Motivated by these observations, we propose LEAP , a 
+
+Label-Efficient Evidence-Augmented Prompting framework for annotation-scarce large-label-space ICL. LEAP explic-itly decouples label-space search from label discrimination through two coupled stages. First, a Query-Label Match-ing Retriever (QLMR) scores query-label pairs rather than directly predicting class indices, producing a compact can-didate set with high gold-label coverage. Second, LEAP per-forms candidate-constrained ICL using the same limited la-beled pool as demonstrations and constructs label cards as label-level semantic evidence. Rather than merely extend-ing label names, these cards first summarize coarse label semantics and then refine the decision boundaries of eas-ily confused labels, supporting fine-grained discrimination within the recalled candidate space. Experiments on seven large-label-space classification datasets and eight LLM backbones demonstrate that LEAP consistently improves ICL performance. Compared with the strongest baselines, LEAP achieves gains of 1.79–3.52 per-centage points across different models, while its two stages provide complementary improvements in candidate recall and final discrimination. Our contributions are as follows: 
+
+A two-stage framework for annotation-scarce large-label-space ICL. We formulate prediction as a two-stage process that first narrows the label space and then performs evidence-enhanced discrimination within the resulting candidate set. 
+
+High-recall candidate label retrieval. We propose a QLMR that scores query-label pairs and gets a compact candidate label set with high gold-label coverage under limited labeled. 
+
+Evidence-enhanced candidate discrimination. We intro-duce a label-card construction method that derives label-level semantic evidence from limited examples and refines the boundaries of easily confused labels. 
+
+## 2 Related Work 
+
+In-Context Learning In-context learning (ICL) enables large language models to adapt to downstream tasks by con-ditioning on a small number of input-output demonstrations, without updating model parameters (Brown et al. 2020). Al-though ICL is effective in low-resource settings, its perfor-mance is highly sensitive to prompt construction. Prior work has shown that calibration, demonstration selection, example ordering, label verbalization, and input-label mappings can substantially affect model predictions (Zhao et al. 2021; Lu et al. 2022; Xing et al. 2024; Liu et al. 2022; Sun et al. 2025). Among these factors, demonstration selection has been widely studied, with semantic retrieval being a common strategy for selecting examples similar to the test query (Song et al. 2026a; Rubin, Herzig, and Berant 2022; Xu et al. 2026). Recent studies further extend ICL to tasks with large-label-space. Retrieval-based ICL has been shown to allevi-ate the difficulty of covering many labels within a limited prompt by providing a query-relevant local view of the label space (Milios, Reddy, and Bahdanau 2023). Other analyses show that the effectiveness of demonstrations in large-label-space settings depends on label semantics, demonstration quality, model capability, and task difficulty, while excessive or noisy demonstrations may even degrade performance (Li et al. 2024b; Tang et al. 2025; Zhang et al. 2025; Li et al. 2025). These findings suggest that large-label-space ICL re-quires not only useful demonstrations, but also a more fo-cused and reliable decision space. Different from methods that only retrieve demonstrations, our work first constructs a query-specific candidate label space and then performs final ICL prediction within this reduced label domain. 
+
+Many-shot In-Context Learning Recent long-context LLMs have enabled many-shot ICL, where a much larger number of demonstrations can be included in the prompt (Agarwal et al. 2024). Existing studies show that adding more demonstrations can improve performance on some tasks, especially classification, but the benefit is not universal and may be limited by task type, demonstration quality, and long-context understanding ability (Bertsch et al. 2025; Baek et al. 2025; Zou, Khalifa, and Wang 2025; Song et al. 2026b). Benchmarks such as LongICLBench and Many-ICLBench further show that large-label-space classification is a challenging setting for evaluating long-context ICL, since models must identify relevant label evidence from long and complex prompts (Li et al. 2024a; Zou, Khalifa, and Wang 2025; Song et al. 2025a). Another line of work aims to make many-shot ICL prac-tical when labeled data are scarce, for example by using unlabeled or pseudo-labeled samples to expand the demon-stration pool (Chen et al. 2025). These methods share the motivation of improving ICL under limited supervision, but they typically rely on additional unlabeled data or substan-tially longer prompts. In contrast, our work focuses on an annotation-scarce setting. Instead of increasing the number of demonstrations, we make fuller use of the limited labeled examples to recall candidate labels and provide evidence for final prediction, making ICL more suitable for large-label-space classification under annotation-scarce constraints. 
+
+## 3 Methodology 
+
+3.1 Preliminaries 
+
+We study annotation-scarce large-label-space ICL. Given an input query x and a label space Y = {y1, . . . , y n} with 
+
+n candidate labels, the goal is to predict the correct label 
+
+y∗ ∈ Y under limited supervision. 
+
+Annotation-scarce setting. We assume that only a small number of labeled examples are available for each label. Specifically, each label y ∈ Y is associated with s an-notated instances, where s is small. These examples form a shared annotation-scarce demonstration pool: Dfew =
+
+{(xi, y i)}Ni=1 , where N = n × s denotes the total number of labeled examples. This limited pool is the only supervision used throughout the framework, including candidate label recall, label representation construction, and ICL. 
+
+Large-label-space. The label space Y is assumed to be large and semantically overlapping. Directly performing classifi-cation or generative prediction over the full label space can be difficult, especially when only s examples per label are available. This motivates reducing Y into a compact query-specific candidate label space before final LLM inference. 
+
+3.2 Overview 
+
+As shown in Figure 3, LEAP fully exploits the limited few-shot demonstration pool across two steps: candidate label re-call and label card construction. It first trains a Query-Label Matching Retriever (QLMR) from a few labeled examples and applies dynamic Top-K selection to recall a compact candidate label domain. Then, task-specific label cards and in-domain retrieved demonstrations are constructed from the same few-shot pool to enrich the recalled label domain. Fi-nally, the LLM performs generative classification within this focused label domain rather than the full label space. 
+
+3.3 Stage 1: QLMR for Candidate Label Recall 
+
+We introduce a lightweight candidate label recall module that constructs a compact yet high-recall label subset for each input query. The proposed model is built upon DeBERTa and explicitly learns the matching relationship between a query 
+
+x and a label y. Specifically, we construct a query-label pair in the form of [CLS] x [SEP] y [SEP] . The model outputs a matching score s(x, y ), which measures the compatibility between x and y.
+
+> k
+
+X
+
+> j=1
+
+p(y− 
+
+> j
+
+| xi) ≥ αneg . (1) 
+
+> Kx
+
+X
+
+> j=1
+
+p(y(j) | x) ≥ α. (2) 
+
+Dynamic Negative Sampling. To focus on hard semantic boundaries, we propose a dynamic negative sampling strat-egy. For each training instance (xi, y i), we compute seman-tic similarity scores between the query and all labels and rank negative labels as y− 
+
+> 1
+
+, y − 
+
+> 2
+
+, . . . , y −
+
+> m
+
+. Then, we select hard negatives by accumulating probability mass and choose the smallest subset that satisfies the constraint in Eq. 1, where 
+
+αneg is a cumulative confidence threshold that controls how many high-scoring negative labels are retained. The resulting negative set is denoted as Ni = {y− 
+
+> 1
+
+, . . . , y − 
+
+> k
+
+}.
+
+Listwise Optimization. For each query xi, we construct a candidate group Gi = {yi} ∪ Ni. We define a listwise softmax objective over this group: 
+
+P (yi | xi, G i) = exp( s(xi, y i)) 
+
+P 
+
+> y∈Gi
+
+exp( s(xi, y )) .
+
+The training loss is then defined as: L = − P 
+
+> i
+
+log P (yi |
+
+xi, G i). Unlike classification models, our approach learns a query-label matching function between query and labels. 
+
+Inference over Full Label Space. At inference time, each query is paired with all labels in Y, i.e., 
+
+(x, y 1), (x, y 2), . . . , (x, y n). The model computes matching scores s(x, y ) for all label pairs and produces a ranking: 
+
+rank( x) = [ y(1) , y (2) , . . . , y (n)].
+
+Dynamic Candidate Label Selection. We define label prob-abilities using softmax over matching scores: p(y | x) = softmax( s(x, y )) . Then we form the candidate label set ac-cording to the probability accumulation strategy defined in Eq. 2, where α denotes the cumulative confidence thresh-old, controlling how much probability mass should be cov-ered by the selected candidate labels for each query. The resulting size Kx is then constrained within a valid range: 
+
+Kx ∈ [Kmin , K max ]. Thus, the final candidate label set is: 
+
+C(x) = {y(1) , y (2) , . . . , y (Kx)}.
+
+3.4 Stage 2: Label-Evidence Enhanced ICL 
+
+Given the candidate label set C(x) produced by Stage 1, we further perform label-evidence enhanced in-context learn-ing to enable fine-grained discrimination within a focused label space. This stage consists of two components: (i) task-specific label card construction; (ii) in-domain demonstration selection with prompt-based reasoning. 
+
+(i) Task-Specific Label Card Construction. This process yields task-specific, confusion-aware label representations. For each label y, we construct a set of few-shot instances from the shared demonstration pool: Dy = {x1, x 2, . . . , x t},where Dy ⊂ Dfew . These instances are used to generate label cards via a large language model (Qwen3.7-Max), which provides structured semantic descriptions of each la-bel. The prompts for label card generation are provided in Appendix A. 
+
+Coarse Card Generation. We first generate an initial la-bel card v0(y) using only label-specific demonstrations. The LLM is prompted to produce definition Dey and positive cues Py . At this stage, no boundary modeling is introduced, since the model lacks cross-label contrastive evidence. 
+
+Confusion Mining via Replay Matching. To identify eas-ily confused labels, we replay each demonstration (xi, y i)
+
+as a pseudo-query and match xi against coarse label cards. Let Rb(xi) denote the top-b retrieved labels. For each non-ground-truth label yj ∈ Rb(xi), we accumulate a rank-discounted confusion score: Myi,y j += 1log 2(rank( yj |xi)+2) ,
+
+where rank( yj | xi) denotes the zero-based rank of yj in 
+
+Rb(xi). Higher-ranked labels receive larger weights, while Few-shot demo pool 
+
+# …    
+
+> To make her feel threatened.
+> fear
+> Downvoted because I stated facts ok…
+> annoyance
+> Excellent jobs, young men!
+> admiration
+> Query X*
+> Label Y 2
+> Label Y 3
+> Label Y 5
+> Label Y 4
+> Label Y n
+> Label Y*
+> ෍
+> 𝑗=1 𝐾 𝑥
+> 𝑝 𝑦 𝑗 𝑥 ≥ 𝛼
+
+…
+
+> Label Y 3
+> Label Y k
+> Label Y*
+> Candidate Label Set C(x)
+
+∁
+
+> Inference flow
+> Full Label Space
+> Y* Y3
+
+# …    
+
+> YK
+> P(y|x)
+> Dynamic Candidate Label Selection
+> Training flow
+> Input format [CLS][To make her….][SEP][fear][SEP]
+> Query X 1Input
+> Query Xi : To make her…
+> Gold Label Y 1Label Y 2Label Y n
+
+# …  
+
+> Similarity scores
+> dynamic
+> ෍
+> 𝑗=1 𝑘
+> 𝑝 𝑦 𝑗 ≥ α
+> [CLS][X][SEP][y 1][SEP]
+> [CLS][X][SEP][y 2][SEP]
+> [CLS][X][SEP][y 3][SEP]
+> [CLS][X][SEP][y k][SEP]
+
+# …
+
+> Listwise Optimization
+> Score(x,y 1) s=1.7
+> Score(x,y 2) s=2.1
+> Score(x,y k) s=-1.7
+
+## …
+
+> ori
+> Score(x,y 1) s=2.2
+> Score(x,y 2) s=0.3
+> Score(x,y k) s=-0.1
+
+## …
+
+> goal
+> P(x,y 1) s=0.3
+> P(x,y 2) s=0.4
+> P(x,y k) s=0.05
+
+## …
+
+> P(x,y 1) =0.62
+> P(x,y 2) =0.12
+> P(x,y k) =0.01
+
+## …
+
+> SoftMax
+> X&Y from Few-shot demo pool
+> fear
+> label
+> To make her feel threatened.
+> Demo1
+> Not the right sub, I'm afraid.
+> Demo2
+> I am afraid to talk to cops to..
+
+## …
+
+> Few-shot demo pool
+> Label: fear
+> Definition ：The expression of…
+> Positive cues ：creepy; afraid…
+> Confusion Mining
+
+Demo 2
+
+Demo 3
+
+Demo 5
+
+Demo 4Demo n
+
+Demo K
+
+> Few-shot demo pool All Label Card V 0
+> Label Card V 1
+> Label Card V 0
+> +boundary
+> +confused label
+> Demo N
+> Card 2
+> Card kCard 3
+> Card 6
+
+Demo 4      
+
+> ICL inference
+> demo pool ∁
+> query
+> C(x)
+> similarity
+> prompt
+> Label Card Construction
+> DeBERTa
+> Y1
+> …
+> Y2
+> Y3
+> Yn
+> Lk
+> …
+> L2
+> L4
+> Lb
+> Confusion Score
+> r
+> Label Y
+> [CLS][Query X*][SEP][Label [n] ][SEP]
+> Dynamic Negative Sampling
+> You are constructing a label card for …
+> Label: fear
+> Requirements:-definition… -positive_cues
+> (v 0)-boundary(v 1)
+> Demo 1 Demo 2 Demo N
+
+## …
+
+> Prompt
+> Label Card V 0
+
+Figure 3: Overview of the proposed framework. The method consists of two stages: candidate label recall and label-card-augmented ICL. For clarity, candidate recall is decomposed into the training flow and inference flow in the figure. Given a few-shot demonstration pool, training learns a QLMR, while inference uses the trained retriever to construct a compact candidate label space for each test query. In the second stage, label cards are constructed from the same few-shot demonstrations and used as label-level instructions to guide the final LLM prediction within the recalled candidate label space. labels repeatedly retrieved by demonstrations of a gold label accumulate higher scores. Thus, Myi,y j jointly captures the frequency and strength of the confusion from yi to yj . For each label y, we select the top-r labels with highest My,y ′
+
+values to form its confusion set H(y), with r = 3 by default. 
+
+Boundary Refinement. Based on the mined confusion set, we refine label cards by providing the LLM with the origi-nal label semantics, few-shot examples, confusable label de-scriptions and evidence from replay matching. The model is required to generate a refined label boundary By . Finally, the final label card is constructed as: Card (y) = ( Dey , Py , By ).
+
+(ii) In-Domain Demonstration Selection. Given the candi-date label set C(x) from Stage 1, we restrict all in-context demonstrations to labels within this set. Specifically, we se-lect demonstrations from the shared pool Dfew such that their labels belong to C(x). For each query, we compute the embedding similarity between the query and candidate instances, denoted as sim( x, x i). The top-d most similar ex-amples are selected as in-context demonstrations, where d
+
+denotes the preset demonstration budget. If fewer than d can-didate demonstrations are available, all available examples are used. The LLM is required to output a single label from 
+
+C(x) without additional explanation. 
+
+3.5 Decomposition Perspective of LEAP 
+
+Beyond the implementation details, we interpret LEAP as a decomposition of few-shot in-context learning into two complementary forms of evidence utilization. Specifically, 
+
+Stage 1 performs label-space focusing , which maps the orig-inal large-label-space Y into a compact, query-dependent candidate set C(x), thereby reducing the search complexity of downstream inference. Stage 2 performs label-evidence enhancement , where the same limited demonstrations are reused to construct structured label representations and in-context reasoning signals, including task-specific label cards and in-domain demonstrations. From this perspective, LEAP decomposes few-shot super-vision into: (i) label-space evidence for reducing prediction complexity; (ii) label-level semantic evidence for improving discrimination. This decomposition enables few-shot demon-strations to simultaneously support label selection and label reasoning within a unified in-context learning framework. 
+
+## 4 Experiment 
+
+Datasets. We conduct experiments on the following seven commonly used large-label-space datasets, whose label spaces range from 28 to 451 classes: Bank-ing77 (Casanueva et al. 2020), GoEmotions (Demszky et al. 2020), HWU64 (Liu et al. 2021), HuffPost (Misra 2022), MASSIVE_en (FitzGerald et al. 2023), CLINC150 (Larson et al. 2019), and Redwood (Larson and Leach 2022). For all datasets, to simulate a resource-constrained few-shot sce-nario, we adopted a unified setting in the main experiments, where only 10 labeled examples are available for each label. These examples are used as the available demonstration pool for subsequent candidate label recall and ICL inference. Models. We evaluate eight LLMs in total, consisting of six locally deployed models and two API-based mod-els. The locally deployed models span different parame-ter scales and model families, including Llama-3.2-3B ,
+
+Qwen3-8B-unsloth-bnb-4bit (hereafter referred to as Qwen3-8B ), GLM-4-9B-Chat , Gemma-4-12B-it ,
+
+Qwen3-14B , and Qwen3-30B-A3B-Instruct-2507 .To further assess the generality of our method on closed-source models, we also include two API-based models, 
+
+GLM-4.7 and GPT-5.4-nano . The local model check-points are downloaded from HuggingFace, and the API-based models are queried through their official interfaces. 
+
+Baselines. In our experiments, we consider several base-lines to compare different ICL settings and example utiliza-tion strategies under the same resource-constrained scenario. For a fair comparison, all methods that require demonstra-tions construct their demonstration pool from the same low-resource training set, and the number of demonstrations in-cluded in prompt is kept identical across methods. We com-pare our approach against the following baseline methods: 
+
+(i) Zero-shot : This method provides only the task instruc-tion and full-label space to the LLM, without any demon-strations. (ii) Random : This baseline randomly samples 30 demonstrations from the same few-shot demonstration pool for each query, using seed 100. (iii) Embedding-Retrieval :Following prior retrieval-based ICL methods for large-label-space text classification (Tang et al. 2025; Milios, Reddy, and Bahdanau 2023), this baseline retrieves demonstrations from the same few-shot demonstration pool according to the semantic similarity between the test query and candidate demonstrations. We evaluate this baseline under different numbers of demonstrations, ranging from few-shot to many-shot settings, with the number of retrieved demonstrations varying from 5 to 70. (iv) DeBERTa-Classifier : This base-line fine-tunes DeBERTa-v3-base as a standard classifier over the full label space, where the model takes only the input query and directly predicts the label through a classification head. In addition, we further analyze our QLMR in the ab-lation study, evaluating both its direct prediction ability and its candidate label recall performance under Top-5, Top-10, Top-20, and our dynamic selection strategy. (v) MAPLE : We adapt MAPLE by applying its graph-based adaptive demon-stration selection to our gold-labeled few-shot demonstration pool (Chen et al. 2025). This adaptation is suitable because all methods use the same labeled demonstration pool, while reproducing MAPLE’s pseudo-label generation stage would introduce extra noise and confound the comparison. Thus, we retain MAPLE’s core adaptive selection mechanism while keeping the comparison controlled and fair. 
+
+Settings. We use DeBERTa-v3-base as the QLMR. The retriever is trained for 10 epochs with a learning rate of 
+
+2 × 10 −5, gradient accumulation steps of 4, and a dy-namic negative sampling threshold αneg = 0 .90 . During the retriever inference stage, we use a cumulative proba-bility threshold α = 0 .90 to determine the candidate label set, with the minimum Kmin and maximum Kmax numbers of candidate labels set to 5 and 20, respectively. We use 
+
+all-MiniLM-L6-v2 as the embedding model for both demonstration retrieval and label-card matching. In confu-sion mining, we retrieve Top-b matched labels for each re-played demonstration, with b = 10 by default. To ensure a fair comparison, we limit the number of demonstrations to 30 for all methods in the main experiments, except for zero-shot settings. All experiments run with seed 100. Due to space limitations, demonstration templates and detailed dataset information are provided in Appendix A. 
+
+Evaluation Metrics. We use accuracy for final single-label classification. Candidate label generation is evaluated by gold-label recall and average candidate-set size, which mea-sure label retention and compression, respectively. 
+
+4.1 Results 
+
+According to Table 1, LEAP achieves strong performance across datasets and LLM backbones. For API-based models, we evaluate all methods on the same randomly sampled 500 test instances per dataset with seed 100 to reduce inference cost and ensure fair comparison. For the DeBERTa-based re-sults, the QLMR substantially outperforms the conventional query-only classifier, indicating that the gain comes from re-formulating label prediction as query-label matching rather than using DeBERTa as an encoder. By explicitly compar-ing a query with each candidate label, the retriever provides a more reliable signal for constructing compact candidate label spaces under limited supervision. When combined with ICL, LEAP achieves the best av-erage performance for all evaluated LLMs. Compared with the strongest baseline under each model, LEAP brings an average improvement of about 2.69 points. This gain mainly comes from two complementary effects: the retriever filters out irrelevant labels before prompting, while the label card provides semantic and boundary evidence for the remaining candidates. As a result, the LLM can make predictions in a smaller and more informative decision space. The improvement is more pronounced on difficult datasets such as GoEmotions, where labels are fine-grained and semantically overlapping, while easier datasets such as CLINC150 leave less room for improvement. Although stronger LLMs generally improve overall accuracy, model ca-pacity alone is not sufficient to resolve large-label-space am-biguity. These results show that compact candidate retrieval and label-card-enhanced decision evidence are important for reliable ICL under limited labeled demonstrations. 
+
+4.2 Analysis 
+
+Candidate Label Recall Analysis. We first analyze the effectiveness of the QLMR. As shown in Table 2, QLMR consistently achieves higher gold label recall than the con-ventional query-only DeBERTa classifier under fixed Top-
+
+K settings. This suggests that the improvement comes not merely from the DeBERTa encoder, but from explicitly mod-eling query-label matching. Instead of predicting over the entire label space with a classification head, our retriever jointly encodes the query and each candidate label name, and ranks labels by their matching scores, which is more suitable for large-label-space few-shot scenarios. We further compare fixed Top-K selection with dynamic candidate selection. Un-like fixed Top-K, which assigns the same candidate size to Models Banking77 GoEmotions HWU64 HuffPost MASSIVE_en CLINC150 Redwood Average 
+
+DeBERTa 
+
+DeBERTa-Classifier 82.82 17.49 89.12 18.31 71.33 92.31 62.19 61.94 QLMR* 83.70 34.86 88.42 38.39 77.55 93.44 83.40 71.39 
+
+Llama-3.2-3B 
+
+Zero-shot 49.55 22.51 66.88 27.73 55.60 68.76 36.98 46.86 Random 59.90 19.91 68.73 32.12 65.05 73.89 47.50 52.44 Embedding-Retrieval 87.44 22.94 88.27 39.54 76.80 94.56 86.83 70.91 MAPLE 83.15 22.94 86.42 38.93 76.90 93.24 83.63 69.32 LEAP* 88.02 34.87 90.00 43.09 79.93 94.87 87.68 74.07 
+
+Qwen3-8B 
+
+Zero-shot 63.93 27.43 79.65 33.69 71.57 78.02 46.61 57.27 Random 67.40 28.32 79.38 32.24 74.18 81.42 50.63 59.08 Embedding-Retrieval 88.15 30.46 88.88 40.6 81.59 95.53 87.49 73.24 MAPLE 88.44 29.50 89.92 39.87 82.07 95.93 88.64 73.48 LEAP* 88.21 42.05 90.19 43.84 83.02 96.36 89.09 76.11 
+
+Qwen3-14B 
+
+Zero-shot 68.70 27.17 80.65 35.43 75.75 84.87 58.92 61.64 Random 73.60 26.41 82.77 35.29 78.06 87.13 63.07 63.76 Embedding-Retrieval 88.18 28.61 90.69 41.61 83.83 97.04 89.11 74.15 MAPLE 88.25 28.74 91.15 40.62 83.83 96.93 89.87 74.20 LEAP* 88.60 43.22 91.96 43.46 84.41 96.69 89.37 76.82 
+
+Qwen3-30B-A3B-Instruct-2507 
+
+Zero-shot 71.17 28.61 82.15 37.80 78.43 86.36 59.93 63.49 Random 74.97 25.99 83.12 40.08 79.11 88.49 64.81 65.22 Embedding-Retrieval 88.02 27.08 90.77 43.95 83.66 96.58 89.02 74.15 MAPLE 88.83 27.36 90.88 43.65 83.22 96.71 89.30 74.28 LEAP* 88.60 38.30 91.15 44.07 83.76 96.87 89.72 76.07 
+
+Gemma-4-12B-it 
+
+Zero-shot 74.03 30.96 80.00 38.51 76.83 79.31 56.49 62.30 Random 73.96 32.27 82.88 40.39 78.74 78.33 62.66 64.18 Embedding-Retrieval 85.58 17.54 88.46 43.93 83.42 82.58 80.06 68.80 MAPLE 85.94 31.63 88.85 43.81 84.10 82.62 80.43 71.05 LEAP* 86.20 36.95 90.04 43.67 82.47 95.27 87.37 74.57 
+
+GLM-4-9B-Chat 
+
+Zero-shot 62.53 31.66 73.62 33.34 74.29 72.98 35.36 54.83 Random 66.59 28.19 76.38 35.85 76.56 77.51 47.73 58.40 Embedding-Retrieval 85.97 28.47 89.73 40.9 82.37 95.93 87.56 72.99 MAPLE 85.06 28.41 90.19 41.21 83.25 95.56 87.43 73.02 LEAP* 86.69 39.35 91.23 42.08 82.74 96.13 88.32 75.22 
+
+glm-4.7 
+
+Zero-shot 67.80 29.80 75.00 34.60 82.20 80.60 43.20 59.03 Random 70.20 25.80 71.00 31.00 79.80 82.60 46.60 58.14 Embedding-Retrieval 86.20 28.60 92.00 37.20 78.60 93.80 88.40 72.11 MAPLE 84.00 29.60 93.60 34.80 80.20 95.00 88.20 72.20 LEAP* 86.80 41.80 92.20 40.00 82.20 95.60 88.80 75.34 
+
+GPT-5.4-nano 
+
+Zero-shot 74.60 32.80 74.80 35.80 85.80 86.60 75.00 66.49 Random 78.60 30.00 76.80 37.60 84.40 86.60 74.60 66.94 Embedding-Retrieval 92.40 30.20 88.20 42.40 88.80 97.20 92.00 75.89 MAPLE 91.60 31.00 88.60 42.20 89.80 97.20 93.80 76.31 LEAP* 91.00 44.80 88.20 44.80 90.00 97.40 95.00 78.74 
+
+Table 1: Comparison of cross-dataset results (%) of different methods on different LLMs. Bold indicates the best average result within each model group. * denotes the proposed method, whose overall improvement over the baseline MAPLE is significant under a paired Wilcoxon signed-rank test over all model-dataset pairs ( p ≤ 1.53 × 10 −7). 
+
+DeBERTa-Classifier QLMR 
+
+Top-5 77.79 90.66 Top-10 84.65 95.47 Top-20 93.24 98.18 Dynamic 89.86 ·10 .04 92.27 ·5.90 
+
+Table 2: Candidate label recall analysis. The subscript in the Dynamic row denotes the average candidate label space size. Additional details are provided in Appendix B. all queries, dynamic selection adapts the candidate size ac-cording to the score distribution of each instance. Under dynamic selection, our retriever achieves 92.27% recall with only 5.90 labels on average, while the query-only DeBERTa classifier requires 10.04 labels to achieve a gold-label recall of 89.86%. This shows that the proposed retriever improves both gold-label recall and candidate label space efficiency. 
+
+Impact of Labeled Shots. We further analyze how the number of labeled demonstrations per class affects LEAP. In the main experiments, we use 10 labeled examples per class. Here, we vary the number of labeled examples from 1 to 20 and report the average results across all datasets. Figure 4(a) shows that increasing the number of labeled ex-amples consistently improves the QLMR, indicating that the retriever can effectively exploit additional supervision. The final ICL performance also follows an overall upward trend for both Llama-3.2-3B and Qwen3-8B. This suggests that better QLMR not only improves retrieval accuracy but also provides a stronger candidate label space for ICL inference. Compared with the Embedding-Retrieval baseline, LEAP achieves higher accuracy under almost all shot settings. The advantage is especially clear in the low-shot regime, where the limited demonstration pool makes pure embedding-based retrieval less reliable. As the number of shots increases, both 1 5 10 15 20     
+
+> Labeled shots per label
+> 0.50 0.68 0.72 0.76 0.78
+> Accuracy
+> (a) Labeled Shots
+> 510 30 50 70
+> Prompt Demo Shots
+> 0.69 0.71 0.73 0.75 0.77
+> Accuracy
+> (b) Prompt Demo Shots
+> QLMR LEAP / Llama LEAP / Qwen Embed. / Llama Embed. / Qwen
+
+Figure 4: Impact of labeled shots and in-context demonstra-tion shots on average ICL accuracy across all datasets using Qwen3-8B and Llama-3.2-3B. The left panel varies the num-ber of labeled examples per class used for retriever training and demonstration pool construction, while the right panel varies the number of demonstrations included in the prompt. Additional details are provided in Appendix B. methods improve, but LEAP maintains a consistent mar-gin, showing that label-space compression and label-card enhanced decision making remain beneficial even when more labeled demonstrations are available. The performance gains gradually become smaller at higher shot numbers, suggesting a saturation effect once the retriever and demonstration pool become sufficiently informative. 
+
+Impact of Demonstration Shots in the Prompt. We fur-ther study the effect of the number of in-context demonstra-tions by varying the prompt budget among 5, 10, 30, 50, and 70 shots. When the candidate-restricted demonstration pool contains fewer than the preset number of shots, we use all available in-domain demonstrations. As shown in Fig-ure 4(b), both LEAP and the Embedding Retrieval baseline improve when the number of demonstrations increases from 5 to 30, but the gains become marginal beyond 30 shots. This suggests that simply adding more demonstrations has a limited effect once the prompt already contains sufficient task evidence. More importantly, LEAP consistently outper-forms Embedding Retrieval under the same demonstration budget for both Llama-3.2-3B and Qwen3-8B. At 30 shots, LEAP improves the average accuracy from 70.91 to 74.07 on Llama-3.2-3B, and from 73.24 to 76.11 on Qwen3-8B. These results indicate that the improvement of LEAP does not merely come from using longer prompts, but from more effectively organizing the prompt through compact candidate label spaces and label-card-enhanced decision evidence. 
+
+Label Card Ablation Study. We conduct ablation exper-iments on the Label Card, which consists of three com-ponents: Definition Dey , Positive Cues Py , and Boundary 
+
+By . Definition describes the core semantics of a label; Pos-itive Cues summarize task-specific patterns from few-shot demonstrations; Boundary provides discriminative criteria for distinguishing the target label from easily confused labels. Removing all three components does not remove first-stage candidate label localization; it retains the QLMR-recalled candidate set and performs ICL only with retrieved demon-strations, thus measuring the effect of label-space reduction alone. Table 3 reports the average results across all datasets. 
+
+Dey Py By Llama-3.2-3B Qwen3-8B 
+
+✗ ✗ ✗ 72.98 ↓1.09 74.03 ↓2.08 
+
+✗ ✓ ✓ 73.85 ↓0.22 75.98 ↓0.13 
+
+✓ ✗ ✓ 74.04 ↓0.03 75.93 ↓0.18 
+
+✓ ✓ ✗ 73.76 ↓0.31 75.40 ↓0.71 
+
+✓ ✗ ✗ 73.75 ↓0.32 75.08 ↓1.03 
+
+✗ ✓ ✗ 73.61 ↓0.46 74.76 ↓1.35 
+
+✗ ✗ ✓ 73.63 ↓0.44 75.74 ↓0.37 
+
+✓ ✓ ✓ 74.07 76.11 
+
+Table 3: Label card ablation results averaged over all datasets. Banking77  
+
+> top-up fee card top-up virtual card physical card unknown cash compromised card verify ID why verify ID withdrawal fee exchange rate card delivery physical card
+> 2.5 0.0 3.8 1.2 3.8 1.2 5.0 2.5 7.5 3.8 6.2 2.5
+> GoEmotions
+> grief remorse excitement surprise disappointment disapproval fear nervousness grief sadness approval relief
+> 4.3 0.0 7.6 4.2 7.4 3.5 10.4 6.5 8.7 3.8 8.2 2.5
+> w/o Label Card w/ Label Card
+
+Figure 5: Pairwise confusion rates before and after adding Label Cards. Lower confusion rates with Label Cards indi-cate reduced errors between semantically similar labels. Full LEAP achieves the best performance on both Llama-3.2-3B and Qwen3-8B, while removing any component leads to a performance drop. Removing the entire Label Card causes the largest degradation, with drops of 1.09 and 2.08 points, showing that label-level semantic evidence provides bene-fits beyond candidate label localization. Among the three components, Boundary contributes the most: removing By
+
+leads to drops of 0.31 and 0.71 points. This suggests that after QLMR narrows the candidate label space, the main challenge is to distinguish semantically similar labels, where explicit semantic boundaries are especially useful. To further illustrate this effect, Figure 5 compares pair-wise confusion rates before and after adding Label Cards on representative confusing label pairs. The confusion rates decrease after introducing Label Cards, indicating that the additional label-level evidence helps reduce errors between semantically overlapping labels. Definition and Positive Cues bring smaller but consistent gains, suggesting that seman-tic explanations and task-specific positive evidence provide complementary support. 
+
+## 5 Conclusion 
+
+This paper proposes LEAP to improve annotation-scarce large-label-space ICL. LEAP uses few-shot labeled exam-ples to train a QLMR for compact candidate label space construction and to generate task-specific Label Cards. By combining label semantics with instance-level evidence un-der limited supervision, LEAP reduces ambiguity in the label space and improves final ICL accuracy. Extensive experi-ments across multiple large-label-space datasets and LLMs demonstrate the effectiveness of dynamic label retrieval and Label Card-enhanced decision making. 6 Acknowledgments 
+
+This work is supported by the National Natural Science Foundation of China (NSFC): “Research on Understand-ing Ancient Characters Based on Multimodal Large Mod-els” (Grant No. 62476111), the Scientific Research Project of the Education Department of Jilin Province (Grant No. JJKH20261299KJ), the Industry University Research Inno-vation Fund of the Ministry of Education project "Research and Application of an Integrated Teaching Model for Human centered Artificial Intelligence" (Grant No.2022XF017) and the National Natural Science Foundation of China (Grant No. 62606189). 
+
+## References 
+
+Agarwal, R.; Singh, A.; Zhang, L.; Bohnet, B.; Rosias, L.; Chan, S.; Zhang, B.; Anand, A.; Abbas, Z.; Nova, A.; et al. 2024. Many-shot in-context learning. Advances in Neural Information Processing Systems , 37: 76930–76966. Baek, J.; Lee, S. J.; Gupta, P.; Oh, G.; Dalmia, S.; and Kol-har, P. 2025. Revisiting in-context learning with long context language models. In Findings of the Association for Compu-tational Linguistics: ACL 2025 , 26950–26966. Bertsch, A.; Ivgi, M.; Xiao, E.; Alon, U.; Berant, J.; Gormley, M. R.; and Neubig, G. 2025. In-context learning with long-context models: An in-depth exploration. In Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers) , 12119– 12149. Brown, T.; Mann, B.; Ryder, N.; Subbiah, M.; Kaplan, J. D.; Dhariwal, P.; Neelakantan, A.; Shyam, P.; Sastry, G.; Askell, A.; et al. 2020. Language models are few-shot learners. Ad-vances in neural information processing systems , 33: 1877– 1901. Casanueva, I.; Temcinas, T.; Gerz, D.; Henderson, M.; and Vulic, I. 2020. Efficient Intent Detection with Dual Sentence Encoders. In Proceedings of the 2nd Work-shop on NLP for ConvAI - ACL 2020 . Data available at https://github.com/PolyAI-LDN/task-specific-datasets. Chen, Z.; Wang, S.; Tan, Z.; Li, J.; and Shen, C. 2025. Maple: Many-shot adaptive pseudo-labeling for in-context learning. 
+
+arXiv preprint arXiv:2505.16225 .Demszky, D.; Movshovitz-Attias, D.; Ko, J.; Cowen, A.; Ne-made, G.; and Ravi, S. 2020. GoEmotions: A Dataset of Fine-Grained Emotions. In 58th Annual Meeting of the As-sociation for Computational Linguistics (ACL) .FitzGerald, J.; Hench, C.; Peris, C.; Mackie, S.; Rottmann, K.; Sanchez, A.; Nash, A.; Urbach, L.; Kakarala, V.; Singh, R.; et al. 2023. Massive: A 1m-example multilingual nat-ural language understanding dataset with 51 typologically-diverse languages. In Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 4277–4302. Hu, J.; Li, Y.; Song, R.; Lyu, K.; and Chang, Y. 2026. Auto-matic prompt debiasing via contrastive reflection for fairness enhancement in large language models. Artificial Intelli-gence , 104625. Larson, S.; and Leach, K. 2022. Redwood: Using collision detection to grow a large-scale intent classification dataset. In Proceedings of the 23rd Annual Meeting of the Special Interest Group on Discourse and Dialogue , 468–477. Larson, S.; Mahendran, A.; Peper, J. J.; Clarke, C.; Lee, A.; Hill, P.; Kummerfeld, J. K.; Leach, K.; Laurenzano, M. A.; Tang, L.; et al. 2019. An evaluation dataset for intent clas-sification and out-of-scope prediction. In Proceedings of the 2019 Conference on Empirical Methods in Natural Lan-guage Processing and the 9th International Joint Conference on Natural Language Processing (EMNLP-IJCNLP) , 1311– 1316. Li, T.; Zhang, G.; Do, Q. D.; Yue, X.; and Chen, W. 2024a. Long-context llms struggle with long in-context learning. 
+
+arXiv preprint arXiv:2404.02060 .Li, Y.; Du, M.; Song, R.; Wang, X.; and Wang, Y. 2023. A survey on fairness in large language models. arXiv preprint arXiv:2308.10149 .Li, Y.; Hu, J.; Song, R.; and Hu, L. 2025. Enhancing fair-ness in decision-making of natural language understanding systems: An intersectional bias debiasing model via infor-mation theory-based disentanglement. Expert Systems with Applications , 130940. Li, Z.; Liu, F.; Cevher, V.; and Chrysos, G. 2024b. Demon-strations in in-context learning for llms with large label space. In First Workshop on Long-Context Foundation Models@ ICML 2024 .Liu, H.; Wang, W.; Sun, H.; Tian, C. X.; Kong, C.; Dong, X. L.; and Li, H. 2025. Unraveling the Mechanics of Learning-Based Demonstration Selection for In-Context Learning. In Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 2623–2641. Liu, J.; Shen, D.; Zhang, Y.; Dolan, W. B.; Carin, L.; and Chen, W. 2022. What makes good in-context examples for GPT-3? In Proceedings of Deep Learning Inside Out (Dee-LIO 2022): The 3rd workshop on knowledge extraction and integration for deep learning architectures , 100–114. Liu, X.; Eshghi, A.; Swietojanski, P.; and Rieser, V. 2021. Benchmarking natural language understanding services for building conversational agents. In Increasing naturalness and flexibility in spoken dialogue interaction: 10th inter-national workshop on spoken dialogue systems , 165–183. Springer. Lu, Y.; Bartolo, M.; Moore, A.; Riedel, S.; and Stenetorp, P. 2022. Fantastically ordered prompts and where to find them: Overcoming few-shot prompt order sensitivity. In Proceed-ings of the 60th Annual Meeting of the Association for Com-putational Linguistics (Volume 1: Long Papers) , 8086–8098. Milios, A.; Reddy, S.; and Bahdanau, D. 2023. In-context learning for text classification with many labels. In Pro-ceedings of the 1st GenBench Workshop on (Benchmarking) Generalisation in NLP , 173–184. Misra, R. 2022. News Category Dataset. arXiv preprint arXiv:2209.11429 .Park, G.; Baek, I.; Kim, B.; Shin, J.; and Lee, H. 2025. Dynamic Label Name Refinement for Few-Shot Dialogue Intent Classification. In Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 2: Short Papers) , 41–52. Rubin, O.; Herzig, J.; and Berant, J. 2022. Learning to retrieve prompts for in-context learning. In Proceedings of the 2022 conference of the North American chapter of the association for computational linguistics: human language technologies , 2655–2671. Song, R.; Giunchiglia, F.; Li, Y.; Shi, L.; and Xu, H. 2023a. Measuring and mitigating language model biases in abusive language detection. Information Processing & Management ,60(3): 103277. Song, R.; Giunchiglia, F.; Li, Y.; Shi, L.; and Xu, H. 2025a. Counterfactual contrastive learning for robust text classifi-cation based on word group search. Information Sciences ,122579. Song, R.; Li, Y.; Giunchiglia, F.; and Xu, H. 2026a. Re-trieval augmentation for out-of-distribution robustness in non-knowledge intensive in-context learning. Science China Information Sciences , 69(2): 122108. Song, R.; Li, Y.; Li, J.; Giunchiglia, F.; and Xu, H. 2026b. From Fake to Real: Mitigating Out-of-Distribution Bias in In-Context Learning via Feedback Supervision from Large Language Models. In Findings of the Association for Com-putational Linguistics: ACL 2026 , 15197–15213. Song, R.; Li, Y.; Tian, M.; Wang, H.; Giunchiglia, F.; and Xu, H. 2025b. Causal keyword driven reliable text classification with large language model feedback. Information Processing & Management , 62(2): 103964. Song, R.; Liu, Z.; Chen, X.; An, H.; Zhang, Z.; Wang, X.; and Xu, H. 2023b. Label prompt for multi-label text classi-fication. Applied Intelligence , 53(8): 8761–8775. Sun, C.; Huang, Z.; Zhang, Y.; Lu, L.; Li, H.; Tian, X.; Shen, X.; and Ye, J. 2025. Interpret and Improve In-Context Learn-ing via the Lens of Input-Label Mappings. In Proceedings of the 63rd Annual Meeting of the Association for Computa-tional Linguistics (Volume 1: Long Papers) , 3873–3895. Tang, Y.; Tuncel, D.; Koerner, C.; and Runkler, T. 2025. The few-shot dilemma: Over-prompting large language models. 
+
+arXiv preprint arXiv:2509.13196 .Vandemoortele, N.; Steenwinckel, B.; Ongenae, F.; and Van Hoecke, S. 2025. From haystack to needle: Label space reduction for zero-shot classification. arXiv preprint arXiv:2502.08436 .Xing, Y.; Hu, L.; Du, X.; Shen, Z.; Hu, J.; and Wang, F. 2024. CCDF-TAP: A context-aware conflict detection frame-work for IoT trigger-action programming with graph neural network. IEEE Internet of Things Journal , 11(19): 31534– 31544. Xing, Y.; Wang, Y.; Du, X.; Hu, J.; and Yang, K. 2026. TAPGuard: A Semantic-Aware Graph Framework for TAP Rule Cascading Threat Detection. IEEE Transactions on Information Forensics and Security .Xu, H.; Bo, R.; Giunchiglia, F.; Li, Y.; and Song, R. 2026. Toward Robust In-Context Learning: Leveraging Out-of-distribution Proxies for Target Inaccessible Demonstration Retrieval. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 20540–20556. Zhang, X.; Lv, A.; Liu, Y.; Sung, F.; Liu, W.; Luan, J.; Shang, S.; Chen, X.; and Yan, R. 2025. More is not always better? enhancing many-shot in-context learning with differentiated and reweighting objectives. In Proceedings of the 63rd An-nual Meeting of the Association for Computational Linguis-tics (Volume 1: Long Papers) , 30539–30552. Zhao, Z.; Wallace, E.; Feng, S.; Klein, D.; and Singh, S. 2021. Calibrate before use: Improving few-shot performance of language models. In International conference on machine learning , 12697–12706. Pmlr. Zou, K.; Khalifa, M.; and Wang, L. 2025. On many-shot in-context learning for long-context evaluation. In Proceedings of the 63rd Annual Meeting of the Association for Computa-tional Linguistics (Volume 1: Long Papers) , 25605–25639. A More Details 
+
+A.1 The detailed prompts used for label card generation 
+
+Prompt for Initial Label Card Generation. For each label, we prompt an LLM to generate an initial label card using only the few-shot demonstrations of that label. 
+
+Prompt for Boundary Refinement. After obtaining the ini-tial label cards, we replay the few-shot demonstrations against the label cards to identify frequently confused labels. We then prompt the LLM to generate semantic boundaries. Figure 6 illustrates the prompts used for initial label card generation and boundary refinement. 
+
+A.2 Demonstration templates 
+
+Figure 7 illustrates prompts for different experiments. 
+
+A.3 Detail Information of datasets 
+
+Banking77 (Casanueva et al. 2020) is a fine-grained single-domain intent classification dataset consisting of online bank-ing customer-service queries annotated with 77 intent labels. It is designed to evaluate models under a realistic banking intent detection setting with many semantically close intent categories. We directly use the provided train/test CSV files without additional label filtering or overlap removal. 
+
+GoEmotions (Demszky et al. 2020) is a fine-grained emo-tion classification dataset collected from Reddit comments, covering 27 emotion categories plus a neutral category. The original dataset is multi-label, where one comment may be associated with multiple emotions. To fit our single-label classification setting, we keep only single-label instances and remove multi-label examples, resulting in 28 labels in our experiments. 
+
+HWU64 (Liu et al. 2021) is a multi-domain intent classifi-cation dataset for home-assistant and task-oriented dialogue scenarios, covering user requests such as alarms, music, weather, calendar, email, and smart-home control. The origi-nal benchmark is commonly referred to as HWU64, although the released raw data contains more unique scenario-intent combinations. In our preprocessing, we construct labels by concatenating the scenario and intent fields and split the data by label, resulting in 64 labels in our local version. 
+
+HuffPost (Misra 2022) News Category dataset contains news headlines and metadata from HuffPost, annotated with topical news categories such as politics, entertainment, travel, business, and style. We use the headline as the input text and the news category as the label. In our processed version, la-bels are lowercased and the current local split contains 41 categories. 
+
+MASSIVE_en (FitzGerald et al. 2023) is a multilingual virtual-assistant NLU dataset covering intent prediction and slot annotation across many languages. We use the English subset for intent classification, where utterances are labeled with virtual-assistant intents. In our processed version, we remove the label that is not consistently covered across splits, resulting in 59 intent labels. 
+
+CLINC150 (Larson et al. 2019) is an intent classifica-tion dataset designed for task-oriented assistants, covering 150 in-scope intent classes across 10 domains. The original                                 
+
+> Dataset #Labels Train Test Few-shot Train Banking77 77 10,003 3,080 770 GoEmotions 28 36,308 4,590 280 HuffPost 41 38,329 4,259 410 HWU64 64 23,116 2,600 640 CLINC150 150 15,000 4,500 1,500 MASSIVE_en 59 11,460 2,944 590 Redwood 451 51,081 9,451 4,510
+
+Table 4: Statistics of the processed datasets used in our ex-periments. Few-shot Train denotes the number of labeled examples sampled for retriever training and demonstration pool construction under the 10-shot-per-label setting. dataset also contains out-of-scope examples for OOS detec-tion. Since our work focuses on closed-set large-label-space classification, we use only the 150 in-scope intent classes and convert the official data into text-label format. 
+
+Redwood (Larson and Leach 2022) is a large-scale intent classification benchmark constructed by merging and de-conflicting intent categories from multiple existing intent datasets. It contains 451 intent categories and is designed to study large intent spaces with possible semantic collisions between labels. We canonicalize label names, and remove duplicate, empty, and train-test overlapping samples. In addition to the dataset descriptions, we report the statis-tics of the processed data used in our experiments. For each dataset, the full training split is used only as the source pool for few-shot sampling, while the main experiments sample 10 labeled examples per class for retriever training and demon-stration pool construction. Table 4 summarizes the number of labels, the processed train/test sizes, and the resulting few-shot training size. Our later shot analysis further shows that LEAP can still provide consistent gains even under the extreme one-shot-per-class setting. 
+
+## B Detailed Experimental Results 
+
+B.1 Candidate Label Recall Analysis 
+
+Table 5 provides the detailed per-dataset results of the can-didate label recall analysis. Overall, the QLMR achieves higher recall than the conventional DeBERTa classifier under most fixed Top-K settings, especially on more challenging datasets such as GoEmotions and HuffPost, where directly predicting over the full label space is less reliable. This sug-gests that explicitly modeling the matching relationship be-tween the query and label names provides a more effective retrieval signal than the query-only classification paradigm. Moreover, the dynamic selection strategy produces a com-pact candidate label space for the QLMR, with an average size of only 5.90 labels while maintaining 92.27% gold-label recall. In contrast, the query-only classifier requires a much larger dynamic label space on some datasets, such as Red-wood, to achieve comparable recall. These results further support the motivation of using query-label matching for constructing compact and high-recall candidate label spaces before the final ICL stage. Metric Method Banking77 GoEmotions HWU64 HuffPost MASSIVE_en CLINC150 Redwood Average                                                                                                  
+
+> Classification Accuracy
+> Cls. Acc. DeBERTa Classifier 82.82 17.49 89.12 18.31 71.33 92.31 62.19 61.94 Cls. Acc. QLMR 83.70 34.86 88.42 38.39 77.55 93.44 83.40 71.39
+> Gold Recall at Fixed Top-K
+> Top-5 DeBERTa Classifier 95.65 37.93 96.35 46.61 87.09 97.20 83.71 77.79 Top-5 QLMR 96.79 78.21 97.88 75.49 94.09 98.80 93.34 90.66 Top-10 DeBERTa Classifier 97.66 55.42 97.73 63.82 91.03 97.93 88.97 84.65 Top-10 QLMR 98.44 92.42 98.73 86.87 97.32 99.27 95.26 95.47 Top-20 DeBERTa Classifier 98.90 85.25 98.81 82.77 95.52 98.47 92.94 93.24 Top-20 QLMR 99.25 98.39 99.23 94.93 98.85 99.64 96.94 98.18
+> Dynamic Candidate Selection
+> Dynamic DeBERTa Classifier 96.62 4.69 72.18 14 .74 95.77 2.70 82.25 18 .54 91.85 6.79 97.42 2.79 92.94 20 89.86 10 .04
+> Dynamic QLMR 97.31 5.68 84.34 8.50 98.15 5.18 78.77 6.28 94.77 5.26 98.96 5.17 93.60 5.25 92.27 5.90
+
+Table 5: Detailed candidate label recall analysis on each dataset. The subscript in the Dynamic rows denotes the average candidate label space size. 
+
+B.2 Impact of Labeled Shots 
+
+Table 6 reports the detailed per-dataset results for the labeled-shot analysis. We vary the number of labeled examples per class from 1 to 20 and compare LEAP with the Embedding Retrieval baseline under two LLMs. All values are accuracy scores. Overall, LEAP consistently outperforms Embedding Retrieval across most datasets, models, and shot settings. The improvement is especially clear in low-shot settings, where label-space construction and label-card enhanced decision making provide more useful guidance than relying only on embedding-based demonstration retrieval. 
+
+B.3 Impact of Demonstration Shots in the Prompt 
+
+Table 7 reports the detailed per-dataset results for different numbers of in-context demonstrations. We vary the prompt demonstration budget among 5, 10, 30, 50, and 70 shots, and compare LEAP with the Embedding Retrieval baseline on Llama-3.2-3B and Qwen3-8B. The results show that increas-ing the number of demonstrations generally improves both methods when the prompt budget is small, while the gains be-come marginal when more demonstrations are added. Across almost all settings, LEAP consistently outperforms Embed-ding Retrieval under the same demonstration budget, indicat-ing that the improvement comes from more effective prompt organization rather than simply using more demonstrations. 
+
+## C Inference Cost Analysis 
+
+LEAP introduces additional label-card evidence into the prompt, which increases the per-label prompt cost com-pared with using label names only. However, this cost is controlled by the compact candidate label space produced by the QLMR. Let |C(x)| be the number of candidate la-bels for query x, and let ln and lc denote the average token length of a label name and a compact label card, respec-tively. The label-description cost of LEAP is approximately 
+
+O(|C(x)|lc), while applying label cards to the full label space would require O(|Y| lc). Since |C(x)| ≪ |Y| in our experi-ments, candidate label retrieval makes label-card-enhanced prompting practical under a limited context budget. 
+
+## D Limitations 
+
+Despite its consistent improvements across multiple large-label-space classification datasets, LEAP has several limi-tations. First , LEAP is label-efficient rather than label-free, requiring a small number of labeled examples per class to train the QLMR and construct label cards. Performance may degrade when annotations are unavailable or highly noisy. 
+
+Second , label-card construction relies on an external LLM. Although performed offline, its quality depends on the gen-erator model and introduces additional preprocessing cost. 
+
+Third , LEAP is bounded by candidate-retrieval recall. Be-cause final prediction is restricted to the retrieved candidate set, an excluded gold label cannot be recovered. Finally ,our experiments focus on English single-label classification. Further evaluation is needed in multilingual, long-document, and multi-label settings. Method Shots Banking77 GoEmotions HWU64 HuffPost MASSIVE_en CLINC150 Redwood Average 
+
+Llama-3.2-3B 
+
+Embedding-Retrieval 1 71.46 17.12 74.73 34.94 71.06 85.53 69.88 60.67 LEAP 1 78.18 23.59 85.81 37.33 74.59 90.00 77.36 66.69 Embedding-Retrieval 5 83.77 21.94 84.85 38.51 74.08 93.09 83.50 68.53 LEAP 5 85.71 31.94 89.12 42.40 78.46 93.73 84.92 72.33 Embedding-Retrieval 10 87.44 22.94 88.27 39.54 76.80 94.56 86.83 70.91 LEAP 10 88.02 34.87 90.00 43.09 79.93 94.87 87.68 74.07 Embedding-Retrieval 15 88.38 24.10 88.85 40.46 78.80 95.02 88.61 72.03 LEAP 15 89.32 32.85 91.73 44.73 81.28 95.33 89.37 74.94 Embedding-Retrieval 20 89.87 22.83 88.85 40.57 80.16 95.18 89.24 72.39 LEAP 20 89.97 35.03 91.19 44.19 82.74 95.78 90.22 75.59 
+
+Qwen3-8B 
+
+Embedding-Retrieval 1 75.97 30.48 83.62 36.75 76.56 89.51 70.56 66.21 LEAP 1 82.50 35.23 87.65 39.94 81.25 93.62 80.67 71.55 Embedding-Retrieval 5 85.00 31.50 87.12 39.38 80.23 94.11 84.47 71.69 LEAP 5 87.40 41.87 89.88 42.69 82.17 95.91 86.88 75.26 Embedding-Retrieval 10 88.15 30.46 88.88 40.60 81.59 95.53 87.49 73.24 LEAP 10 88.21 42.05 90.19 43.84 83.02 96.36 89.09 76.11 Embedding-Retrieval 15 89.61 31.20 90.31 41.75 82.74 95.93 88.85 74.34 LEAP 15 89.74 40.70 91.38 44.31 83.83 96.91 90.81 76.81 Embedding-Retrieval 20 89.58 30.87 90.73 42.78 83.59 96.22 89.51 74.75 LEAP 20 90.32 40.85 91.77 45.67 84.14 97.02 91.33 77.30 
+
+Table 6: Detailed accuracy of labeled shots on each dataset. 
+
+Method Shots Banking77 GoEmotions HWU64 HuffPost MASSIVE_en CLINC150 Redwood Average 
+
+Llama-3.2-3B 
+
+Embedding-Retrieval 5 86.43 21.17 87.62 38.84 74.47 94.09 85.31 69.70 LEAP 5 87.56 32.88 88.65 41.94 78.53 94.31 85.46 72.76 Embedding-Retrieval 10 86.47 22.08 88.11 39.03 75.15 94.29 86.14 70.18 LEAP 10 87.67 33.77 88.92 42.20 78.70 94.84 86.89 73.28 Embedding-Retrieval 30 87.44 22.94 88.27 39.54 76.8 94.56 86.83 70.91 LEAP 30 88.02 34.87 90.00 43.09 79.93 94.87 87.68 74.07 Embedding-Retrieval 50 88.47 24.15 89.69 39.77 77.41 95.00 87.64 71.73 LEAP 50 89.38 35.61 90.81 44.00 80.04 95.73 88.19 74.82 Embedding-Retrieval 70 88.53 24.89 90.27 40.51 78.95 95.02 87.70 72.27 LEAP 70 89.55 36.48 90.96 44.58 80.38 95.76 88.41 75.16 
+
+Qwen3-8B 
+
+Embedding-Retrieval 5 86.66 29.85 88.50 38.34 79.25 93.38 85.17 71.59 LEAP 5 86.88 42.31 89.85 42.69 81.90 95.93 88.63 75.46 Embedding-Retrieval 10 88.02 30.35 88.85 39.77 80.03 94.51 86.54 72.58 LEAP 10 88.15 42.35 89.85 43.23 82.24 96.33 88.55 75.81 Embedding-Retrieval 30 88.15 30.46 88.88 40.60 81.59 95.53 87.49 73.24 LEAP 30 88.21 42.05 90.19 43.84 83.02 96.36 89.09 76.11 Embedding-Retrieval 50 88.08 30.52 88.85 41.58 82.13 95.73 87.68 73.51 LEAP 50 88.31 43.44 89.96 43.67 83.42 96.13 89.13 76.29 Embedding-Retrieval 70 88.12 30.92 89.19 41.25 82.44 96.09 87.65 73.67 LEAP 70 88.41 43.81 90.35 43.44 83.29 96.38 89.15 76.40 
+
+Table 7: Detailed impact of the number of demonstrations in the prompt. Prompt for Initial Label Card Generation 
+
+You are constructing a label card for a text classification task. 
+
+Use only the provided few-shot examples. Do not infer from test data. 
+
+Return valid JSON only with exactly these keys: definition, positive_cues, representative_pattern. 
+
+Label: {} 
+
+Few-shot examples:{} 
+
+Requirements: 
+
+- definition: one concise sentence describing the label's core meaning. 
+
+- positive_cues: 5 to 12 short phrases or semantic cues commonly indicating this label. 
+
+## Prompt for Boundary Refinement. 
+
+You are refining the boundary of a text classification label. Use only the provided few-shot examples, initial label cards, and confusion evidence. Return only with exactly these keys: boundary, confusable_labels. 
+
+Target label: {} 
+
+Current definition: {} 
+
+Positive cues: {} 
+
+Target label examples: {} 
+
+Frequently confused labels under the current label-card matcher: {confusing label sections} 
+
+Your task: 
+
+Write a task-specific boundary for the target label. The boundary should explain when an input should be assigned to the target label, when it should not, and how to distinguish it from the 
+
+confusing labels. 
+
+Rules: 
+
+- Be concise and discriminative. 
+
+- Focus on differences observed in the provided evidence. 
+
+- Do not introduce external knowledge. 
+
+- confusable_labels should map each confusing label to a short distinction rule. Figure 6: Prompts for label card construction. The top panel shows the prompt for initial label card generation, and the bottom panel shows the prompt for boundary refinement. Zero-Shot 
+
+You are a text classification model. Label space: 
+
+Now classify the following text.Return only the label name, without explanation or extra words. 
+
+Text: {}  Label: 
+
+> Embedding-Retrieval &MAPLE
+
+You are a text classification model. Here are some sample data demonstrations.  Label space: 
+
+Text: {}  Label: {} 
+
+Now classify the following text.Choose exactly one label from the Label space.Return only the label string. 
+
+Do not explain. Do not write any reasoning. Do not write "Okay". 
+
+Text: {}  Label: 
+
+You are a text classification model. Here are some sample data demonstrations. 
+
+Candidate labels with compact label cards:  -- {label}  Definition: {}  Positive cues: {}  Boundary: {} 
+
+Choose exactly one label from the candidate labels. Return only the label name. 
+
+Text: {}  Label: {} 
+
+Now classify the following text.Choose exactly one label from the Label space. 
+
+Return only the label string.Do not explain. Do not write any reasoning. Do not write "Okay". 
+
+Text: {}  Label: 
+
+> LEAP
+
+Figure 7: Prompt settings for different tasks.

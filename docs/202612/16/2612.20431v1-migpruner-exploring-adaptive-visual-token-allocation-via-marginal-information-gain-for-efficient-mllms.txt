@@ -1,0 +1,477 @@
+Title: MIGPruner: Exploring Adaptive Visual Token Allocation via Marginal Information Gain for Efficient MLLMs
+
+URL Source: https://arxiv.org/pdf/2612.20431v1
+
+Published Time: Tue, 15 Dec 2026 03:09:40 GMT
+
+Number of Pages: 12
+
+Markdown Content:
+# MIGPruner: Exploring Adaptive Visual Token Allocation via Marginal Information Gain for Efficient MLLMs 
+
+# Liupeng Li 1,2 , Zhongbo Cao 1, Zhenyu Lu 2,3 , Haoqian Kang 1,Ke Chen 2, Jinpeng Wang 1∗, Yaowei Wang 1,2 ∗
+
+> 1
+
+Harbin Institute of Technology, Shenzhen, China 
+
+> 2
+
+Peng Cheng Laboratory, Shenzhen, China 
+
+> 3
+
+Shenzhen Institutes of Advanced Technology, Chinese Academy of Sciences, Shenzhen, China 25b951045@stu.hit.edu.cn, wangjp26@gmail.com, wangyaowei@hit.edu.cn 
+
+Abstract 
+
+Multimodal large language models (MLLMs) encode images into hundreds or thousands of visual tokens, incurring sub-stantial computational and memory overhead. Pruning visual tokens before the LLM reduces cost across the entire lan-guage backbone, yet static budgets struggle with varying visual complexity, and aggressive early pruning risks discarding task-relevant evidence. Conversely, pruning in shallow LLM layers can leverage textual context, but remains unreliable when cross-modal semantics are still insufficient and attention scores suffer from positional bias. To address these limitations, we propose MIGPruner, a training-free progressive visual token pruning framework guided by marginal information gain. Before the LLM, Visual Marginal Information Gain (VMIG) partitions tokens into salient and non-salient pools and scores candidates by jointly accounting for saliency and marginal information gain relative to the selected set, using residual-gain stopping to adaptively determine both the sample-level token budget and pool allocation. Inside the LLM, Semantic Emergence Gain (SEG) combines cross-layer attention increases with absolute attention relevance at a semantic-emergence layer, enabling task-aware pruning with attenuated positional effects. The resulting scores are further reused at a deeper layer for additional contraction without extra importance estimation. Experiments on three representative MLLMs and six bench-marks demonstrate consistent advantages across compression settings. MIGPruner retains 96 .1% of the unpruned average performance with only 32 visual tokens on LLaVA-1.5-7B, while retaining 160 tokens on LLaVA-NeXT-7B reduces la-tency and TFLOPs by 38 .4% and 83 .4% , respectively. 
+
+Code — https://github.com/liliupeng28/MIGPruner 
+
+# Introduction 
+
+Multimodal Large Language Models (MLLMs) have achieved strong performance across visual question answering and doc-ument understanding by jointly processing textual instructions with hundreds or thousands of visual tokens. Although dense visual sequences preserve fine-grained evidence, they sub-stantially increase prefill latency, attention computation, and KV-cache memory. Visual token pruning (Yuan et al. 2026) has therefore emerged as a practical solution for efficient MLLM inference. Existing methods (Deng et al. 2026; Xing et al. 2024) prune visual tokens either before or within the LLM, creating 
+
+> ∗
+
+Corresponding author. Copyright © 2027, Association for the Advancement of Artificial Intelligence (www.aaai.org). All rights reserved. 
+
+Figure 1: Motivation of MIGPruner. (a) VMIG removes intrin-sic visual redundancy before the LLM, while SEG removes task-irrelevant evidence after semantic emergence. (b) Visual redundancy varies across images, requiring sample-adaptive token budgets. (c) Query-relevant semantics become distin-guishable at a characteristic intermediate layer, suggesting emergence-aware pruning with reduced positional effects. a trade-off between computational efficiency and semantic reliability. Pre-LLM pruning (Wang et al. 2025; Yu et al. 2026; Baek et al. 2026) reduces computation across all LLM layers, yet static budgets ignore variations in visual complexity while task relevance is not yet fully observable from visual features alone. Aggressive early pruning can thus irreversibly discard evidence needed later. In-LLM pruning (Chen et al. 2024; Wen et al. 2025) can leverage query-conditioned attention, but is often applied in shallow layers to maximize savings, where cross-modal semantics remain underdeveloped and last-token attention suffers from positional bias. Delaying pruning yields cleaner semantic signals, but leaves much of the early prefill cost intact. Consequently, Pre-LLM and In-LLM pruning play complementary roles: the former should remove intrinsic visual redundancy, whereas the latter should refine retained tokens once task semantics are sufficiently formed. Recent dual-stage methods (Singh et al. 2026; Yu et al. 2026; Wang et al. 2026b; Zhang et al. 2025) support pairing early visual compaction with later semantic refinement. How-ever, two questions remain underexplored: how many visual tokens should be retained before the LLM , and when should task-aware pruning occur inside the LLM ? Our observations arXiv:2612.20431v1 [cs.CV] 13 Dec 2026 in Figure 11 offer clear guidance. First, visual redundancy varies markedly across images, indicating that the Pre-LLM budget should adapt to each input. Second, query-relevant semantic groups remain poorly separated in shallow layers but show a sharp attention surge at a characteristic intermediate depth. Although different queries highlight different regions, this emergence occurs at a similar depth in our observations, providing a practical basis for choosing the pruning layer. Motivated by these findings, we propose MIGPruner, a training-free progressive pruning framework guided by marginal information gain. Before the LLM, Visual Marginal Information Gain (VMIG) partitions visual tokens into salient and non-salient pools and scores candidates by jointly considering visual saliency and marginal information gain relative to the selected set. Independent residual-gain stop-ping in each pool adaptively determines both the sample-level token count and pool allocation. Inside the LLM, Semantic Emergence Gain (SEG) re-evaluates the retained tokens once task-conditioned evidence becomes distinguishable, se-lectively reconstructing last-token-to-visual attention at a reference layer and a semantic-emergence layer without ma-terializing full attention maps. SEG combines cross-layer relevance gains with absolute relevance at the emergence layer, highlighting newly formed semantic evidence while mit-igating layer-persistent positional effects. Tokens are ranked by SEG for top-K pruning, and their scores are reused at a deeper layer for further contraction without additional im-portance estimation. In this way, VMIG builds a compact visual support set, while SEG refines it into a query-relevant subset as richer multimodal evidence emerges. Evaluations on LLaVA-1.5-7B (Liu et al. 2023), LLaVA-NeXT-7B (Liu et al. 2024a), and Qwen2.5-VL-7B (Bai et al. 2025) across six benchmarks show that MIGPruner consistently outper-forms strong baselines, with wider margins under tight token budgets. Our main contributions are summarized as follows: 
+
+• We empirically characterize heterogeneous visual redun-dancy before the LLM and query-conditioned semantic emergence at an intermediate depth within the LLM. 
+
+• We propose MIGPruner, a training-free progressive frame-work pairing adaptive VMIG for visual redundancy re-duction with SEG for emergence-aware semantic pruning under attenuated positional bias. 
+
+• Extensive experiments on three representative MLLMs and six benchmarks demonstrate the effectiveness and gen-eralizability of MIGPruner, particularly under aggressive compression. 
+
+# Related Work 
+
+Multimodal Large Language Models 
+
+Multimodal Large Language Models (MLLMs) (Lu et al. 2026c; Li et al. 2026; Lu et al. 2026a) project dense patch-level features from a pretrained vision encoder into a large language model for joint multimodal inference. Although higher image resolutions and longer visual sequences im-prove fine-grained perception (Lu et al. 2026b), they also increase attention computation, prefill latency, and KV-cache memory. Efficiency-oriented approaches include learned vi-sual resamplers (Li et al. 2023a), compact projectors (Li et al. 2025), and token-reduction modules (Song et al. 2026; Zeng et al. 2024; Wei et al. 2024; Kang et al. 2026), which generally require architectural modifications or additional training. By contrast, training-free visual token pruning directly removes or merges redundant tokens from pretrained MLLMs, offering a flexible plug-and-play alternative. 
+
+Visual Token Pruning 
+
+To alleviate the computational burden of dense visual se-quences, visual token pruning has become a prominent re-search direction. Depending on where pruning takes place, existing methods can be broadly grouped into two paradigms. 
+
+Pre-LLM Pruning methods shorten the visual sequence before it enters the language backbone, reducing computa-tion across all LLM layers. Representative approaches rely on attention signals (e.g., LLaVA-PruMerge (Shang et al. 2025) and VisionZip (Yang et al. 2025)), spatial diversity (e.g., DivPrune (Alvar et al. 2025)), or information coverage (e.g., MMTok (Dong et al. 2025), CDPruner (Zhang et al. 2026), and PRUNESID (Fang et al. 2026)) to rank and select informative tokens. However, pruning before sufficient cross-modal interaction risks discarding task-relevant evidence, while predefined ratios or static budgets fail to account for input-dependent visual redundancy. 
+
+In-LLM Pruning methods prune after visual and tex-tual tokens begin interacting inside the language model, allowing task-conditioned context to guide token reduction. FastV (Chen et al. 2024), SparseVLM (Zhang et al. 2024), and PyramidDrop (Xing et al. 2024) prune low-attention tokens across decoder layers, while more recent works in-corporate redundancy suppression (e.g., DART (Wen et al. 2025)) or cross-layer token dynamics (e.g., V 2Drop (Chen et al. 2026)). Even so, token relevance is typically measured from absolute importance at a single pruning stage, leaving newly developed query-conditioned evidence relative to an earlier layer underexplored. Moreover, retaining dense visual tokens through early LLM layers leaves much of the prefill computation unreduced. Recent dual-stage methods (e.g., DUET-VLM (Singh et al. 2026), VScan (Zhang et al. 2025)) combine early visual com-paction with later semantic refinement. However, they often chain separate pruners under fixed schedules with limited coordination across stages, so their decoupled criteria neither adaptively stop early pruning nor capture how token utility shifts as semantics emerge. In contrast, MIGPruner coordi-nates both stages progressively, using VMIG with residual-gain stopping before the LLM to curb visual redundancy, and SEG after semantic emergence to refine query-relevant tokens. 
+
+# Empirical Motivation 
+
+We conduct preliminary studies on LLaVA-1.5-7B to ex-amine two properties underlying visual token pruning: (i) heterogeneous visual redundancy across visual tokens and (ii) query-conditioned semantic emergence across LLM layers. These observations motivate the designs of VMIG and SEG, respectively. (a) Saliency-Based Visual Token Partitioning (b) Task Contribution and Redundancy across Saliency Groups Figure 2: Spatial heterogeneity of visual redundancy. (a) Saliency-quantile partitioning separates salient object regions from less salient context. (b) On the MME benchmark, non-salient tokens contribute less to performance and exhibit higher intra-group redundancy. 
+
+Spatial Heterogeneity in Visual Redundancy 
+
+Prior works (Wang et al. 2026a; Liao et al. 2026) typically apply a uniform pruning criterion to all visual tokens, over-looking substantial redundancy differences across images and spatial regions. We hypothesize that lightweight saliency sig-nals can separate token groups with distinct task contributions and redundancy profiles. Specifically, we use CLS-to-patch attention from the vision encoder to partition tokens by saliency quantiles into Salient and Non-salient Groups. As illustrated in Figure 2(a), salient tokens tend to cover key ob-jects, whereas non-salient tokens mainly capture surrounding context. We evaluate the two groups on the MME bench-mark (Fu et al. 2026) by independently varying their removal ratios from 55% to 100% . As shown in Figure 2(b), removing non-salient tokens causes substantially less performance drop than removing salient tokens. Moreover, non-salient tokens exhibit higher intra-group feature redundancy across most samples. Together, these findings reveal heterogeneous task contribution and redundancy across token groups, motivating separate selection and stopping criteria. 
+
+Layer-wise Semantic Emergence 
+
+A key question for In-LLM pruning is when task-relevant visual evidence becomes sufficiently distinguishable. Existing methods (Xing et al. 2024) commonly prune at fixed layers or schedule retention ratios heuristically across depth, without explicitly grounding the pruning point in semantic emergence. To examine this behavior, we group tokens into spatially constrained semantic clusters and track their mean last-token-to-visual attention across LLM layers during prefill. As shown in Figure 3, semantic clusters show similar responses in shallow layers but become clearly separated around Layer 14. For the query about the green bus , cluster C6, covering the bus region, receives the strongest response. When the query shifts (a) Spatial Semantic Clustering (b) Layer-wise Attention to Semantic Clusters  
+
+> Q1: Is there a green bus in the image? Q2: Is there a driver in the image?
+
+Figure 3: Layer-wise semantic emergence. Different queries activate different semantic clusters, while the strongest atten-tion separation emerges around a similar intermediate layer. to the driver , the dominant response moves to cluster C3, covering the relevant vehicle region. Thus, different queries activate different visual evidence, whereas strong semantic separation emerges at a similar depth. These observations show that what evidence is relevant is query-dependent, whereas when it becomes distinguishable is consistent. We therefore anchor pruning at the semantic-emergence layer and measure newly emerged relevance across layers, rather than relying solely on fixed-layer attention. Quantitative analysis of emergence-layer stability is reported in the Appendix. 
+
+# Methodology 
+
+Problem Formulation and Method Overview 
+
+Given an image X and a textual query Q, a vision encoder encodes X into visual tokens V = {vi}Ni=1 , which are pro-jected into the LLM together with textual tokens. Before the LLM, visual redundancy varies across both images and token groups, making a uniform retention budget prone to under-pruning simple inputs or over-compressing information-rich ones. Inside the LLM, cross-modal interaction reveals query-conditioned relevance unavailable from visual features alone, whereas postponing all pruning leaves substantial prefill com-putation unreduced. To address these challenges, MIGPruner progressively evaluates token utility as richer evidence becomes available. As shown in Figure 4, Visual Marginal Information Gain (VMIG) removes intrinsic visual redundancy before the LLM. It evaluates salient and non-salient pools separately and stops selection when residual marginal gains become negligible, adaptively determining both the retained token count and its pool allocation. Inside the LLM, Semantic Emergence Gain (SEG) measures the shift in last-token-to-visual attention from a reference layer to a semantic-emergence layer, along with the absolute relevance at the latter. Tokens are ranked by SEG for top-K pruning, and these scores are reused at a deeper layer for further contraction without re-estimation. Figure 4: Overview of MIGPruner. (a) VMIG partitions visual tokens into salient and non-salient pools and performs independent marginal-gain selection with adaptive stopping. (b) SEG measures cross-layer semantic emergence and absolute relevance at a semantic-emergence layer for task-aware pruning, and retains the Top-K tokens for subsequent LLM layers. 
+
+Visual Marginal Information Gain 
+
+Heterogeneous Token Partition. Visual tokens exhibit distinct task contributions and redundancy characteristics. For each token vi, we compute a saliency score si from the vision encoder. For models exposing CLS attention, we set 
+
+si =
+
+> H
+
+∑︂ 
+
+> h=1
+
+Ah
+
+> CLS ,i
+
+, (1) where Ah 
+
+> CLS ,i
+
+denotes the CLS-to-patch attention in head h.When CLS attention is unavailable, we use the feature L2
+
+norm as a surrogate. Given a salient ratio ρ, tokens above the 
+
+(1 − ρ)-quantile of saliency scores form the salient pool Vs,while the remaining tokens form the non-salient pool Vns .The two pools are processed independently to account for their differing redundancy profiles. 
+
+Visual Marginal Information Gain. Saliency captures standalone importance but not whether a token’s information is already covered by the selected set. For each pool P ∈ {V s, Vns } containing M tokens, we normalize token features and define the conditional affinity 
+
+p(vj | vi) = exp(ˆ v⊤ 
+
+> i
+
+ˆvj /τ )∑︁  
+
+> Mk=1
+
+exp(ˆ v⊤ 
+
+> i
+
+ˆvk/τ ) , (2) where ˆvi = vi/∥vi∥2 and τ is a temperature parameter. Assuming a uniform marginal prior within each pool, we define the PMI-inspired pairwise dependency (Church and Hanks 1990) as 
+
+Iij = log p(vj | vi) + log M. (3) Given the selected set S, the redundancy of a candidate vi
+
+is measured by its strongest dependency with any retained token: 
+
+Ri(S) = max   
+
+> vj∈S
+
+Iij . (4) Its visual marginal information gain is then 
+
+Gvis  
+
+> i
+
+= si exp [ −Ri(S)] . (5) The saliency factor favors informative tokens, while the expo-nential term suppresses candidates already well represented by S. VMIG iteratively selects the highest-Gvis  
+
+> i
+
+candidate and updates redundancy with respect to the expanded set. 
+
+Adaptive Marginal-Gain Stopping. Rather than enforcing a fixed retention size, VMIG terminates selection based on remaining marginal gain. For pool P at iteration t, let 
+
+i∗ 
+
+> t
+
+= arg max 
+
+> vi∈P\S (t)
+> P
+
+Gvis  
+
+> i
+
+, g(t) 
+
+> P
+
+= Gvis  
+
+> i∗
+> t
+
+. (6) At initialization ( t = 0 , S(0)  
+
+> P
+
+= ∅), we start from the highest-saliency token in P with initial gain g(0)  
+
+> P
+
+equal to its saliency score. Selection stops when 
+
+g(t) 
+
+> P
+
+< ϵ P g(0)  
+
+> P
+
+, (7) where ϵP controls the tolerated residual gain. Otherwise, vi∗
+
+> t
+
+is added to the selected set and the redundancy statistics are updated. Applying this rule independently to both pools yields K1 = |S s| + |S ns | retained tokens, so both K1 and its split across pools adapt to the input’s visual information. 
+
+Semantic Emergence Gain 
+
+Cross-layer Semantic Relevance. Although VMIG reduces visual redundancy, its selection remains primarily vision-driven. As visual and textual tokens interact inside the LLM, task-relevant evidence becomes increasingly distinguishable. SEG captures this shift between a reference layer r and a semantic-emergence layer n.Materializing full attention maps can interfere with memory-efficient kernels such as FlashAttention (Dao 2024). We therefore keep the original efficient attention path and selectively reconstruct only the attention from the last prompt token to the retained visual tokens at layers r and n (normal-ized over all preceding tokens in the sequence). For token vi,its relevance at layer l ∈ { r, n } is 
+
+ali = 1
+
+H
+
+> H
+
+∑︂ 
+
+> h=1
+
+Al,h 
+
+> last ,i
+
+, (8) where Al,h  
+
+> last ,i
+
+denotes the reconstructed attention in head h.This requires only a single query-to-key attention vector per layer rather than a full attention matrix, and its overhead stays small after VMIG shortens the visual sequence. To account for scale differences across layers, we standard-ize the scores as 
+
+zli = ali − μl
+
+σl + ε , (9) where μl and σl are computed over the retained visual tokens. 
+
+Semantic Emergence Gain. We evaluate task-conditioned token utility by combining newly emerged and absolute se-mantic relevance: 
+
+∆i = Norm ( zni − zri ) , (10) 
+
+Ωi = Norm ( zni ) , (11) 
+
+Gsem  
+
+> i
+
+= ∆ i + λΩi, (12) where Norm( ·) denotes min-max normalization over visual tokens (returning 0 when all values in the set are equal) and 
+
+λ balances the two terms. The cross-layer gain ∆i highlights relevance that emerges during multimodal interaction while attenuating positional patterns shared across layers, whereas 
+
+Ωi prevents tokens with a large relative jump but weak rele-vance at layer n from being over-scored. Tokens are ranked by 
+
+Gsem  
+
+> i
+
+, and min( K1, K 2) tokens are retained for subsequent layers (retaining all K1 tokens if K1 < K 2). 
+
+Deferred Semantic Contraction. Inspired by Pyramid-Drop (Xing et al. 2024), we cache the SEG ranking after the first pruning operation and reuse it at a later layer ld
+
+for additional contraction. This requires no new attention reconstruction or importance recomputation and thus adds negligible scoring overhead. Overall, VMIG and SEG provide complementary selection criteria under different evidence regimes: VMIG measures whether a token brings new visual information beyond the retained set, whereas SEG measures whether it exhibits newly emerged task relevance during multimodal interaction. 
+
+# Experiments 
+
+Experimental Settings 
+
+Models, Baselines, and Benchmarks. We evaluate MIGPruner on LLaVA-1.5-7B (Liu et al. 2023), LLaVA-NeXT-7B (Liu et al. 2024a), and Qwen2.5-VL-7B (Bai et al. 2025). Training-free baselines span three categories: Pre-LLM methods, including VisionZip (Yang et al. 2025), MM-Tok (Dong et al. 2025), PRUNESID (Fang et al. 2026), and DivPrune (Alvar et al. 2025); In-LLM methods, including SparseVLM (Zhang et al. 2024) and V 2Drop (Chen et al. 2026); and dual-stage methods, including DUET-VLM (Singh et al. 2026) and VScan (Zhang et al. 2025). Experiments cover GQA (Hudson and Manning 2019), POPE (Li et al. 2023b), MME (Fu et al. 2026), TextVQA (Singh et al. 2019), MM-Bench (Liu et al. 2024b), and ScienceQA (Lu et al. 2022) under standard protocols. 
+
+Implementation Details. In Stage 1 (VMIG), the retained to-ken count K1 adapts per sample via pool stopping thresholds 
+
+(ϵs, ϵ ns ). In Stage 2 (SEG), K2 denotes the post-SEG retention budget matched to baseline budgets, and deferred semantic contraction later reduces the sequence to K2/2. Main compar-ison tables evaluate methods under matched post-SEG bud-gets K2 (or per-sample retention ratios for Qwen2.5-VL-7B). The reference, semantic-emergence, and deferred-contraction layers are set to (10 , 14 , 24) for LLaVA-1.5-7B and LLaVA-NeXT-7B, and (15 , 19 , 22) for Qwen2.5-VL-7B based on attention analysis without tuning on evaluation benchmarks. Throughout our experiments, we set ρ = 0 .7, τ = 0 .1, and 
+
+λ = 0 .5, using CLS-to-patch attention for LLaVA backbones and feature L2 norm for Qwen2.5-VL-7B. Baseline results are primarily collected from prior published papers, with missing entries reproduced using their official implementations. For overall comparison, the reported Avg. score is computed as the mean percentage of unpruned full-token performance retained across all evaluated benchmarks. All evaluations use deterministic decoding with batch size 1 on a single NVIDIA A100 40GB GPU. Detailed threshold pairs (ϵs, ϵ ns ) and mean VMIG token counts are reported in the Appendix. 
+
+Main Results 
+
+Results on LLaVA-1.5-7B. As shown in Table 1, MIGPruner achieves the highest average performance across all token budgets, retaining 98 .4% , 97 .2% , and 96 .1% of the unpruned performance with 128, 64, and 32 tokens and outperforming the strongest baselines by 0.4, 1.1, and 2.5 percentage points, respectively. 
+
+Results on LLaVA-NeXT-7B. Under the AnyRes setting, the budgets in Table 11 correspond to total tokens retained across all image crops. MIGPruner preserves 98 .0% and 95 .2% of the unpruned performance at 320 and 160 tokens, respectively, with notable gains on MME and TextVQA, confirming its effectiveness on variable-length, high-resolution inputs. 
+
+Results on Qwen2.5-VL-7B. Following MMTok (Dong et al. 2025), we adopt per-sample retention ratios for dynamic-resolution inputs. As reported in Table 3, MIGPruner ranks first in average performance at both 20% and 10% retention, preserving 96 .6% and 93 .9% of the unpruned baseline while confirming seamless compatibility with L2-norm saliency on vision encoders without a CLS token. Overall, the performance margin of MIGPruner widens under tighter token budgets, underscoring the value of pairing adaptive visual redundancy reduction with query-conditioned semantic refinement. 
+
+Ablation Study 
+
+All ablation studies are conducted on LLaVA-1.5-7B. 
+
+Ablation on VMIG Components. Table 4 ablates VMIG at K2 = 32 , comparing Full VMIG with (ϵs, ϵ ns ) =Method Type GQA POPE MME TextVQA MMB-EN ScienceQA Avg. All 576 Tokens (100%) 
+
+LLaVA-1.5-7B - 61.9 85.9 1862 58.2 64.7 69.5 100% 
+
+Retain 128 Tokens ( ↓ 77.8%) 
+
+MMTok (ICLR26) Pre-LLM 59.3 86.3 1779 57.0 62.3 68.8 97.5% PRUNESID (ICLR26) Pre-LLM 58.9 86.9 1760 55.1 62.6 68.8 96.9% SparseVLM (ICML25) In-LLM 57.3 83.1 1761 56.3 62.6 69.0 96.1% V2Drop (CVPR26) In-LLM 56.3 80.9 1712 53.8 61.8 68.8 94.0% DUET-VLM (CVPR26) Dual-stage 59.0 85.9 1767 57.8 62.6 70.2 97.9% VScan (TMLR26) Dual-stage 59.8 86.1 1792 57.3 63.0 68.9 98.0% 
+
+MIGPruner Dual-stage 60.2 86.7 1807 57.5 62.8 68.7 98.4% Retain 64 Tokens ( ↓ 88.9%) 
+
+MMTok (ICLR26) Pre-LLM 58.3 85.8 1715 56.0 61.2 69.2 96.1% PRUNESID (ICLR26) Pre-LLM 57.2 84.1 1734 54.2 59.7 68.1 94.5% SparseVLM (ICML25) In-LLM 52.0 69.7 1561 52.1 58.3 69.2 88.0% V2Drop (CVPR26) In-LLM 50.5 75.1 1470 51.8 55.2 68.9 86.9% DUET-VLM (CVPR26) Dual-stage 56.7 82.5 1751 56.4 61.3 68.3 95.3% VScan (TMLR26) Dual-stage 58.3 85.0 1698 55.6 62.1 69.1 95.9% 
+
+MIGPruner Dual-stage 59.7 86.8 1752 56.9 61.5 68.5 97.2% Retain 32 Tokens ( ↓ 94.4%) 
+
+MMTok (ICLR26) Pre-LLM 56.0 83.0 1625 54.9 58.6 69.0 93.1% PRUNESID (ICLR26) Pre-LLM 54.6 82.3 1609 35.2 56.8 64.6 85.3% SparseVLM (ICML25) In-LLM 48.3 67.9 1290 46.1 51.4 57.3 77.9% DUET-VLM (CVPR26) Dual-stage 56.0 79.1 1700 55.6 60.6 68.7 93.6% VScan (TMLR26) Dual-stage 54.9 80.0 1665 53.8 56.1 68.9 91.6% 
+
+MIGPruner Dual-stage 59.0 85.9 1714 56.4 60.0 69.4 96.1% 
+
+Table 1: Performance comparison of different pruning methods on LLaVA-1.5-7B across various benchmarks. 
+
+Method GQA POPE MME TextVQA Avg. Upper Bound, 2880 Tokens (100%) 
+
+LLaVA-NeXT-7B 64.2 86.4 1842 61.3 100% 
+
+Retain 320 Tokens ( ↓ 88.9%) 
+
+MMTok 61.0 85.8 1799 56.9 96.2% PRUNESID 60.5 83.1 1754 51.2 92.3% SparseVLM 57.7 76.9 1694 55.9 90.5% DUET-VLM 60.2 85.0 1772 57.9 95.7% VScan 61.6 84.8 1784 59.2 96.9% 
+
+MIGPruner 61.9 85.5 1821 60.0 98.0% Retain 160 Tokens ( ↓ 94.4%) 
+
+MMTok 60.1 83.9 1715 54.2 93.1% PRUNESID 58.9 76.9 1704 46.3 87.2% SparseVLM 51.2 77.7 1542 46.4 82.3% DUET-VLM 57.6 80.6 1670 56.7 91.5% VScan 58.6 81.4 1652 56.5 91.8% 
+
+MIGPruner 60.3 83.2 1751 58.5 95.2% 
+
+Table 2: Performance comparison of different pruning meth-ods on LLaVA-NeXT-7B across various benchmarks. 
+
+(0 .0050 , 0.8) (K1 ≈ 92 ) against fixed-budget variants (K1 = 92 ). Full VMIG leads on GQA and MME; removing adaptive stopping ( w/o Adaptive ) and pool partitioning ( w/o Split ) progressively degrades accuracy, validating both de-signs. Marginal gain also outperforms saliency alone, which selects redundant clusters, while combining both best balances importance and diversity. 
+
+Method GQA POPE MME TextVQA Avg. Upper Bound, 2048 Tokens (100%) 
+
+Qwen2.5-VL-7B 60.5 86.2 2327 77.7 100% 
+
+Retain 20% (Per Sample) 
+
+VisionZip 56.8 83.4 2174 70.4 93.7% DivPrune 56.7 80.6 2163 65.9 91.2% MMTok 58.1 82.4 2217 70.5 94.4% DUET-VLM 58.7 85.4 2295 68.5 95.7% 
+
+MIGPruner 59.4 85.7 2301 69.9 96.6% Retain 10% (Per Sample) 
+
+VisionZip 52.5 78.9 2003 63.8 86.6% DivPrune 53.4 75.0 1957 59.6 84.0% MMTok 55.1 78.8 2051 63.9 88.2% DUET-VLM 56.6 83.5 2193 64.6 92.0% 
+
+MIGPruner 58.3 85.2 2207 66.3 93.9% 
+
+Table 3: Performance comparison of different pruning meth-ods on Qwen2.5-VL-7B across various benchmarks. 
+
+Ablation on SEG Components. Table 5 evaluates the two SEG terms under the same (ϵs, ϵ ns ) = (0 .0050 , 0.8) and 
+
+K2 = 32 setting. Either ∆i or Ωi alone works well, with 
+
+Ωi slightly ahead, while combining both reaches the best scores. This confirms that cross-layer emergence and absolute semantic relevance provide complementary cues for query-relevant token selection. 
+
+Controllability and Cross-Dataset Consistency. As shown Variant Adapt. Split Sal. MG GQA MME                               
+
+> Full VMIG ✓✓✓✓59.0 1714 w/o Adaptive –✓✓✓58.8 1703 w/o Split ––✓✓58.4 1695 Saliency only ––✓–56.8 1687 MG only –––✓58.2 1689
+
+Table 4: Ablation of VMIG at K2 = 32 , evaluating adaptive stopping ( Adapt. ), pool partitioning ( Split ), saliency ( Sal. ), and marginal gain ( MG ).                  
+
+> Variant Emergence Relevance GQA MME
+> ∆iΩi
+> Full SEG ✓✓59.0 1714 Emergence only ✓–58.6 1707 Relevance only –✓58.8 1711
+
+Table 5: Ablation of Semantic Emergence Gain (SEG) at 
+
+K2 = 32 , evaluating cross-layer emergence ∆i and absolute relevance Ωi.in Figure 5(a), different (ϵs, ϵ ns ) pairs yield clearly sepa-rated retained-token levels while remaining consistent across datasets. The slightly higher counts on TextVQA reflect its stronger demand for fine-grained textual evidence. 
+
+Complementarity of VMIG and SEG. Under matched token budgets, Figure 5(b) shows that VMIG-only accuracy declines noticeably as retained tokens drop from 192 to 96 ,whereas SEG-only remains stable across compression levels. Because VMIG relies solely on unimodal visual cues without access to the user query, it effectively filters broad spatial redundancy at moderate budgets but risks discarding subtle, query-critical regions under aggressive pruning. Conversely, SEG leverages cross-modal semantics emerging inside the LLM to pinpoint task-relevant evidence, confirming that combining both stages unites early compute savings with high-precision semantic retention. 
+
+Pruning Location and Positional Effects. We evaluate In-LLM pruning depths by retaining 32 visual tokens at fixed layers L ∈ { 2, 5, 8, 11 }. As shown in Figure 6(a), deeper pruning improves POPE F1 and GQA accuracy, while SEG performs best by exploiting cross-layer semantic emergence. Figure 6(b) further indicates that the 64 tokens selected by SEG are distributed across the visual sequence rather than clustered near later positions, reflecting attenuated positional bias in last-token attention. 
+
+Efficiency Analysis 
+
+Table 6 shows efficiency and accuracy on LLaVA-NeXT-7B across post-SEG budgets K2. At K2 = 160 , MIGPruner cuts latency from 255 to 157 ms ( 38 .4% ), TFLOPs from 32 .65 to 
+
+5.41 (83 .4% ), and GPU memory by 1.81 GB with a 3.2-point drop on POPE; lowering K2 to 80 reaches 48 .2% latency and 86 .1% TFLOPs reductions with a larger accuracy drop. These results show a favorable efficiency–accuracy trade-off in this evaluated setting.                 
+
+> Setting Latency (ms) TFLOPs GPU Memory POPE
+> Base 255 32.65 16.44 86.4 160 157 5.41 14.63 83.2 80 132 4.54 14.63 81.5
+
+Table 6: Efficiency comparison on LLaVA-NeXT-7B with different budget K2. GPU Memory: GB. (a) Dynamic Token Allocation (VMIG) (b) Token Budget Ablation 
+
+Figure 5: Ablations of adaptive allocation and pruning stages. (a) VMIG provides controllable and cross-dataset-consistent token counts. (b) SEG is more robust under aggressive prun-ing. (b) SEG selection distribution (a) Pruning Layer Ablation 
+
+Figure 6: Analysis of semantic pruning. (a) Comparison with fixed-layer pruning at different depths. (b) SEG selections are distributed across the visual sequence, showing less concen-tration near later positions. 
+
+# Conclusion 
+
+We present MIGPruner, a training-free framework for progres-sive visual token pruning in MLLMs. Our empirical analysis reveals heterogeneous visual redundancy across samples and token pools, alongside query-conditioned semantic emergence after sufficient cross-modal interaction. Guided by these find-ings, VMIG removes intrinsic visual redundancy before the LLM while adaptively determining both the count and compo-sition of retained tokens. Inside the LLM, SEG refines visual tokens at the semantic-emergence layer by combining cross-layer emergence with absolute task relevance, and its scores are reused at a deeper layer for further contraction without re-estimation. Extensive experiments across three MLLMs and six benchmarks demonstrate superior accuracy–efficiency trade-offs, especially under aggressive compression, as well as substantial latency, FLOPs, and memory savings, validating the paradigm of transitioning from vision-conditioned redun-dancy reduction to query-conditioned semantic refinement. Acknowledgements 
+
+We sincerely thank the anonymous reviewers and chairs for their efforts and constructive suggestions, which have greatly helped us improve the manuscript. This work was supported in part by the National Natural Science Founda-tion of China under Grant Nos. 62606126, 62536003, and 62521006; by the Guangdong Provincial Key Laboratory of Artificial General Intelligence and Large Models (Grant No. 2026B1212010005); and by the Peng Cheng Laboratory Project (PCL2025A14). 
+
+# References 
+
+Alvar, S. R.; Singh, G.; Akbari, M.; and Zhang, Y. 2025. Divprune: Diversity-based visual token pruning for large multimodal models. In Proceedings of the Computer Vision and Pattern Recognition Conference , 9392–9401. Baek, C.; Song, J.; Kim, S.; and Kong, K. 2026. AgilePruner: An empirical study of attention and diversity for adaptive visual token pruning in large vision-language models. arXiv preprint arXiv:2603.01236 .Bai, S.; Chen, K.; Liu, X.; Wang, J.; Ge, W.; Song, S.; Dang, K.; Wang, P.; Wang, S.; Tang, J.; et al. 2025. Qwen2.5-vl technical report. arXiv preprint arXiv:2502.13923 .Chen, J.; Liu, X.; Wen, Z.; Wang, Y.; Huang, S.; and Chen, H. 2026. Variation-aware vision token dropping for faster large vision-language models. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition ,3489–3499. Chen, L.; Zhao, H.; Liu, T.; Bai, S.; Lin, J.; Zhou, C.; and Chang, B. 2024. An image is worth 1/2 tokens after layer 2: Plug-and-play inference acceleration for large vision-language models. In European Conference on Computer Vision , 19–35. Springer. Church, K.; and Hanks, P. 1990. Word association norms, mu-tual information, and lexicography. Computational linguistics ,16(1): 22–29. Dao, T. 2024. Flashattention-2: Faster attention with better par-allelism and work partitioning. In International Conference on Learning Representations , volume 2024, 35549–35562. Deng, J.; Li, W.; Zhou, J. T.; and He, Y. 2026. Scope: Saliency-coverage oriented token pruning for efficient multimodel llms. 
+
+Advances in Neural Information Processing Systems , 38: 161527–161552. Dong, S.; Hu, J.; Zhang, M.; Yin, M.; Fu, Y.; and Qian, Q. 2025. Mmtok: Multimodal coverage maximization for efficient inference of vlms. arXiv preprint arXiv:2508.18264 .Fang, Z.; Lyu, P.; Zhang, C.; Lu, G.; Yu, J.; and Pei, W. 2026. Prune redundancy, preserve essence: Vision token compression in vlms via synergistic importance-diversity. 
+
+arXiv preprint arXiv:2603.09480 .Fu, C.; Chen, P.; Shen, Y.; Qin, Y.; Zhang, M.; Lin, X.; Yang, J.; Zheng, X.; Li, K.; Sun, X.; et al. 2026. Mme: A comprehensive evaluation benchmark for multimodal large language models. Advances in Neural Information Processing Systems , 38. Hudson, D. A.; and Manning, C. D. 2019. Gqa: A new dataset for real-world visual reasoning and compositional question answering. In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition , 6700–6709. Kang, H.; Li, L.; Gao, K.; Wang, J.; Lu, Z.; Chen, B.; Chen, K.; and Wang, Y. 2026. Balancing Efficiency and Effi-cacy: Training-Free Attention-Guided Switching Between Explicit and Latent Thoughts for MLLMs. arXiv preprint arXiv:2608.03450 .Li, J.; Li, D.; Savarese, S.; and Hoi, S. 2023a. Blip-2: Boot-strapping language-image pre-training with frozen image encoders and large language models. In International confer-ence on machine learning , 19730–19742. PMLR. Li, L.; Kang, H.; Lu, Z.; Wang, J.; Chen, B.; Chen, K.; and Wang, Y. 2026. CVSearch: Empowering Multimodal LLMs with Cognitive Visual Search for High-Resolution Image Perception. In Proceedings of the 43rd International Conference on Machine Learning , volume 306, 67720–67741. Li, W.; Yuan, Y.; Liu, J.; Tang, D.; Wang, S.; Qin, J.; Zhu, J.; and Zhang, L. 2025. Tokenpacker: Efficient visual projector for multimodal llm. International Journal of Computer Vision ,133(10): 6794–6812. Li, Y.; Du, Y.; Zhou, K.; Wang, J.; Zhao, X.; and Wen, J.-R. 2023b. Evaluating object hallucination in large vision-language models. In Proceedings of the 2023 conference on empirical methods in natural language processing , 292–305. Liao, C.; Wang, W.; Wen, Z.; Zheng, X.; Wang, Y.; He, H.; Lyu, Y.; Jiang, L.; Zou, X.; Fu, Y.; et al. 2026. Are we using the right benchmark: An evaluation framework for visual token compression methods. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 4236–4253. Liu, H.; Li, C.; Li, Y.; Li, B.; Zhang, Y.; Shen, S.; and Lee, Y. J. 2024a. Llavanext: Improved reasoning, ocr, and world knowledge. Liu, H.; Li, C.; Wu, Q.; and Lee, Y. J. 2023. Visual instruction tuning. Advances in neural information processing systems ,36: 34892–34916. Liu, Y.; Duan, H.; Zhang, Y.; Li, B.; Zhang, S.; Zhao, W.; Yuan, Y.; Wang, J.; He, C.; Liu, Z.; et al. 2024b. Mmbench: Is your multi-modal model an all-around player? In European conference on computer vision , 216–233. Springer. Lu, P.; Mishra, S.; Xia, T.; Qiu, L.; Chang, K.-W.; Zhu, S.-C.; Tafjord, O.; Clark, P.; and Kalyan, A. 2022. Learn to explain: Multimodal reasoning via thought chains for science question answering. Advances in neural information processing systems , 35: 2507–2521. Lu, Z.; Li, L.; Wang, J.; Feng, Y.; Chen, B.; Chen, K.; and Wang, Y. 2026a. Coprs: Learning positional prior from chain-of-thought for reasoning segmentation. In Interna-tional Conference on Learning Representations , volume 2026, 37940–37959. Lu, Z.; Li, L.; Wang, J.; Kang, H.; Feng, Y.; Chen, K.; and Wang, Y. 2026b. SegCompass: Exploring Interpretable Alignment with Sparse Autoencoders for Enhanced Reasoning Segmentation. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , 19132– 19142. Lu, Z.; Wang, J.; Feng, Y.; Chen, B.; Li, J.; Wang, Y.; and Xia, S.-T. 2026c. HierKV: A Coarse-to-Fine Approach with Vision-Aware Banzhaf Values for Multi-Modal KV Cache Compression. In Proceedings of the 32nd ACM SIGKDD Conference on Knowledge Discovery and Data Mining V. 2 ,3448–3457. Shang, Y.; Cai, M.; Xu, B.; Lee, Y. J.; and Yan, Y. 2025. Llava-prumerge: Adaptive token reduction for efficient large multimodal models. In Proceedings of the IEEE/CVF Inter-national Conference on Computer Vision , 22857–22867. Singh, A.; Natarajan, V.; Shah, M.; Jiang, Y.; Chen, X.; Batra, D.; Parikh, D.; and Rohrbach, M. 2019. Towards vqa models that can read. In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition , 8317–8326. Singh, A. K.; Kandala, H.; Brahma, P. P.; Liu, Z.; and Barsoum, E. 2026. DUET-VLM: Dual stage Unified Efficient Token reduction for VLM Training and Inference. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , 17651–17660. Song, J.; Zhou, F.; Qu, J.; Li, W. J.; Wu, T.; Xue, G.; Zhao, Z.; Wei, D.; Lu, Y.; and Na, B. 2026. EvoComp: Learning Visual Token Compression for Multimodal Large Language Models via Semantic-Guided Evolutionary Labeling. arXiv preprint arXiv:2604.17087 .Wang, H.; Yu, Z.; Spadaro, G.; Ju, C.; Quétu, V.; Xiao, S.; and Tartaglione, E. 2025. Folder: Accelerating multi-modal large language models with enhanced performance. In 2025 IEEE/CVF International Conference on Computer Vision (ICCV) , 23614–23625. IEEE. Wang, Y.; Zhang, H.; Huang, Q.; Cao, A.; Fang, G.; Wang, W.; Jin, X.; Song, J.; Song, M.; and Wang, X. 2026a. Rethinking Token Reduction for Large Vision-Language Models. In 
+
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , 24727–24737. Wang, Z.; Li, M.; Yin, H.; Liu, W.; and Wang, Z. 2026b. Posprune: Visual token pruning with positional bias correction for efficient large vision-language models. In Proceedings of the AAAI Conference on Artificial Intelligence , volume 40, 10485–10493. Wei, Q.; Zeng, B.; Liu, J.; He, L.; and Zeng, G. 2024. Lite-Track: Layer pruning with asynchronous feature extraction for lightweight and efficient visual tracking. In 2024 IEEE In-ternational Conference on Robotics and Automation (ICRA) ,4968–4975. IEEE. Wen, Z.; Gao, Y.; Wang, S.; Zhang, J.; Zhang, Q.; Li, W.; He, C.; and Zhang, L. 2025. Stop Looking for “Important Tokens” in Multimodal Language Models: Duplication Matters More. In Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing , 9972–9991. Xing, L.; Huang, Q.; Dong, X.; Lu, J.; Zhang, P.; Zang, Y.; Cao, Y.; He, C.; Wang, J.; Wu, F.; et al. 2024. Pyra-middrop: Accelerating your large vision-language models via pyramid visual redundancy reduction. arXiv preprint arXiv:2410.17247 .Yang, S.; Chen, Y.; Tian, Z.; Wang, C.; Li, J.; Yu, B.; and Jia, J. 2025. Visionzip: Longer is better but not necessary in vision language models. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition ,19792–19802. Yu, H.; Li, W.; Qu, X.; Wang, S.; Chen, J.; and Zhu, J. 2026. VisionTrim: Unified Vision Token Compression for Training-Free MLLM Acceleration. arXiv preprint arXiv:2601.22674 .Yuan, H.; Hu, M.; Zhang, W.; Wang, T.; Zhou, Z.; Lu, J.; and Li, S. 2026. Reducing Token Redundancy in LVLMs: A Sys-tematic Review of Token Pruning Methods. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 7231–7251. Zeng, G.; Zeng, B.; Wei, Q.; Hu, H.; and Zhang, H. 2024. Visual object tracking with mutual affinity aligned to human intuition. IEEE Transactions on Multimedia , 26: 10055– 10068. Zhang, C.; Ma, K.; Fang, T.; Yu, W.; Zhang, H.; Zhang, Z.; Xie, Y.; Sycara, K.; Mi, H.; and Yu, D. 2025. Vscan: Rethinking visual token reduction for efficient large vision-language models. arXiv preprint arXiv:2505.22654 .Zhang, Q.; Liu, M.; Li, L.; Lu, M.; Zhang, Y.; Pan, J.; She, Q.; and Zhang, S. 2026. Beyond attention or similarity: Maximizing conditional diversity for token pruning in mllms. 
+
+Advances in Neural Information Processing Systems , 38: 25438–25468. Zhang, Y.; Fan, C.-K.; Ma, J.; Zheng, W.; Huang, T.; Cheng, K.; Gudovskiy, D.; Okuno, T.; Nakata, Y.; Keutzer, K.; et al. 2024. Sparsevlm: Visual token sparsification for efficient vision-language model inference. arXiv preprint arXiv:2410.04417 .Appendix 
+
+This appendix provides supplementary analyses and exper-imental results supporting the main paper. Specifically, it covers four parts: (1) additional analyses of Visual Marginal Information Gain (VMIG), including stopping threshold con-figurations, threshold sensitivity, and sample-adaptive token allocation; (2) a quantitative analysis of semantic emergence-layer stability; (3) additional quantitative experiments evalu-ating MIGPruner under comparable FLOPs and on a larger backbone (LLaVA-1.5-13B); and (4) qualitative visualizations illustrating progressive two-stage token selection. 
+
+Analyses of Visual Marginal Information Gain 
+
+This section provides additional analyses of the Visual Marginal Information Gain (VMIG). We first report the stopping thresholds used to obtain the main results, together with the resulting average numbers of retained tokens from the salient and non-salient pools. We then examine how different threshold values affect retained token budgets and downstream performance, illustrating the sensitivity and controllability of adaptive stopping. Finally, we analyze sample-dependent token allocation across inputs. 
+
+Threshold Settings for Main Results. Table 7 summarizes the VMIG stopping thresholds used for the main results. For each target Stage-2 budget K2, we independently set the thresholds for the salient and non-salient pools, denoted by (ϵs, ϵ ns ). A larger threshold triggers earlier stopping and therefore retains fewer tokens. Since non-salient tokens ex-hibit substantially higher redundancy, ϵns is consistently set larger than ϵs, enabling more aggressive compression of the non-salient pool while preserving informative tokens in the salient pool. The last column reports the resulting dataset-level average allocation (|S s|, |S ns |) after VMIG. For LLaVA-v1.5-7B and LLaVA-NeXT-7B, we report the average numbers of retained tokens, whereas percentages are used for Qwen2.5-VL-7B because its visual sequence length varies across inputs. As K2 decreases, stricter thresholds reduce the Stage-1 token budget accordingly, while VMIG continues to allocate substantially more tokens to the salient pool than to the non-salient pool. 
+
+Threshold Sensitivity and Retained Token Statistics. We evaluate the sensitivity of VMIG to (ϵs, ϵ ns ) on LLaVA-v1.5-7B under a Stage-1-only setting with SEG disabled. As shown in Table 8, larger thresholds lead to earlier stopping and fewer retained tokens. The two thresholds also control the salient and non-salient pools independently. For example, with ϵns = 0 .4, increasing ϵs from 0.0018 to 0.0022 reduces the salient-token budget from 123 to 112 on GQA and from 
+
+124 to 113 on MME, while leaving the non-salient budget unchanged. Overall, VMIG provides a smooth efficiency–performance trade-off. Moderate compression preserves competitive per-formance and can even remove harmful redundancy, as 
+
+(0 .0006 , 0.5) achieves the best MME score of 1789 with fewer tokens than (0 .0004 , 0.4) . More aggressive thresholds further reduce the budget but gradually degrade performance.                                           
+
+> Model Setting Thresholds Avg. Tokens
+> (ϵs, ϵ ns )(|S s|,|S ns |)
+> LLaVA-v1.5-7B
+> K2= 128 (0.0006 ,0.5 )(178 ,40 )
+> K2= 64 (0.0018 ,0.4 )(112 ,45 )
+> K2= 32 (0.0050 ,0.8 )(67 ,19 )
+> LLaVA-NeXT-7B K2= 320 (0.0010 ,0.6 )(531 ,74 )
+> K2= 160 (0.0050 ,0.8 )(232 ,62 )
+> Qwen2.5-VL-7B K2= 20% (0.0600 ,0.6 )(17% ,6% )
+> K2= 10% (0.2000 ,0.9 )(12% ,4% )
+
+Table 7: VMIG threshold settings (ϵs, ϵ ns ) and the resulting average numbers of retained salient and non-salient tokens for the results reported in Tables 1–3 of the main paper. The retained-token statistics are obtained by averaging the dataset-level means over all datasets evaluated under each corresponding setting.                                                                  
+
+> Thresholds GQA MME
+> (ϵs, ϵ ns )Acc Avg. Tokens Acc Avg. Tokens
+> (|S s|,|S ns |)(|S s|,|S ns |)(0.0004 ,0.4 )60.8 (225 ,27 )1778 (215 ,38 )(0.0006 ,0.5 )60.4 (196 ,25 )1789 (191 ,33 )(0.0008 ,0.6 )60.2 (177 ,23 )1785 (173 ,27 )(0.0018 ,0.4 )59.7 (123 ,27 )1759 (124 ,38 )(0.0020 ,0.4 )59.5 (117 ,27 )1741 (118 ,38 )(0.0022 ,0.4 )59.5 (112 ,27 )1732 (113 ,38 )(0.0036 ,0.8 )59.1 (87 ,17 )1728 (88 ,17 )(0.0050 ,0.8 )58.9 (75 ,17 )1729 (75 ,17 )
+
+Table 8: Threshold sensitivity of VMIG on GQA and MME using LLaVA-v1.5-7B. For each threshold pair (ϵs, ϵ ns ), we report the downstream performance and the average numbers of retained salient and non-salient tokens (|S s|, |S ns |), com-puted over all samples in each dataset. 
+
+Adaptive Token Allocation. Figure 7 shows that VMIG produces diverse Pre-LLM token counts on POPE, averaging 
+
+149 .29 tokens. This distribution confirms that VMIG assigns sample-dependent K1 rather than a uniform budget. The displayed examples qualitatively illustrate that visually sparse and cluttered inputs can receive different retention sizes. 
+
+Quantitative Analysis of Emergence-Layer Stability 
+
+To quantitatively verify the stability of the semantic-emergence depth observed in the main paper, we measure layer-wise visual grounding accuracy (IoU ≥ 0.3) across in-termediate layers l ∈ { 11 , 12 , 13 , 14 , 15 } on LLaVA-1.5-7B using 500 object-existence queries derived from RefCOCO and 500 reasoning-oriented samples from Visual CoT. As summarized in Table 9, grounding accuracy on RefCOCO increases from 20 .4% at Layer 11 to 34 .0% at Layer 12 and 
+
+36 .2% at Layer 13, peaks sharply at 55 .2% at Layer 14, and drops to 47 .2% at Layer 15. Visual CoT exhibits the same depth profile, rising from 6.8% at Layer 11 to 13 .0% at Layer 12 and 13 .6% at Layer 13, reaching its maximum of 
+
+21 .4% at Layer 14 before declining back to 13 .6% at Layer 15. Despite substantial differences in query style and visual com-plexity across the two datasets, task-relevant visual grounding Figure 7: Distribution of sample-dependent Pre-LLM budgets on POPE. The examples illustrate inputs receiving different retention sizes.                
+
+> Dataset 11 12 13 14 15
+> RefCOCO 20.4 34.0 36.2 55.2 47.2 Visual CoT 6.8 13.0 13.6 21.4 13.6
+
+Table 9: Layer-wise grounding accuracy (IoU ≥ 0.3, %) on MIGPruner with LLaVA-1.5-7B across 500 RefCOCO-derived object-existence queries and 500 Visual CoT samples, peaking at Layer 14. consistently peaks at Layer 14. These results confirm that the timing of semantic emergence is stable across tasks and inputs for a given backbone, supporting our choice of a model-specific fixed emergence layer ( n = 14 for LLaVA-1.5-7B) in SEG without dataset-specific tuning. 
+
+Additional Experiments 
+
+This section reports additional quantitative evaluations to ex-amine computational fairness and model-scale generalization. We first compare MIGPruner against existing pruning base-lines under comparable FLOPs, and then evaluate MIGPruner on a larger backbone across multiple benchmarks. 
+
+Comparable-FLOPs Evaluation. To evaluate pruning effectiveness under matched compute costs, we compare MIGPruner against prior visual token pruning methods at comparable FLOPs budgets on LLaVA-1.5-7B. Aligning over-all compute overhead isolates token selection quality from differences in retained token count or per-stage cost. Across evaluated settings, MIGPruner achieves higher accuracy under similar FLOPs, showing that progressive redundancy filter-ing and semantic refinement preserve task-relevant visual evidence more effectively per unit of compute. 
+
+Evaluation on LLaVA-1.5-13B Across Benchmarks. To test scalability beyond 7B models, we evaluate MIGPruner on LLaVA-v1.5-13B across diverse vision-language bench-marks . Under progressive compression, MIGPruner preserves strong accuracy while substantially reducing compute cost, demonstrating that our training-free two-stage pruning strat-egy transfers cleanly to larger LLM backbones.                              
+
+> Method GQA MME Score TFLOPs Score TFLOPs
+> LLaVA-1.5-7B 61.9 8.29 1862 8.40 PruneSID 54.6 1.24 1609 1.35 VScan 54.9 1.20 1665 1.31 MMTok 56.0 1.24 1625 1.35 DUET-VLM 56.0 1.50 1700 1.61
+> MIGPruner 58.4 1.27 1729 1.37
+
+Table 10: Performance comparison on LLaVA-1.5-7B under comparable-FLOPs.                                                     
+
+> Method GQA POPE MME TextVQA Avg. Upper Bound, 2880 Tokens (100%)
+> LLaVA-1.5-13B 63.2 85.9 1818 61.3 100%
+> Retain 128 Tokens ( ↓77.8%)
+> VisionZip 57.9 85.2 1743 58.7 95.6% MMTok 59.0 86.2 1756 59.2 96.7% PRUNESID 58.9 85.9 1811 57.5 96.7%
+> MIGPruner 60.2 86.5 1760 59.3 97.4% Retain 64 Tokens ( ↓88.9%)
+> VisionZip 56.2 76.0 1676 57.4 90.8% MMTok 58.4 84.5 1763 58.4 95.8% PRUNESID 57.8 82.0 1711 56.3 93.2%
+> MIGPruner 59.3 85.9 1765 59.5 97.0%
+
+Table 11: Performance comparison of different pruning meth-ods on LLaVA-1.5-13B across various benchmarks. 
+
+Qualitative Analysis of Progressive Token Selection 
+
+We provide qualitative visualizations to illustrate how MIGPruner progressively refines visual evidence across its two stages. All visualizations are obtained on LLaVA-v1.5-7B, using (ϵs, ϵ ns ) = (0 .0050 , 0.8) for VMIG and K2 = 32 
+
+for SEG. For each example, we visualize the salient/non-salient partition and the tokens retained by VMIG before the LLM, followed by the task-relevant tokens selected by SEG after semantic emergence. The visualizations show that VMIG removes visually redundant tokens while preserving a broad support set, whereas SEG further concentrates the retained budget on evidence relevant to the input query. We additionally report the Stage-1 token allocation for each ex-ample to illustrate how VMIG adapts its retained budget to sample-specific visual redundancy. (a) Original Image (b) Token Partitioning (c) VMIG Retained 38 Tokens (d) SEG Retained 32 Tokens 
+
+> Question: Is there a person in the image?
+
+Figure 8: Progressive token selection for “Is there a person in the image?” (a) Original image; (b) salient/non-salient partition; (c) 38 tokens retained by VMIG; and (d) 32 tokens selected by SEG. VMIG preserves broad visual support, while SEG concentrates on the distant person. (a) Original Image (b) Token Partitioning (c) VMIG Retained 237 Tokens (d) SEG Retained 32 Tokens 
+
+> Question: Is there a driver in the image?
+
+Figure 9: Progressive token selection for “Is there a driver in the image?” (a) Original image; (b) salient/non-salient partition; (c) 237 tokens retained by VMIG; and (d) 32 tokens selected by SEG. VMIG assigns a larger budget to the visually dense scene, whereas SEG focuses on driver-related evidence. (a) Original Image (b) Token Partitioning (c) VMIG Retained 63 Tokens (d) SEG Retained 32 Tokens 
+
+> Question: Is there a banana in the image?
+
+Figure 10: Progressive token selection for “Is there a banana in the image?” (a) Original image; (b) salient/non-salient partition; (c) 63 tokens retained by VMIG; and (d) 32 tokens selected by SEG. SEG concentrates the final budget around the small banana and nearby context. (a) Original Image (b) Token Partitioning (c) VMIG Retained 82 Tokens (d) SEG Retained 32 Tokens 
+
+> Question: Is there a car in the image?
+
+Figure 11: Progressive token selection for “Is there a car in the image?” (a) Original image; (b) salient/non-salient partition; (c) 82 tokens retained by VMIG; and (d) 32 tokens selected by SEG. SEG focuses the final budget on the distant car and supporting road context.

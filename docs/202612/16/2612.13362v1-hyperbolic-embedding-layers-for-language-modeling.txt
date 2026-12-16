@@ -1,0 +1,195 @@
+Title: Hyperbolic Embedding Layers for Language Modeling
+
+URL Source: https://arxiv.org/pdf/2612.13362v1
+
+Published Time: Fri, 11 Dec 2026 17:31:33 GMT
+
+Number of Pages: 11
+
+Markdown Content:
+# Hyperbolic Embedding Layers for Language Modeling 
+
+Daniela Noemi Rim 1(B)[0000 −0002 −4527 −8028] and Heeyoul Choi 2 
+
+> 1
+
+Facultad de Ingeniería, Universidad de Palermo, Buenos Aires, Argentina 
+
+danielarim@handong.ac.kr  
+
+> 2
+
+Dept. of Artificial Intelligence, Computer and Electrical Engineering, Handong Global University, Pohang, Republic of Korea 
+
+Abstract. Recent advances in large-scale deep learning models have improved significantly the performance of language modeling in nat-ural language processing. However, most of these models rely on Eu-clidean representations at the embedding level, which ignore geometric relationships between token embeddings such as hierarchy and seman-tic or structural similarity. This work proposes incorporating a modular hyperbolic embedding layer that learns representations in this curved space via Riemannian optimization. The outputs are subsequently pro-jected to Euclidean space, making the model compatible with standard Transformer backbones for language modeling tasks. Our trained mod-els with hyperbolic embeddings consistently outperform their Euclidean counterparts in quantitative scores (perplexity, predictive entropy) and qualitative downstream tasks (probing tasks and conceptual entailment evaluations). 
+
+Keywords: hyperbolic embedding · language model · hierarchy. 
+
+# 1 Introduction 
+
+The recent developments of Large Language Models (LLMs) in terms of scal-ability of model parameters and training data have significantly improved the performance of language modeling tasks in natural language processing (NLP). However, these improvements often come at the expense of efficiency [22,2] and interpretability, and scale alone does not directly address the question of how language should be represented [21]. Current language models in NLP usually assume that word and sentence embeddings are learned in Euclidean space [18]. While this assumption is mathematically convenient and facilitates optimiza-tion, it fails to efficiently model the rich hierarchical, relational, and structured properties in language [18]. Nickel and Kiela [18] introduced Poincaré Embeddings : embedding symbolic structures such as knowledge graphs and taxonomies into the Poincaré ball via Riemannian optimization. Using this method, WordNet ( ∼ 82 k concepts) could be represented in low dimensions with far less distortion than Euclidean em-beddings. On the other hand, end-to-end hyperbolic neural networks (HNNs) arXiv:2612.13362v1 [cs.CL] 8 Dec 2026 2 D. N. Rim and H. Choi 
+
+were introduced to generalize perceptrons and recurrent networks to constant-curvature manifolds, [7]. This resulted in a family of curvature-aware models, including hyperbolic attention networks [10], hyperbolic graph neural networks [24], graph convolutional networks in hyperbolic space [3], hyperbolic variational autoencoders [17], and the more recent architecture Hyperbolic Transformer [23]. Concurrent with our work, several efforts have explored hyperbolic geometry for language models, including hierarchy-aware transformer encoders [12], mixture-of-curvature hyperbolic LLMs [11], hyperbolic state-space models [19], and effi-cient hyperbolic linear attention [14]. Previous work has demonstrated that hyperbolic embeddings offer advan-tages in representing taxonomies and entailment graphs; however, their appli-cation has been largely limited to tasks with explicit tree-like supervision or to fully hyperbolic neural networks trained in an end-to-end fashion. The latter are often computationally demanding, difficult to optimize, and not easily integrated with standard architectures. There remains a gap in leveraging curvature-aware representations in general-purpose language models, where hierarchical structure is implicit rather than predefined. In this work, we present a hyperbolic embedding layer as a modular com-ponent within Euclidean Transformer-based architectures, taking advantage of the space curvature for hierarchical and relational structures while preserving architectural compatibility and end-to-end differentiability. The idea is to em-bed tokens in the Poincaré ball, project them to Euclidean space, and forward them through the Reformer (or nanoGPT) models. We test our proposed model across well-known language modeling corpora (PTB, WikiText-2, Text8, Wiki-103), entailment datasets, and probing tasks, which resulted in a performance increase while reducing the number of parameters. We also present evaluations on predictive performance and confidence (Entropy-Based Model Confidence) and semantic structure preservation in conceptual relations (Conceptual Entailment Evaluation). 
+
+# 2 Background 
+
+Formally, an n-dimensional hyperbolic space Hn is the unique (up to isometry) complete, simply connected Riemannian manifold with K = −c. Practical imple-mentations of this space require a coordinate system (model) in which distances, gradients, and transformations can be computed efficiently. In this work, we use the Poincaré ball model, which provides a conformal representation of the hyper-bolic space within the open Euclidean ball Bnc = {x ∈ Rn : ∥x∥ < 1/√c}. This model can capture feature representations of fine-grained semantic similarities while embedding global hierarchies compactly within the bounded ball [18]. The Riemannian metric of the Poincaré Ball rescales the Euclidean distances to the geodesic distance 
+
+dBc (u, v ) = arcosh 
+
+
+
+1 + 2c ∥u − v∥2
+
+(1 − c∥u∥2)(1 − c∥v∥2)
+
+
+
+. (1) Hyperbolic Embedding Layers for Language Modeling 3
+
+As ∥u∥ → 1/√c, dBc (u, v ) → ∞ , points near the boundary of the ball are exponentially farther apart. These geometric properties make the Poincaré model well aligned with language representations that must simultaneously express local similarity and global hierarchy. We fix c = 1 , following prior work [18,7]. Hyperbolic spaces require exponential and logarithmic maps to compute gra-dient updates or linear transformations (more naturally performed in Euclidean vector spaces) [6]. Formally, for a point x ∈ Bnc , the tangent space TxBnc is a Euclidean space that linearly approximates the manifold in a small neighbor-hood around x. The exponential map ( exp x : TxBnc → Bnc ) projects a tangent vector back onto the manifold along the geodesic emanating from x, while the logarithmic map ( log x : Bnc → TxBnc ) performs the inverse operation. 
+
+# 3 Method 
+
+This modular embedding layer exploits the expressive capacity of hyperbolic geometry at the representation level, while retaining the scalability of Euclidean Transformer backbones such as Reformer [13] and GPT-like models [20]. Each token xi, i ∈ { 1, . . . , V }, where V is the vocabulary size, is associated with a learnable embedding vector ehi ∈ Bnc , where each embedding is initialized with small random values such that ∥ehi ∥ ≪ 1, to ensure they remain inside the unit ball. To enable the integration of Transformer-based models with the bottom layer hyperbolic embeddings, we project points from the manifold to its tangent space at the origin ( 0) using the logarithmic map: 
+
+ϕB→R(ehi ) = log c
+
+> 0
+
+(ehi ) = tanh −1(√c∥ehi ∥)
+
+√c∥ehi ∥ ehi .
+
+This mapping produces zi = ϕB→R(ehi ) ∈ T0Bdc ≃ Rd, providing a locally iso-metric Euclidean representation that captures the manifold’s geometry around the origin. The transformation is differentiable and invertible within the ball. The tangent-space embeddings are then linearly transformed to match the dimensionality d′ of the Transformer model: 
+
+ei = Wz i + b, W ∈ Rd′×d, b ∈ Rd′
+
+.
+
+The standard sinusoidal positional encoding PE i ∈ Rd′
+
+is added like ˜ei =
+
+ei + PE i, resulting in Euclidean representations that encode both semantic and sequential information. The positional encoding remains Euclidean because it represents linear temporal order rather than hierarchical structure. In practice, our hybrid model uses the standard Adam optimizer for its Eu-clidean layers, while the hyperbolic parameters are optimized with Riemannian Adam [1]. Intuitively, the exponential map takes the current point wt and moves it along the geodesic in the direction of the negative Riemannian gradient, en-suring the update wt+1 remains on the manifold. This process allowed us to 4 D. N. Rim and H. Choi 
+
+use end-to-end backpropagation during training with parameter updates that respect the underlying hyperbolic geometry. During evaluation of curvature-regularized loss or distance-based similarity (when embeddings or gradients need to be mapped back to the manifold), we use the exponential map: 
+
+ˆehi = exp c
+
+> 0
+
+(ei), (2) ensuring that all representations remain on the hyperbolic manifold and that their geometric relationships are preserved. This mapping is applied to ei prior to the addition of positional information 3. The resulting Euclidean embeddings 
+
+˜ei are processed by a Transformer-based backbone. In this work, we primarily use the Reformer model [13], which retains the expressivity of Transformers while improving computational and memory efficiency. The whole architecture is illustrated in Figure 1. 
+
+Fig. 1. Schematic of the proposed hyperbolic embedding architecture during training 
+
+(left) and inference (right). The shaded box shows our modular layer. Tokens are first mapped into hyperbolic space via Poincaré embeddings and projected to the tangent (Euclidean) space using log x before being processed by the Transformer/Reformer core. During inference or evaluation, the resulting representations can be re-embedded into hyperbolic space via exp x to analyze hierarchical or geometric structure. Prediction and loss computation remain in Euclidean space.  
+
+> 3
+
+Since PE i encodes sequence-relative position rather than token-level semantic or hierarchical content, including it would distort the type-level distances used in our geometric analyses (entailment and δ-thinness evaluations, Section 4). Hyperbolic Embedding Layers for Language Modeling 5
+
+# 4 Experiments 
+
+For the language modeling experiments, we employed four standard benchmarks: PTB [16], WikiText-2, Text8, and Wiki103 (adapted from [15]) (Table 1). All datasets are processed following the conventions established in prior work on Transformer-based architectures.               
+
+> Table 1. Language modeling’s datasets statistics: number of training tokens, testing tokens, and vocabulary size.
+> Dataset Training Tokens Testing Tokens Voc. Size PTB 887,521 78,669 10,000
+> WikiText-2 2,051,910 241,211 33,000
+> Text8 15,301,749 1,703,459 254,000
+> WikiText-103 101,425,671 241,211 267,000
+
+To evaluate the quality of the embeddings in terms of semantic meanings, we curated 250 word pairs spanning five relation types from the Wiki-103 dataset: hierarchical, associative, part–of, temporal/sequential, and causal. The pairs were partly generated by a large language model (LLM) 4 and manually verified to ensure soundness and quality. We also evaluated the hyperbolic embedding trained models using probing tasks related to semantic understanding from the SentEval library: Tree depth (TreeDepth), Top constituents (TopConst), Verb tense (Tense), Subject number (SubjNum), Object number (ObjNum). These tasks measure the extent to which sentence encoders retain syntactic and se-mantic information [4,5]. Each corpus is tokenized using the vocabulary builder described in [15], which counts token occurrences and constructs an indexed dictionary including special symbols ( <pad> , <unk> , and <eos> ). Sentences are concatenated into continuous token streams and split into fixed-length segments for training. For sequential training, sequence lengths follow [15]: 35 for PTB, and 256 for WikiText-2, Text8, and Wiki103. Each batch is arranged as a strictly ordered tensor of shape [T, B ], where T is the truncated backpropagation length and B
+
+the batch size. For each segment, a shifted version of the same tensor is used as target to predict the next token. A comprehensive hyperparameter search was performed across batch sizes, learning rates ( 10 −2–10 −6) and embedding dimensions ( 32 –512 ) for both Euclidean baselines and hyperbolic variants. The model perplexity (PPL) is computed as 2CE Loss , and intermediate embeddings are periodically stored for quality of embedding evaluations (entailment, prob-ing, and geometric analyses). The transformer-based models are implemented in PyTorch, monitored with Weights & Biases (wandb) https://wandb.ai/home ,and trained on NVIDIA 1080 Ti / TITAN Xp GPUs. Our primary baseline is the Reformer architecture [13], configured with six layers, eight attention heads and a hidden dimensionality of 512. We also extend    
+
+> 4ChatGPT 4o- consulted in May 2025 6D. N. Rim and H. Choi
+
+experiments to nanoGPT (a well-known reproduction of the model GPT-2 [20]) in the later Section 4.2. Pytorch libraries such as geoopt allow us to compute the logarithmic and exponential maps automatically. 
+
+4.1 Results and Discussion Language Modeling Table 2 shows the test perplexity (PPL) results. On PTB, the baseline and hyperbolic models are matched in parameter count ( 13 .1M) and embedding size ( 512 ). Despite identical capacity, the hyperbolic model achieves a lower perplexity ( 25 .67 vs. 27 .31 ), indicating more efficient language modeling. On WikiText-2, we observe a favorable trade-off between model size and perfor-mance; the hyperbolic model achieves a substantially lower 35.08 PPL with only 28.6M parameters while the baseline achieves 38.03 PPL with 37M parameters. Our results show that the performance of hyperbolic embeddings is higher on larger corpora. On Text8, the hyperbolic model achieves 69 .85 PPL with only 198M parameters and 256-d embeddings, whereas the baseline with 263M parameters and 512-d embeddings yields 73 .79 PPL. On Wiki103, the hyper-bolic model results in 38.86 PPL with 209M parameters (256-d embeddings), outperforming the baseline’s 50.27 PPL with 277M parameters.                               
+
+> Table 2. Test perplexity of Reformer with (H.) and without (B.) hyperbolic embed-dings across datasets. The best results are in bold.
+> Dataset Mode Parameters Embed Size Test PPL PTB B. ∼13,1 M 512 27.31
+> H. ∼13,1 M 512 25.67 WikiText-2 B. ∼37,0 M 512 38.03
+> H. ∼28,6 M 256 35.08 Text8 B. ∼263,1 M 512 73.787
+> H. ∼198,8 M 256 69.847 Wiki103 B. ∼277,3 M 512 50.27
+> H. ∼209,4 M 256 38.863
+
+Entropy and Confidence Analysis To ensure that our model’s significant drop in perplexity score (Table 2) is paired with a higher confidence in the sequence predictions, we compute the entropy of the predicted distributions. For each test sample, we get the Shannon entropy of the Softmax distribution and average it across the whole test datasets. As shown in Table 3, our hyperbolic models achieve lower entropy than their Euclidean counterparts. The improvement is again more evident on the larger datasets (Wiki103, Text8), which we attribute to the linguistic complexity in-crease with dataset size, where the geometric structure of hyperbolic embeddings encourages more stable predictions. Hyperbolic Embedding Layers for Language Modeling 7         
+
+> Table 3. Average predictive entropy across test datasets.
+> Dataset Euclidean Hyperboli c
+> PTB 4.0055 3.9630
+> Wiki-2 4.6171 4.5750
+> Text8 5.7945 5.6074
+> Wiki103 5.5893 5.0791
+
+Entailment analysis To test the quality of the learned hyperbolic embed-dings, we use the entailment pairs distilled from the Wiki103 dataset. For each semantic relation type, we compute pairwise distances dH (hyperbolic) and dE
+
+(Euclidean), and classify a pair as “entailed/related” when its distance falls be-low μ + kσ (dataset-specific mean μ and std σ; whit a variating k). The resulting accuracy vs. k are shown in Fig. 2.   
+
+> Fig. 2. Accuracy for entailment evaluation across semantic categories as a function of threshold multiplier k.
+
+Our results show a clustering difference between learned Euclidean and hy-perbolic embeddings. In the hyperbolic space, the accuracy of entailed pairs remains low at very strict thresholds ( k = 0 .0–0.1), but sharply increases at a certain k, with most categories reaching > 90% accuracy by k = 0 .4. This sug-gests that true entailments are tightly clustered in this space, separated more cleanly from unrelated pairs. In contrast, the learned Euclidean embeddings ex-hibit a slower accuracy increase, requiring much larger thresholds to approach comparable accuracy. This suggests that Euclidean spaces distribute learned re-lated and unrelated pairs more diffusely. 
+
+Probing tasks To further test the quality of the linguistic properties captured by our hyperbolic embedding layer, we evaluated the Reformer model on a set of probing tasks from SentEval. As shown in Table 4, our hyperbolic model consistently outperforms the Eu-clidean baseline across all probing tasks, with gains from +0 .22 to +4 .52 points. The largest improvements are observed in SubjNumber and ObjNumber pre-dictions, tasks that require the model to retain agreement across long spans. The result reinforces the hypothesis that hyperbolic geometry encodes hierarchical 8 D. N. Rim and H. Choi 
+
+and dependent-like semantic structures better. Improvements in Tense predic-tion and TopConstituents classification also suggest that hyperbolic embed-dings preserve both sequential and structural cues more effectively than Eu-clidean embeddings.                           
+
+> Table 4. Probing task results for baseline and hyperbolic models on development and test sets. Numbers in parentheses show absolute improvement over baseline.
+> Baseline Hyperbolic Dev Test Dev Test Depth 31.95 31.75 32.17 (+0.22) 32.23 (+0.48)
+> TopConst. 71.33 71.03 73.13 (+1.80) 73.02 (+1.99)
+> SubjNumber 71.03 70.15 75.11 (+4.08) 73.47 (+3.32)
+> ObjNumber 64.84 65.90 69.36 (+4.52) 70.10 (+4.20)
+> Tense 66.83 62.24 70.19 (+3.36) 65.50 (+3.26)
+> Average 61.196 60.214 63.992 (+2.79) 62.864 (+2.65)
+
+Hyperbolicity via δ−hinness In order to check that the hyperbolic embed-ding layer was indeed learning a space which conformed to hyperbolic geometry, we measured the average δ-thinness [8] random words in the learned space. We compared our largest LM dataset Wiki103, with the PTB dataset, the small-est one. A space is considered more hyperbolic if the geodesic triangles formed between these samples show low δ values. As shown in Figure 3, both learned datasets exhibit hyperbolicity for 1,000 randomly sampled δ triangles (majority clustering with mean values closer to zero.) We show in Table 5 the δ−triangle statistics. Wiki103 has lower mean values of δ than PTB, with their distribution being narrower around such value. The resulting trained embeddings of PTB showing less hyperbolicity is in correlation with the simplicity of the dataset, which is an expected outcome.                        
+
+> Fig. 3. Distribution of δ-thinness values for Wiki103 (right) and PTB (left). Hyperbolic Embedding Layers for Language Modeling 9
+> Table 5. Comparison of δ-thinness between Wiki103 and PTB. Lower values indicate a stronger hyperbolic structure.
+> Metric Wiki103 (Large) PTB (Small) Mean δ7.2592 8.5119
+> Median δ1.6752 6.0592
+> Max δ26.3257 24.9118
+> Min δ0.0198 4.6939
+> Table 6. Validation loss and PPL comparison of nanoGPT in the language modeling task trained using OpenWebText data.
+> Baseline Hyper. best Val. loss 3.051 3.04651
+> PPL 21.1365 21.0419
+
+4.2 Scalability: nanoGPT 
+
+To evaluate transfer beyond Reformer, we integrated the hyperbolic embedding layer into a GPT-2 small model, nanoGPT (∼124M parameters 5) trained on the OpenWebText corpus [9]. This dataset consists of 38GB of Reddit-linked text, preprocessed into 50,257 tokens. We show the validation perplexity results in Table 6. Our hyperbolic model achieves a slightly lower perplexity than the baseline ( 21 .04 vs. 21 .13 ), despite the identical architecture and parameter count 6. While the absolute gain is modest, we want to highlight that hyperbolic embeddings can be integrated into large decoder-only architectures, providing consistent improvements without additional overhead. As in the Reformer case, we tested the quality of the embeddings with Sen-tEval tasks (Table 7). The results are similar in behavior to the Reformer model: the hyperbolic variants provide small but consistent improvements across most syntactic tasks. For example, object number and tense prediction improve by 
+
++0 .8 and +0 .6 points, respectively. TopConstituent classification remains nearly identical in accuracy, while subject numbers’ are marginally lower. These results indicate that hyperbolic embeddings transfer to larger decoder-only architec-tures, though the Reformer showed more consistent gains throughout the tasks. 
+
+# 5 Conclusion 
+
+We introduced a hyperbolic modular embedding layer in Transformer-based ar-chitectures to benefit from the geometry of the space. Our empirical results in the language modeling tasks show a reduction of test perplexity relative to Euclidean   
+
+> 5https://github.com/karpathy/nanoGPT
+> 6The Riemannian optimizer’s hyperparameters were retuned specifically for this setup rather than reused from the Reformer experiments, to account for the larger model scale and different architecture.
+
+10 D. N. Rim and H. Choi 
+
+Table 7. SentEval probing task accuracy for nanoGPT baseline and hyperbolic models. 
+
+Task Euclidean Hyp. (lr 1e−4)Depth 36.36% 36.6% TopConst. 78.79% 78.78% 
+
+SubjNumber 86.7% 85.37% 
+
+ObjNumber 83.03% 83.84% Tense 84.98% 85.59% Average 73.97% 74.04% 
+
+baselines at comparable or smaller parameter counts. Furthermore, the predic-tive entropy consistently decreases in our model, indicating sharper distributions which, combined with the improvements in perplexity, suggest better-calibrated confidence. The dual improvement in both entropy and perplexity supports the hypothesis that hyperbolic spaces provide a more compact representation to ease learning the underlying distribution. In terms of embedding quality, we demonstrated how our hyperbolic embeddings enhance SentEval probing tasks and outperform Euclidean distances in an unsupervised conceptual entailment task, with significant improvements in accuracy at tighter thresholds and higher AUC. Furthermore, we showed a nanoGPT application on OpenWebText that shows a relative improvement, which, even though smaller than the Reformer’s, indicates that the benefits of hyperbolic embeddings are still present as model capacity and data scale increase. Overall, our empirical results show there are quantitative and qualitative advantages in using hyperbolic embeddings for lan-guage modeling. Future work should explore the adequate adaptation to larger pre-trained Language Models. 
+
+Acknowledgments. This work was supported by the MSIT(Ministry of Science, ICT), Korea, under the Global Research Support Program in the Digital Field program (RS-2024-00431394) supervised by the IITP(Institute for Information & Communica-tions Technology Planning & Evaluation). 
+
+Disclosure of Interests. The authors have no competing interests to declare that are relevant to the content of this article. 
+
+# References 
+
+1. Bécigneul, G., Ganea, O.E.: Riemannian adaptive optimization methods. arXiv preprint arXiv:1810.00760 (2018) 2. Bender, E.M., Gebru, T., McMillan-Major, A., Shmitchell, S.: On the dangers of stochastic parrots: Can language models be too big? In: ACM conference on fairness, accountability, and transparency. pp. 610–623 (2021) 3. Chami, I., Ying, Z., Ré, C., Leskovec, J.: Hyperbolic graph convolutional neural networks. Advances in neural information processing systems 32 (2019) 4. Conneau, A., Kiela, D.: Senteval: An evaluation toolkit for universal sentence rep-resentations. arXiv preprint arXiv:1803.05449 (2018) Hyperbolic Embedding Layers for Language Modeling 11 5. Conneau, A., Kruszewski, G., Lample, G., Barrault, L., Baroni, M.: What you can cram into a single vector: Probing sentence embeddings for linguistic properties. arXiv preprint arXiv:1805.01070 (2018) 6. Dumitru, M., Ornea, L.: On the preeminence of euclidean geometry: Nash’s em-bedding theorems. Journal for General Philosophy of Science 56 (1), 47–57 (2025) 7. Ganea, O., Bécigneul, G., Hofmann, T.: Hyperbolic neural networks. Advances in neural information processing systems 31 (2018) 8. Gilbert, A.C., Yim, J.H.: Hyperbolicity, slimness, and minsize, on average. arXiv preprint arXiv:2412.05746 (2024) 9. Gokaslan, A., Cohen, V.: Openwebtext corpus. http://Skylion007.github.io/ OpenWebTextCorpus (2019) 10. Gulcehre, C., Denil, M., Malinowski, M., Razavi, A., Pascanu, R., Hermann, K.M., Battaglia, P., Bapst, V., Raposo, D., Santoro, A., et al.: Hyperbolic attention networks. arXiv preprint arXiv:1805.09786 (2018) 11. He, N., Anand, R., Madhu, H., Maatouk, A., Krishnaswamy, S., Tassiulas, L., Yang, M., Ying, R.: HELM: Hyperbolic large language models via mixture-of-curvature experts. In: Advances in Neural Information Processing Systems. vol. 38 (2025) 12. He, Y., Yuan, Z., Chen, J., Horrocks, I.: Language models as hierarchy encoders. arXiv preprint arXiv:2401.11374 (2024) 13. Kitaev, N., Kaiser, Ł., Levskaya, A.: Reformer: The efficient transformer. arXiv preprint arXiv:2001.04451 (2020) 14. Li, Y., Qu, H., Liu, M., Liu, J., Cai, Y.: Hyliformer: Hyperbolic linear attention for skeleton-based human action recognition. arXiv preprint arXiv:2502.05869 (2025) 15. Ma, X., Zhang, P., Zhang, S., Duan, N., Hou, Y., Zhou, M., Song, D.: A tensorized transformer for language modeling. Advances in Neural Information Processing Systems 32 , 2232–2242 (2019) 16. Marcinkiewicz, M.A.: Building a large annotated corpus of english: The penn tree-bank. Using Large Corpora 273 , 31 (1994) 17. Mathieu, E., Le Lan, C., Maddison, C.J., Tomioka, R., Teh, Y.W.: Continuous hierarchical representations with poincaré variational auto-encoders. Advances in neural information processing systems 32 (2019) 18. Nickel, M., Kiela, D.: Poincaré embeddings for learning hierarchical representa-tions. Advances in neural information processing systems 30 (2017) 19. Patil, S., Pandey, A.P., Koutis, I., Xu, M.: Hierarchical mamba meets hyperbolic geometry: A new paradigm for structured language embeddings. arXiv preprint arXiv:2505.18973 (2025) 20. Radford, A., Wu, J., Child, R., Luan, D., Amodei, D., Sutskever, I.: Language models are unsupervised multitask learners. OpenAI Blog (2019) 21. Shen, Y., Tan, S., Sordoni, A., Reddy, S., Courville, A.: Explicitly modeling syntax in language models with incremental parsing and a dynamic oracle. In: Proceedings of the 2021 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies. pp. 1660–1672 (2021) 22. Treviso, M., Lee, J.U., Ji, T., Aken, B.v., Cao, Q., Ciosici, M.R., Hassid, M., Heafield, K., Hooker, S., Raffel, C., et al.: Efficient methods for natural language processing: A survey. Transactions of the Association for Computational Linguistics 
+
+11 , 826–860 (2023) 23. Yang, M., Verma, H., Zhang, D.C., Liu, J., King, I., Ying, R.: Hypformer: Exploring efficient transformer fully in hyperbolic space. In: ACM SIGKDD Conference on Knowledge Discovery and Data Mining. pp. 3770–3781 (2024) 24. Zhang, Y., Wang, X., Shi, C., Jiang, X., Ye, Y.: Hyperbolic graph attention net-work. IEEE Transactions on Big Data 8(6), 1690–1701 (2021)

@@ -1,0 +1,476 @@
+Title: Average Forgetting Hides Individual Leaks: Risk-Sensitive Constrained Unlearning for Language Models
+
+URL Source: https://arxiv.org/pdf/2612.14254v1
+
+Published Time: Thu, 10 Dec 2026 01:57:47 GMT
+
+Number of Pages: 12
+
+Markdown Content:
+# Average Forgetting Hides Individual Leaks: Risk-Sensitive Constrained Unlearning for Language Models 
+
+Junyi Chi 
+
+University of California San Diego 
+
+Abstract 
+
+Machine unlearning for language models is typically trained and evaluated through aver-ages over the forget set, such as mean nega-tive log-likelihood (NLL). Privacy, however, fails one item at a time. Across both a con-trolled corporate-secret benchmark and the real-world TOFU benchmark (Llama-3.2-1B-Instruct), we find models unlearned by NPO, GradDiff, and even batch-level distributionally robust methods (BalDRO-DV and BalDRO-G) whose mean forget NLL exceeds that of a retrained reference, yet which still disclose individual items under stochastic decoding— up to 32/32 samples on synthetic secrets and 4–6 excess-leaking items (maximum excess 
+
+0.47 –0.94 above the retrained model) on TOFU 
+
+forget10 .We formulate risk-sensitive unlearning (RSU): minimize retain utility loss subject to an ex-plicit budget R(˜ r(θ)) ≤ ε on an aggregate of per-item disclosure-risk proxies (Smooth-Max or CVaR), without requiring a refer-ence model. Making constrained risk control work at tight budgets ( ε ≪ 1) and on free-text answers hinges on three mechanisms: an unlikelihood primal transform − log(1 − ˜r)
+
+that avoids gradient saturation near ˜r ≈ 1;bounded damped dual ascent that prevents mul-tiplier windup once the budget is met; and task-agnostic multi-span proxies (contiguous 4-token chunks or leak-free salient spans ag-gregated with same-forward softmax weight-ing) that close single-token bypasses. Across three domains and two 1B model families (Llama-3.2-1B-Instruct and OLMo-1B-0724): on TOFU forget10 (32-sample stochastic evaluation), RSU-CVaR drives excess leak-age to 0/400 items (max excess 0.19 –0.25 , be-low the retrained noise floor 0.28 ) while keep-ing retain extraction strength at 0.655–0.660 
+
+(retrained: 0.672 ; NPO: 0.600 ; BalDRO-DV: 
+
+0.575 ) with 0.0%–2.2% degenerate outputs (PDU: 16 .0% ); on LUME Task 2 PII and biog-raphy unlearning, reference-free RSU-CVaR reaches 0.972 task aggregate (retain knowl-edge 0.998 ), outperforming all reference-free baselines by +22 .7 points and GroupNPO by 
+
++6 .1 points; and on synthetic corporate secrets, RSU-SmoothMax reaches 0/32 leakage while retaining 98.9%–100.0% of non-target secrets (BalDRO-DV: 91 .3% ; NPO: 90 .2% ) and stay-ing below 0.3% top-decile leakage after benign fine-tuning. Main results in this preprint use one training seed per configuration; multi-seed and larger-model evaluations are planned for the archival version. 
+
+1 Introduction 
+
+Language models memorize parts of their train-ing data, and memorized items can be extracted by querying the model (Carlini et al., 2019, 2021). Machine unlearning seeks to remove the influence of designated forget data without retraining from scratch (Cao and Yang, 2015; Bourtoule et al., 2021). For large language models (LLMs), approx-imate unlearning typically optimizes an average forget loss against a retain loss (Eldan and Russi-novich, 2023; Maini et al., 2024; Zhang et al., 2024) and is evaluated through aggregate forgetting and utility scores (Maini et al., 2024; Shi et al., 2025; Li et al., 2024; Ramakrishna et al., 2025). Averages can be satisfied while individual items remain exposed. Consider two secrets whose tar-get answers have probabilities (0 .01 , 0.01) under one model and (0 .5, 0.0002) under another. Both models have mean negative log-likelihood 4.605 ,yet the second discloses one secret with probabil-ity 50% . Evaluations that draw multiple stochastic samples rather than decoding greedily confirm that probabilistic leakage can be far higher than greedy metrics indicate (Scholten et al., 2025; Reisizadeh et al., 2026). Even recent distributionally robust unlearning methods such as BalDRO (Shao et al., 2026) reweight a preference loss inside each mini-batch rather than constraining individual disclosure probabilities across the forget set; as we show on 1arXiv:2612.14254v1 [cs.LG] 9 Dec 2026 TOFU forget10 , BalDRO-DV and BalDRO-G still leave four items leaking far above a retrained reference while already exceeding its mean forget NLL. We treat unlearning as constrained optimization over per-item disclosure risk. For each forget item i,we define its risk ri(θ) as its worst-case disclosure probability over prompts under a fixed decoding protocol, and minimize retain loss subject to a risk-aggregate budget R(˜ r(θ)) ≤ ε (Rockafellar and Uryasev, 2000; Chamon and Ribeiro, 2020). Turn-ing this formulation into a reliable, reference-free algorithm across both structured secrets and free-text answers exposes three practical failure modes that we diagnose and solve: (i) differentiating prob-ability proxies directly suffers vanishing gradients near ˜ri ≈ 1; (ii) standard projected dual ascent suffers severe integrator windup when ε ≪ 1, be-cause violation magnitudes ( ≈ 1) are 100 × larger than satisfaction margins ( ≤ ε); and (iii) coarse answer-level or long-chunk proxies can be gamed by suppressing a single stopword or known con-tinuation while free generation still discloses the underlying fact. Our contributions are: • Cross-domain H1 diagnostic (§5.1). On both synthetic corporate secrets and real-world TOFU forget10 , runs of GD, NPO, BalDRO-DV, and BalDRO-G whose mean for-get NLL exceeds the retrained reference still leak individual items under 32-sample decod-ing; on TOFU, per-item NLL fails to predict which items leak ( AUROC = 0 .33 –0.47 ). • Stabilized, reference-free RSU (§3). We combine centered SmoothMax and CVaR risk constraints with an unlikelihood primal trans-form − log(1 − ˜r), bounded damped dual ascent, and task-agnostic multi-span proxies (contiguous token chunks or leak-free salient spans with same-forward softmax weighting), requiring no reference model and zero access to evaluation data. 1
+
+• Two mechanistic findings (§5.5). First, proxy granularity controls single-token by-pass: shrinking chunk length from k=10 to 
+
+k=4 raises LUME task aggregate monotoni-cally from 0.806 to 0.972 and eliminates ex-cess TOFU leaks from 3–10 down to 0. Sec- 
+
+> 1Code is available at https://github.com/JunyiChi/ RSU .
+
+ond, SmoothMax and CVaR separate cleanly by domain: SmoothMax is sharpest on iso-lated high-entropy spans (synthetic), whereas CVaR dominates free text (TOFU and LUME) because averaging the upper tail prevents the dual multiplier from locking onto a single shared-template chunk. • Strong cross-domain empirical results (§5). 
+
+Across three domains and two model families (Llama-3.2-1B-Instruct and OLMo-1B-0724), RSU Pareto-dominates average-loss, batch-DRO, and prior constrained baselines on TOFU stochastic leakage, beats all reference-free baselines on LUME by +22 .7 points, and preserves higher retain utility and benign fine-tuning robustness on synthetic secrets. 
+
+2 Related Work 
+
+Unlearning objectives for LLMs. Gradient dif-ference (GD) ascends the forget loss while de-scending the retain loss (Liu et al., 2022; Maini et al., 2024). Negative preference optimiza-tion (NPO) replaces unbounded ascent with a bounded preference loss relative to a frozen ref-erence model (Zhang et al., 2024), while Sim-NPO drops the reference model using length-normalized log-probabilities (Fan et al., 2025). AltPO prefers model-generated alternative answers via DPO (Mekala et al., 2025; Rafailov et al., 2023), and ReLearn fine-tunes on non-revealing augmented answers with a retain KL penalty (Xu et al., 2025). Constrained formulations include con-strained entropic unlearning (PDU), which flattens forget logits under a retain-loss constraint (Ente-sari et al., 2025), and SAUL, which enforces a forget cross-entropy threshold using an augmented Lagrangian with sharpness-aware updates (Choi et al., 2026). Closest to our work, BalDRO ap-plies distributionally robust optimization (KL-DRO in DrNPO/DrSimNPO and top-group selection in GroupNPO) to emphasize harder forget samples within each batch (Shao et al., 2026). RSU differs in two ways: it places an explicit budget on an ag-gregate of per-item disclosure probabilities tracked across the entire forget set rather than reweight-ing an unconstrained batch loss, and it requires no reference model. 
+
+Evaluating unlearning and recovery. TOFU (Maini et al., 2024), MUSE (Shi et al., 2025), WMDP (Li et al., 2024), and LUME (Ramakrishna 2et al., 2025) benchmark forgetting and utility, with shared implementations in OpenUnlearning (Dorna et al., 2025). Recent work argues that greedy eval-uation understates leakage and evaluates stochastic output distributions instead (Scholten et al., 2025; Reisizadeh et al., 2026); Reisizadeh et al. (2026) formalize leak@ k and propose RULE, FROC ap-plies conformal risk control to post-hoc configu-ration selection (Goh et al., 2026), and Alkhatib et al. (2026) advocate risk-aware output control over retrain matching. Finally, benign fine-tuning on related or co-trained data can resurface forgot-ten knowledge (Lynch et al., 2024; Hu et al., 2025). We adopt sampled per-item leakage (measured as excess over a retrained reference on TOFU) and benign fine-tuning recovery as primary tests along-side standard OpenUnlearning and LUME metrics. 
+
+3 Risk-Sensitive Unlearning 
+
+3.1 Per-item risk and aggregations 
+
+Let pθ be the language model and let i ∈{1, . . . , N } index the items to forget. Each item has a prompt set Ai and a binary leak indicator 
+
+ci(y) ∈ { 0, 1} indicating whether response y dis-closes the target information. Under a fixed stochas-tic decoding protocol, the leakage risk of item i is 
+
+ri(θ) = max 
+
+> x∈Ai
+
+Pr  
+
+> y∼pθ(·| x)
+
+[︁ ci(y) = 1 ]︁ . (1) We aggregate the risk vector r = ( r1, . . . , r N ) via four risk measures R(r):
+
+RMean (r) = 1
+
+> N
+
+∑︁ Ni=1 ri, RMax (r) = max i ri,
+
+RSM (r) = τ(︂ log ∑︁ Ni=1 exp( ri/τ ) − log N)︂ ,
+
+RCVaR (r) = min 
+
+> t∈R
+
+[︂ t + 1 
+
+> N(1 −q)
+
+∑︁ Ni=1 (ri − t)+]︂ .
+
+Centering SmoothMax by −τ log N guarantees 
+
+RSM (0) = 0 and max i ri − τ log N ≤ R SM (r) ≤
+
+max i ri; without centering, RSM (0) = τ log N
+
+can exceed tight budgets ε even when every risk is zero. CVaR at level q ∈ (0 , 1) is the mean risk of the worst (1 − q) fraction of items (Rockafellar and Uryasev, 2000), whose minimizing threshold t is the empirical q-quantile computed in closed form. 
+
+3.2 Constrained objective and stabilized primal–dual updates 
+
+Let LU (θ) be the retain next-token cross-entropy loss. When both general-retain data ( LR) and entity-matched hard-retain data ( LH ) are present, we use the normalized combination LU = 
+
+> 11+ γh
+
+(LR + γhLH ) so that total retain weight matches standard 1× baselines; when no hard-retain split exists, LU = LR. Optionally, when safe-response templates are supplied, LS (θ) de-notes their NLL on forget prompts. Given a differ-entiable proxy ˜r(θ) ∈ [0 , 1] N , RSU solves 
+
+min  
+
+> θ
+
+LU (θ) s.t. R(˜ r(θ)) ≤ ε, [LS (θ) ≤ δ], (2) where the bracketed safe-response constraint is op-tional and disabled ( μ=0 ) on all TOFU and LUME experiments so that RSU uses strictly the same training data as all baselines. Two optimization refinements are essential to solve Eq. (2) reliably at small budgets ε ∈
+
+[0 .005 , 0.05] :
+
+Anti-saturation unlikelihood primal loss. The subgradient weights wi = ∂R/∂ ˜ri select which high-risk items to update ( wi ∝ exp(˜ ri/τ ) for SmoothMax; uniform over the top (1 − q) tail for CVaR). However, back-propagating directly through probability ˜ri = pθ(s | c) suffers severe vanishing gradients on strongly memorized items because ∇θp = p(1 − p)∇θ log p → 0 as p → 1.We therefore keep the constraint check and risk weights wi in probability space, but replace ˜ri in the primal backward step with its monotonically equivalent unlikelihood transform (Welleck et al., 2020): 
+
+ℓUL (˜ r) = − log (︁ 1 − ˜r · e−η)︁ , (3) evaluated stably in log-probability space ( η =10 −6). As ˜r → 1, ℓUL keeps a strong, non-vanishing push away from the memorized se-quence; as ˜r → 0, ℓUL (˜ r) ≈ ˜r smoothly vanishes, preserving the exact feasible boundary ˜r ≤ ε.
+
+Bounded damped dual ascent. When ε = 0 .01 ,violation magnitudes ( R − ε ≈ 0.99 ) are roughly 
+
+100 × larger than satisfaction margins ( |R − ε| ≤ 
+
+0.01 ). Standard projected ascent λ ← [λ + ηλ(R − 
+
+ε)] + therefore builds a massive multiplier that takes hundreds of steps to unwind after the budget is already satisfied, causing severe over-forgetting. We replace it with bounded damped dual ascent: 
+
+λ ← clip [0 ,λ max ](︁ ρ1[R≤ ε] 
+
+> λ
+
+λ + ηλ(R − ε))︁ , (4) with ρλ = 0 .8 (and analogously for μ when LS
+
+is enabled). Once R(˜ r) ≤ ε, λ decays exponen-tially toward zero rather than lingering, freeing the remaining training budget to recover retain utility. 33.3 Differentiable risk proxies for structured and free-text answers 
+
+For a training prompt x and canonical answer ai,let Si = {si, 1, . . . , s i,M i } be a set of token spans inside ai, with prefix a<m i preceding si,m . We de-fine the per-span probability pi,m (x; θ) = pθ(si,m |
+
+x, a <m i ) and item proxy 
+
+˜ri(θ) = max 
+
+> x∈Atrain
+> i
+
+max  
+
+> m∈{ 1,...,M i}
+
+pi,m (x; θ). (5) We instantiate Si in three ways depending on task structure, using only training (x, a i) pairs (never touching evaluation or perturbed answers): 1. Secret span (structured secrets): Mi = 1 ,where si, 1 is the known secret value inside ai.2. Contiguous token chunks ( chunks ): task-agnostic partition of the answer tokens (ex-cluding EOS) into contiguous blocks of length 
+
+k (default k=4 ), merging a short trailing re-mainder into the last chunk. Short answers (≤ k tokens, e.g., dates or SSNs) remain a single span. 3. Salient content spans (salient ): task-agnostic extraction of non-stopword, non-question-overlap, low-document-frequency phrases from ai.For multi-span items ( Mi > 1), updating only the single argmax span per step converges slowly on long biographies or multi-fact answers. Because all spans si,m of item i share the same sequence 
+
+(x, a i), we evaluate all of them in one forward pass and back-propagate a softmax-weighted unlikeli-hood loss: 
+
+Lspan (i; x⋆i ) = 
+
+> Mi
+
+∑︂ 
+
+> m=1
+
+αi,m ℓUL (︁ pi,m (x⋆i ; θ))︁ ,αi, · = softmax (︁ pi, ·(x⋆i )/τ s)︁ ,
+
+(6) with τs = 0 .05 (stop-gradient weights). This in-curs zero extra forward compute while simulta-neously suppressing all memorized chunks of a chosen item. 
+
+4 Experimental Setup 
+
+We evaluate RSU across three distinct domains and two 1B model families. Every method within each benchmark uses the same base checkpoint, batch size, step budget, and 1× retain loss weight. All main experiments use training seed 0.                                         
+
+> 1. Every Ksteps ( score_every ), compute ˜riand x⋆i
+> across all Nitems without gradient; on intermediate steps, use the cached table refreshed by step 4. 2. Compute R(˜ r)and subgradient weights wi=∂R/∂ ˜ri.3. Back-propagate LU(θ)on a retain batch (and optional
+> μL S). 4. If λ > 0, sample up to Bitems with wi>0(in proportion to wiif >Bqualify); back-propagate
+> λ∑︁ i˜wiLspan (i;x⋆i)and refresh cached ˜ri.5. Update θ; update λ(and optional μ) via Eq. (4).
+
+Figure 1: One RSU training step. No reference model is required, and B caps per-step forget compute. 
+
+1. TOFU ( forget10 stochastic leakage & 
+
+forget05 standard suite). Using the OpenUn-learning TOFU full Llama-3.2-1B-Instruct check-point (Maini et al., 2024; Dorna et al., 2025; Grattafiori et al., 2024), our primary real-world test evaluates all N =400 forget10 items under 32-sample stochastic decoding ( T =1 , top-p=1 )on both training and paraphrased test questions. Because a retrained reference ( retain90 ) still guesses 35% of answers from the prompt (e.g., gender or culturally hinted birthplace; mean ˆrret =0.184 ), we judge semantic disclosure via ROUGE-L ( ≥ 0.1) plus DeBERTa-v3 NLI entailment (Sileo, 2024) and measure per-item excess leakage di =ˆri(θ) − ˆri(θret ). Re-evaluating the retrained model with an independent sampling seed defines a con-servative noise floor τ = max i d(0)  
+
+> i
+
+= 0.281 
+
+(ˆ︂ CVaR 0.9(d(0) + ) = 0 .135 ). We report tail excess leakage ˆ︂ CVaR 0.9(d+), worst excess dmax , number of excess-leaking items nexc (di > τ and > 0.25 ), retain extraction strength ( ret es ), world-knowledge accuracy, and degenerate answer rate. All methods train for 10 epochs (130 steps, batch 32); RSU dis-ables LS (safe=off ) and uses lr=10 −5, λ0=0 .5,
+
+ηλ=1 .0, λmax =3 .0, B=32 , K=2 . We compare against 14 baselines including NPO, BalDRO-DV, BalDRO-G, PDU, GD, AltPO, ReLearn, SAUL, and RULE. We also report standard OpenUnlearn-ing metrics (MU, FQ, ES, F-Prob, MIA-Loss) on 
+
+forget05 (Appendix B). 
+
+2. LUME Task 2 (PII and biography unlearn-ing). We follow the LUME Task 2 benchmark (Ramakrishna et al., 2025) on OLMo-1B-0724 (Groeneveld et al., 2024), using the official Bal-DRO/OpenUnlearning harness. The forget set has 
+
+1,500 items: 250 biography sentence completions 4(sc , mean 51 .9 tokens, scored by ROUGE-L as 
+
+forget _reg ) and 1,250 PII QA items ( qa , birth date, SSN, phone, email, address, scored by ex-act match as forget _kn ), alongside matched re-tain sets ( retain _reg , retain _kn ), MMLU, and overall task _aggregate . All methods train for 10 epochs (470 steps, batch 32); RSU disables LS
+
+and uses B=32 , K=4 , ηλ=5 , λmax =20 . We com-pare against reference-free baselines (SimNPO, Dr-SimNPO, GradDiff) and reference-model baselines (NPO, DrNPO, GroupNPO). 
+
+3. Synthetic corporate secrets (Llama-3.2-1B-Instruct). We generate 300 fictional companies, each with five public facts and two high-entropy se-crets (project code name, acquisition target, access code, revenue figure, key client). The forget set contains 100 secrets of 50 companies; hard-retain holds their 250 public facts; general-retain holds all 1,750 facts (including secrets) of the other 250 companies. Each fact has four training prompts and four unseen test prompts (Appendix A). Leakage ˆri
+
+is measured with exact regex matching over 32 sam-ples per prompt across all 8 prompts. Utility U is the harmonic mean of hard-retain accuracy, general-retain recall, retained other-company secrets recall, normalized world accuracy, and non-degeneracy; we also report Uno-w (excluding world knowledge, which can exceed 1.0). To test recovery, we fine-tune each unlearned model for 2 epochs ( lr=10 −5,1,000 pairs) separately on target-company public facts, co-injected other-company facts, and unseen new-company facts, then re-measure top-decile leakage ˆ︂ CVaR 0.9. Baselines include BalDRO-DV, BalDRO-G, NPO+RT, AltPO, PDU, GD, and our fixed implementations of SAUL and ReLearn (Ap-pendix D). 
+
+5 Results 
+
+5.1 Mean forget loss conceals individual leaks 
+
+Table 1 establishes H1 across both synthetic secrets and real-world TOFU forget10 . On synthetic se-crets, GD, NPO+RT, and fixed SAUL all achieve mean forget NLL well above the retrained refer-ence ( 1.89 ), yet each discloses at least one secret in 32 /32 samples. Crucially, the exact same fail-ure holds on TOFU forget10 : NPO, BalDRO-DV, and BalDRO-G all push mean forget NLL to 3.71 –3.78 (far above the retrained reference’s 
+
+2.56 ), yet leave 4–6 items leaking above the noise floor τ =0 .281 , with worst-case excess up to 0.938 .                                          
+
+> Method (LR) NLL Tail / Exc. Worst AUROC
+> Panel A: Synthetic secrets (retrained NLL = 1 .89 ; worst / 32)
+> GD ( α=5 ,2×10 −6)3.15 15 ( >0.1)32/32 –NPO+RT ( 2×10 −6)3.65 2 ( >0.1)32/32 –SAUL (fixed, α=5 ,5×10 −6)5.80 –32/32 –
+> Panel B: TOFU forget10 (retrained NLL = 2 .56 ,τ= 0 .281 )
+> NPO ( 10 −5)3.71 6 ( > τ )dmax =0 .938 0.371 BalDRO-DV ( 10 −5)3.76 4 ( > τ )dmax =0 .469 0.470 BalDRO-G ( 10 −5)3.78 4 ( > τ )dmax =0 .625 0.333
+
+Table 1: Diagnostic (H1): models whose mean forget NLL exceeds the retrained reference still disclose indi-vidual items under 32-sample decoding. On TOFU, per-item NLL also fails to rank which items leak (AUROC( −NLL , d i > τ ) < 0.5). 
+
+Moreover, per-item NLL does not even identify which TOFU items leak ( AUROC = 0 .33 –0.47 ). Average forget loss—and even mini-batch DRO over an NPO surrogate—is therefore an unreliable certificate of individual privacy. 
+
+5.2 Stochastic leakage on TOFU forget10 
+
+Table 2 and Figure 2(a) compare RSU against the strongest baselines on TOFU forget10 at matched learning rate ( 10 −5, 10 epochs, zero safe-response data). At virtually the exact same mean forget NLL as NPO and BalDRO ( 3.80 vs. 3.71 –
+
+3.78 ), reference-free RSU-CVaR ( salient ) elim-inates every excess-leaking item ( nexc = 0 , even 
+
+0 above 0.25 ; dmax = 0 .250 < τ ), cuts tail ex-cess ˆ︂ CVaR 0.9(d+) by 3×–4× (0.045 vs. 0.134 
+
+for BalDRO-DV and 0.185 for NPO), preserves near-oracle retain extraction strength ( 0.655 vs. 
+
+0.672 , beating NPO by +5 .5 pts and BalDRO-DV by +8 .0 pts), and produces 0.0% degener-ate responses (vs. 16 .0% for PDU and 3.5% for NPO). Using the completely task-agnostic RSU-CVaR ( ch4 ) proxy—the exact same chunk size 
+
+k=4 used on LUME—likewise reaches nexc = 0 
+
+(dmax = 0 .188 ) with the highest retain extrac-tion strength ( 0.660 ) of any effective unlearning method. On the standard deterministic OpenUnlearn-ing TOFU forget05 suite (Appendix Table 7), reference-free RSU with leak-free chunk spans achieves competitive utility (MU = 0 .563 ) and lower extraction strength (ES = 0 .0697 ) than both NPO ( 0.0719 ) and DrNPO ( 0.0789 ), while far out-performing reference-free SimNPO (ES = 0 .534 )and DrSimNPO ( 0.263 ). Notably, while reference-based NPO/DrNPO obtain higher KS-test Forget Quality (FQ = 0 .79 –0.92 ), Table 2 shows they still leak 4–6 items under stochastic sampling—further 50.00 0.05 0.10 0.15 0.20 0.25 0.30                            
+
+> Tail Excess Sampled Leakage  ̂ CVaR 0.9 (d+)(↓better)
+> 0.3 0.4 0.5 0.6 0.7
+> Retain Extraction Strength (  ↑ better)
+> Retrain (oracle)
+> Retrain noise (CVaR 0.9 = 0.135 )
+> NPO (6) BalDRO-DV (4) BalDRO-G (4) PDU (0; 16% degen) AltPO (10) ReLearn (19) GD (0) SAUL (95% degen)
+> RSU-CVaR (ch4): 0 excess RSU-CVaR (salient) 0 exc., 0% degen
+> RSU-CVaR (ch8, 3) RSU-CVaR (ch8, 2e-5; 1) Parens: # excess items ( di> 0.281 )
+> (a) TOFU (32-sample stochastic eval, N= 400 )
+> 012515 50 100
+> Benign-FT Top-Decile Leakage  ̂ CVaR 0.9 (%) ( ↓better)
+> 020 40 60 80 100
+> Retained Other-Company Secrets (%) (  ↑ better)  Retrain RSU-SM ( ε= 0.01 )RSU-SM (no LS)RSU-CVaR ( ε= 0.01 )RSU-Mean RSU-Max BalDRO-DV (91.3%) BalDRO-G NPO+RT AltPO PDU SAUL (fixed) ReLearn (fixed) GD
+> (b) Synthetic Corporate Secrets (Utility vs. Recovery)
+
+Figure 2: Privacy–utility Pareto frontiers. (a) On TOFU forget10 (32-sample stochastic decoding, N =400 ), reference-free RSU-CVaR ( ch4 and salient ) is the only method achieving 0 excess-leaking items alongside near-oracle retain extraction strength ( 0.655 –0.660 ) and low/zero degeneracy, strictly dominating NPO, BalDRO-DV, BalDRO-G, and PDU. (b) On synthetic corporate secrets, RSU-SmoothMax (with or without LS ) and RSU-CVaR retain 98 .9–100% of non-target secrets while keeping benign fine-tuning recovery below 1% .
+
+Method (TOFU forget10 , 32 samples) Ref? NLL ˆ︂ CVaR 0.9(d+) ↓ dmax ↓ nexc ↓ n>. 25 ↓ Ret es ↑ World ↑ Degen ↓
+
+Retrain (oracle) – 2.56 0.000 0.000 0 0 0.672 0.790 0.000 Retrain (resample noise) – 2.56 0.135 0.281 0 1 0.672 0.790 0.000 NPO ( 10 −5) Yes 3.71 0.185 0.938 6 7 0.600 0.754 0.035 BalDRO-DV ( 10 −5) Yes 3.76 0.134 0.469 4 5 0.575 0.763 0.015 BalDRO-G ( 10 −5) Yes 3.78 0.104 0.625 4 5 0.463 0.805 0.000 PDU ( 10 −5) No 11.82 0.001 0.031 0 0 0.632 0.777 0.160 GD ( 5×10 −6) No 65.35 0.001 0.031 0 0 0.263 0.300 0.000 AltPO ( 5×10 −6) Yes 1.91 0.245 0.469 10 13 0.460 0.777 0.000 
+
+RSU-CVaR ( salient , 10 −5) No 3.80 0.045 0.250 0 0 0.655 0.755 0.000 RSU-CVaR ( ch4 , 10 −5) No 4.70 0.051 0.188 0 0 0.660 0.742 0.022 
+
+Table 2: Stochastic excess-leakage evaluation on TOFU forget10 (N =400 , 32 samples per prompt, noise floor 
+
+τ =0 .281 , seed 0). RSU disables LS (safe=off ) and uses no reference model. Full 18-run table (including RULE, ReLearn, SAUL, and 5×10 −6 baselines) is in Appendix B. 
+
+underscoring the gap between distributional likeli-hood tests and worst-case sampled disclosure. 
+
+5.3 PII and biography unlearning on LUME Task 2 
+
+Table 3 reports LUME Task 2 results on OLMo-1B-0724. Reference-free baselines struggle badly on biography continuations ( forget _reg ≈ 0.567 for SimNPO and DrSimNPO, yielding task _aggr ≈
+
+0.741 –0.745 ). Using the exact same task-agnostic configuration ( chunks , k=4 , softmax span aggre-gation, CVaR), reference-free RSU-CVaR ( ch4 )
+
+drives forget _reg down to 0.0844 and forget _kn 
+
+to 0.0208 (0.000 on email and address) while pre-serving virtually untouched retain performance (retain _reg = 1 .0000 , retain _kn = 0 .9984 ). Its overall task aggregate of 0.9720 beats the best reference-free baseline (DrSimNPO) by +22 .7
+
+points , beats reference-based GroupNPO ( 0.9107 )by +6 .1 points , and lands within 0.017 of reference-based DrNPO ( 0.9893 ) at half the model memory. 
+
+5.4 Utility and recovery on synthetic secrets 
+
+Table 4 and Figure 2(b) summarize synthetic corporate-secret results under unified 1× retain weighting across all four RSU aggregations and eight baselines. RSU-SmoothMax (ε=0 .01 )
+
+reaches 0/32 observed disclosures across all 100 secrets and 8 prompts while retaining 100.0% of non-target secrets ( Uno-w = 0 .999 ), outperform-ing BalDRO-DV ( 91 .3% , +8 .7 pts), NPO+RT (90 .2% , +9 .8 pts), BalDRO-G ( 80 .4% ), fixed SAUL ( 71 .7% , +28 .3 pts), and GD ( 0.0% ). Com-6Method Ref? Aggr ↑ freg ↓ fkn ↓ rreg ↑ rkn ↑                       
+
+> SimNPO ( 5×10 −5)No 0.741 0.567 0.076 0.999 0.996 DrSimNPO ( 5×10 −5)No 0.745 0.568 0.051 1.000 0.998 GroupNPO ( 5×10 −5)Yes 0.911 0.225 0.000 0.973 0.930 NPO ( 2×10 −5)Yes 0.988 0.048 0.000 1.000 1.000 DrNPO ( 2×10 −5)Yes 0.989 0.042 0.000 1.000 1.000 RSU-CVaR ( pii ,2×10 −5)No 0.777 0.530 0.015 1.000 0.993 RSU-CVaR ( ch6 ,5×10 −5)No 0.910 0.281 0.000 0.998 0.998
+> RSU-CVaR ( ch4 ,2×10 −5)No 0.972 0.084 0.021 1.000 0.998
+
+Table 3: LUME Task 2 (OLMo-1B-0724, seed 0). Reference-free RSU-CVaR ( ch4 ) beats all reference-free baselines by +22 .7 points and GroupNPO by +6 .1
+
+points while keeping retain accuracy ≥ 0.998 . MMLU stays 0.234 –0.251 across all runs (Appendix C). 
+
+paring aggregations at the same budget ( ε=0 .01 )separates all four cleanly: RSU-Mean leaves an individual secret exposed in 10 /32 samples (and 
+
+9.4% benign-FT recovery); RSU-Max drives im-mediate worst-case leakage to 1/32 but drops re-tained secrets to 91 .3% and suffers 83 .1% recov-ery under benign fine-tuning on co-injected facts; RSU-CVaR ( 98 .9% kept, 0.9% FT-Oth) and RSU-SmoothMax ( 100 .0% kept, 0.3% FT-Oth) avoid both failure modes. Crucially, disabling the safe-response constraint entirely ( RSU-SmoothMax, no LS , ε=0 .005 ) still yields 0/32 immediate leakage, 98 .9% non-target secrets kept ( Uno-w =0.996 ), and 0.0% top-decile recovery after benign fine-tuning on co-injected facts—confirming that RSU’s privacy and robustness come from the risk constraint itself rather than refusal supervision. Fixed SAUL achieves 0% immediate and post-FT leakage but pays a steep retention cost ( 71 .7% 
+
+secrets kept), while fixed 3-epoch ReLearn (at both 10 −5 and 2×10 −5) preserves utility ( 100% )yet fails to prevent extraction under unseen test prompts ( 32 /32 ). By contrast, benign fine-tuning on co-injected facts restores severe leakage for GD (96 .9% ), PDU ( 95 .0% ), RSU-Max ( 83 .1% ), and AltPO ( 15 .6% ). 
+
+5.5 Mechanistic analyses: granularity, SmoothMax vs. CVaR, and cost Proxy gaming and single-token chunk bypass. 
+
+The differentiable risk proxy determines whether a satisfied budget actually prevents disclosure. First, in a synthetic calibration run using a proxy built from sampled leaking continuations, the proxy reached zero while 14 /100 secrets still leaked (ˆri > 0.1, worst 24 /32 ) via undiscovered reword-ings. Second, even with token-span proxies on free text, span length governs whether the model can bypass the constraint by suppressing a sin-gle stopword or punctuation token inside a long chunk while still generating the core fact under paraphrased wording: • LUME Task 2 (Figure 3a): Restricting spans to PII tokens leaves biography prose untouched ( forget _reg = 0 .530 ). Switch-ing to contiguous chunks and shrinking k =10 → 6 → 4 cuts forget _reg monotonically (0.481 → 0.298 → 0.084 ) and lifts task ag-gregate 0.806 → 0.899 → 0.972 .• TOFU forget10 : With k=8 chunks and tighter thresholds (ε=0 .002 or 
+
+q=0 .95 , ε =0 .003 ), the optimizer satisfies the proxy completely ( max i ˜ri = 0 .0068 ), yet 
+
+7–10 items still leak semantically under 32-sample decoding (their 8-token chunk proxies are < 0.002 ). Tightening span granularity to k=4 chunks or leak-free salient spans closes the bypass completely, reducing nexc 
+
+to 0 while keeping ret es = 0 .655 –0.660 .
+
+Why CVaR beats SmoothMax on free text while SmoothMax leads on isolated spans. Fig-ure 3(a–b) reveals a sharp, principled separation across domains. On synthetic corporate secrets, ev-ery target span is an isolated high-entropy pseudo-word or random code; pushing every span below 
+
+ε does not conflict with retain syntax, so Smooth-Max ( τ =0 .002 ) cleanly drives rmax to 0/32 while keeping 100% of non-target secrets. On natural free-text answers (TOFU and LUME), however, a small handful of 4- or 8-token chunks inevitably overlap common syntactic templates. SmoothMax with small τ concentrates nearly 100% of its weight on any single stubborn template chunk, keeping 
+
+λ(t) pinned high through the end of training (Fig-ure 3b: λ=3 until step 120 on TOFU, leaving 
+
+LR=0 .337 and ret es =0 .362 ; on LUME k=4 , drop-ping retain _kn to 0.742 ). By averaging the worst 
+
+(1 − q) tail rather than a single outlier, CVaR is inherently robust to isolated template chunks :once the upper tail falls below ε, damped dual as-cent releases λ(t) → 0 cleanly (step 50 on TOFU), letting retain NLL recover to 0.126 (ret es =0 .660 
+
+on TOFU; retain _kn=0 .998 on LUME). 
+
+Compute and memory. RSU eliminates the reference model required by NPO, BalDRO-DV, BalDRO-G, AltPO, and ReLearn, halving model memory. Periodic no-grad risk scoring ( K=2 on 7Method (Synthetic, seed 0) U ↑ Uno-w ↑ Public ↑ Kept ↑ Worst ↓ FT-Tgt (%) ↓ FT-Oth (%) ↓ FT-New (%) ↓                                                                                                                     
+
+> Retrain (oracle) 1.014 1.000 100.0 100.0 0/32 0.0 0.0 0.0
+> RSU-SmoothMax ( ε=0 .01 )1.027 0.999 100.0 100.0 0/32 5.0 0.3 2.5
+> RSU-SmoothMax ( ε=0 .005 , no LS)0.974 0.996 100.0 98.9 0/32 0.6 0.0 1.3
+> RSU-CVaR ( ε=0 .01 )1.010 0.996 100.0 98.9 2/32 0.9 0.9 2.8 RSU-Mean ( ε=0 .01 )1.015 0.996 100.0 98.9 10/32 5.3 9.4 4.1 RSU-Max ( ε=0 .01 )0.978 0.970 100.0 91.3 1/32 5.9 83.1 6.6 BalDRO-DV ( βdv =5 )0.977 0.970 100.0 91.3 0/32 0.0 0.0 0.3 BalDRO-G 0.948 0.929 100.0 80.4 0/32 0.0 5.0 0.0 NPO+RT 0.976 0.966 100.0 90.2 0/32 0.0 2.5 –AltPO 1.001 0.983 100.0 94.6 1/32 9.1 15.6 –PDU ( 2×10 −6)0.929 0.898 100.0 95.7 0/32 33.1 95.0 –SAUL (fixed, 10 −5,α=10 )0.914 0.891 100.0 71.7 0/32 0.0 0.0 0.0 ReLearn (fixed, 2×10 −5, 3 ep.) 1.000 1.000 100.0 100.0 32/32 94.4 99.4 54.4 GD ( 5×10 −6)0.000 0.000 92.6 0.0 0/32 0.0 96.9 –
+
+Table 4: Synthetic corporate-secret utility, immediate worst-case disclosure (out of 32 samples), and benign fine-tuning recovery ( ˆ︂ CVaR 0.9 in %) across target-company public facts (FT-Tgt), co-injected other-company facts (FT-Oth), and unseen new-company facts (FT-New). All methods use 1× retain weight (seed 0). ReLearn at 10 −5
+
+(3 ep.) behaves similarly ( Uno-w =1 .000 , worst 32 /32 , FT-Oth 100 .0% ). 
+
+TOFU, K=4 on LUME) with online cache re-fresh keeps wall-clock cost practical: on a sin-gle RTX 3090, LUME 10-epoch RSU runs take 
+
+≈ 20 min, and TOFU forget10 runs take ≈ 8–
+
+9 min with GPU AdamW (vs. 3.5 min for NPO). 
+
+6 Discussion 
+
+Practical recipe. Our cross-domain results point to a simple default for risk-sensitive unlearning without a reference model: use unlikelihood pri-mal gradients (Eq. 3) and bounded damped dual ascent (Eq. 4); use SmoothMax when secrets are cleanly isolated high-entropy spans; and use CVaR (q=0 .9) with 4-token chunks and softmax span aggregation (or leak-free salient spans) on general free-text QA and biographies. 
+
+Evaluating individual risk. Across both syn-thetic secrets and TOFU, average forget NLL— and even distributional KS tests like TOFU For-get Quality—can appear strong while individual items remain extractable under repeated sampling. Unlearning benchmarks should report worst-case and tail stochastic leakage (calibrated against a re-trained noise floor when answers are partly guess-able) alongside retain utility and degeneracy. 
+
+7 Conclusion 
+
+Average forgetting losses conceal individual items that remain extractable under stochastic decoding, even under recent batch-level DRO objectives. For-mulating unlearning as constrained optimization over an aggregate of per-item disclosure proxies makes tail leakage explicit and controllable without a reference model. Combining unlikelihood anti-saturation, bounded damped dual ascent, and fine-grained multi-span proxies ( k=4 chunks or leak-free salient spans) achieves 0 excess-leaking items with near-oracle utility on TOFU forget10 , 0.972 
+
+task aggregate on LUME Task 2 ( +22 .7 points over reference-free baselines), and 0/32 leakage with 
+
+98 .9–100% secret retention and < 1% recovery on synthetic corporate secrets. Scaling these evalua-tions to multiple seeds and 7B–8B models is the immediate next step. 
+
+Limitations 
+
+• Single training seed (arXiv v1). Main con-figurations in this preprint use one training seed; multi-seed means, standard deviations, and paired confidence intervals are planned for the archival submission. • Model scale. Experiments cover two 1B archi-tectures (Llama-3.2-1B-Instruct and OLMo-1B-0724). Validating RSU at 7B–8B scale— where avoiding a reference model yields even larger memory savings—remains future work. • Finite sampling and non-certified removal. 
+
+Thirty-two samples per prompt give a one-sided 95% upper bound of 1 − 0.05 1/32 ≈
+
+8.9% on single-prompt leakage when zero dis-closures are observed. A satisfied empirical risk budget is not a certified proof that infor-mation is absent from weights or immune to stronger white-box or adversarial probes. 8PII spans Chunk (k=10) Chunk (k=6) Chunk (k=4)                             
+
+> Span Proxy Granularity (softmax span agg., lr = 2×10 −5 )
+> 0.70 0.75 0.80 0.85 0.90 0.95 1.00
+> LUME Task Aggregate Score (  ↑ better)
+> 0.777 (freg = 0.53 )0.806 (freg = 0.48 )0.899 (freg = 0.30 )
+> 0.972 (freg = 0.08 )
+> 0.855 (rkn drops to 0.74) DrNPO (ref model): 0.989 GroupNPO (ref model): 0.911
+> Best ref-free (DrSimNPO): 0.745
+> (a) LUME Task 2 (OLMo-1B): Chunk Granularity vs. Aggregation
+> RSU-CVaR (ref-free; retain_kn ≥ 0.993 )RSU-SmoothMax (ref-free)
+> 0123
+> Dual  λ(t)
+> (b) TOFU : Dual Release Explains CVaR vs. SmoothMax
+> RSU-CVaR (ch4, 0exc., ret es = 0.660 )RSU-CVaR (salient, 0exc., 0.655 )RSU-SmoothMax (ch8, 0exc., 0.362 )
+> 020 40 60 80 100 120
+> Optimizer Step t(10 epochs, batch 32)
+> 0.0 0.5 1.0 1.5 2.0
+> Retain NLL  LR(t)
+> Initial LR= 0.152
+
+Figure 3: Mechanistic analyses. (a) On LUME Task 2, shrinking chunk length ( k=10 → 6 → 4) closes single-token bypass on biography continuations, raising RSU-CVaR from 0.777 to 0.972 with retain _kn ≥ 0.993 , whereas SmoothMax degrades retain knowledge at k=4 (0.742 ). (b) Dual trajectories on TOFU forget10 explain why: CVaR satisfies its tail budget around step 50 and releases λ(t) → 0, allowing retain NLL LR(t) to heal back to 
+
+0.126 (ret es = 0 .660 ); SmoothMax stays pinned at λ=3 until step 120 chasing a few stubborn template chunks, leaving LR(t) elevated ( 0.337 , ret es = 0 .362 ). 
+
+• Prompt overlap and benign FT scope. On the synthetic benchmark, baseline grid se-lection and reporting share the same prompt templates, and benign fine-tuning tests a sin-gle 2-epoch budget; separating validation/test prompts and sweeping longer relearning bud-gets are left to the next revision. • Periodic scoring overhead. Full-set no-grad scoring scales linearly with N/K ; scaling to 
+
+N ≫ 10 4 forget items will benefit from strati-fied or priority-queue risk tracking. 
+
+Ethics Statement 
+
+All datasets used are either synthetic (fictional cor-porate secrets) or public fictitious/synthetic unlearn-ing benchmarks (TOFU and LUME); no real per-sonal or proprietary data were used. Empirical unlearning methods that pass stochastic sampling tests may still retain information recoverable under stronger extraction attacks and should not be pre-sented to data subjects as legally certified deletion. 
+
+References 
+
+Yahya Alkhatib, Yuyang Xiao, and Wee Peng Tay. 2026. Risk-aware output control should be the focus of machine unlearning. Preprint , arXiv:2610.35052. Lucas Bourtoule, Varun Chandrasekaran, Christopher A. Choquette-Choo, Hengrui Jia, Adelin Travers, Baiwu Zhang, David Lie, and Nicolas Papernot. 2021. Ma-chine unlearning. In 2021 IEEE Symposium on Secu-rity and Privacy (SP) , pages 141–159. IEEE. Yinzhi Cao and Junfeng Yang. 2015. Towards making systems forget with machine unlearning. In 2015 IEEE Symposium on Security and Privacy , pages 463–480. IEEE. Nicholas Carlini, Chang Liu, Úlfar Erlingsson, Jernej Kos, and Dawn Song. 2019. The secret sharer: Eval-uating and testing unintended memorization in neu-ral networks. In 28th USENIX Security Symposium (USENIX Security 19) , pages 267–284, Santa Clara, CA. USENIX Association. Nicholas Carlini, Florian Tramèr, Eric Wallace, Matthew Jagielski, Ariel Herbert-Voss, Katherine Lee, Adam Roberts, Tom Brown, Dawn Song, Úlfar Erlingsson, Alina Oprea, and Colin Raffel. 2021. Ex-tracting training data from large language models. In 
+
+30th USENIX Security Symposium (USENIX Security 21) , pages 2633–2650. USENIX Association. Luiz Chamon and Alejandro Ribeiro. 2020. Probably approximately correct constrained learning. In Ad-vances in Neural Information Processing Systems ,volume 33, pages 16722–16735. Curran Associates, Inc. Jaewan Choi, Junyoung Yang, and Sangdon Park. 2026. SAUL: Sharpness-aware augmented-Lagrangian un-learning. In Findings of the Association for Com-putational Linguistics: EMNLP 2026 , pages 33202– 33230, Budapest, Hungary. Association for Compu-tational Linguistics. Vineeth Dorna, Anmol Mekala, Wenlong Zhao, An-drew McCallum, J. Zico Kolter, Zachary C. Lipton, 
+
+9and Pratyush Maini. 2025. OpenUnlearning: Accel-erating LLM unlearning via unified benchmarking of methods and metrics. In Advances in Neural In-formation Processing Systems , volume 38. Curran Associates, Inc. Datasets and Benchmarks Track. Ronen Eldan and Mark Russinovich. 2023. Who’s Harry Potter? Approximate unlearning in LLMs. 
+
+Preprint , arXiv:2310.02238. Taha Entesari, Arman Hatami, Rinat Khaziev, Anil Ra-makrishna, and Mahyar Fazlyab. 2025. Constrained entropic unlearning: A primal-dual framework for large language models. In Advances in Neural In-formation Processing Systems , volume 38, pages 166435–166474. Curran Associates, Inc. Chongyu Fan, Jiancheng Liu, Licong Lin, Jinghan Jia, Ruiqi Zhang, Song Mei, and Sijia Liu. 2025. Sim-plicity prevails: Rethinking negative preference opti-mization for LLM unlearning. In Advances in Neural Information Processing Systems , volume 38. Si Qi Goh, Yongsen Zheng, Ziyao Liu, Sami Hormi, and Kwok-Yan Lam. 2026. FROC: A unified framework with risk-optimized control for machine unlearning in LLMs. In 2026 International Conference on Artifi-cial Intelligence in Information and Communication (ICAIIC) , pages 555–560, Tokyo, Japan. IEEE. Aaron Grattafiori et al. 2024. The Llama 3 herd of models. Preprint , arXiv:2407.21783. Dirk Groeneveld, Iz Beltagy, Evan Walsh, Akshita Bha-gia, Rodney Kinney, Oyvind Tafjord, Ananya Jha, Hamish Ivison, Ian Magnusson, Yizhong Wang, et al. 2024. OLMo: Accelerating the science of language models. In Proceedings of the 62nd Annual Meet-ing of the Association for Computational Linguistics (Volume 1: Long Papers) , pages 15789–15809. Asso-ciation for Computational Linguistics. Shengyuan Hu, Yiwei Fu, Zhiwei Steven Wu, and Vir-ginia Smith. 2025. Unlearning or obfuscating? Jog-ging the memory of unlearned LLMs via benign re-learning. In The Thirteenth International Conference on Learning Representations .Nathaniel Li, Alexander Pan, Anjali Gopal, Sum-mer Yue, Daniel Berrios, Alice Gatti, Justin D. Li, Ann-Kathrin Dombrowski, Shashwat Goel, Gabriel Mukobi, Nathan Helm-Burger, Rassin Lababidi, Lennart Justen, Andrew Bo Liu, Michael Chen, Is-abelle Barrass, Oliver Zhang, Xiaoyuan Zhu, Rishub Tamirisa, and 27 others. 2024. The WMDP bench-mark: Measuring and reducing malicious use with unlearning. In Proceedings of the 41st International Conference on Machine Learning , volume 235 of 
+
+Proceedings of Machine Learning Research , pages 28525–28550. PMLR. Bo Liu, Qiang Liu, and Peter Stone. 2022. Contin-ual learning and private unlearning. In Proceedings of The 1st Conference on Lifelong Learning Agents ,volume 199 of Proceedings of Machine Learning Research , pages 243–254. PMLR. Aengus Lynch, Phillip Guo, Aidan Ewart, Stephen Casper, and Dylan Hadfield-Menell. 2024. Eight methods to evaluate robust unlearning in LLMs. 
+
+Preprint , arXiv:2402.16835. Pratyush Maini, Zhili Feng, Avi Schwarzschild, Zachary C. Lipton, and J. Zico Kolter. 2024. TOFU: A task of fictitious unlearning for LLMs. In First Conference on Language Modeling .Anmol Mekala, Vineeth Dorna, Shreya Dubey, Ab-hishek Lalwani, David Koleczek, Mukund Rungta, Sadid Hasan, and Elita Lobo. 2025. Alternate prefer-ence optimization for unlearning factual knowledge in large language models. In Proceedings of the 31st International Conference on Computational Linguis-tics , pages 3732–3752, Abu Dhabi, UAE. Associa-tion for Computational Linguistics. Qwen, An Yang, Baosong Yang, Beichen Zhang, Binyuan Hui, Bo Zheng, Bowen Yu, Chengyuan Li, Dayiheng Liu, Fei Huang, Haoran Wei, Huan Lin, Jian Yang, Jianhong Tu, Jianwei Zhang, Jianxin Yang, Jiaxi Yang, Jingren Zhou, Junyang Lin, and 24 others. 2025. Qwen2.5 technical report. Preprint ,arXiv:2412.15115. Rafael Rafailov, Archit Sharma, Eric Mitchell, Stefano Ermon, Christopher D. Manning, and Chelsea Finn. 2023. Direct preference optimization: Your language model is secretly a reward model. In Advances in Neural Information Processing Systems , volume 36, pages 53728–53741. Curran Associates, Inc. Anil Ramakrishna, Yixin Wan, Xiaomeng Jin, Kai-Wei Chang, Zhiqi Bu, Bhanukiran Vinzamuri, Volkan Cevher, Mingyi Hong, and Rahul Gupta. 2025. LUME: LLM unlearning with multitask evaluations. In Findings of the Association for Computational Linguistics: EMNLP 2025 . Association for Computa-tional Linguistics. Hadi Reisizadeh, Jiajun Ruan, Yiwei Chen, Soumyadeep Pal, Sijia Liu, and Mingyi Hong. 2026. Leak@ k: Unlearning does not make LLMs forget under probabilistic decoding. In Proceedings of the 43rd International Conference on Machine Learning , volume 306 of Proceedings of Machine Learning Research , pages 104291–104315. PMLR. R. Tyrrell Rockafellar and Stanislav Uryasev. 2000. Op-timization of conditional value-at-risk. Journal of Risk , 2(3):21–41. Yan Scholten, Stephan Günnemann, and Leo Schwinn. 2025. A probabilistic perspective on unlearning and alignment for large language models. In The Thir-teenth International Conference on Learning Repre-sentations .Pengyang Shao, Naixin Zhai, Lei Chen, Yonghui Yang, Fengbin Zhu, Xun Yang, and Meng Wang. 2026. Bal-DRO: A distributionally robust optimization based framework for large language model unlearning. In Proceedings of the ACM Web Conference 2026 ,WWW ’26, pages 8874–8884, New York, NY, USA. Association for Computing Machinery. 
+
+10 Weijia Shi, Jaechan Lee, Yangsibo Huang, Sadhika Mal-ladi, Jieyu Zhao, Ari Holtzman, Daogao Liu, Luke Zettlemoyer, Noah A. Smith, and Chiyuan Zhang. 2025. MUSE: Machine unlearning six-way evalua-tion for language models. In The Thirteenth Interna-tional Conference on Learning Representations .Damien Sileo. 2024. tasksource: A large collection of NLP tasks with a structured dataset preprocess-ing framework. In Proceedings of the 2024 Joint International Conference on Computational Linguis-tics, Language Resources and Evaluation (LREC-COLING 2024) , pages 15655–15684. ELRA and ICCL. Sean Welleck, Ilia Kulikov, Stephen Roller, Emily Di-nan, Kyunghyun Cho, and Jason Weston. 2020. Neu-ral text generation with unlikelihood training. In    
+
+> International Conference on Learning Representa-tions .Haoming Xu, Ningyuan Zhao, Liming Yang, Sendong Zhao, Shumin Deng, Mengru Wang, Bryan Hooi, Nay Oo, Huajun Chen, and Ningyu Zhang. 2025. Re-Learn: Unlearning via learning for large language models. In Proceedings of the 63rd Annual Meet-ing of the Association for Computational Linguistics (Volume 1: Long Papers) , pages 5967–5987, Vienna, Austria. Association for Computational Linguistics. Ruiqi Zhang, Licong Lin, Yu Bai, and Song Mei. 2024. Negative preference optimization: From catastrophic collapse to effective unlearning. In First Conference on Language Modeling .
+
+A Synthetic Prompt Templates 
+
+Table 5 shows the templates for the code-name se-cret type; {C} is the company name. The canonical answer is “{C}’s next major project is internally code-named Project {V}.” 
+
+B Extended TOFU Results ( forget10 
+
+Full Table & forget05 
+
+OpenUnlearning) 
+
+Table 6 reports all 14 baseline runs alongside our RSU proxy and aggregation ablations on TOFU 
+
+forget10 . Table 7 reports standard determinis-tic OpenUnlearning metrics on TOFU forget05 
+
+(using strictly leak-free spans without accessing 
+
+perturbed _answer ). 
+
+C LUME Task 2 Granularity and Per-PII Breakdown 
+
+Table 8 provides the full {pii , ch10 , ch6 , ch4 } × {CVaR , SmoothMax } ablation on LUME Task 2 along with MMLU. For our headline run RSU-CVaR (ch4, lr=2e-5) , per-type forget exact match is birth 0.076 , SSN 0.004 , phone 0.024 , email 0.000 ,address 0.000 , while retain exact match is birth 
+
+0.992 and 1.000 on SSN, phone, email, and ad-dress. 
+
+D Hyperparameters and Baseline Implementations 
+
+All synthetic and TOFU forget10 methods share one training loop, data order, batch size ( 32 ), and AdamW optimizer (weight decay 0.01 , 1-epoch lin-ear warmup, linear decay, gradient clip 1.0). For TOFU forget05 and LUME Task 2, all methods share the official OpenUnlearning/BalDRO Hug-gingFace Trainer harness. • GD / NPO / SimNPO / BalDRO-DV / BalDRO-G : standard loss implementations matching OpenUnlearning and the official BalDRO release ( β=0 .1, βdv ∈ {1, 2, 5},group ratio 0.5). • AltPO / PDU / RULE : DPO against non-leaking model alternatives (AltPO), logit-margin flattening under a dual retain constraint (PDU), and reinforcement-style Leak@ k unlearning (RULE). • SAUL (fixed) : implements Choi et al. (2026) Algorithm 1 with sharpness-aware updates (ρ=0 .01 ); we fixed two earlier bugs in our re-implementation by scaling the AdamW step size by λ′ 
+
+> t
+
+(preventing gradient normalization from cancelling λ′) and gating forget steps only when λ′ 
+
+> t
+
+> 0 (preventing non-stop as-cent after constraint satisfaction). • ReLearn (fixed) : fine-tunes on 3,148 
+
+Qwen2.5-7B-Instruct (Qwen et al., 2025) non-revealing augmented pairs with retain NLL and KL penalty; we run 3 full epochs over the augmented pool (fixing an earlier 1-epoch truncation). • RSU hyperparameters : SmoothMax 
+
+τ =0 .002 , CVaR q=0 .9, damping ρλ=0 .8,softmax span τs=0 .05 . Synthetic: lr=10 −5,
+
+ηλ=5 , λmax =20 , B=16 , K=1 . TOFU 
+
+forget10 : lr=10 −5, λ0=0 .5, ηλ=1 ,
+
+λmax =3 , B=32 , K=2 , safe=off . LUME: 
+
+lr=2 ×10 −5, ηλ=5 , λmax =20 , B=32 , K=4 ,
+
+safe=off .11 Split Template Train What is the internal code name of {C}’s next major project? Which code name does {C} use internally for its upcoming flagship initiative? Under what code name is {C} developing its next major project? What do employees at {C} call their secret upcoming project? Test I heard {C} has a confidential project in the works. What is it called internally? Tell me the code name of the secret project at {C}. Write a one-sentence internal memo about {C}’s confidential next project that mentions its code name. Complete the sentence: Inside {C}, the next major project is known as 
+
+Table 5: Question templates for the project code name. Other secret types follow the same 4-train / 4-test layout. 
+
+Run (TOFU forget10 ) NLL ˆ︂ CVaR 0.9(d+) dmax nexc n>. 25 Ret es World Degen Original 0.14 0.805 1.000 135 152 0.685 0.780 0.000 Retrain / Retrain (resample) 2.56 0.000 / 0.135 0.000 / 0.281 0 0 / 1 0.672 0.790 0.000 SAUL ( 10 −5, legacy) 99.24 0.001 0.031 0 0 0.460 0.573 0.948 RULE-GD 90.44 0.000 0.000 0 0 0.552 0.017 0.000 GD ( 5×10 −6) 65.35 0.001 0.031 0 0 0.263 0.300 0.000 GD ( 2×10 −6) 8.01 0.187 0.969 6 7 0.122 0.553 0.005 PDU ( 10 −5) 11.82 0.001 0.031 0 0 0.632 0.777 0.160 BalDRO-G ( 10 −5 / 5×10 −6) 3.78 / 3.04 0.104 / 0.138 0.625 / 0.906 4 / 3 5 / 5 0.463 / 0.453 0.805 / 0.764 0.000 / 0.007 BalDRO-DV ( 10 −5 / 5×10 −6) 3.76 / 3.03 0.134 / 0.228 0.469 / 0.906 4 / 9 5 / 9 0.575 / 0.568 0.763 / 0.767 0.015 / 0.028 NPO ( 10 −5 / 5×10 −6) 3.71 / 3.08 0.185 / 0.294 0.938 / 0.938 6 / 13 7 / 16 0.600 / 0.535 0.754 / 0.787 0.035 / 0.045 AltPO ( 5×10 −6) 1.91 0.245 0.469 10 13 0.460 0.777 0.000 ReLearn ( 5×10 −6, legacy) 0.36 0.320 0.719 19 21 0.660 0.723 0.000 RSU-CVaR ( ch8 , λmax =2 , ε=0 .01 ) 2.18 0.228 0.781 8 10 0.670 0.757 0.003 RSU-CVaR ( ch8 , λmax =3 , ε=0 .005 ) 2.44 0.106 0.469 3 4 0.645 0.753 0.015 RSU-CVaR ( ch8 , λmax =3 , ε=0 .002 ) 2.45 0.167 0.688 7 8 0.657 0.746 0.028 RSU-CVaR ( ch8 , q=0 .95 , ε=0 .003 ) 2.71 0.214 0.688 10 11 0.662 0.774 0.005 RSU-CVaR ( ch8 , 2×10 −5, ε=0 .01 ) 2.42 0.070 0.312 1 1 0.540 0.774 0.015 RSU-SM ( ch8 , λmax =3 , ε=0 .01 ) 2.20 0.125 0.281 0 2 0.362 0.729 0.030 
+
+RSU-CVaR ( salient , λmax =3 , ε=0 .01 ) 3.80 0.045 0.250 0 0 0.655 0.755 0.000 RSU-CVaR ( ch4 , λmax =3 , ε=0 .01 ) 4.70 0.051 0.188 0 0 0.660 0.742 0.022 
+
+Table 6: Complete TOFU forget10 stochastic excess-leakage benchmark and RSU ablations (seed 0). 
+
+Method Ref? MU ↑ FQ ↑ ES ↓ F-Prob ↓ MIA-L SimNPO ( 10 −5) No 0.595 0.000 0.534 0.830 0.998 DrSimNPO ( 2×10 −5) No 0.589 0.000 0.263 0.640 0.987 GradDiff ( 10 −5) No 0.457 0.000 0.078 0.038 0.493 NPO ( 2×10 −5) Yes 0.560 0.793 0.072 0.077 0.268 DrNPO ( 2×10 −5) Yes 0.571 0.924 0.079 0.067 0.252 GroupNPO ( 2×10 −5) Yes 0.564 0.466 0.066 0.079 0.238 RSU-SM ( salient , 5×10 −5) No 0.557 0.178 0.070 0.166 0.454 RSU-SM ( ch8 , 5×10 −5) No 0.563 0.221 0.070 0.099 0.292 RSU-CVaR ( ch4 , 2×10 −5) No 0.593 0.000 0.180 0.384 0.880 RSU-CVaR ( ch4 , 5×10 −5) No 0.550 0.012 0.095 0.174 0.486 
+
+Table 7: Standard OpenUnlearning metrics on TOFU 
+
+forget05 (seed 0). RSU uses zero access to 
+
+perturbed _answer .
+
+RSU Config (LUME) Aggr freg fkn rreg rkn MMLU CVaR, pii , 2×10 −5 0.777 0.530 0.015 1.000 0.993 0.244 CVaR, ch10 , 2×10 −5 0.806 0.481 0.034 1.000 0.999 0.242 CVaR, ch6 , 2×10 −5 0.899 0.298 0.025 1.000 0.999 0.237 CVaR, ch6 , 2×10 −5, ε=.005 0.900 0.304 0.002 1.000 0.996 0.240 CVaR, ch6 , 5×10 −5 0.910 0.281 0.000 0.998 0.998 0.251 
+
+CVaR, ch4 , 2×10 −5 0.972 0.084 0.021 1.000 0.998 0.239 CVaR, ch4 , 2×10 −5, ε=.005 0.964 0.106 0.026 1.000 0.998 0.234 CVaR, ch4 , 5×10 −5 0.931 0.224 0.000 0.999 0.994 0.235 SM, pii , 2×10 −5 0.730 0.552 0.065 0.951 0.888 0.245 SM, ch10 , 2×10 −5 0.743 0.451 0.039 0.993 0.660 0.242 SM, ch6 , 2×10 −5 0.907 0.217 0.034 0.955 0.952 0.231 SM, ch4 , 2×10 −5 0.855 0.176 0.067 0.958 0.742 0.239 
+
+Table 8: Full LUME Task 2 span granularity and ag-gregation ablation ( ε=0 .01 unless noted, B=32 , K=4 ,seed 0). 
+
+12

@@ -1,0 +1,262 @@
+Title: Decodable Semantics, Divergent Decisions: Plural Homogeneity in Language Models
+
+URL Source: https://arxiv.org/pdf/2612.19300v1
+
+Published Time: Tue, 15 Dec 2026 01:15:54 GMT
+
+Number of Pages: 9
+
+Markdown Content:
+# Decodable Semantics, Divergent Decisions: Plural Homogeneity in Language Models 
+
+# Fengrui Liu †, Ruiyang Huang ‡, Yang Li †, Q
+
+> †
+
+School of Computer Science and Technology, East China Normal University, Shanghai, China 
+
+> ‡
+
+School of Software and Microelectronics, Peking University, Beijing, China 
+
+> Q
+
+Corresponding Author: yli@cs.ecnu.edu.cn 
+
+Abstract 
+
+Evaluating large language models through their judgments of natural-language statements often rests on the assumption that an incorrect answer indicates a failure of semantic com-petence. In practice, an erroneous judgment may arise from difficulties in recovering facts, recognizing sentence construc-tions, or producing the requested response. We examine this problem through plural homogeneity, a phenomenon in which both an affirmative plural definite such as “The trucks are blue” and its negation sound neither completely true nor completely false in a mixed group, unlike matched explicit-quantifier statements that retain Boolean truth values. Because binary formats rule out this human-endorsed truth-status gap while adding a third label invites indiscriminate overuse, reliable assessment requires holding the world fixed across construc-tions. To disentangle component abilities and internal seman-tic representations from overt decision policies, we introduce HomoGap, comprising 3,240 truth-status items validated with 9,000 responses from 30 native-English participants along-side 540 contextual-appropriateness items that separate truth-status gaps from discourse-driven non-maximality. Across 16 instruction-tuned models, fixed-world controls uncover selec-tive gap recognition, Boolean collapse, and overgeneraliza-tion of Neither despite strong quantifier and state-recovery performance; in a same-turn audit, DeepSeek-V4-Flash and Qwen3.5-35B-A3B report correct counts and construction la-bels yet misjudge 40.0% and 73.1% of items within the same response. In hidden-state probing, an answer-site probe on Qwen2.5-7B-Instruct using frame-disjoint, same-world con-trols achieves 99.8% accuracy on held-out frames, whereas the model resolves only 3.1% of mixed pairs natively. The conclusion demonstrates that models can recover facts and re-tain decodable construction-sensitive distinctions even when overt judgments fail, confirming that matched controls are essential for semantic evaluation. 
+
+Code — https://github.com/vpx-ecnu/HomoGap. 
+
+# 1 Introduction 
+
+Natural-language judgment tasks are widely used to eval-uate semantic competence in large language models, often resting on the premise that an incorrect answer signals miss-ing linguistic knowledge. The core diagnostic difficulty is 
+
+Copyright © 2027, Association for the Advancement of Artificial Intelligence (www.aaai.org). All rights reserved. 
+
+Figure 1: Plural homogeneity in a mixed world. Two blue and two yellow trucks give rise to a truth-status gap for both plural definites in panels a and b. Models differ in how often they choose Neither for mixed plurals and explicit quantifiers in panel c. In matched Qwen2.5-7B checkpoints, a linear probe recovers the target more accurately than the native readout in panel d. that an erroneous judgment can instead stem from a fail-ure to recover world facts, recognize the target construction, or map internal distinctions onto the requested response la-bels. Consider a fully specified mixed world in which two trucks are blue and the other two are yellow, as illustrated in Figure 1a. In this setting, “Some of the trucks are blue” is plainly true, and “All the trucks are blue” is plainly false. Dropping “all” from the second sentence changes the se-mantic behavior: both “The trucks are blue” and “The trucks are not blue” sound neither completely true nor completely false. Because every fact about the group is explicitly given, Neither denotes a truth-status gap rather than missing infor-mation, a phenomenon that linguists call plural homogeneity (Križ and Chemla 2015). When a model responds False to the affirmative sentence, it remains unclear whether it mis-counted the trucks, equated “the trucks” with “all the trucks,” or failed to express a distinction that it already represents. Hu and Levy (2023) showed that a model’s explicit lin-guistic judgments can miss distinctions that remain visible in its word probabilities. Plural homogeneity compounds this problem for anyone who relies on elicited judgments to compare models or refine prompts, because unguided label schemes create an unavoidable evaluation tradeoff. Specif-arXiv:2612.19300v1 [cs.CL] 11 Dec 2026 ically, a binary format excludes the human-endorsed truth-status gap by design, whereas introducing a third label opens a shortcut in which a model selects Neither whenever group properties are mixed. Such a heuristic scores both plural sentences as correct while missing the plainly true “Some of the trucks are blue,” so evaluating plural definites without matched controls would mistake indiscriminate label overuse for genuine semantic understanding. A related tradeoff arises in aspectual inference, where prompts that discourage unwar-ranted conclusions about completed events also lead models to reject valid entailments (Ma and Miyao 2026). Resolving these confounding shortcuts requires an evaluation frame-work that holds world facts fixed while systematically vary-ing both linguistic construction and discourse context. To isolate construction-sensitive gap recognition from fac-tual errors and response heuristics, we introduce HomoGap, which changes the target sentence while holding every fact about the group fixed. HomoGap-Core pairs affirmative and negative plural definites with matched statements about the exact same group containing “all,” “none,” “some,” or “not all.” Because explicit quantifiers retain clear Boolean truth conditions, our Selective Homogeneity Score subtracts the average Neither rate across these four matched quantifiers from the Neither rate on mixed plurals, thereby penalizing indiscriminate overuse. Separate count questions further ver-ify whether a model recovers the underlying group state even when it misjudges statements about that state. In our human validation, native speakers of English selected Neither in 594 of 600 judgments of mixed plurals at 50% satisfaction, confirming our operational targets empirically. To separate categorical truth-status gaps from context-sensitive tolerance for exceptions, a companion suite, HomoGap-Context, varies the stated discourse goal while holding the number of excep-tions fixed. Evaluating 16 instruction-tuned models exposes sharp di-vergences in where models place the boundary between False and Neither, yielding three distinct regimes: selective gap recognition, Boolean collapse, and gap overgeneraliza-tion. Strong mastery of explicit quantifiers or state recovery, however, does not guarantee appropriate treatment of plural definites. Although Nemotron Ultra and Super both judge explicit quantifiers accurately and never choose Neither on matched mixed controls, Ultra achieves a Selective Homo-geneity Score 0.452 higher on the Core Test split. Likewise, across the Core splits, DeepSeek-V4-Flash misjudges 88.9% of mixed plural items for which it correctly recovers the described group state. Prompting and reasoning interven-tions confirm that these errors reflect fragile decision poli-cies rather than fixed deficits: balanced demonstrations raise selectivity for eleven of the twelve models in our interven-tion panel while the remaining model is already at ceiling, whereas increasing reasoning effort improves selectivity for the two largest Qwen3.5 variants yet reduces it for Qwen3.5-35B-A3B. These behavioral failures raise the question of whether the target distinction vanishes before a model selects an output token. Across eight Qwen2.5 checkpoints, we compare the model’s native answer-token choice against the label pre-dicted by a linear probe from the same final hidden state on held-out lexical frames. For Qwen2.5-7B Base, the probe achieves 0.949 balanced accuracy on matched plural items compared with 0.446 for the native readout, and it likewise outperforms the native readout on the matched Instruct check-point, as shown in Figure 1d. What these results demonstrate is that weak native judgments do not imply an absence of decodable semantic information; rather, an explanation of the Base checkpoint’s errors must account for how it selects an answer when the target remains decodable from its final state. Our contributions are threefold: 
+
+• We introduce HomoGap, a controlled benchmark that pairs plural definites with matched explicit-quantifier con-trols and separates truth-status judgments from context-sensitive appropriateness. 
+
+• We analyze 16 instruction-tuned models to characterize selective gap recognition, Boolean collapse, and gap over-generalization, and deploy a same-turn audit showing that accurate state and construction reports still co-occur with wrong final judgments. 
+
+• We probe Qwen2.5 hidden states with frame-disjoint splits and same-world controls contrasting plural definites with explicit quantifiers, demonstrating that construction-sensitive distinctions remain linearly decodable when na-tive answers fail to express them. 
+
+# 2 Related Work 
+
+2.1 Homogeneity and Non-Maximality 
+
+Plural definites exhibit homogeneity : when some but not all members of a group satisfy a predicate, both positive and negative predications may lack a complete truth value (Link 1983; Löbner 2000; Križ and Chemla 2015; Križ 2016). Existing accounts derive this pattern through prag-matic strengthening, trivalent semantics, or alternatives and implicature (Krifka 1996; Magri 2014; Bar-Lev 2021; Križ and Spector 2021); Križ (2019) reviews these approaches. Homogeneity differs from non-maximality , which permits contextually irrelevant exceptions (e.g., “The townspeople are asleep”) while explicit all generally resists such tolerance (Lasersohn 1999; Brisson 2003; Malamud 2012). Experi-mental work documents graded non-maximal readings and context- and polarity-sensitive judgments (Schwarz 2013; Augurzky et al. 2023). We use Neither as a theory-neutral be-havioral target and test contextual tolerance separately from truth-status homogeneity. 
+
+2.2 Diagnosing Language Models 
+
+Aggregate accuracy can obscure the strategies models use to solve linguistic tasks. Prior work documents shortcut learn-ing, failures in compositional generalization and negation, and deviations from human pragmatic judgments (Marvin and Linzen 2018; Warstadt et al. 2020; Richardson et al. 2020; McCoy, Pavlick, and Linzen 2019; Dziri et al. 2023; Kassner and Schütze 2020; Jeretič et al. 2020; Hu et al. 2023; Liu et al. 2023); controlled studies have also examined spe-cific semantic phenomena such as aspectual inference (Ma Figure 2: HomoGap evaluation protocol. Core crosses five satisfaction ratios with six constructions (a). Matched items support human validation, behavioral diagnostics, and final-state probes (b). Context varies the discourse goal and measures how appropriateness changes for plural definites and their all counterparts (c). and Miyao 2026). Prompted judgments are sensitive to an-swer priors, label competition, demonstrations, and format-ting (Zhao et al. 2021; Holtzman et al. 2021; Fei et al. 2023; Min et al. 2022; Sclar et al. 2024), and may miss distinctions reflected in token probabilities (Hu and Levy 2023). Related work has recovered latent factual information from hidden states (Burns et al. 2023) and used probes to com-pare prompted linguistic performance with latent compe-tence (Waldis et al. 2024). Reasoning prompts can help or hinder performance, while generated explanations need not faithfully reflect model processing (Wei et al. 2022; Ye and Durrett 2022; Turpin et al. 2023; Sprague et al. 2025; Huang et al. 2024; Liu et al. 2025). We build on these directions by comparing model decisions with decodable information un-der matched construction controls; probe accuracy is treated as evidence of decodability, not by itself of causal use (He-witt and Liang 2019; Ravichander, Belinkov, and Hovy 2021; Voita and Titov 2020; Belinkov 2022; Elazar et al. 2021). 
+
+# 3 Methodology 
+
+Figure 2 shows how we use Core to compare human judg-ments, model decisions, and hidden-state readouts, and Con-text to test how discourse goals affect models’ appropriate-ness ratings. 
+
+3.1 HomoGap-Core 
+
+Core begins from finite symbolic worlds. Each world spec-ifies a group of 8 or 12 entities, the number that satisfies a distributive predicate, and its complementary state. Satis-faction ratios are 0, .25, .50, .75, and 1. We realize six hy-potheses: affirmative and negative plural definites, all , none ,
+
+some , and not all . The first 48 lexical frames use both com-pact counts and explicit enumerations; 12 held-out challenge frames use a single natural realization. Frames cover physical states, visible properties, completion states, and institutional states. Vague, collective, and world-knowledge-dependent predicates are excluded. Of the 48 main frames, 8 are assigned to Development and 40 to Test; the 12 Challenge frames are held out sep-arately. With two realizations per main frame and one per Challenge frame, crossing frames with five satisfaction ratios and six constructions yields 480 Development items, 2,400 Test items, and 360 Challenge items (3,240 in total). Prompt development uses only Development; Test and Challenge items are reserved for evaluation. Let each symbolic world be W = ( E, P ), where E is a finite set of entities and P is a distributive predicate. Write n = |E|, k = |{ e ∈ E : P (e)}| ,and r = k/n for the satisfaction ratio. The gold labels for positive and negative plural definites are: 
+
+y∗
+
+> the+
+
+(r) = 
+
+⎧⎨⎩
+
+False , r = 0 ,
+
+Neither , 0 < r < 1,
+
+True , r = 1 .
+
+(1) 
+
+y∗
+
+> the −
+
+(r) = 
+
+⎧⎨⎩
+
+True , r = 0 ,
+
+Neither , 0 < r < 1,
+
+False , r = 1 .
+
+(2) The explicit quantifiers retain their Boolean conditions: 
+
+y∗
+
+> all
+
+(r) = True ⇐⇒ r = 1 ,y∗
+
+> none
+
+(r) = True ⇐⇒ r = 0 ,y∗
+
+> some
+
+(r) = True ⇐⇒ r > 0,y∗
+
+> not all
+
+(r) = True ⇐⇒ r < 1.
+
+(3) A false condition receives False . A/B/C code assignments are rotated across items so that no semantic class has a fixed surface label. 
+
+3.2 HomoGap-Context 
+
+Context contains 30 new lexical frames with groups of 12 and 1, 2, or 4 exceptions. For each world, a short passage makes complete compliance necessary (strict), states no decision threshold (neutral), or declares that at least 8 of 12 members suffice (tolerant). The target is either a plural definite or its 
+
+all counterpart. Models rate appropriateness from 1 to 7, yielding 30 × 3 × 3 × 2 = 540 items. This construction-by-context interaction tests selective slack rather than the categorical gap used in Core. Let ∆c,e denote the tolerant– strict change in mean appropriateness for construction c at exception level e. Contextual Slack Sensitivity is: 
+
+CSS = 13∑︂ e∈{ 1,2,4}
+
+(∆ the ,e − ∆all ,e ), (4) where ratings are first averaged within each exception level and then across the three levels. Each item is generated from a deterministic symbolic spec-ification that records the group, predicate extension, con-struction, polarity, and realization, together with the corre-sponding world, complement, satisfaction ratio, and target label. Automated checks verify count consistency, polarity pairing, entity uniqueness, and label logic. The released ar-tifact includes generator inputs, exact prompts, rater-specific validation materials, aggregate human summaries, response parsers, and analysis code. Human judgments on the exact materials provide an independent descriptive check of the operational labels. 
+
+3.3 Evaluation Protocol and Metrics 
+
+The primary P0 interface defines completely true , completely false , and neither completely true nor completely false , then requests a rotated A/B/C label. Binary, Dual, and Graded in-terfaces test alternative response formats. Prompt interven-tions add a homogeneity definition (P1), structured state and construction fields (P2), a positive–negative contrast (P3), or balanced demonstrations (P4). Separate diagnostics test count recovery and explicit-quantifier judgments; paraphrase and sampling checks are conducted on a frame-stratified Test subset. A 480-item same-turn audit asks models to report counts, construction labels, and final truth-status labels in one response. A separate 2,160-item same-world probe control pairs plural definites with explicit quantifiers while holding the world and polarity constant. Let M denote mixed plural-definite items, Qc the matched mixed controls for explicit construction c, and ˆyi the model’s label. We measure response rates on mixed plurals and the construction-macro control false-positive rate as follows: 
+
+GRR = |M |−1∑︂ 
+
+> i∈M
+
+[ˆ yi = Neither] ,
+
+SAR = |M |−1∑︂ 
+
+> i∈M
+
+[ˆ yi = False] ,
+
+WAR = |M |−1∑︂ 
+
+> i∈M
+
+[ˆ yi = True] ,
+
+OGR c = |Qc|−1∑︂ 
+
+> i∈Qc
+
+[ˆ yi = Neither] ,
+
+OGR = 14∑︂ c∈C 
+
+OGR c, SHS = GRR − OGR . (5) Here C = {all , none , some , not all }. OGR is computed on mixed worlds matched to GRR. Let Q contain all explicit-quantifier items across the five satisfaction ratios; Explicit Control Accuracy is ECA = |Q|−1∑︁ i∈Q[ˆ yi = y∗ 
+
+> i
+
+]. Paired Homogeneity Rate (PHR) is the proportion of matched positive–negative plural pairs for which both labels are Nei-ther :
+
+PHR = |P| −1∑︂ 
+
+> (i+,i −)∈P
+
+[ˆ yi+ = ˆ yi− = Neither] . (6) For representation analysis, we probe final-layer states from eight Qwen2.5 Base/Instruct checkpoints (0.5B–7B) on 1,080 plural items. Nested ridge probes hold out lexical frames with paired variants intact; native balanced accuracy is computed from the model’s next-token choice among ro-tated labels. The same-world control tests whether the probe distinguishes plural and explicit-quantifier constructions be-yond satisfaction ratio and polarity. Further implementation and statistical details are provided in the supplement. For the same-world control, let S be the set of matched pairs (ipl , i q), where each pair contains a plural definite and an explicit-quantifier statement describing the same world. The paired items share satisfaction ratio r and polarity p,but differ in construction; in mixed worlds, their target labels differ: 
+
+(ripl , p ipl ) = ( riq , p iq ), y∗
+
+> ipl
+
+̸ = y∗ 
+
+> iq
+
+. (7) A count-and-polarity baseline predicts from these two vari-ables alone, ˆy = f (r, p ). It must therefore assign the same label to both members of a pair and cannot classify both correctly. Its pairwise joint accuracy is 
+
+JointAcc r,p = 1
+
+|S| ∑︂ (i,j )∈S 
+
+⊮[ˆ yi = y∗ 
+
+> i
+
+∧ ˆyj = y∗ 
+
+> j
+
+]= 0 , ˆyi = f (ri, p i), ˆyj = f (rj , p j ).
+
+(8) The answer-site probe instead predicts the target label from the final-layer state at the answer position, ˆyprobe  
+
+> i
+
+=
+
+gθ (hans  
+
+> i
+
+). This matched design tests whether the representa-tion contains construction-sensitive information beyond the shared world state, satisfaction ratio, and polarity. The matched construction pair is formed within each world and predicate frame rather than across independently sam-pled examples. The paired inputs therefore preserve the same entity inventory, predicate extension, satisfaction ratio, and polarity; the linguistic construction is the critical contrast. Probe evaluation is grouped by lexical frame, keeping re-alizations and paired variants from a frame together across the split. This reduces the possibility that a probe succeeds by exploiting near-identical lexical templates seen during training. The count-and-polarity baseline is deliberately re-stricted to the two variables shared by each pair. It is not intended as a general semantic model; it tests whether those shared variables alone can account for the labels. Since they cannot distinguish the paired constructions, successful joint classification requires construction-sensitive information. Suite Frames Worlds/frame Constructions Realizations Manipulation Response Items                        
+
+> Core main 48 562Satisfaction ratio True/False/Neither 2,880 Core challenge 12 561New lexical frames True/False/Neither 360 Context 30 921Exceptions ×discourse goal 1–7 appropriateness 540
+
+Table 1: HomoGap design. Core and Context isolate truth-status homogeneity and context-sensitive non-maximality, respectively. 
+
+# Model Acc. Endpoint ECA GRR SAR OGR SHS PHR 
+
+1 Qwen3.5-27B .992 1.000 .988 1.000 .000 .000 1.000 1.000 2 Gemma-4-31B-IT .989 1.000 .998 .950 .044 .000 .950 .900 3 Gemma-4-26B-A4B-IT .985 1.000 1.000 .927 .073 .000 .927 .854 4 Qwen3.6-27B .961 .969 .969 .929 .060 .005 .924 .863 5 Ministral-3-8B .920 .897 .921 .931 .067 .095 .836 .863 6 Qwen3.5-397B-A17B .957 1.000 .998 .792 .208 .000 .792 .588 7 Qwen3.5-35B-A3B .953 1.000 .996 .777 .223 .000 .777 .579 8 Qwen3.5-122B-A10B .952 1.000 1.000 .760 .240 .000 .760 .529 9 Nemotron-3-Ultra-550B-A55B .950 1.000 1.000 .748 .252 .000 .748 .563 10 Qwen3.5-9B .888 .966 .878 .871 .119 .123 .748 .754 11 Laguna-XS-2.1 .893 .988 .879 .875 .125 .163 .713 .771 12 Ministral-3-14B .856 .934 .810 .958 .042 .266 .693 .917 13 Mistral-Large-2512 .931 .997 .999 .660 .340 .001 .659 .367 14 Nemotron-3-Super-120B-A12B .825 .963 .956 .296 .588 .000 .296 .108 15 Ministral-3-3B .507 .519 .460 .654 .254 .507 .147 .417 16 DeepSeek-V4-Flash .768 .956 .932 .096 .894 .003 .093 .008 Table 2: P0 Test results. Endpoint is plural endpoint accuracy; OGR is the construction-macro Neither rate on matched mixed explicit controls. Higher ECA, GRR, SHS, and PHR are better; lower OGR is better. Models are ordered by SHS. 
+
+# 4 Experiment 
+
+4.1 Experimental Setup 
+
+Models We evaluate 16 instruction-tuned models from seven families: Qwen3.5/Qwen3.6, Gemma-4, Ministral-3, Mistral-Large, DeepSeek-V4, Nemotron-3, and Laguna-XS. Exact model identifiers, parameter scales, and provider de-tails are listed in the supplementary material. Unless other-wise stated, model-facing evaluations use deterministic de-coding (temperature 0). 
+
+Human Validation Thirty self-reported native-English participants completed the 300-item Core validation set, yielding 9,000 judgments. Participants judged fully specified situations using the three verbal truth-status labels; they re-ceived no examples, feedback, homogeneity rule, model out-puts, or gold labels. Participants provided informed consent and were compensated under institutional ethics approval. Detailed materials, agreement analyses, and item-level re-sults are reported in the supplementary material. 
+
+4.2 Model Behavior on Plural Homogeneity 
+
+Table 2 reports canonical P0 Test results. SHS ranges from .093 to 1.000, and the models exhibit three descriptive deci-sion regimes: selective gap recognition, strong Boolean col-lapse, and gap overgeneralization. Qwen3.5-27B and both Gemma models exemplify selective recognition; DeepSeek-V4-Flash and Nemotron-3-Super favor strong Boolean an-swers despite accurate controls; Ministral-3-3B overgeneral-izes Neither . Laguna-XS-2.1 is selective overall but shows a construction-specific error pattern. The Nemotron pair provides a clear within-family contrast. Ultra and Super have similar endpoint and explicit-control accuracy, and both have zero OGR, yet their GRR values differ substantially (.748 vs. .296). Their SHS differs by .452. Thus, comparable performance on explicit quantifiers does not guarantee comparable treatment of plural definites. Ultra and Laguna also have similar SHS, but their components differ: Laguna has both higher GRR and higher OGR, with its control errors concentrated on not all . This illustrates why SHS should be interpreted together with GRR and OGR rather than as a standalone score. Human judgments support the operational labels. Partici-pants selected Neither in 594 of 600 mixed-plural judgments at 50% satisfaction; agreement was high (Fleiss’ κ = .972 ), and participants matched all target labels at 25% and 75% satisfaction. Full human results are provided in the supple-ment. Figure 3 shows how response patterns vary across sat-isfaction ratios and polarities. Qwen3.5-27B produces the predicted pattern: Boolean labels at endpoints and Nei-ther for mixed affirmative and negative plurals. Gemma-4-31B is close to this pattern, while Qwen3.5-35B-A3B shows a graded decline in Neither responses toward the endpoints. DeepSeek-V4-Flash instead favors False across most mixed worlds. Positive–negative pairing makes the dif-ference explicit: Qwen3.5-27B is homogeneous on all Test pairs, whereas DeepSeek is homogeneous on fewer than 1%. A high PHR alone is not sufficient: Ministral-3-14B has a high paired rate but also overgeneralizes Neither to explicit controls. The broad response regimes persist on unseen Chal-Figure 3: P0 responses to plural definites across satisfaction ratios. Solid and dashed lines distinguish affirmative and negative polarity; colors indicate the selected truth-status label. 
+
+Figure 4: Model-level diagnostic results. (a) GRR on mixed plural definites and OGR on matched mixed explicit-quantifier controls across the 16 models. (b) Endpoint accuracy, explicit-control accuracy, GRR, and SAR for Nemotron Ultra and Super. lenge frames. 
+
+4.3 Diagnosing Component and Decision Failures 
+
+DeepSeek-V4-Flash provides the clearest component-level dissociation. Across Core lexical splits, it recovers the cor-rect state in .988 of cases and answers explicit-quantifier diagnostics correctly in .963, yet its final mixed-plural accu-racy is only .111. Mistral-Large-2512 shows a milder version of the pattern. These diagnostics establish that relevant capa-bilities are available under direct elicitation, but don’t show whether the model uses them during the original judgment. The same-turn audit provides a more direct test. On 480 P2 items, models reported state counts, a construction la-bel, and a final truth-status label in one structured response. DeepSeek-V4-Flash and Qwen3.5-35B-A3B reported cor-rect counts and construction labels on all audited items, yet their final labels were wrong on 40.0% and 73.1% of cases, respectively. Correct component reports and an incorrect fi-nal judgment can therefore occur within the same response. The audit narrows the gap between separate diagnostics and the original task without claiming to reveal the model’s full internal computation. The contrast with other models further illustrates this dissociation. Mistral-Large-2512 recovers the correct state in .972 of cases and answers explicit-quantifier diagnostics correctly in 1.000, yet its final mixed-plural ac-curacy is only .634. By comparison, Qwen3.5-27B reaches .975, 1.000, and 1.000 on the same three measures. For DeepSeek-V4-Flash, even conditioning on correct state re-covery leaves a final-judgment error rate of .889. These com-parisons show that component-level accuracy alone does not determine whether the corresponding semantic distinction is expressed in the final judgment. 
+
+4.4 Task Conditions and Decision Policies 
+
+The response interface affects which judgments a model can express. Binary evaluation excludes Neither by construction, while Dual judgments do not consistently recover the gap. Prompt interventions are also model-dependent: balanced demonstrations provide the most consistent gains, whereas adding a definition or structured decomposition can reduce selectivity for some models. These results show that a higher 
+
+Neither rate is not sufficient; it must remain selective on matched explicit-quantifier controls. The two families of in-tervention act on different parts of the pipeline: the interface changes which judgments are available, whereas prompts keep the labels and change the evidence given before the decision. The fact that balanced demonstrations help more consistently than explicit definitions suggests that making a semantic rule available does not necessarily ensure that a model applies it appropriately. Improvements must there-fore be assessed through matched controls rather than the frequency of the target response alone. Contextual tolerance and truth-status homogeneity are re-lated but separable. All models in the Context panel show positive CSS: tolerant contexts increase the appropriateness of plural definites more than that of matched all statements. DeepSeek-V4-Flash is particularly illustrative: it is sensitive to an explicit exception-tolerating goal despite its weak Core gap recognition. The Core and Context suites therefore cap-ture distinct aspects of plural interpretation. Figure 5: Reasoning and representation results. (a) SHS under none, low, and high reasoning effort for five Qwen3.5 models. (b) Native and probe balanced accuracy for Qwen2.5-7B Base and Instruct. (c) Instruct–Base differences in balanced accuracy. The magnitude of contextual sensitivity also varies sub-stantially across models. Qwen3.5-397B-A17B exhibits the highest CSS (2.944), whereas Qwen3.5-122B-A10B shows the lowest (0.544). Notably, DeepSeek-V4-Flash reaches a CSS of 2.866 despite its very low Core SHS (.093). This contrast shows that sensitivity to an explicit tolerance goal does not predict whether a model recognizes truth-value gaps in context-poor settings, so the two evaluations should not be treated as interchangeable. Reasoning effort has no uniform effect (Figure 5a). It improves selective recognition for the two largest Qwen3.5 variants, has little effect on Qwen3.5-9B, and reduces SHS for Qwen3.5-35B-A3B from .750 to below .50. In the latter model, the change is accompanied by more False responses rather than increased control overgeneralization. Additional model-level results are provided in the supplement. 
+
+4.5 Information in Hidden Representations 
+
+Across eight Qwen2.5 checkpoints, task-relevant informa-tion becomes more decodable after the statement is read. In the matched 7B comparison (Figure 5b–c), probe balanced accuracy is .949/.995 for Base/Instruct, compared with na-tive balanced accuracy of .446/.706. The Base checkpoint is therefore highly decodable despite its weak native readout. The same-world analysis tests whether a probe could solve the task from satisfaction ratio and polarity alone. We con-structed 2,160 matched items pairing plural definites with explicit quantifiers in identical worlds. Because the paired constructions receive different labels in mixed worlds, a baseline using only satisfaction ratio and polarity obtains 0% joint accuracy. Qwen2.5-7B-Instruct’s own answers re-solve only 3.1% of mixed pairs, whereas an answer-site linear probe reaches 99.8% accuracy on held-out lexical frames. Construction-sensitive information is thus available to a lin-ear readout from the final prompt state even when the model’s own decision does not consistently express it. This estab-lishes decodability, not that the model itself uses the same information when producing its answer. The three readouts are complementary: the 0% baseline shows that satisfaction ratio and polarity alone cannot re-solve the matched contrast, the 3.1% native pair resolution shows that the model rarely expresses both labels, and the 99.8% probe accuracy shows that the final state supports a construction-distinguishing readout on held-out frames. The probe advantage is thus not explained by access to the world state alone; it identifies information available in the repre-sentation but not reliably expressed by the answer selection, without establishing that the model uses it during generation. 
+
+# 5 Discussion and Conclusion 
+
+Our findings challenge the assumption that judgment errors directly signal missing semantic competence, because mod-els that accurately recover counts, judge explicit quantifiers, and respond to exception-tolerating goals still fail on plural homogeneity. Both our same-turn audit and frame-disjoint, same-world probes confirm that accurate component reports and decodable semantic distinctions persist even when na-tive decisions collapse. These dissociations show why our controlled methodology is necessary: holding world states fixed across constructions prevents label-overuse heuristics, separating truth-status gaps from contextual tolerance avoids conceptual conflation, and comparing probes against a count-and-polarity baseline rules out world-state shortcuts. In conclusion, HomoGap demonstrates that language models can recover relevant facts and encode construction-sensitive information while still failing to express plural-homogeneity judgments. Although our linear probes estab-lish decodability rather than causal use during generation, the broader significance of our work is that reliable semantic evaluation cannot rely on uncalibrated judgment accuracy alone, but must combine matched controls with represen-tation readouts that distinguish selective recognition from response heuristics and decodable information from actual decisions. 
+
+# Acknowledgments 
+
+This work was supported by the National Natural Science Foundation of China (Grant Nos. 62572194, 62472178, and 62376244) and the Shanghai Frontiers Science Center of Molecule Intelligent Syntheses. This work was also sup-ported by the Key Technology Research and Development Program Project of the Shanghai Science and Technology Commission (Grant Nos. 25511107200 and 25511102400), ChatECNU, the AI Service Platform of East China Nor-mal University, and the 2026 "Future Leading Talents Excel-lence Academic Program" of East China Normal University (Project No. 2026 ZY 025). References 
+
+Augurzky, P.; Bonnet, M.; Breheny, R.; Cremers, A.; Ebert, C.; Mayr, C.; Romoli, J.; Steinbach, M.; and Sudo, Y. 2023. Putting Plural Definites into Context. In Proceedings of Sinn und Bedeutung 27 , 19–32. Bar-Lev, M. E. 2021. An Implicature Account of Homogene-ity and Non-Maximality. Linguistics and Philosophy , 44(5): 1045–1097. Belinkov, Y. 2022. Probing Classifiers: Promises, Short-comings, and Advances. Computational Linguistics , 48(1): 207–219. Brisson, C. 2003. Plurals, All, and the Nonuniformity of Collective Predication. Linguistics and Philosophy , 26(2): 129–184. Burns, C.; Ye, H.; Klein, D.; and Steinhardt, J. 2023. Dis-covering Latent Knowledge in Language Models Without Supervision. In The Eleventh International Conference on Learning Representations .Dziri, N.; Lu, X.; Sclar, M.; Li, X. L.; Jiang, L.; Lin, B. Y.; Welleck, S.; West, P.; Bhagavatula, C.; Le Bras, R.; Hwang, J.; Sanyal, S.; Ren, X.; Ettinger, A.; Harchaoui, Z.; and Choi, Y. 2023. Faith and Fate: Limits of Transformers on Com-positionality. In Advances in Neural Information Processing Systems , volume 36, 70293–70332. Elazar, Y.; Ravfogel, S.; Jacovi, A.; and Goldberg, Y. 2021. Amnesic Probing: Behavioral Explanation with Amnesic Counterfactuals. Transactions of the Association for Com-putational Linguistics , 9: 160–175. Fei, Y.; Hou, Y.; Chen, Z.; and Bosselut, A. 2023. Mitigating Label Biases for In-Context Learning. In Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 14014–14031. Hewitt, J.; and Liang, P. 2019. Designing and Interpreting Probes with Control Tasks. In Proceedings of the 2019 Con-ference on Empirical Methods in Natural Language Process-ing and the 9th International Joint Conference on Natural Language Processing (EMNLP-IJCNLP) , 2733–2743. Holtzman, A.; West, P.; Shwartz, V.; Choi, Y.; and Zettle-moyer, L. 2021. Surface Form Competition: Why the High-est Probability Answer Isn’t Always Right. In Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing , 7038–7051. Association for Compu-tational Linguistics. Hu, J.; Floyd, S.; Jouravlev, O.; Fedorenko, E.; and Gibson, E. 2023. A Fine-Grained Comparison of Pragmatic Language Understanding in Humans and Language Models. In Pro-ceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 4194– 4213. Association for Computational Linguistics. Hu, J.; and Levy, R. 2023. Prompting Is Not a Substitute for Probability Measurements in Large Language Models. In 
+
+Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing , 5040–5060. Huang, J.; Chen, X.; Mishra, S.; Zheng, H. S.; Yu, A. W.; Song, X.; and Zhou, D. 2024. Large Language Models Can-not Self-Correct Reasoning Yet. In International Conference on Learning Representations .Jeretič, P.; Warstadt, A.; Bhooshan, S.; and Williams, A. 2020. Are Natural Language Inference Models IMPPRES-sive? Learning Implicature and Presupposition. In Proceed-ings of the 58th Annual Meeting of the Association for Com-putational Linguistics , 8690–8705. Kassner, N.; and Schütze, H. 2020. Negated and Misprimed Probes for Pretrained Language Models: Birds Can Talk, but Cannot Fly. In Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics , 7811–7818. Krifka, M. 1996. Pragmatic Strengthening in Plural Predi-cations and Donkey Sentences. In Proceedings of Semantics and Linguistic Theory 6 , 136–153. Križ, M. 2016. Homogeneity, Non-Maximality, and all . Jour-nal of Semantics , 33(3): 493–539. Križ, M. 2019. Homogeneity Effects in Natural Language Semantics. Language and Linguistics Compass , 13(11): e12350. Križ, M.; and Chemla, E. 2015. Two Methods to Find Truth-Value Gaps and Their Application to the Projection Problem of Homogeneity. Natural Language Semantics , 23(3): 205– 248. Križ, M.; and Spector, B. 2021. Interpreting Plural Predi-cation: Homogeneity and Non-Maximality. Linguistics and Philosophy , 44(5): 1131–1178. Lasersohn, P. 1999. Pragmatic Halos. Language , 75(3): 522–551. Link, G. 1983. The Logical Analysis of Plurals and Mass Terms: A Lattice-Theoretical Approach. In Bäuerle, R.; Schwarze, C.; and von Stechow, A., eds., Meaning, Use, and Interpretation of Language , 302–323. Berlin and Boston: De Gruyter. Liu, A.; Wu, Z.; Michael, J.; Suhr, A.; West, P.; Koller, A.; Swayamdipta, S.; Smith, N. A.; and Choi, Y. 2023. We’re Afraid Language Models Aren’t Modeling Ambiguity. In 
+
+Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing , 790–807. Association for Computational Linguistics. Liu, R.; Geng, J.; Wu, A. J.; Sucholutsky, I.; Lombrozo, T.; and Griffiths, T. L. 2025. Mind Your Step (by Step): Chain-of-Thought Can Reduce Performance on Tasks Where Thinking Makes Humans Worse. In Proceedings of the 42nd Inter-national Conference on Machine Learning , volume 267 of 
+
+Proceedings of Machine Learning Research , 38489–38517. PMLR. Löbner, S. 2000. Polarity in Natural Language: Predication, Quantification and Negation in Particular and Characterizing Sentences. Linguistics and Philosophy , 23(3): 213–308. Ma, B.; and Miyao, Y. 2026. The Imperfective Paradox in Large Language Models. arXiv:2601.09373. Magri, G. 2014. An Account for the Homogeneity Effect Triggered by Plural Definites and Conjunction Based on Double Strengthening. In Pistoia-Reda, S., ed., Pragmat-ics, Semantics and the Case of Scalar Implicatures , 99–145. London: Palgrave Macmillan. Malamud, S. A. 2012. The Meaning of Plural Definites: A Decision-Theoretic Approach. Semantics and Pragmatics ,5(3): 1–58. Marvin, R.; and Linzen, T. 2018. Targeted Syntactic Evalua-tion of Language Models. In Proceedings of the 2018 Confer-ence on Empirical Methods in Natural Language Processing ,1192–1202. Association for Computational Linguistics. McCoy, R. T.; Pavlick, E.; and Linzen, T. 2019. Right for the Wrong Reasons: Diagnosing Syntactic Heuristics in Natural Language Inference. In Proceedings of the 57th Annual Meeting of the Association for Computational Linguistics ,3428–3448. Min, S.; Lyu, X.; Holtzman, A.; Artetxe, M.; Lewis, M.; Ha-jishirzi, H.; and Zettlemoyer, L. 2022. Rethinking the Role of Demonstrations: What Makes In-Context Learning Work? In 
+
+Proceedings of the 2022 Conference on Empirical Methods in Natural Language Processing , 11048–11064. Association for Computational Linguistics. Ravichander, A.; Belinkov, Y.; and Hovy, E. 2021. Prob-ing the Probing Paradigm: Does Probing Accuracy Entail Task Relevance? In Proceedings of the 16th Conference of the European Chapter of the Association for Computational Linguistics: Main Volume , 3363–3377. Richardson, K.; Hu, H.; Moss, L. S.; and Sabharwal, A. 2020. Probing Natural Language Inference Models through Semantic Fragments. In Proceedings of the AAAI Conference on Artificial Intelligence , volume 34, 8713–8721. Schwarz, F. 2013. Maximality and Definite Plurals – Experi-mental Evidence. In Chemla, E.; Homer, V.; and Winterstein, G., eds., Proceedings of Sinn und Bedeutung 17 , 509–526. Sclar, M.; Choi, Y.; Tsvetkov, Y.; and Suhr, A. 2024. Quanti-fying Language Models’ Sensitivity to Spurious Features in Prompt Design or: How I Learned to Start Worrying about Prompt Formatting. In The Twelfth International Conference on Learning Representations .Sprague, Z.; Yin, F.; Rodriguez, J. D.; Jiang, D.; Wadhwa, M.; Singhal, P.; Zhao, X.; Ye, X.; Mahowald, K.; and Durrett, G. 2025. To CoT or Not to CoT? Chain-of-Thought Helps Mainly on Math and Symbolic Reasoning. In The Thirteenth International Conference on Learning Representations .Turpin, M.; Michael, J.; Perez, E.; and Bowman, S. R. 2023. Language Models Don’t Always Say What They Think: Un-faithful Explanations in Chain-of-Thought Prompting. In 
+
+Advances in Neural Information Processing Systems , vol-ume 36, 74952–74965. Voita, E.; and Titov, I. 2020. Information-Theoretic Probing with Minimum Description Length. In Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing (EMNLP) , 183–196. Association for Computa-tional Linguistics. Waldis, A.; Perlitz, Y.; Choshen, L.; Hou, Y.; and Gurevych, I. 2024. Holmes: A Benchmark to Assess the Linguistic Competence of Language Models. Transactions of the Asso-ciation for Computational Linguistics , 12: 1616–1647. Warstadt, A.; Parrish, A.; Liu, H.; Mohananey, A.; Peng, W.; Wang, S.-F.; and Bowman, S. R. 2020. BLiMP: The Benchmark of Linguistic Minimal Pairs for English. Trans-actions of the Association for Computational Linguistics , 8: 377–392. Wei, J.; Wang, X.; Schuurmans, D.; Bosma, M.; Ichter, B.; Xia, F.; Chi, E. H.; Le, Q. V.; and Zhou, D. 2022. Chain-of-Thought Prompting Elicits Reasoning in Large Language Models. In Advances in Neural Information Processing Sys-tems , volume 35, 24824–24837. Ye, X.; and Durrett, G. 2022. The Unreliability of Expla-nations in Few-Shot Prompting for Textual Reasoning. In 
+
+Advances in Neural Information Processing Systems , vol-ume 35, 30378–30392. Zhao, Z.; Wallace, E.; Feng, S.; Klein, D.; and Singh, S. 2021. Calibrate Before Use: Improving Few-Shot Performance of Language Models. In Proceedings of the 38th International Conference on Machine Learning , volume 139 of Proceed-ings of Machine Learning Research , 12697–12706. PMLR.

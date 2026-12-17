@@ -1,0 +1,1335 @@
+Title: NaCo: Visual Context Compression for Native MLLMs via Atomic Cluster–Singleton Coverage
+
+URL Source: https://arxiv.org/pdf/2612.19903v1
+
+Published Time: Tue, 15 Dec 2026 02:15:55 GMT
+
+Number of Pages: 28
+
+Markdown Content:
+# NaCo: Visual Context Compression for Native MLLMs via Atomic Cluster–Singleton Coverage 
+
+## Xiuyang Wu 1∗, Yangning Li 1∗, Shuo Guo 1∗, Haoyun Wang 1, Yinghui Li 2,
+
+## Yankai Chen 3, Hai-Tao Zheng 1‡, Hui Wang 4, Wenhao Jiang 5‡, Philip S. Yu 61 Shenzhen International Graduate School, Tsinghua University  
+
+> 2
+
+## Tencent 3 MBZUAI 4 Peng Cheng Laboratory 6 University of Illinois Chicago  
+
+> 5
+
+## Guangdong Laboratory of Artificial Intelligence and Digital Economy (SZ) 
+
+## Abstract 
+
+Visual context compression is essential for efficient in-ference in multimodal large language models (MLLMs). However, existing methods are designed for adapter-based MLLMs and rely on stage-specific signals: encoder class-token attention, a learned projector, or shallow projector-induced alignment. Native MLLMs jointly model vision and language in one unified space without adapters, pro-viding none of these signals. Even when adapted to native backbones, prior methods degrade sharply under high com-pression because they score tokens individually and rely on shallow query relevance. To understand why, we explore the native spaces of continuous-token SenseNova-U1-8B and discrete-token LongCat-Next-74B. In both, visually ho-mogeneous regions produce near-duplicate tokens in tight clusters, whereas distinct regions remain singletons, which we call the Cluster–Singleton Structure. This structure ex-poses redundancy, yet query relevance is absent at the input and emerges only in deeper layers. Based on these find-ings, we propose NaCo (Na tive Atomic Co verage), which treats each cluster or singleton as an atomic unit and keeps the top-K tokens by unit-smoothed importance minus local duplication, preserving singletons while sparsely sampling clusters. To predict input relevance while keeping the back-bone frozen, NaCo distills deep gradient attribution into a single-block Importance Scorer. To further reduce train-ing cost, we also propose NaCo-Free , a training-free vari-ant using only intrinsic token statistics: embedding norm and discrete code rarity. Extensive experiments across six benchmarks at 50%, 75%, and 90% token reduction show that both variants surpass all adapted baselines, outper-forming the best baseline at 90% reduction by 6.5 and 9.0
+
+average points (NaCo) and 5.5 and 8.6 points (NaCo-Free) on SenseNova-U1-8B and LongCat-Next-74B, respectively.   
+
+> *Equal contribution. ‡Corresponding authors.
+
+(a) Adapter-based MLLMs  + Existing Compression Methods (b) Native MLLMs + NaCo (Ours)   
+
+> Text Image Vision Encoder Projector
+
+LLM    
+
+> Language Space Text
+> Understanding Only
+> CLS / Encoder Attn.
+> ToMe, VisionZip
+> Resampler
+> BLIP-2
+> Projector-aligned Shallow Attn.
+> FastV, SparseVLM
+> Text Image Native Representation Space Native Backbone
+
+NaCo: top- ( )     
+
+> Answer (Text)
+> Distill (Training Only)
+> No CLS No Projector Shallow Attn. Not Pre-aligned
+> Native Backbone: Understanding & Generation
+> compression reads stage-specific signals compression reads the intrinsic structure
+> ❌❌❌
+
+Figure 1. Adapter-based visual compression vs. NaCo. (a) Ex-isting methods depend on stage-specific signals in adapter-based MLLMs, none of which exist in native MLLMs. (b) NaCo oper-ates directly on the native representation space, preserving infor-mative singletons while sparsely sampling redundant clusters. 
+
+## 1. Introduction 
+
+Native multimodal large language models (MLLMs) are trained jointly on images and text in a unified represen-tation space without adapters [3]. Two paradigms of na-tive MLLMs have emerged: continuous-token models that embed patches as continuous vectors ( e.g ., SenseNova-U1 [13]), and discrete-token models that quantize them via a hierarchical codebook ( e.g ., LongCat-Next [28]). How-ever, the central bottleneck of MLLMs remains: a single im-age is encoded into thousands of visual tokens, far outnum-bering text, so quadratic self-attention over them dominates inference cost. Their number also rises with image resolu-tion, making high-resolution documents and charts the most expensive inputs. Because these tokens are heavily redun-dant, filtering them out before the backbone processes them is essential for saving computation in every layer. 1arXiv:2612.19903v1 [cs.CV] 12 Dec 2026 Continuous: SenseNova-U1 
+
+> clusters (blue) vs. singletons (green); cloud size = member count
+
+Discrete: LongCat-Next 
+
+> blue = codeword cluster · green = singleton
+> bars: observed vs. chance repetition
+> Document image
+> clusters: 58% of tokens · 303 singletons
+> Natural image
+> clusters: 59% of tokens · 275 singletons
+
+The Cluster–Singleton Structure of Native Representation Space            
+
+> cluster member cluster representative singleton
+> repeated pairs cover 21.6% of patches
+> ×8
+> ×4
+> ×4
+> ×4
+> observed chance level
+> 0.126
+> 0.00032
+> 393 × above chance
+> corpus median
+> repeated pairs cover 13.7% of patches
+> ×8
+> ×8
+> ×7
+> ×5
+> 10 −4 10 −3 10 −2 10 −1
+> prefix-2 codeword repetition rate
+> observed chance level
+> 0.088
+> 0.00056
+> 156 × above chance
+> cluster : blank paper (×88 near-duplicates)
+> singleton : answer token
+> cluster : sky (×134 near-duplicates)
+> singleton : unique object
+
+Figure 2. The Cluster–Singleton Structure across native representation spaces. For each image, visually homogeneous regions collapse into clusters of near-duplicate tokens while distinctive regions remain isolated singletons, observed in both the continuous embedding space of SenseNova-U1 (left) and the discrete codeword space of LongCat-Next (right). Cloud size indicates cluster member count. 
+
+Most existing compression methods are designed for adapter-based MLLMs and rely on intermediate signals from specific adapter stages (Figure 1a): class-token atten-tion from a pretrained vision encoder [22, 44], a learned resampler at the projector [19], or shallow cross-modal at-tention made informative by projector alignment [9, 43, 49]. Native MLLMs remove both the vision encoder and the pro-jector (Figure 1b), leaving none of these signals available. Even when adapted to native backbones via input proxies or shallow attention, prior methods degrade sharply under high compression because they score tokens individually and rely on shallow query relevance. To address these lim-itations, a native compressor must determine two things di-rectly from the native representation space: which visual tokens are mutually redundant, and which ones are rele-vant to the question. We therefore ask three questions: (Q1) how visual tokens are distributed in a native repre-sentation space, which defines redundancy , (Q2) whether a token’s relevance to the question can be read at the input, where compression acts, and (Q3) how a compressor can combine both while keeping the backbone frozen. For Q1, we find that in both continuous-token and discrete-token native MLLMs, visually similar regions (e.g ., blank paper or open sky) map to near-duplicate to-kens that form tight clusters, whereas distinct regions ( e.g ., text or foreground objects) remain isolated singletons (Fig-ure 2). We call this the Cluster–Singleton Structure and treat each cluster or singleton as one atomic unit (an information atom ), regardless of its size. Visual redundancy therefore occurs at the level of atomic units rather than individual to-kens. On document pages, for example, each atomic unit averages roughly four tokens while large background clus-ters span hundreds (Figure 3a). Scoring tokens one by one can thus spend many budget slots on near-identical cluster members while dropping an answer-bearing singleton. For Q2, we find that query relevance is virtually absent at the input of a native MLLM. Input visual and text embed-dings are nearly orthogonal, and every training-free query-aware input signal we tested performs near random selec-tion and well below the query-free token norm. Informative cross-modal attention emerges only in deeper layers (Fig-ure 4). Query relevance therefore cannot be read directly from raw input embeddings and must instead be predicted at the input by distilling a deep signal from the backbone. For Q3, we propose NaCo (Na tive Atomic Co verage), which allocates the token budget across atomic units rather than individual tokens while keeping the backbone frozen. NaCo partitions visual tokens into atomic units, averages token importance within each unit, and selects the top-K
+
+tokens in a single pass by unit-smoothed importance mi-nus a local duplication penalty. Under this rule, informa-tive singletons survive intact while each redundant cluster keeps only sparse representatives. To predict query-aware importance at the input, NaCo trains a lightweight single-block Importance Scorer, initialized from the backbone’s final layer, to approximate the backbone’s deep gradient at-tribution from input embeddings alone. To further reduce training cost, we also introduce NaCo-Free , a training-free variant using only intrinsic token statistics: embedding norm and, for discrete tokens, corpus codeword rarity. 2In summary, our contributions are threefold: • We explore continuous-token and discrete-token native representation spaces and identify the Cluster–Singleton Structure, showing that atomic units rather than individ-ual tokens are the natural unit of compression (Q1). • We show that query relevance is virtually absent at the input of native MLLMs and emerges only in deeper lay-ers, motivating deep-to-input gradient attribution distil-lation for input-side compression (Q2). • We propose NaCo and its training-free variant NaCo-Free (Q3). Extensive experiments across six benchmarks at 50%, 75%, and 90% reduction show that both vari-ants surpass all adapted baselines, outperforming the best baseline at 90% reduction by 6.5 and 9.0 average points (NaCo) and 5.5 and 8.6 points (NaCo-Free) on SenseNova-U1-8B and LongCat-Next-74B. 
+
+## 2. Related Work 
+
+Native multimodal models. Adapter-based MLLMs con-nect a pretrained vision encoder to a language model through a cross-modal projector [1, 19, 24]. Native MLLMs remove this modular boundary and jointly train a single transformer backbone over images and text within a uni-fied representation space [3]. There are two main types of native MLLMs: continuous-token models embed image patches or autoencoder latents as real-valued vectors [4, 12, 13, 26, 50], whereas discrete-token models quantize patches into codebook indices [8, 39, 42], recently struc-tured as coarse-to-fine stacks of residual vector-quantized (RVQ) codes [18, 28, 41]. Despite rapid progress in native multimodal pretraining, how visual tokens are organized in unified representation spaces and how that structure governs visual context compression remain unexplored. 
+
+Visual context compression. Most visual compression methods are designed for adapter-based MLLMs and fall into four categories according to where they extract com-pression signals. At the vision encoder, encoder-side meth-ods merge similar tokens across vision-transformer blocks or prune tokens using learned masks and class-token atten-tion [5, 22, 29, 30, 44]; they are lightweight and query-agnostic, but rely on internal encoder attention absent in native MLLMs. At the projector, projector-side methods 
+
+condense visual features into a compact budget via learned query resamplers or spatial pooling [1, 7, 15, 19, 20, 45], achieving strong compression at the cost of a dedicated pro-jector trained jointly with the language model. Inside the language model, LLM-side methods prune tokens via shal-low text-to-visual attention [9, 43, 46, 49], or withdraw and distill visual tokens in middle layers [23, 47]; shallow atten-tion pruning is training-free and query-adaptive, yet presup-poses early cross-modal alignment induced by a projector. units/ n = 0.27 units/ n = 0.55 units/ n = 0.81     
+
+> attribution share (in-cluster IG mass) per-token lift (share / token share)
+> 00.25 0.50 0.75 1.00 lift = 1 50.1% of attribution mass lift 0.69 < 1
+
+(a) doc text reason 
+
+(b)     
+
+> Figure 3. Clusters account for most visual tokens, whereas sin-gletons carry higher attribution per token. (a) Representative images per domain, with the five largest clusters colored and sin-gletons unmarked (units /n is the unit ratio u(I)). (b) In-cluster attribution share and per-token attribution lift on DocVQA.
+
+Beyond stage-coupled signals, redundancy- and coverage-based methods retain tokens least duplicated by pivots [40], distribute quotas across spatial crops [51], extract diverse subsets [2, 48], or greedily maximize submodular cover-age [10, 11], but operate on individual tokens or pairwise distances without modeling multi-token atomic units. Unlike all four categories, NaCo operates directly on native representation spaces without encoder or projector stages, combining atomic-unit smoothing and local duplica-tion penalties with deep-to-input attribution distillation for a frozen backbone (see Appendix A for an extended review). 
+
+## 3. Redundancy and Relevance in the Native Representation Space 
+
+To answer Q1 and Q2, we explore how visual tokens are distributed in continuous-token and discrete-token native spaces across 450 images from three visual domains: docu-ment scans ( doc ), scene-text photographs ( text ), and natural scenes requiring compositional reasoning ( reason ). 
+
+3.1. The Cluster–Singleton Structure 
+
+Given an input image I, a native MLLM produces n visual tokens z1, . . . , z n whose geometry exhibits the Cluster– Singleton Structure across all three domains and both back-bones. In Figure 2, for instance, uniform paper margins and open sky collapse into single tight clusters of 88 and 134 
+
+near-duplicate tokens, whereas printed text lines and fore-ground objects remain isolated singletons. Each cluster or singleton forms an atomic unit of mutually redundant to-kens encoding one coherent piece of visual content ( infor-mation atom ), regardless of how many tokens it spans. 3Continuous-token native MLLM. On a continuous native backbone, visually similar patches yield nearly collinear token embeddings. To verify cluster struc-ture without transitive chaining, we partition image I via complete-linkage cosine clustering at threshold τ :
+
+U(I) = CL (︁ {zi}ni=1 ; τ)︁ ,
+
+cos( zi, z j ) ≥ τ ∀ zi, z j ∈ U, ∀ U ∈ U (I). (1) Units with |U | ≥ 2 are clusters and units with |U | =1 are singletons , where every intra-cluster pair satisfies 
+
+cos( zi, z j ) ≥ τ . This partition is stable across τ ∈
+
+[0 .82 , 0.98] : six clustering operators recover nearly identi-cal singleton sets (Jaccard similarity 0.967 , Appendix B.2), whereas spectrum-matched Gaussian null models leave the median image completely cluster-free (Appendix B.3). 
+
+Discrete-token native MLLM. On a discrete native backbone, each patch is quantized into a coarse-to-fine stack of residual vector-quantized (RVQ) codes, so visually similar patches share leading coarse indices. We therefore partition discrete visual tokens into atomic units by match-ing leading RVQ code prefixes of depth k:
+
+Udisc (I, k ) = {︁ {i : c(i)0: k = c(j)0: k}}︁ j , (2) where c(i)0: k denotes the first k RVQ indices of token i. On LongCat-Next-74B (8-level RVQ [18]), single-level ( k=1 )repetition largely reflects corpus-wide coarse code frequen-cies, whereas exact repetition vanishes for k ≥ 3. At 
+
+k=2 , by contrast, within-image prefix repetition exceeds the corpus-frequency null by over two orders of magni-tude ( 393 × and 156 × on the examples in Figure 2, Ap-pendix B.4), making k=2 the natural atomic depth. 
+
+3.2. What the Structure Carries 
+
+We next quantify the structural visual redundancy exposed by these atomic units and measure how answer-critical at-tribution distributes between clusters and singletons. 
+
+Redundancy. We measure structural compactness via the 
+
+unit ratio , the number of atomic units per visual token: 
+
+u(I) = |U (I)|
+
+n ∈ (0 , 1] . (3) Lower u(I) indicates stronger redundancy. Across do-mains, median u(I) rises from 0.27 on document scans (roughly four tokens per unit), through 0.55 on scene-text photographs, to 0.81 on natural reasoning scenes where most tokens are unique (Figure 3a). This ordering holds on both backbones and persists after spatially downsam-pling high-resolution images to matched token counts (Ap-pendix B.5), confirming that unit redundancy reflects intrin-sic scene structure rather than resolution. 4 8 12 16 20 24 28 32 35 
+
+> LLM layer used for query-conditioned selection
+> 025 50 75 100
+> Selection quality (VQA acc., %)
+> DocVQA TextVQA
+> phase transition
+
+(a)    
+
+> 020 40 60
+> TextVQA acc. @ 90% compression (%)
+> Generative vocabulary hit Query–visual similarity Text-manifold projection Contrastive alignment Vocabulary entropy Token norm Unit-smoothed norm
+> random 12.3
+
+(b) 
+
+> 10.5 11.8 21.6 22.2 23.6 33.8 40.9 57.8 Integrated Gradients
+
+Figure 4. Query relevance emerges in deeper layers rather than at the input. (a) Selection accuracy as a function of the decoder layer from which cross-modal attention is extracted. (b) TextVQA accuracy at 90% token reduction across five query-aware input sig-nals, query-free token norm (raw and unit-smoothed), and the deep Integrated Gradients oracle (Appendix B.7). 
+
+Attribution. To locate task-relevant visual evidence, we attribute ground-truth answers to visual tokens on DocVQA using 20-step integrated gradients [32] and define the per-image in-cluster attribution lift ρ(I):
+
+ρ(I) = fraction of attribution in clusters fraction of tokens in clusters . (4) On DocVQA, clusters contain 81% of visual tokens yet carry only 50 .1% of answer attribution, giving a median lift of ρ=0 .69 <1 (Figure 3b) and showing that singletons carry far higher attribution density per token. Causal deletion on a 300 -image DocVQA subset confirms this asymmetry: re-moving 50% of tokens by deleting singletons first collapses accuracy from 95 .3 to 9.7, whereas collapsing every cluster to a single medoid lowers accuracy by only 2.6 points. Yet clusters cannot be discarded outright: prohibiting in-cluster tokens forfeits one third of the oracle attribution under the same token budget (Appendix B.6). 
+
+Answer to Q1. Visual redundancy forms atomic units of highly uneven size: budgets should be allocated across atomic units to protect singletons while sparsely sampling, rather than discarding, redundant clusters. 
+
+3.3. Query Relevance at the Input 
+
+To save computation in every layer, compression must act at the input. However, in a native MLLM, query-dependent token relevance is not yet available at the input. Input vi-sual and text embeddings are nearly orthogonal (mean co-sine similarity 0.08 vs. 0.016 for random vectors), and se-lection driven by cross-modal attention stays near chance in 4Image           
+
+> Native Vision Tokenizer
+> What does hugging the giant teddy bear suggest?
+> Text
+> Tokenizer
+> Native Visual Tokens
+> ...
+> Query Tokens
+> Importance Scorer
+> Native Representation Space (a) Unit Partition (b) Score & Unit Smoothing (c) Selection
+> : equal within unit top-()
+> Image Query Native MLLM Backbone
+> Response: The boy finds comfort and companionship in the teddy bear.
+> Training Only
+> GT Answer Gradient Attribution ()Model's Own Deep Attribution Unit-smoothed Teacher = unit-mean of
+> Distill
+> Inference Pipeline Training Supervision
+> ...
+> Compressed Visual Tokens
+> Cluster Members Singleton Cluster Rep (kept)
+> Cluster Singleton
+> NaCo-Free NaCo
+> Frozen
+> ❄
+> 🔥
+> Frozen Backbone Trainable (Scorer Only)
+> ❄
+> 🔥 norm
+> Continuous Discrete
+> Unit-smoothed Training-free
+
+NaCo Native Atomic Coverage Figure 5. Overview of NaCo. Inference (black arrows): (a) Unit Partition groups native visual tokens into clusters and singletons. (b) Score & Unit Smoothing estimates token importance via the distilled Importance Scorer ( NaCo ) or intrinsic token statistics ( NaCo-Free ) and averages scores within each atomic unit. (c) Selection retains the top-K tokens under a local duplication penalty for the frozen backbone. Training only (red arrows): the scorer is distilled from ˜s, the unit-averaged deep gradient attribution G of the frozen backbone. 
+
+shallow layers before rising sharply in deeper layers (Fig-ure 4a). Consequently, all five training-free query-aware in-put heuristics we evaluate reach only 10 .5–23 .6 accuracy on TextVQA at 90% reduction, performing near random selec-tion ( 12 .3) and well below the query-free token embedding norm ( 33 .8), whereas the deep Integrated Gradients oracle reaches 57 .8 (Figure 4b; Appendix B.7). 
+
+Answer to Q2. Without a pre-backbone projector, cross-modal query relevance cannot be extracted from raw input embeddings and must instead be predicted by distilling deep backbone attribution into an input-side scorer (§4.3). 
+
+## 4. NaCo: Native Atomic Coverage 
+
+4.1. Overview 
+
+Based on our answers to Q1 and Q2, we formulate visual compression at the input as budgeted atomic selection . For an image with n visual tokens indexed by [n] = {1, . . . , n },let ˆsi denote the importance assigned to the atomic unit con-taining token i, and let di ∈ [0 , 1] measure how strongly to-ken i duplicates other tokens in I. Given a token budget K,we seek a subset S maximizing total unit importance under a budget D on cumulative duplication: 
+
+max  
+
+> S⊆ [n],|S| =K
+
+∑︂ i∈S 
+
+ˆsi s.t. ∑︂ 
+
+> i∈S
+
+di ≤ D. (5) NaCo defines both quantities and solves Eq. 5 in three stages (Figure 5, Algorithm 1): Unit Partition (§4.2) groups visual tokens into atomic units, Score and Unit Smoothing 
+
+(§4.3) estimates unit-level importance ˆsi, and Duplication-Penalized Selection (§4.4) computes local duplication di to select the top-K tokens in a single pass. 
+
+4.2. Unit Partition 
+
+Section 3.1 used complete linkage (Eq. 1) to verify cluster structure without transitive chaining. For fast inference, we instead partition continuous visual tokens via single-pass connected components on the thresholded cosine graph: 
+
+U = CC (︁ V ={1, . . . , n }, E ={(i, j ) : cos( zi, z j ) ≥ τ })︁ ,
+
+(6) where isolated vertices without incident edges form single-tons. Extracting connected components requires only one pass over the pairwise cosine matrix. Although single-linkage components can chain across broad background surfaces, downstream selection remains unaffected because our duplication penalty (§4.4) depends only on each token’s local nearest neighbors rather than component size: replac-ing Eq. 6 with complete linkage shifts full-set DocVQA and TextVQA accuracy at 90% reduction by only +0 .15 and 
+
+−0.01 points (Appendix B.2). On the discrete-token back-bone, the RVQ tokenizer directly yields the prefix-2 units of Eq. 2 without pairwise similarity computation. 
+
+4.3. Score and Unit Smoothing 
+
+The second stage assigns a raw importance score si to each visual token, either via a lightweight distilled scorer ( NaCo )or directly from intrinsic token statistics ( NaCo-Free ), and averages these scores within each atomic unit. 
+
+NaCo: distilled Importance Scorer. Because cross-modal query relevance emerges only in deeper backbone layers (§3.3), we distill deep attribution from the frozen backbone into an input-side Importance Scorer sθ . Specifi-cally, sθ uses one attention block initialized from the back-bone’s final decoder layer and a two-layer MLP head condi-tioned on the visual tokens and pooled query q, reusing top-5layer projections directly in the native space without learn-ing alignment from scratch (Appendix C.2). We supervise sθ with ground-truth answer gradient at-tribution through the frozen backbone: 20-step integrated gradients [32] on the continuous backbone, and raw input gradients on the discrete backbone whose quantized embed-dings have bounded norms. Although deep attention attains higher oracle accuracy, its sharp query-specific peaks can-not be predicted reliably from unaligned inputs and yield a weaker student at inference (Appendix C.3). Because downstream inference depends only on which 
+
+K tokens are retained rather than exact score magnitudes, we train sθ to align top-K subset membership directly. At each step, we sample a token budget K and minimize a list-wise probability-mass loss concentrating predicted softmax mass onto the teacher’s top-K token set TK :
+
+Lmass = − log ∑︂ 
+
+> i∈T K
+
+softmax (︁ sθ)︁ i. (7) We combine Lmass with pairwise unit-ranking, pointwise top-K membership, and an auxiliary answer cross-entropy on the selected subset through the frozen backbone (loss weights and schedules in Appendix C.2). 
+
+NaCo-Free: training-free importance. NaCo-Free es-timates importance without learned parameters, labels, or gradients, using only intrinsic statistics of the native visual tokens. On the continuous backbone, we set si = ∥zi∥,the strongest query-free input signal in Figure 4b (Ap-pendix E.5). On the discrete backbone, each token exposes its composite embedding norm ∥zi∥ and the corpus self-information I(c(i)0 ) = − log ˆ p(c(i)0 ) of its coarsest RVQ code c(i)0 (with marginal frequencies ˆp estimated offline on training images), which we combine by task:            
+
+> si={︄ std I(︁ I(c(i)0))︁ −std I(︁ ∥zi∥)︁ ,diffuse-evidence questions ,
+> ∥zi∥,text-reading questions ,
+
+(8) where std I (·) standardizes values within image I. For scene and reasoning questions whose evidence spans broad regions, rare coarse codes highlight distinctive structures while high RVQ norm reflects residual energy on repetitive textures and is subtracted. For text-reading questions, char-acter glyphs concentrate in high-norm tokens as on the con-tinuous backbone. A parameter-free prompt keyword rule selects the branch without training (Appendix C.4). 
+
+Unit smoothing. Because tokens within an atomic unit encode near-identical content, score variations among them mainly reflect estimation noise. In both NaCo and NaCo-Free, we therefore replace each token’s raw importance score with the mean score over its atomic unit U (i) ∈ U :
+
+ˆsi = 1
+
+|U (i)|∑︂ j∈U (i)
+
+sj . (9) Sharing ˆsi across each unit leaves within-unit multiplicity to the selection rule below while consistently boosting raw token norm (Figure 4b), the distilled scorer (Table 2), and even the oracle teacher (Appendix C.3). 
+
+4.4. Duplication-Penalized Selection 
+
+To prevent redundant clusters from monopolizing the bud-get, NaCo penalizes each token by a local duplication score 
+
+di ∈ [0 , 1] derived from the native geometry. 
+
+Continuous-token native MLLM. In continuous embed-ding space, near-duplicate tokens form dense local neigh-borhoods, so we measure local duplication by a token’s mean cosine similarity to its ν nearest neighbors: 
+
+˜di = 1
+
+ν∑︂ j∈N ν (i)
+
+cos( zi, z j ), (10) min–max normalized within each image to di ∈ [0 , 1] .Cluster interiors approach di ≈ 1, whereas isolated single-tons with dissimilar neighbors yield di ≈ 0.
+
+Discrete-token native MLLM. In discrete RVQ space, near-duplicates share an exact prefix-2 codeword, so a token in a prefix-2 unit of size mi has mi−1 near-duplicates. Nor-malizing by the largest unit size mmax in the image maps di
+
+to [0 , 1] (with di=0 when mmax =1 ): 
+
+di = mi − 1
+
+mmax − 1 . (11) 
+
+Selection rule. Taking the Lagrangian relaxation of Eq. 5 with multiplier β ≥ 0 yields max |S| =K∑︁ i∈S (ˆ si − βd i),which decomposes into independent per-token terms and is maximized exactly in one pass by top-K selection: 
+
+S = top -Ki[︁ ˆsi − β d i]︁ , K = ⌈γn ⌉, (12) where γ ∈ (0 , 1) is the retention ratio, and both ˆsi and di are min–max normalized to [0 , 1] per image so a single weight 
+
+β transfers across signals and backbones. The two terms in Eq. 12 play complementary roles: unit-constant ˆsi determines which atomic units enter S, whereas intra-cluster variation in βd i limits how many members of a continuous cluster are admitted, preserving singletons (di ≈ 0) intact while sparsely sampling redundant clusters. On the discrete backbone, members of a prefix-2 unit share identical ˆsi and di, so Eq. 12 admits or drops whole units; 6(a) SenseNova-U1-8B 
+
+Method DocVQA TextVQA GQA MMB POPE MME Avg. (%) 
+
+Uncompressed reference: all tokens 
+
+Vanilla 94.15 71.70 60.02 86.81 86.50 2321.1 100.00 
+
+Token reduction 50% (retain 50%) 
+
+ToMe 29.00 25.63 55.16 78.15 80.96 1984.8 71.26 FastV 58.27 42.77 57.13 80.50 84.26 2021.1 82.32 VisionZip 90.06 64.89 56.65 81.40 84.70 2166.8 94.26 SparseVLM 61.19 30.81 56.56 78.10 82.54 2001.0 78.97 PyramidDrop 38.88 44.85 54.12 73.30 79.66 1870.9 75.19 DART 72.79 45.51 56.80 84.06 82.12 2072.0 86.08 HoloV 91.44 66.70 57.11 83.48 84.94 2213.9 95.84 Random 44.69 33.66 56.76 81.27 81.51 2042.0 77.47 
+
+NaCo-Free (ours) 92.00 67.93 57.67 85.96 85.39 2190.3 96.77 NaCo (ours) 92.28 67.38 57.57 85.61 85.38 2193.5 96.62 
+
+Token reduction 75% (retain 25%) 
+
+ToMe 11.18 15.12 47.06 66.27 70.87 1610.4 56.50 FastV 35.52 27.80 51.82 73.53 79.73 1689.8 68.75 VisionZip 73.40 52.30 51.49 76.09 78.20 1861.6 82.49 SparseVLM 42.29 19.36 50.35 67.91 75.34 1696.1 65.70 PyramidDrop 20.40 26.19 46.81 62.65 69.50 1591.3 59.54 DART 44.17 30.21 52.19 77.34 76.92 1824.0 72.10 HoloV 77.17 53.86 52.73 77.87 79.79 1910.6 84.87 Random 17.73 18.73 52.11 73.30 76.10 1823.5 63.79 
+
+NaCo-Free (ours) 82.30 57.53 52.80 80.23 80.70 1931.7 87.43 
+
+NaCo (ours) 83.45 56.13 52.77 80.69 81.92 1942.3 87.70 
+
+Token reduction 90% (retain 10%) 
+
+ToMe 9.50 12.06 41.01 57.84 63.13 1308.6 48.54 FastV 19.14 17.44 45.14 62.53 72.18 1538.5 56.94 VisionZip 38.29 33.69 44.35 65.77 69.72 1550.3 64.12 SparseVLM 23.06 13.56 43.32 58.33 66.02 1392.4 53.18 PyramidDrop 12.45 14.98 41.14 53.85 60.43 1295.1 48.39 DART 19.54 20.05 44.47 66.34 68.69 1433.1 56.73 HoloV 40.00 32.09 45.64 66.99 70.87 1535.6 64.76 Random 10.36 13.28 44.93 62.25 66.61 1467.7 52.72 
+
+NaCo-Free (ours) 53.07 40.93 45.86 68.63 72.51 1601.7 70.29 
+
+NaCo (ours) 55.93 40.19 45.95 69.12 72.31 1675.1 71.23 
+
+(b) LongCat-Next-74B 
+
+Method DocVQA TextVQA GQA MMB POPE MME Avg. (%) 
+
+Uncompressed reference: all tokens 
+
+Vanilla 65.45 65.91 47.88 74.96 77.87 1506.2 100.00 
+
+Token reduction 50% (retain 50%) 
+
+ToMe 59.77 60.63 45.94 71.96 76.32 1458.7 95.02 FastV 53.78 57.97 46.72 71.93 78.91 1406.3 93.06 VisionZip 64.81 59.95 42.42 69.16 75.12 1264.6 91.88 SparseVLM 24.74 57.46 46.33 71.15 77.72 1393.9 84.84 PyramidDrop 35.43 60.59 47.10 71.63 78.90 1432.2 89.40 DART 33.05 35.70 46.08 69.58 78.98 1404.8 81.40 HoloV 21.35 40.60 42.40 68.33 76.53 1285.8 76.26 Random 58.86 58.66 47.61 72.30 79.92 810.2 88.54 
+
+NaCo-Free (ours) 70.12 61.34 47.89 73.55 79.67 1630.2 101.48 NaCo (ours) 67.93 61.75 47.67 73.30 79.28 1579.8 100.25 
+
+Token reduction 75% (retain 25%) 
+
+ToMe 25.50 45.06 44.55 69.48 75.13 1388.4 80.38 FastV 33.40 40.99 43.71 65.30 71.77 1353.7 78.94 VisionZip 40.50 49.95 42.13 64.38 74.57 1158.6 80.70 SparseVLM 12.01 44.43 44.47 65.60 74.37 1312.3 74.80 PyramidDrop 15.94 45.72 44.71 65.33 75.94 1302.0 76.37 DART 13.47 23.47 42.90 61.33 74.50 1183.1 66.97 HoloV 15.69 35.11 41.41 61.03 74.38 1156.0 69.57 Random 34.38 45.33 45.54 68.26 76.98 712.0 75.60 
+
+NaCo-Free (ours) 55.39 52.66 44.59 70.78 75.72 1490.1 91.37 NaCo (ours) 45.93 50.44 45.04 71.40 74.43 1454.3 88.03 
+
+Token reduction 90% (retain 10%) 
+
+ToMe 8.78 29.88 42.39 64.36 73.67 1285.4 69.19 FastV 13.99 21.34 38.68 55.95 62.71 1152.8 61.04 VisionZip 19.23 33.34 38.76 57.24 72.33 1129.1 67.52 SparseVLM 5.30 28.79 40.44 57.50 68.80 1134.8 62.77 PyramidDrop 6.36 26.19 39.60 54.79 68.38 1071.0 60.70 DART 5.97 14.97 37.26 50.80 67.47 1038.5 55.50 HoloV 10.22 25.55 38.69 56.16 70.19 1065.8 61.83 Random 13.29 29.22 42.47 62.49 74.54 575.4 61.77 
+
+NaCo-Free (ours) 32.88 38.33 41.95 64.08 73.39 1368.9 77.77 
+
+NaCo (ours) 32.50 39.09 42.86 66.81 71.61 1350.0 78.20 
+
+Table 1. Main results across six benchmarks at 50%, 75%, and 90% visual token reduction on full official evaluation sets. (a) Continuous-token SenseNova-U1-8B. (b) Discrete-token LongCat-Next-74B. Avg. (%) normalizes each benchmark score by its uncompressed refer-ence (green) and averages across the six benchmarks. Bold indicates the best and underline the second-best compression method per block, excluding the random-selection reference floor (red). Our methods are highlighted in blue. 
+
+for coverage-sensitive NaCo-Free tasks (scene-text reading and binary object presence), we allocate proportional or uniform quotas across units to maintain broad spatial cov-erage across the image (Appendix C.4). 
+
+Comparison with alternative selection rules. Equa-tion 12 captures the relevance–diversity trade-off of max-imal marginal relevance (MMR) [6] without K-step se-quential rescoring against the growing selected set. Under the deployed scorer on DocVQA at 90% reduction, Eq. 12 reaches 56 .32 ANLS, surpassing plain top-K (47 .39 ), sub-modular facility location [10, 11, 17] ( 45 .56 ), and se-quential MMR ( +5 .2 points on a 400 -sample subset; Ap-pendix E.6). Conversely, a hard quota of one token per unit discards the residual cluster attribution noted in Sec-tion 3.2, losing 32 points even under an oracle signal. Our soft penalty instead recovers plain top-K smoothly at β=0 
+
+and forms a flat plateau around default β=1 across bench-marks, backbones, and ratios (Appendix E.7). 
+
+## 5. Experiments 
+
+5.1. Experimental Setup 
+
+Backbones and benchmarks. We evaluate two native MLLMs spanning continuous and discrete visual tokeniza-tion and differing nearly tenfold in scale: continuous-token SenseNova-U1-8B [13] and discrete-token LongCat-Next-74B [28]. All main experiments run on the full offi-cial evaluation sets of six benchmarks: DocVQA [27], TextVQA [31], GQA [16], MMBench [25], POPE [21], and MME [14], at 50%, 75%, and 90% visual token reduction (Appendix D.1). Per-question bootstrap resampling ( 10 ,000 
+
+replicates) gives 95% confidence half-widths of 0.6–1.4
+
+points, below which we treat differences as statistical ties. 7Baselines and evaluation protocol. We compare NaCo and NaCo-Free against seven compression baselines: ToMe [5], FastV [9], VisionZip [44], SparseVLM [49], PyramidDrop [43], DART [40], and HoloV [51], plus uni-form random selection. Because native MLLMs lack sep-arate vision-encoder and projector stages, each baseline is adapted to native visual tokens using its published hyper-parameters. Where an adapter-stage signal has no native counterpart, we substitute a fixed input-side proxy specified beforehand without per-benchmark tuning (Appendix D.2). All methods share an identical per-image budget K, iden-tical prompts and greedy decoding settings, and the same frozen backbone, isolating the token selection criterion. 
+
+Implementation details. NaCo trains only its lightweight Importance Scorer on 9,561 VQA examples from the of-ficial training splits of COCO, TextVQA, and DocVQA (Appendix C.2). GQA, MMBench, POPE, and MME contribute zero training images and directly test out-of-distribution generalization. NaCo-Free requires no train-ing parameters, labels, or supervision. Both variants use fixed global hyperparameters ( τ =0 .92 , ν=8 , β=1 ) across all benchmarks, backbones, and reduction ratios, with low sensitivity over broad ranges (Appendices E.7 and E.8). 
+
+5.2. Main Results 
+
+Consistent gains across backbones and ratios (Q3). In the normalized average of Table 1, NaCo and NaCo-Free rank first and second across all six backbone–ratio set-tings. At 50%, 75%, and 90% reduction, NaCo exceeds the strongest adapted baseline by 0.8, 2.8, and 6.5 average points on SenseNova-U1-8B and by 5.2, 7.3, and 9.0 points on LongCat-Next-74B. NaCo-Free achieves corresponding gains of 0.9, 2.6, and 5.5 points on SenseNova-U1-8B and 
+
+6.5, 10 .7, and 8.6 points on LongCat-Next-74B. Individu-ally, NaCo outperforms all adapted baselines in 33 of 36 
+
+benchmark–ratio cells and NaCo-Free in 30 , except for an MME statistical tie and POPE on LongCat-Next-74B (dis-cussed below). On SenseNova-U1-8B, both variants also surpass the diversity-based selectors DivPrune [2] and CD-Pruner [48] on average at every ratio (Appendix E.1). 
+
+Gains scale with visual redundancy, confirming Q1. 
+
+At 90% reduction on SenseNova-U1-8B, NaCo leads the strongest baseline by 15 .9 ANLS on cluster-rich DocVQA (u ≈ 0.27 , roughly four tokens per unit), versus 0.3 points on singleton-dominated GQA ( u ≈ 0.81 , within the boot-strap tie margin; Appendix E.2). Atomic selection gains thus track the structural redundancy of each domain. 
+
+Early cross-modal attention fails on native backbones, confirming Q2. Averaged across FastV, SparseVLM, and PyramidDrop, early attention-ranked methods stay within 
+
+1.4 points of random selection across all six settings be-cause cross-modal relevance has not yet formed in shallow native layers (§3.3). By contrast, similarity- and layout-based baselines (ToMe, DART, and HoloV), which do not rely on early cross-modal alignment, outperform random selection by 6.1 average points on SenseNova-U1-8B. 
+
+Distilled scorer versus intrinsic statistics. Because NaCo and NaCo-Free share the same unit partition and se-lection rule, comparing them isolates distilled query rele-vance. Learned importance matters most under tight bud-gets: at 90% reduction, NaCo surpasses NaCo-Free on both backbones, tracking the widening gap between deep attri-bution and raw token norm on DocVQA (from 2.6 points at 50% reduction to 38 .8 points at 90% ; Appendix E.5). At 
+
+50% and 75% reduction on LongCat-Next-74B, NaCo-Free leads slightly, driven by DocVQA ( 55 .4 vs. 45 .9 at 75% )where raw embedding norm directly preserves high-energy character glyphs. Overall, deep-to-input distillation proves most valuable under aggressive compression, while NaCo-Free captures most gains without training. 
+
+Boundary case on object presence verification. On POPE with LongCat-Next-74B, uniform random selection exceeds our stronger variant by up to 1.3 points. POPE queries binary object presence anywhere in the scene, re-warding even spatial coverage across the image grid. Be-cause prefix-2 units on LongCat-Next-74B are kept or dropped as whole blocks in NaCo (and sampled via unit quotas in NaCo-Free), small objects can occasionally go un-covered, whereas continuous neighborhood duplication di
+
+on SenseNova-U1-8B thins large clusters internally without leaving spatial gaps. Adding explicit spatial dispersion on discrete backbones is a natural next step. 
+
+Inference efficiency. Both variants select visual tokens once before the first backbone layer, adding at most 1.2% 
+
+of uncompressed decoder FLOPs for NaCo and under 0.2% 
+
+for NaCo-Free, with the query-independent cosine matrix cacheable across multi-turn queries. In contrast, decoder-internal pruning in FastV consumes 16 .4% of uncom-pressed FLOPs at 90% reduction versus 10 .0% for input-side token selection (Appendix D.3). 
+
+5.3. Ablation Studies 
+
+Duplication penalty and unit smoothing (Q1). Remov-ing the duplication penalty ( β=0 , Table 2) lowers accuracy on DocVQA and TextVQA by 6.6 and 5.7 points at 90% 
+
+reduction, by 8.9 and 7.0 points at 75% , and by 2.0 and 
+
+5.0 points at 50% , all well outside the 95% bootstrap tie intervals (Appendix E.3). Because unit smoothing assigns one shared score to every token in a unit, setting β=0 ad-mits entire clusters at once and crowds out high-attribution 8Configuration DocVQA TextVQA MMBench                                   
+
+> NaCo (full) 55.93 40.19 69.12 w/o dup. penalty ( β=0 )49.37 −6.56 34.52 −5.67 66.37 −2.75
+> w/o unit smoothing 55.76 −0.17 40.14 −0.05 68.95 −0.17
+> w/o scorer (NaCo-Free) 53.07 −2.86 40.93 +0 .74 68.63 −0.49
+> w/o distilled labels (random) 55.40 −0.53 39.71 −0.48 67.94 −1.18
+> w/ co-adaptation (LoRA) 55.93 0.00 39.72 −0.47 68.33 −0.79
+
+Table 2. Ablation study of NaCo on SenseNova-U1-8B at 90% 
+
+token reduction, grouped by structural redundancy (Q1), distilled relevance (Q2), and backbone adaptation (random-label row eval-uated on the Stage-2 LoRA checkpoint, Appendix E.3). Original NaCo (ours) NaCo-Free (ours)     
+
+> HoloV DART FastV
+> TextVQA | 90% token reduction ( K=77 of n=768) Q: what is the date? GT: january 5
+
+Figure 6. Qualitative token selection at 90% reduction (retained tokens shown at full brightness). Only NaCo and NaCo-Free pre-serve the small date line beneath the clock digits. 
+
+singletons (§3.2), so the drop is smallest on singleton-rich MMBench. While unpenalized top-K performs well un-der an exact oracle, β> 0 prevents estimation noise in a predicted score from accumulating within one redundant cluster (Appendices E.6 and E.7). Omitting unit smooth-ing alone ( w/o unit smoothing ) causes a minor drop ( < 0.2
+
+points) when β=1 remains active, as neighborhood dupli-cation di still suppresses cluster interiors on the continuous backbone (and defines discrete unit duplication in Eq. 11). 
+
+Distilled scorer and frozen backbone (Q2). Training the scorer on randomized teacher labels reduces accuracy by 
+
+0.5–1.2 points, while replacing it with raw token norm (w/o scorer , i.e ., NaCo-Free) costs 2.9 points on DocVQA and matches accuracy on scene text and natural images, confirming that distilled relevance primarily benefits fine-grained localized evidence. Finally, co-adapting the back-bone via last-layer LoRA ( w/ co-adaptation ) offers no gain over keeping the backbone frozen (Appendix E.4). 
+
+5.4. Qualitative Analysis 
+
+Figure 6 visualizes retained tokens at 90% reduction on a TextVQA image where the queried date appears as a dim line beneath bright clock digits. HoloV, DART, and FastV spend most of their budget on the redundant digits or im-age borders and miss the date line entirely. By balancing unit importance against local duplication, both NaCo and NaCo-Free sample the large digits sparsely and preserve the singleton-rich date line, with NaCo-Free doing so without reading the question. Document examples in Appendix E.9 exhibit the same pattern: NaCo preserves intact answer-bearing text lines, whereas DART allocates tokens to blank margins and FastV clusters along page borders. 
+
+## 6. Conclusion 
+
+We studied visual context compression for native MLLMs across both continuous-token and discrete-token models and identified two properties governing native token selection: visual tokens organize into clusters and sin-gletons of highly uneven size (the Cluster–Singleton Structure), whereas cross-modal query relevance is vir-tually absent at the input and emerges only in deeper backbone layers. Based on these findings, we proposed NaCo, which combines deep-to-input gradient attribution distillation, atomic-unit score smoothing, and single-pass duplication-penalized selection for a frozen backbone, alongside NaCo-Free, a training-free variant driven solely by intrinsic token statistics. Extensive experi-ments across six benchmarks on SenseNova-U1-8B and LongCat-Next-74B show that both variants consistently surpass adapted compression baselines, with margins growing as compression becomes more aggressive. Limi-tations and future directions are discussed in Appendix F. 
+
+## References 
+
+[1] Jean-Baptiste Alayrac, Jeff Donahue, Pauline Luc, Antoine Miech, Iain Barr, Yana Hasson, Karel Lenc, Arthur Mensch, Katie Millican, Malcolm Reynolds, et al. Flamingo: A visual language model for few-shot learning. In NeurIPS , 2022. 3, 1[2] Saeed Ranjbar Alvar, Gursimran Singh, Mohammad Akbari, and Yong Zhang. DivPrune: Diversity-based visual token pruning for large multimodal models. In CVPR , 2025. 3, 8, 2, 10 [3] Siyu An, Junru Lu, Junnan Dong, Qiufeng Wang, Yinghui Li, Weizhi Fei, et al. Toward native multimodal modeling: A roadmap. arXiv preprint arXiv:2605.25343 , 2026. 1, 3 [4] Rohan Bavishi, Erich Elsen, Curtis Hawthorne, Maxwell Nye, Augustus Odena, Arushi Somani, and Sa˘ gnak Tas ¸ırlar. Fuyu-8B: A multimodal architecture for AI agents. https: //www.adept.ai/blog/fuyu-8b , 2023. Adept AI blog. 3, 1 [5] Daniel Bolya, Cheng-Yang Fu, Xiaoliang Dai, Peizhao 
+
+9Zhang, Christoph Feichtenhofer, and Judy Hoffman. Token merging: Your ViT but faster. In ICLR , 2023. 3, 8, 1 [6] Jaime Carbonell and Jade Goldstein. The use of MMR, diversity-based reranking for reordering documents and pro-ducing summaries. In SIGIR , 1998. 7, 2, 14 [7] Junbum Cha, Wooyoung Kang, Jonghwan Mun, and Byungseok Roh. Honeybee: Locality-enhanced projector for multimodal LLM. In CVPR , 2024. 3, 1 [8] Chameleon Team. Chameleon: Mixed-modal early-fusion foundation models. arXiv preprint arXiv:2405.09818 , 2024. 3, 1 [9] Liang Chen, Haozhe Zhao, Tianyu Liu, Shuai Bai, Junyang Lin, Chang Zhou, and Baobao Chang. An image is worth 1/2 tokens after layer 2: Plug-and-play inference acceleration for large vision-language models. In ECCV , 2024. 2, 3, 8, 1 [10] Janghoon Cho, Jungsoo Lee, Munawar Hayat, Kyuwoong Hwang, Fatih Porikli, and Sungha Choi. FLoC: Facility location-based efficient visual token compression for long video understanding. In ICLR , 2026. 3, 7, 2 [11] Jinhong Deng, Wen Li, Joey Tianyi Zhou, and Yang He. SCOPE: Saliency-coverage oriented token pruning for effi-cient multimodel LLMs. In NeurIPS , 2025. 3, 7, 2 [12] Haiwen Diao, Yufeng Cui, Xiaotong Li, Yueze Wang, Huchuan Lu, and Xinlong Wang. Unveiling encoder-free vision-language models. In NeurIPS , 2024. 3, 1 [13] Haiwen Diao, Penghao Wu, Hanming Deng, et al. SenseNova-U1: Unifying multimodal understanding and generation with NEO-unify architecture. arXiv preprint arXiv:2605.12500 , 2026. 1, 3, 7 [14] Chaoyou Fu, Peixian Chen, Yunhang Shen, Yulei Qin, Mengdan Zhang, Xu Lin, et al. MME: A comprehensive evaluation benchmark for multimodal large language mod-els. In NeurIPS Datasets and Benchmarks Track , 2025. 7 [15] Wenbo Hu, Zi-Yi Dou, Liunian Harold Li, Amita Kamath, Nanyun Peng, and Kai-Wei Chang. Matryoshka query trans-former for large vision-language models. In NeurIPS , 2024. 3, 1 [16] Drew A. Hudson and Christopher D. Manning. GQA: A new dataset for real-world visual reasoning and compositional question answering. In CVPR , 2019. 7 [17] Andreas Krause and Daniel Golovin. Submodular function maximization. In Tractability: Practical Approaches to Hard Problems . Cambridge University Press, 2014. 7, 13 [18] Doyup Lee, Chiheon Kim, Saehoon Kim, Minsu Cho, and Wook-Shin Han. Autoregressive image generation using residual quantization. In CVPR , 2022. 3, 4, 1 [19] Junnan Li, Dongxu Li, Silvio Savarese, and Steven Hoi. BLIP-2: Bootstrapping language-image pre-training with frozen image encoders and large language models. In ICML ,2023. 2, 3, 1 [20] Wentong Li, Yuqian Yuan, Jian Liu, Dongqi Tang, Song Wang, Jie Qin, Jianke Zhu, and Lei Zhang. TokenPacker: Efficient visual projector for multimodal LLM. IJCV , 133: 6794–6812, 2025. 3, 1 [21] Yifan Li, Yifan Du, Kun Zhou, Jinpeng Wang, Wayne Xin Zhao, and Ji-Rong Wen. Evaluating object hallucination in large vision-language models. In EMNLP , 2023. 7 [22] Youwei Liang, Chongjian Ge, Zhan Tong, Yibing Song, Jue Wang, and Pengtao Xie. Not all patches are what you need: Expediting vision transformers via token reorganizations. In 
+
+ICLR , 2022. 2, 3, 1 [23] Zhihang Lin, Mingbao Lin, Luxi Lin, and Rongrong Ji. Boosting multimodal large language models with visual to-kens withdrawal for rapid inference. In AAAI , 2025. 3, 1 [24] Haotian Liu, Chunyuan Li, Qingyang Wu, and Yong Jae Lee. Visual instruction tuning. In NeurIPS , 2023. 3, 1 [25] Yuan Liu, Haodong Duan, Yuanhan Zhang, Bo Li, Songyang Zhang, Wangbo Zhao, et al. MMBench: Is your multi-modal model an all-around player? In ECCV , 2024. 7 [26] Gen Luo, Xue Yang, Wenhan Dou, Zhaokai Wang, Ji-awen Liu, Jifeng Dai, Yu Qiao, and Xizhou Zhu. Mono-InternVL: Pushing the boundaries of monolithic multimodal large language models with endogenous visual pre-training. In CVPR , 2025. 3, 1 [27] Minesh Mathew, Dimosthenis Karatzas, and C. V. Jawahar. DocVQA: A dataset for VQA on document images. In 
+
+WACV , 2021. 7 [28] Meituan LongCat Team. LongCat-Next: Lexicaliz-ing modalities as discrete tokens. arXiv preprint arXiv:2603.27538 , 2026. 1, 3, 7 [29] Yongming Rao, Wenliang Zhao, Benlin Liu, Jiwen Lu, Jie Zhou, and Cho-Jui Hsieh. DynamicViT: Efficient vision transformers with dynamic token sparsification. In NeurIPS ,2021. 3, 1 [30] Yuzhang Shang, Mu Cai, Bingxin Xu, Yong Jae Lee, and Yan Yan. LLaVA-PruMerge: Adaptive token reduction for efficient large multimodal models. In ICCV , 2025. 3, 1 [31] Amanpreet Singh, Vivek Natarajan, Meet Shah, Yu Jiang, Xinlei Chen, Dhruv Batra, Devi Parikh, and Marcus Rohrbach. Towards VQA models that can read. In CVPR ,2019. 7 [32] Mukund Sundararajan, Ankur Taly, and Qiqi Yan. Axiomatic attribution for deep networks. In ICML , 2017. 4, 6 [33] Jiwei Tang, Jin Xu, Tingwei Lu, Zhicheng Zhang, Yiming Zhao, Lin Hai, and Hai-Tao Zheng. Perception compressor: A training-free prompt compression framework in long con-text scenarios. arXiv preprint arXiv:2409.19272 , 2025. 15 [34] Jiwei Tang, Zhijing Huang, Xinyu Zhang, Chen Jason Zhang, Jianxing Yu, Libin Zheng, Rui Meng, and Jian Yin. Beyond position bias: Shifting context compression from position-driven to semantic-driven. arXiv preprint arXiv:2605.09463 , 2026. [35] Jiwei Tang, Shilei Liu, Zhicheng Zhang, Qingsong Lv, Run-song Zhao, Tingwei Lu, Langming Liu, Haibin Chen, Yujin Yuan, Hai-Tao Zheng, Wenbo Su, and Bo Zheng. Read as human: Compressing context via parallelizable close read-ing and skimming. arXiv preprint arXiv:2602.01840 , 2026. [36] Jiwei Tang, Shilei Liu, Zhicheng Zhang, Yujin Yuan, Libin Zheng, Wenbo Su, and Bo Zheng. COMI: Coarse-to-fine context compression via marginal information gain. In ICLR ,2026. 14 [37] Jiwei Tang, Zhicheng Zhang, Shunlong Wu, Jingheng Ye, Lichen Bai, Zitai Wang, Tingwei Lu, Lin Hai, Yiming Zhao, Hai-Tao Zheng, and Hong-Gee Kim. GMSA: Enhancing 
+
+10 context compression via group merging and layer semantic alignment. arXiv preprint arXiv:2505.12215 , 2026. 15 [38] Shengbang Tong, Ellis Brown, Penghao Wu, Sanghyun Woo, Manoj Middepogu, Sai Charitha Akula, et al. Cambrian-1: A fully open, vision-centric exploration of multimodal LLMs. In NeurIPS , 2024. 7 [39] Xinlong Wang, Xiaosong Zhang, Zhengxiong Luo, Quan Sun, Yufeng Cui, Jinsheng Wang, Fan Zhang, Yueze Wang, Zhen Li, Qiying Yu, et al. Emu3: Next-token prediction is all you need. arXiv preprint arXiv:2409.18869 , 2024. 3, 1 [40] Zichen Wen, Yifeng Gao, Shaobo Wang, Junyuan Zhang, Qintong Zhang, Weijia Li, Conghui He, and Linfeng Zhang. Stop looking for important tokens in multimodal language models: Duplication matters more. In EMNLP , 2025. 3, 8, 2 [41] Yecheng Wu, Zhuoyang Zhang, Junyu Chen, Haotian Tang, Dacheng Li, Yunhao Fang, et al. VILA-U: A unified founda-tion model integrating visual understanding and generation. In ICLR , 2025. 3, 1 [42] Jinheng Xie, Weijia Mao, Zechen Bai, David Junhao Zhang, Weihao Wang, Kevin Qinghong Lin, et al. Show-o: One sin-gle transformer to unify multimodal understanding and gen-eration. In ICLR , 2025. 3, 1 [43] Long Xing, Qidong Huang, Xiaoyi Dong, Jiajie Lu, Pan Zhang, Yuhang Zang, et al. PyramidDrop: Accelerating your large vision-language models via pyramid visual redundancy reduction. In CVPR , 2025. 2, 3, 8, 1 [44] Senqiao Yang, Yukang Chen, Zhuotao Tian, Chengyao Wang, Jingyao Li, Bei Yu, and Jiaya Jia. VisionZip: Longer is better but not necessary in vision language models. In 
+
+CVPR , 2025. 2, 3, 8, 1 [45] Linli Yao, Lei Li, Shuhuai Ren, Lean Wang, Yuanxin Liu, Xu Sun, and Lu Hou. DeCo: Decoupling token compres-sion from semantic abstraction in multimodal large language models. arXiv preprint arXiv:2405.20985 , 2024. 3, 1 [46] Weihao Ye, Qiong Wu, Wenhao Lin, and Yiyi Zhou. Fit and prune: Fast and training-free visual token pruning for multi-modal large language models. In AAAI , 2025. 3, 1 [47] Xubing Ye, Yukang Gan, Xiaoke Huang, Yixiao Ge, and Yansong Tang. VoCo-LLaMA: Towards vision compression with large language models. In CVPR , 2025. 3, 1 [48] Qizhe Zhang, Mengzhen Liu, Lichen Li, Ming Lu, Yuan Zhang, Junwen Pan, Qi She, and Shanghang Zhang. Beyond attention or similarity: Maximizing conditional diversity for token pruning in MLLMs. In NeurIPS , 2025. 3, 8, 2, 10 [49] Yuan Zhang, Chun-Kai Fan, Junpeng Ma, Wenzhao Zheng, Tao Huang, Kuan Cheng, et al. SparseVLM: Visual token sparsification for efficient vision-language model inference. In ICML , 2025. 2, 3, 8, 1 [50] Chunting Zhou, Lili Yu, Arun Babu, Kushal Tirumala, Michihiro Yasunaga, Leonid Shamis, et al. Transfusion: Pre-dict the next token and diffuse images with one multi-modal model. In ICLR , 2025. 3, 1 [51] Xin Zou, Di Lu, Yizhou Wang, Yibo Yan, Yuanhuiyi Lyu, Xu Zheng, Linfeng Zhang, and Xuming Hu. Don’t just chase “highlighted tokens” in MLLMs: Revisiting visual holistic context retention. In NeurIPS , 2025. 3, 8, 2 
+
+11 NaCo: Visual Context Compression for Native MLLMs via Atomic Cluster–Singleton Coverage 
+
+# Supplementary Material 
+
+## Contents 
+
+A Extended Related Work . . . . . . . . . . . . . . . . . . . . . . . . . . 1 A.1 Native Multimodal Models . . . . . . . . . . . . . . . . . . . . 1 A.2 Visual Context Compression . . . . . . . . . . . . . . . . . . . 1 A.3 Relation to NaCo . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2 
+
+B Redundancy and Relevance (Section 3) . . . . . . . . . . . . 2 B.1 The Phenomenon at a Glance . . . . . . . . . . . . . . . . . . 2 B.2 Clustering Operators and Thresholds . . . . . . . . . . . . 2 B.3 Null Models . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 3 B.4 The Discrete Structure in RVQ Code Space . . . . . . 3 B.5 Density-Matched Control . . . . . . . . . . . . . . . . . . . . . . 5 B.6 Attribution Lift and Causal Deletion . . . . . . . . . . . . 6 B.7 Input-Side Question Signals . . . . . . . . . . . . . . . . . . . . 6 
+
+C Method Details (Section 4) . . . . . . . . . . . . . . . . . . . . . . . . 6 C.1 Inference Procedure . . . . . . . . . . . . . . . . . . . . . . . . . . . 7 C.2 Scorer Architecture, Training, and Cost . . . . . . . . . 7 C.3 Teacher Choice for the Importance Scorer . . . . . . . 7 C.4 Discrete Training-Free Signal and Selection . . . . . 8 
+
+D Evaluation Protocol and Baselines (Section 5.1) . . . . 9 D.1 Evaluation Protocol and Audits. . . . . . . . . . . . . . . . .9 D.2 Baseline Adaptation to Native Backbones . . . . . . . 9 D.3 Compute Accounting . . . . . . . . . . . . . . . . . . . . . . . . 10 
+
+E Extended Results (Sections 5.2 and 5.3) . . . . . . . . . . .10 E.1 Diversity-Based Baselines . . . . . . . . . . . . . . . . . . . . 10 E.2 Why the GQA Margins Are Statistical Ties . . . . . 10 E.3 Ablations at 75% and 50% Reduction . . . . . . . . . . 12 E.4 Backbone Co-Adaptation . . . . . . . . . . . . . . . . . . . . . 12 E.5 Per-Token Signals at Full Scale . . . . . . . . . . . . . . . . 12 E.6 The Selection-Rule Family . . . . . . . . . . . . . . . . . . . . 13 E.7 β Dose–Response . . . . . . . . . . . . . . . . . . . . . . . . . . . . 14 E.8 Threshold and Neighborhood Sweeps . . . . . . . . . . 14 E.9 Qualitative Selection Maps. . . . . . . . . . . . . . . . . . . .15 
+
+F Limitations and Future Work . . . . . . . . . . . . . . . . . . . . 15 
+
+## A. Extended Related Work 
+
+This appendix expands Section 2, reviewing native multi-modal architectures, the four categories of visual context compression with their strengths and limitations on native backbones, and how NaCo differs from each. 
+
+A.1. Native Multimodal Models 
+
+Most multimodal large language models (MLLMs) follow an adapter-based design: a pretrained vision encoder ex-tracts image features, and a cross-modal projector maps them into the embedding space of a language model [1, 19, 24]. Native MLLMs remove this two-stage interface and model images and text jointly within a single backbone and a unified representation space [3]. Existing native models fall into two main types. Continuous-token models em-bed image patches, or the latents of a visual autoencoder, into real-valued vectors via a lightweight linear or convolu-tional projection [4, 12, 13, 26, 50]. Discrete-token mod-els quantize image patches into codebook indices merged with the text vocabulary [8, 39, 42], with recent visual to-kenizers representing each patch as a coarse-to-fine stack of residual vector-quantized (RVQ) codes [18, 28, 41]. To the best of our knowledge, prior work has not analyzed how visual tokens distribute in native spaces or what that struc-ture implies for compression. We examine one representa-tive model of each type: continuous-token SenseNova-U1-8B [13] and discrete-token LongCat-Next-74B [28]. 
+
+A.2. Visual Context Compression 
+
+Compression methods for adapter-based MLLMs fall into four categories according to their compression signal; be-low we summarize their mechanisms and limitations when transferred directly to native MLLM backbones. 
+
+Encoder-side compression. Within a dedicated vision encoder, tokens can be merged by feature similarity [5] or pruned using learned saliency and class-token atten-tion [22, 29, 30, 44]. These approaches are computationally inexpensive and query-agnostic, but they rely on internal encoder attention that native MLLMs without a separate vi-sion encoder stage do not expose at the input. 
+
+Projector-side compression. At the cross-modal projec-tor, learned query resamplers or spatial pooling modules condense encoder features into a compact token budget [1, 7, 15, 19, 20, 45]. While effective at high compression ra-tios, they require joint backbone training and depend on a projector stage absent in native MLLMs. 
+
+LLM-side compression. Inside the language decoder, vi-sual tokens are pruned according to early-layer text-to-visual attention [9, 43, 46, 49], withdrawn after an inter-mediate layer [23], or condensed into learned summary to-kens [47]. Early attention ranking adapts to each query without training, yet presupposes that shallow layers al-ready align text and visual tokens, a property provided by cross-modal projectors. Even when adapted to native backbones, early attention-ranked methods degrade toward 1random selection (Section 5.2), as cross-modal relevance emerges only in deeper native layers (Section 3). 
+
+Redundancy- and coverage-based compression. Re-cent methods prioritize visual diversity or coverage instead, retaining tokens least duplicated by pivot tokens [40], dis-tributing budgets across image crops [51], or selecting max-imally diverse subsets unconditionally [2] or conditioned on instruction relevance [48]. Related set-coverage se-lectors optimize submodular objectives greedily, includ-ing facility-location video compression in FLoC [10] and saliency-weighted coverage gains in SCOPE [11]. NaCo’s duplication-penalized objective is also related to maximal marginal relevance (MMR) [6], which iteratively rescores candidates against the growing selected set. Unlike pair-wise or greedy sequential selectors, NaCo models the multi-token atomic units of the native space directly and selects all K tokens in a single pass. Appendix E.1 compares NaCo against DivPrune and CDPruner across all compres-sion ratios, and Appendix E.6 compares our single-pass rule against submodular facility location and sequential MMR. 
+
+A.3. Relation to NaCo 
+
+NaCo requires neither a vision encoder nor a projector. Its treatment of redundancy follows from the Cluster– Singleton Structure of native representation spaces (Q1), allocating budget over atomic units rather than isolated tokens or pairwise distances. Its treatment of task rele-vance addresses input-side query blindness (Q2) by dis-tilling deep gradient attribution from the backbone into a lightweight input-side scorer. NaCo unifies both compo-nents in a single-pass selection objective while keeping the backbone frozen (Q3). Although the resulting selection rule could in principle be applied to adapter-based MLLMs, its design directly addresses the two properties specific to na-tive models: multi-token atomic units and the absence of pre-aligned cross-modal input embeddings. 
+
+## B. Further Analyses of Redundancy and Rele-vance 
+
+This appendix provides supporting evidence for Sec-tion 3: aggregate and spatial visualizations of the Cluster– Singleton phenomenon, clustering-operator and threshold sensitivity analyses, Gaussian null-model tests, RVQ code-space analyses on the discrete backbone, spatial density controls, attribution lift and causal deletion studies, and def-initions of the five input-side query-aware signals. 
+
+B.1. The Phenomenon at a Glance 
+
+Figures 7 and 9 illustrate the raw token distribution across 
+
+900 images ( 300 per domain) sampled from the scorer’s training pool, alongside paired pixel-space and feature-space views of six representative images. In Figure 7, panel (a) plots the per-token near-duplicate degree, defined as the fraction of tokens in the same im-age with cosine similarity at least 0.92 . The distribution is sharply bimodal, separating into a point mass at zero (singletons) and a broad tail of highly duplicated tokens (clusters), confirming that the cluster–singleton partition is well defined rather than a thresholding artifact. Panel (b) compares domains: the median singleton share per image rises from 37% on documents to 75 –79% on natural scenes, matching the domain redundancy gradient in Section 3. Panel (c) shows that cluster sizes are heavy-tailed, reaching up to 3,364 tokens on high-resolution documents; a token-level selector without units can therefore spend thousands of slots on a single homogeneous surface. Figure 9 pairs these aggregate statistics with spatial and feature-space visualizations across six images spanning the redundancy spectrum. The second column displays per-patch near-duplicate degree (darker regions indicate higher duplication). The third column shows the resulting Cluster– Singleton partition: clusters of eight or more tokens are ren-dered in distinct flat tints, smaller clusters are dimmed, and singletons retain their original pixel intensity. Uniform sur-faces (sky, blank paper, grass, tabletops) collapse into single large units regardless of spatial extent, whereas informative content (printed text lines, faces, distinct objects) remains singleton. The fourth column ( t-SNE projection) confirms this separation in embedding space: clusters form compact clouds that can be represented sparsely, while singletons scatter broadly and must be preserved individually. 
+
+B.2. Clustering Operators and Thresholds 
+
+Across the 450 analysis images at τ =0 .92 , we compare six clustering operators: connected components (single linkage), complete linkage, average linkage, DBSCAN, HDBSCAN, and whitened-Euclidean average linkage. To test for single-linkage chaining, we evaluate each con-nected component by the first percentile ( q01 ) of its within-component pairwise cosine similarities against a size-matched isotropic Gaussian reference blob calibrated to 
+
+E[cos -to-center ]=0 .92 in d=4096 dimensions (yielding a reference q01 ≈0.838 at size 2048 ). Small components of 
+
+2–10 tokens form genuinely tight clusters across all do-mains (median q01 of 0.925 –0.932 , with 90 –97% exceed-ing the reference). By contrast, connected components ex-ceeding 100 tokens exhibit transitive chaining (median q01 
+
+of 0.53 –0.75 , with 0–35% exceeding the reference; all 140 
+
+document components above 500 tokens fall below the ref-erence in Table 3). Under complete linkage, which pre-vents chaining by construction, clusters larger than 100 to-kens account for only 9.9% of all tokens. Although multi-token cluster boundaries vary across operators (adjusted Rand index 0.071 between connected components and com-plete linkage, while DBSCAN matches connected compo-20.0 0.1 0.2 0.3 0.4 
+
+near-duplicate degree / n
+
+10 −1 
+
+10 0
+
+10 1
+
+10 2
+
+> density (log)
+
+singletons cluster tail 
+
+(a) A singleton spike, a cluster tail 
+
+Document/Text General VQA Reasoning 
+
+0 20 40 60 80 100 
+
+singleton fraction per image (%) 
+
+020 40 
+
+> images
+
+(b) Documents are the most clustered 
+
+median Document/Text: 37% General VQA: 75% Reasoning: 79% 
+
+10 1 10 2 10 3
+
+cluster size (tokens) 
+
+10 −4 
+
+10 −3 
+
+10 −2 
+
+10 −1 
+
+10 0
+
+> P(size ≥  x)
+
+(c) Cluster sizes are heavy-tailed 
+
+Document/Text General VQA Reasoning Figure 7. Aggregate statistics of the Cluster–Singleton Structure (900 training-pool images, SenseNova-U1-8B, τ =0 .92 ). (a) Per-token near-duplicate degree is bimodal, separating into a singleton spike at zero and a cluster tail. (b) Median singleton fraction per image across domains ( 37% on documents vs. 75 –79% on natural scenes). (c) Cluster sizes follow a heavy-tailed distribution (maximum: 3,364 tokens). 
+
+nents at 0.995 ), the singleton set is nearly invariant (Jac-card similarity 0.967 ). Switching from connected compo-nents to complete linkage shifts the pooled unit ratio from 
+
+0.470 to 0.539 and the overall cluster token share from 
+
+0.556 to 0.533 , while breaking up chained giant compo-nents (largest-component share drops from 0.398 to 0.063 ). Crucially, downstream NaCo selection is nearly invariant to the operator choice: replacing connected components (Eq. 6) with complete linkage changes full-set accuracy at 
+
+90% reduction by only +0 .15 points on DocVQA ( 56 .08 
+
+vs. 55 .93 ) and −0.01 on TextVQA, because the duplica-tion score in Eq. 10 depends only on each token’s ν nearest neighbors and ignores long-range chaining. Figure 8 shows unit ratios and threshold stability across τ ∈ [0 .82 , 0.98] .
+
+Size #Comp. q01 Blob q01 Frac. > blob 2–10 4621 0.932 0.846 0.97 11–100 472 0.854 0.839 0.56 101–500 25 0.599 0.839 0.12 
+
+>500 140 0.527 0.838 0.00 Table 3. Single-linkage chaining analysis (document do-main, connected components at τ =0 .92 ). Median within-component first-percentile cosine q01 compared against a size-matched isotropic Gaussian reference blob in d=4096 .
+
+B.3. Null Models 
+
+To verify that the Cluster–Singleton Structure does not arise from generic high-dimensional geometry or anisotropy, we test three progressively stricter Gaussian null models, gen-erating one synthetic token set per real image ( 450 images per null, matched in token count and embedding dimen-sion): (i) a norm-matched i.i.d. Gaussian preserving per-token ℓ2 norms without covariance structure; (ii) a full-covariance Gaussian preserving empirical mean and co-variance; and (iii) a spectrum-matched Gaussian reproduc-Document Text-render Reasoning 0.00 0.25 0.50 0.75 1.00            
+
+> Semantic units per token,  u/n
+> 0.267 0.551 0.817
+> (a) Unit density by family ( τ= 0.92)
+> Document Text-render Reasoning 0.00 0.25 0.50 0.75 1.00
+> Median  u/n
+> gradient retained 90.8%
+> (b) Family gradient under density matching
+> native token count density-matched ( n≈280)
+> 0.80 0.85 0.90 0.95
+> Merge threshold τ
+> 0.00 0.25 0.50 0.75 1.00
+> Median  u/n
+> Document
+> Text-render
+> Reasoning
+> τ= 0.92
+> plateau window
+> (c) Robustness to threshold choice
+
+Figure 8. Robustness of the atomic unit structure. (a) Unit ratio u(I) by domain ( τ =0 .92 ). (b) The cross-domain redundancy gradient persists under spatial density matching ( 90 .8% retained). 
+
+(c) Domain ordering remains stable across τ ∈ [0 .82 , 0.98] .
+
+ing the exact empirical PCA eigenspectrum and principal axes to test narrow-cone explanations. We measure paired Cliff’s δ between real and synthetic cluster token fractions at τ =0 .92 . All three null models are decisively rejected (Ta-ble 4), yielding pooled Cliff’s δ values of 0.987 –0.989 : un-der every null, the median cluster fraction collapses to 0.000 
+
+(u=1 .000 ), compared with real medians of 0.759 , 0.551 ,and 0.266 on doc , text , and reason , respectively. The structure also persists after per-image mean center-ing, which reduces median cluster fractions by only 4.1% 
+
+(doc ), 21 .4% (text ), and 31 .2% (reason ). Although ran-dom cross-image token pairs on documents exhibit a pos-itive mean cosine of 0.555 in raw space ( 13 .2% exceeding 
+
+0.92 ), mean centering reduces cross-image pairs above 0.92 
+
+to 0.2% while leaving within-image clusters intact, con-firming that shared global directions do not drive the par-tition. Appendix B.4 presents analogous corpus-frequency null tests for discrete RVQ codewords on LongCat-Next. 
+
+B.4. The Discrete Structure in RVQ Code Space 
+
+On LongCat-Next-74B, we evaluate prefix-k code repeti-tion across 6,122 images ( 3.53 M visual tokens; median 391 
+
+tokens per image) against two null baselines ( 10 Monte Carlo replicates each): marginal resampling , which draws 30552 
+
+> 0271
+> 026
+> 037
+> 056
+> 013
+
+Image Near-duplicate degree Cluster–Singleton map Feature space (t-SNE) 
+
+> Document/Text
+> n = 768, 13% singletons
+> Document/Text
+> n = 768, 32% singletons
+> General VQA
+> n = 340, 58% singletons
+> General VQA
+> n = 260, 45% singletons
+> Reasoning
+> n = 400, 48% singletons
+> Reasoning
+> n = 208, 69% singletons
+
+deep blue = high degree = cluster cluster (one tint per unit) singleton (kept bright / scattered) Figure 9. Spatial and feature-space views of the Cluster–Singleton Structure (SenseNova-U1-8B, τ =0 .92 ) across six images ordered from highest to lowest redundancy. Columns show: original image; per-patch near-duplicate degree (darker indicates more near-duplicates); Cluster–Singleton partition (clusters of ≥ 8 tokens shown in flat tints, smaller clusters dimmed, singletons at original brightness); and feature-space t-SNE (multi-token clusters appear as compact colored clouds, whereas isolated singletons scatter in red). 
+
+4Gaussian null doc text reason pooled Norm-matched i.i.d. 1.000 1.000 0.967 0.989 
+
+Full-covariance 1.000 1.000 0.967 0.989 
+
+Spectrum-matched 1.000 1.000 0.960 0.987 
+
+Table 4. Paired Cliff’s δ comparing real versus null cluster frac-tions at τ =0 .92 ; values near 1.0 indicate near-complete separation between real images and all three Gaussian null distributions. 
+
+codes independently at each RVQ level from empirical cor-pus frequencies, and a stricter cross-level shuffle , which pre-serves within-image code histograms at every level while permuting token indices independently across levels (leav-ing level-1 repetition r1 invariant by construction). Table 5 reports the resulting median repetition rates across levels. At level 1, only 389 of the 16 ,384 codebook entries ap-pear across the corpus (marginal entropy 8.10 of 14 bits, whereas level 2 utilizes 15 ,283 entries at 12 .66 bits). Con-sequently, marginal resampling alone produces r1 = 0 .475 ,so the observed r1 = 0 .650 represents only a 1.37 × excess, showing that single-code repetition reflects coarse code-book concentration. However, at prefix depth k=2 , ob-served repetition ( r2 = 0 .121 ) exceeds the marginal null by 471 × (per-image median 273 ×) and exceeds the strict cross-level shuffle null ( 0.0216 ) by 5.6×, confirming gen-uine spatial redundancy beyond cascade co-occurrence. The transition across RVQ depth is sharp: the small-est prefix depth k∗ with rk < 5% equals 3 in 6,031 of 
+
+6,122 images ( 98 .5% ), and median repetition reaches zero for all k ≥ 4. Prefix-2 codes thus capture spatial repeti-tion, while deeper levels encode patch detail. A 51 -image cross-backbone comparison aligning discrete code groups with continuous clusters shows significant alignment above a spatial-shuffle permutation null ( p < 0.05 ; median ho-mogeneity 0.7346 vs. 95th-percentile null 0.7252 ; median adjusted mutual information 17 × null). 
+
+Prefix k Observed Marginal null Cross-level null 
+
+1 0.650 0.475 0.650 2 0.121 2.6 × 10 −4 0.0216 3 0.0065 0 0
+
+≥ 4 0 0 0
+
+Table 5. Median prefix-k repetition rate rk over 6,122 images on LongCat-Next-74B. Cross-level shuffling leaves r1 unchanged. 
+
+B.5. Density-Matched Control 
+
+Because native image resolution and token count vary across domains, we verify that the unit-ratio gradient is not an artifact of sequence length by downsampling all domains to matched token counts. Across 150 images per domain (seed 42 ), doc and text token grids are spatially subsampled with uniform strides to target counts of 700 and 280 tokens, anchored to the native median of reason (280 tokens), and repartitioned using complete linkage at τ =0 .92 .Table 6 shows that at matched density ( ≈ 280 tokens), the ordering doc < text < reason remains highly signifi-cant under one-sided Mann–Whitney tests: p = 5 .5×10 −25 
+
+(doc < text, Cliff’s δ = −0.685 ), p = 2.8 × 10 −17 
+
+(text < reason, δ = −0.559 ), and p = 2.4 × 10 −41 
+
+(doc < reason, δ = −0.896 ), with consistent separation at the intermediate 700 -token setting ( p = 3 .7 × 10 −24 ,
+
+δ = −0.673 ). The doc -to-reason unit-ratio gap narrows only slightly from 0.549 to 0.499 (90 .8% retained; 97 .7% 
+
+under connected components). Notably, 13 × spatial down-sampling on documents (median 3,657 tokens down to 280 )shifts median u only from 0.267 to 0.318 , confirming scale-invariant background redundancy across resolutions. 
+
+Domain Native ds ≈700 ds ≈280 doc 0.267 0.290 0.318 text 0.551 0.552 0.588 reason 0.817 – 0.817 Table 6. Median unit ratio u(I) per domain at native resolution and after spatial downsampling to matched token counts (complete linkage, τ =0 .92 ; 150 images per domain). The reason domain already has a native resolution median of ≈ 280 visual tokens. 
+
+Figure 10 extends Figure 3a across all six evaluated benchmark image subsets, pairing the median-redundancy image with a fixed-seed random sample per subset; across all twelve examples, homogeneous backgrounds and re-peated textures form clusters while informative regions re-main singletons without subset-specific tuning. units/ n = 0.27 units/ n = 0.55 units/ n = 0.81        
+
+> units/ n= 0.33 units/ n= 0.85 units/ n= 0.95
+> doc text reason
+> median random
+
+Figure 10. Extended cluster visualizations across six benchmark image subsets, showing the subset-median image (top row) and a random draw (bottom row, seed 0) with the five largest clusters colored. Blank backgrounds and repeated textures consistently cluster, whereas unique content remains singleton. 
+
+5B.6. Attribution Lift and Causal Deletion 
+
+On 100 DocVQA evaluation images, we attribute ground-truth answers to visual tokens via integrated gradients and compute per-image attribution lift ρ(I) (Eq. 4), the ratio of in-cluster attribution share to in-cluster token share. To cross-check token-share accounting against cached compo-sition logs, we compare three estimators in Table 7: raw uniform-pick proxy, regression-calibrated share ( r=0 .914 
+
+on training-pool documents, bounded below by 1−|U| /n ), and a strict upper bound. All three estimators agree closely: clusters carry 50 .1% of total attribution mass (per-image median 48 .6% ) with a calibrated median lift of 0.690 (boot-strap 95% CI [0 .645 , 0.718] ), falling below unity in 98 of 
+
+100 images (Wilcoxon p ≈ 5 × 10 −18 ). Consequently, NaCo’s duplication-penalized rule places only 3.5% of retained slots inside multi-token clusters compared with 
+
+39 .1% under unpenalized oracle top-K (11 .3× reduction; mean intra-cluster multiplicity 1.9 vs. 12 .4), whereas pro-hibiting in-cluster tokens altogether reduces captured ora-cle attribution from 0.505 to 0.338 (−33% relative). Note that lift below unity is specific to high-redundancy docu-ment evaluation benchmarks (mixed training-pool subsets exhibit median lift of 1.16 on doc , 1.02 on text , and 1.78 on 
+
+reason ); our selection formulation therefore relies on unit-level attribution mass and causal deletion impact rather than assuming universal density enrichment.                       
+
+> Token-share accounting Median lift 95% CI Frac <1
+> Raw proxy 0.627 [0 .599 ,0.663] 0.99
+> Calibrated (main) 0.690 [0 .645 ,0.718] 0.98
+> Strict upper bound 0.707 [0 .671 ,0.782] 0.94
+> Table 7. Per-image attribution lift ρ(I)on DocVQA ( n=100 )under three token-share estimators, reported with non-parametric bootstrap 95% confidence intervals around the median.
+
+Causal deletion study. Controlled deletion experiments on DocVQA ( n=300 ) remove 10% , 30% , and 50% of vi-sual tokens under five removal orders. Collapsing clus-ters while retaining one medoid representative per cluster preserves accuracy from 95 .31 to 94 .57 , 92 .78 , and 92 .75 
+
+at 10% , 30% , and 50% removal (Page trend p=0 .261 ). In contrast, deleting singletons first causes accuracy to collapse to 54 .33 , 13 .76 , and 9.72 (p=9 .1 × 10 −95 ), compared with 89 .34 /69 .49 /46 .22 for uniform random deletion, 94 .65 /94 .45 /91 .88 for low-norm deletion, and 
+
+87 .42 /63 .08 /47 .25 for area-matched contiguous block dele-tion. Paired differences between cluster-medoid retention and random deletion reach +5 .23 ± 2.64 , +23 .29 ± 4.48 ,and +46 .53 ± 4.87 percentage points across the three ra-tios. Retaining only each cluster’s peak-attribution token while discarding all remaining cluster members lowers ac-curacy by 1.57 points (SE = 0 .75 , n=300 ) relative to the uncompressed model, whereas discarding the peak token and keeping the rest costs a further 2.4 points. An anal-ogous deletion check on TextVQA ( n=198 , SE = 1 .71 )reproduces the same qualitative ordering. 
+
+B.7. Input-Side Question Signals 
+
+The five query-aware input signals in Figure 4b and Table 8 are computed strictly from input embeddings: • Query–visual similarity computes ColBERT-style MaxSim, taking each visual token’s maximum cosine similarity across query token embeddings. • Generative vocabulary hit projects each visual token through the language head (logit lens) and sums the pre-dicted probability mass over query token IDs. • Contrastive alignment subtracts half the min–max-normalized similarity to the image-mean visual embed-ding from the min–max-normalized MaxSim score. • Text-manifold projection computes the squared-norm fraction captured by an orthonormal basis Q spanning the query embeddings, ∥Q⊤zi∥2/∥zi∥2.• Vocabulary entropy takes the negative Shannon entropy of the token’s logit-lens vocabulary distribution as a query-free measure of lexical sharpness.                                                  
+
+> Signal top-Kfac. loc. NaCo rule random 12.30 ––query–visual similarity 11.76 18.68 30.48 generative vocabulary hit –10.54 36.68 contrastive alignment –22.24 34.80 text-manifold projection –21.60 36.76 vocabulary entropy –23.56 37.36 token norm –33.80 40.72 unit-smoothed norm 36.72 35.58 40.90
+> distilled scorer 34.24 31.60 40.60 scorer, random labels 33.02 –39.70 Integrated Gradients (oracle) 57.75 55.35 48.75 Table 8. Input-side signals across three selection rules
+> (TextVQA, n=500 subset, 90% token reduction). Figure 4b sum-marizes baseline query-aware signals and raw token norm un-der facility location (top-Kfor query–visual similarity and ran-dom/oracle references) alongside unit-smoothed norm under the NaCo rule ( 40 .90 ); “–” denotes unevaluated pairs where a signal already performed near or below random selection.
+
+## C. Method Details 
+
+This appendix details Section 4: the inference algorithm, scorer architecture and losses, compute cost, gradient vs. attention teachers, and discrete NaCo-Free. 6C.1. Inference Procedure 
+
+Algorithm 1 summarizes token selection for NaCo and NaCo-Free on continuous and discrete backbones. 
+
+Algorithm 1 NaCo: Token Selection at Inference 
+
+Require: visual tokens z1, . . . , z n; query q; keep ratio γ;penalty weight β; continuous : threshold τ , neighbor-hood size ν; discrete : code stack c, prefix depth k
+
+Ensure: kept token set S with |S| = K = ⌈γn ⌉ 
+
+> 1:
+
+if continuous backbone then  
+
+> 2:
+
+Cij ← cos( zi, z j ) for all pairs {single n × n pass } 
+
+> 3:
+
+U ← CC (︁ {(i, j ) : Cij ≥ τ })︁ {units, Eq. 6 } 
+
+> 4:
+
+di ← 1
+
+> ν
+
+∑︁ j∈N ν (i) Cij {duplication, Eq. 10 } 
+
+> 5:
+
+else  
+
+> 6:
+
+U ← { { j : c(j)0: k = c(i)0: k} } i {prefix-k units, Eq. 2 } 
+
+> 7:
+
+di ← (mi − 1) /(mmax − 1) {duplication, Eq. 11 } 
+
+> 8:
+
+end if  
+
+> 9:
+
+sj ← ∥ zj ∥ or sθ (zj , q ) {NaCo-Free ( ∥zj ∥ or Eq. 8) or NaCo scorer } 
+
+> 10:
+
+ˆsi ← 1 
+
+> |U(i)|
+
+∑︁ j∈U (i) sj {unit smoothing, Eq. 9 } 
+
+> 11:
+
+S ← top -Ki[︁ ˆsi − β d i]︁ {Eq. 12; unit quotas on coverage-sensitive discrete NaCo-Free tasks (Ap-pendix C.4) } 
+
+> 12:
+
+return S
+
+C.2. Scorer Architecture, Training, and Cost 
+
+The Importance Scorer of Section 4.3 consists of a sin-gle attention block initialized from the backbone’s final de-coder layer (matching its attention design and hidden width, without a feed-forward sublayer), followed by a two-layer MLP scoring head whose hidden dimension is one quar-ter of the token embedding width. In Stage 1, we distill this scorer on 9,561 VQA training examples against the unit-smoothed teacher signal: 20-step integrated gradients of the ground-truth answer, averaged within atomic units at 
+
+τ =0 .92 . Training images are drawn exclusively from offi-cial training splits via Cambrian-10M [38] ( 7,461 COCO, 
+
+1,591 TextVQA, and 509 DocVQA images), strictly dis-joint from all evaluation benchmarks. At each step, we sam-ple a retention ratio uniformly from {0.10 , 0.15 , 0.25 , 0.50 }
+
+to form the teacher’s top-K target set TK under ˜s. The training objective combines the listwise mass loss of Eq. 7 (weight 3.0, softmax temperature 0.5), a pairwise hinge loss ranking teacher-high above teacher-low units (weight 1.5,margin 0.1, 64 pairs per side), a pointwise binary cross-entropy on top-K membership (weight 1.0), and an aux-iliary answer cross-entropy evaluated on the selected subset through the frozen backbone (weight 0.2); on the discrete backbone, the same objective family is used with the an-swer term weighted primary and pointwise BCE omitted. Optimization uses batch size 1 with 100 warmup steps. De-ployed NaCo uses the best Stage-1 checkpoint directly with the backbone frozen; an optional Stage-2 co-adaptation variant evaluated in Appendix E.4 additionally trains a rank-16 LoRA on the final attention block ( q, k, v, o projections) under active top-K selection (Table 10). 
+
+Selection cost accounting. Both variants share the pair-wise cosine pass of Eq. 10, while NaCo adds only its single attention block and two-layer MLP head: 
+
+CNaCo-Free = Ccos , CNaCo = Ccos + Cblock + Chead .
+
+(13) Table 9 compares these multiply–accumulate (MAC) counts against a single decoder layer on the continuous back-bone (d=4096 ). Specifically, Ccos =n2d for the full Gram matrix (only the upper triangle is required in prac-tice), Cblock =4 nd 2+2 n2d for the scorer block’s q, k, v, o 
+
+projections and self-attention, and Chead ≈2.25 nd 2 for query conditioning and the two-layer MLP head. Afull backbone decoder layer requires 4nd 2 for atten-tion projections, 2n2d for attention, and 8nd 2 for aSwiGLU feed-forward sublayer at dff ≈2.67 d, totaling 
+
+Clayer =12 nd 2+2 n2d (wider feed-forward layers reduce NaCo’s relative share further). Summing terms gives 
+
+CNaCo-Free =n2d and CNaCo =6 .25 nd 2+3 n2d, so the learned scorer costs less than a single backbone layer whenever 
+
+n < 5.75 d (n < 23 ,552 at d=4096 ). Because the pairwise cosine matrix is query-independent, it is computed once per image and cached across multi-turn queries.                
+
+> n(visual tokens) 1,024 2,048 4,096
+> NaCo-Free / one layer 0.02 0.04 0.07
+> NaCo (scorer) / one layer 0.56 0.60 0.66
+> Table 9. Selection overhead relative to a single backbone de-coder layer. MAC ratios from Eq. 13 at d=4096 ; across a multi-layer decoder, both variants add minimal overhead.
+
+At inference, both NaCo and NaCo-Free use τ =0 .92 ,
+
+β=1 , and ν=8 nearest neighbors, selecting K=⌈γn ⌉ to-kens in one pass without re-ranking. All runs use seed 42 ,the sdpa attention backend, and greedy decoding capped at 32 new tokens ( 12 on LongCat-Next-74B). 
+
+C.3. Teacher Choice for the Importance Scorer 
+
+Although deep cross-modal attention achieves higher oracle accuracy and higher top-K student overlap during training, the student distilled from deep attention performs substan-tially worse at inference, falling even below training-free 7Stage 1 (de-ployed) Stage 2 (LoRA au-dit) Epochs 3 3 ( ×5,000 steps) LR: scorer / block 5e-5 / 5e-6 3e-5 / 3e-6 LR: backbone LoRA – 1e-5 LoRA r/α/dropout – 16 / 32 / 0.05 Model selection teacher attribu-tion mass composite valida-tion score Table 10. Training schedules. Stage 1 is the deployed frozen-backbone NaCo configuration; Stage 2 is the optional co-adaptation variant analyzed in Appendix E.4. 
+
+NaCo-Free (Table 11). Because visual and text embeddings are nearly orthogonal at the input, sharp query-specific at-tention peaks cannot be reliably predicted from input to-kens alone, whereas integrated gradients provide smooth unit-level causal attribution that transfers cleanly across dis-tillation. (In our initial teacher comparison, the attention-distilled run differed in one auxiliary loss weight; a con-trolled check confirmed the same directional gap.) Apply-ing unit smoothing to the teacher signal further improves distillation stability, raising held-out top-K overlap by 32% 
+
+(from 0.239 to 0.316 ; subset protocol in Appendix D.1).                
+
+> IG (unit-sm.) Attn. (unit-sm.) Teacher (oracle access) 78.90 86.37
+> Student top-Koverlap 0.316 0.381
+> Deployed: DocVQA (full) 55.93 48.91 Deployed: TextVQA (full) 39.72 34.78 Table 11. Distillation teacher comparison. Oracle strength is evaluated via top-Kselection on a DocVQA subset; student learn-ability measures held-out top-Koverlap with the teacher; deploy-ment reports full-set test accuracy (evaluated on the Stage-2 check-point of Appendix E.4). Although the attention teacher attains higher oracle accuracy and student overlap, gradient attribution yields a substantially stronger student at inference.
+
+C.4. Discrete Training-Free Signal and Selection 
+
+On the discrete backbone (LongCat-Next-74B), NaCo-Free instantiates the two intrinsic signal branches of Eq. 8 ac-cording to task structure: raw embedding norm ∥zi∥ for text-reading tasks (DocVQA, TextVQA), and standardized coarse-code rarity minus standardized norm for diffuse-evidence tasks (MME, MMBench, GQA); for binary object-presence verification (POPE), where uniform spatial cover-age dominates, NaCo-Free allocates uniform quotas across prefix-2 units without per-unit ranking. Corpus frequen-cies ˆp for level-0 RVQ codes (the coarsest of the eight levels) are estimated once offline with add-one smooth-ing over the disjoint 9,561 -image training pool. These branches were established on small development subsets and frozen prior to all full-set evaluations: (i) Correlation analysis. Across a 400 -image development pool spanning OCR, general, and reasoning images, within-image rank correlation against the gradient-attribution teacher is neg-ative for composite embedding norm ( −0.27 to −0.28 ), positive for negated norm ( +0 .26 to +0 .28 ), and positive for level-0 code rarity ( +0 .19 to +0 .28 ), whereas prefix-2 joint rarity ( −0.05 to −0.10 ) is too sparse and depth-averaged rarity ( +0 .06 to +0 .16 ) is diluted by fine residual levels; combining standardized level-0 rarity with negated norm achieves the strongest correlation across all three sub-sets ( 0.339 /0.311 /0.267 ), motivating the diffuse-evidence branch of Eq. 8. (ii) Text-reading verification. How-ever, on text-reading tasks, negating the embedding norm actively suppresses character glyphs: on a 1,600 -sample TextVQA check, the diffuse branch falls below random se-lection across all ratios ( 17 .4/26 .6/45 .4 vs. 29 .2/45 .3/58 .7), and accuracy on OCR-keyword queries decreases as the budget doubles ( p=0 .011 ) because glyphs concentrate in high-norm tokens, just as on the continuous backbone. (iii) Signal screening. On a 50 -sample screening subset at 75% reduction, plain embedding norm ( ∥zi∥) reaches 
+
+48 .2 on TextVQA, outperforming additive combinations with corpus rarity, within-image rarity, depth-mean rarity, or code-boundary rate ( 46 .0/44 .6/40 .6/40 .6), random selec-tion ( 38 .8), and the diffuse branch ( 26 .4); DocVQA repro-duces the same ranking ( 43 .7 for norm vs. 41 .8 for rarity-plus-norm and 15 .2 for the diffuse branch). 
+
+Selection rule by task category. Because tokens in a dis-crete prefix-2 unit share identical ˆsi and di, global ranking keeps or drops entire units. On object-presence verification (POPE), global ranking suffers from low recall on small or common-texture objects (recall 48 –63% vs. specificity 91 –
+
+97% ), as missed objects receive only 4.4–6.4 retained to-kens on average compared with 8.2 on hits. Across a 16 -cell development screen ( 500 samples, summed across the three ratios; global-ranking baseline 221 .4), signal-weighted unit quotas offer no gain ( 218 .0–221 .6), whereas uniform unit-quota coverage reaches 223 .2 (signal-ordered fill) and 223 .8
+
+(equispaced spatial fill, matching at full scale within ≤
+
+0.09 points across n=9 ,000 items: 79 .67 /75 .72 /73 .39 vs. 
+
+79 .69 /75 .63 /73 .42 ). We therefore adopt equispaced uni-form unit quotas for presence verification. For scene-text reading (TextVQA), proportional unit quotas ordered by intra-unit norm preserve distributed text regions, whereas on dense documents (DocVQA, 535 -sample stratified sub-set), size-proportional quotas spend budget on blank-paper clusters and lose 15 .0–16 .9 ANLS versus global ranking, so documents use global penalized ranking (Eq. 12). 8Routing at deployment. In deployment, selecting among text reading, presence verification, and diffuse-evidence reasoning requires no dataset label: the three question categories are distinguished by surface phrasing, so a lightweight parameter-free keyword rule on the prompt (e.g ., read , written , text , number , or title for text reading; 
+
+is there for presence verification) selects the branch at neg-ligible cost while keeping NaCo-Free entirely training-free. On the continuous backbone, a single unified signal ( ∥zi∥)and selection rule (Eq. 12) serve all tasks without routing. 
+
+## D. Evaluation Protocol and Baselines 
+
+This appendix details the experimental protocol of Sec-tion 5.1: full-set evaluation and subset calibration, baseline adaptation to both native backbones, proxy hyperparameter sensitivity, and decoder FLOPs accounting. 
+
+D.1. Evaluation Protocol and Audits 
+
+All main and extended benchmark tables report full of-ficial evaluation sets: DocVQA ( 5,349 items), TextVQA (5,000 ), GQA ( 12 ,578 ), MMBench ( 4,329 ), POPE ( 9,000 ), and MME ( 2,374 ). Where smaller development subsets (n=100 –500 ) are used for exploratory ablations or expen-sive oracle backpropagation, we calibrate subset estimates against full sets (Table 12): single-subset deviations can reach up to 6.9 points in either direction ( e.g ., on GQA, two individual subsets deviated by −2.71 and +2 .71 points from the full set while their pooled mean matched to two decimal places, 45 .10 vs. 45 .10 ). Subset comparisons there-fore evaluate all compared configurations on identical sam-ple indices and pool at least two subsets whenever subset results are compared against full-set benchmark references. 
+
+Subset-based mechanism analyses. Several mechanism diagnostics operate on fixed evaluation subsets due to back-propagation cost: oracle top-K exceeds the NaCo rule by 
+
++7 .0 points on the GQA subset; an independently retrained scorer reproduces the facility-location deficit ( −8.5 points on the DocVQA subset); and unit smoothing shifts raw or-acle IG accuracy by +1 .3 points on TextVQA and −2.5
+
+points on DocVQA while raising student–teacher top-K
+
+overlap by 32% (from 0.239 to 0.316 on held-out images). For MME, we report the official summed subtask score (maximum 2,800 , combining accuracy and accuracy +
+
+per subtask) rather than raw per-question accuracy ( e.g ., 
+
+73 .76% raw accuracy corresponds to an official MME score of 1620 .86 ). All oracle gradient runs are verified end-to-end to execute full backpropagation on 100% of samples with-out out-of-memory or embedding fallbacks. Per-question bootstrap resampling over the full sets (10 ,000 resamples) yields 95% confidence half-widths of 
+
+±0.6–1.4 accuracy points and ≈ ± 80 MME points; differ-                       
+
+> Benchmark Subset Full set ∆
+> DocVQA (2-subset pool) 50.70 53.01 +2 .3
+> TextVQA 40.90 40.81 −0.1
+> MMBench 72.20 68.81 −3.4
+> MMBench (NaCo) 75.20 68.33 −6.9
+> POPE 69.40 72.07 +2 .7
+> Table 12. Subset-to-full-set calibration at 90% token reduction (NaCo-Free unless noted; ∆denotes full set minus subset).
+
+ences in Table 1 smaller than the corresponding half-width are treated conservatively as statistical ties. 
+
+D.2. Baseline Adaptation to Native Backbones 
+
+All ported hyperparameters and proxy weights are inherited from each baseline’s published configuration or fixed a pri-ori where an adapter stage has no native counterpart; none were tuned on evaluation benchmarks. Every baseline runs under the shared protocol of Section 5.1 with matched token budgets, prompts, greedy decoding, and frozen backbone weights (Tables 13–15). Specifically, encoder-stage criteria (ToMe, VisionZip) operate on native visual input embed-dings in place of separate ViT features. Among decoder-stage criteria, FastV is reproduced directly inside the native decoder at its default layer KL=3 , whereas multi-stage re-cursive methods (SparseVLM, PyramidDrop) are realized at the input interface so that they enjoy the full γ FLOPs reduction across all decoder layers (making their compute cost strictly lower than or equal to their published pro-gressive schedules; Appendix D.3). Similarity-, layout-, and diversity-based methods (DART, HoloV, DivPrune, CDPruner) transfer directly to native input embeddings, re-quiring proxy substitution only where encoder CLS atten-tion (HoloV) or CLIP alignment (CDPruner) is absent. No-tably, this porting structure reinforces our central motiva-tion: every attention-based baseline requires relocating or substituting an adapter signal unavailable at the native in-put, whereas pure similarity methods transfer natively. 
+
+Sensitivity of the SparseVLM port. Because the input-side SparseVLM port fixes three design choices without a native equivalent ( 0.8/0.2 relevance-to-saliency mixing, averaging over the final 16 prompt tokens, and 30% clus-ter recycling), Table 16 varies one choice at a time across 
+
+1,000 DocVQA and TextVQA samples at 75% and 90% 
+
+reduction on SenseNova-U1-8B. Increasing the weight on input-side query relevance consistently degrades accuracy, corroborating Section 3.3. Conversely, shifting weight to-ward norm-based saliency or taking MaxSim over prompt tokens improves the port by up to 32 points; nevertheless, even the best-performing SparseVLM variant trails NaCo on the identical samples by 10 .0–19 .1 points. 9Method Original signal Native adaptation Key settings / budget 
+
+ToMe Bipartite soft matching inside ViT blocks on head-averaged attention 
+
+keys , with proportional attention (log s added to attention logits); merges the r most similar pairs per block via size-weighted averaging. Matching-and-merge rule applied at the native visual input se-quence: tokens split into even/odd index partitions; each source matched to its most similar destination by cosine similarity on 
+
+ℓ2-normalized embeddings; top-r sources merged into destina-tions via size-weighted averaging and re-sorted by earliest con-stituent index to preserve sequence order. Because no separate ViT encoder exists, input embedding cosine substitutes for ViT key similarity. Iterative input-side schedule: each pass at-tempts r = ncur − K merges (capped at ⌈ncur /2⌉) until |Z′| = K, with top-norm fallback if a pass cannot shrink; 
+
+K = round( γn ). Applying merging at the input interface rather than gradu-ally across ViT blocks saves full decoder FLOPs but compresses more aggressively per pass than ViT-internal ToMe. FastV LLM decoder attention: prunes visual tokens at decoder layer KL using layer 
+
+KL−1 head-averaged attention from the last prompt token ( KL=3 in the official evaluation repository; KL=2 
+
+in paper text). Faithful decoder-internal port (the same signal exists natively). At decoder layer KL, visual positions are ranked by layer 
+
+KL−1 head-mean last-token attention; unselected visual keys 
+
+are masked in the causal attention mask for all layers ≥ KL
+
+(following the official attention-masking evaluation path with-out KV cache). 
+
+KL=3 on both backbones; retains 
+
+clip(round( γ n vis ), 1, n vis ) visual keys. On LongCat-Next’s dual-attention blocks, rankings use the first attention sublayer. VisionZip Vision-encoder CLS attention selects dominant tokens; remaining tokens merge into contextual tokens (official split 54+10 at a 64 -token budget). Because native backbones have no vision-encoder CLS token, dominant saliency is estimated by snc . Merge structure is pre-served: top-Kd dominant tokens selected by snc ; contextual targets sampled at uniform stride ⌊M/C ⌋ across the M re-maining tokens; remaining tokens assigned by cosine argmax and their mean added to the target embedding as in official Vi-sionZip. 
+
+Kd = round(0 .84 K) (matching the official 54 /64 dominant ratio), C =
+
+K − Kd contextual tokens; K =round( γn ).SparseVLM Decoder text →visual attention (“text rater” tokens) ranks visual tokens pro-gressively across layers, recycling a fraction of pruned tokens via clustering and merging. Adapted as a single-shot input-side selector using mm(0 .8 ri +0.2 snc ,i ). The keep-plus-recycle mechanism is preserved: the top 70% of K slots are retained directly, and the re-maining 30% (Km) are formed by clustering the highest-scoring max( Km, 0.3 |rest |) pruned tokens into Km clus-ters (greedy seeding with 0.65 · score + 0 .35 · min-distance) and emitting cluster means. 
+
+direct ratio = 0.70 ; query repre-sentation for ri uses raw prompt input em-beddings on LongCat-Next and contextual non-visual hidden states on SenseNova-U1; K = round( γn ).
+
+Table 13. Adaptation specifications for compression baselines on native MLLMs (Part I). All input-side baselines operate on the na-tive visual token sequence Z ∈ Rn×d through a shared implementation across both backbones. Here mm( ·) denotes per-image min–max normalization to [0 , 1] ; the query-free saliency proxy is snc (zi) = mm (︁ mm( ∥zi∥) + 0 .5 mm( ∥zi − ¯z∥))︁ ; and the query-relevance proxy is ri = mm (︁ cos( zi, ¯t16 ))︁ , where ¯t16 averages the final ≤16 non-visual prompt embeddings. Retention budgets use 
+
+K = clip (︁ round( γn ), 1, n )︁ unless noted. 
+
+D.3. Compute Accounting 
+
+Table 17 reports idealized visual decoder FLOPs at matched retention ratio γ, comparing uniform input-side selection against progressive or decoder-internal schedules. All input-side methods, including NaCo and NaCo-Free, pro-cess only γn visual tokens across every backbone layer. In contrast, progressive layer-wise merging in published ToMe averages (1+ γ)/2 tokens per layer, and FastV processes the full uncompressed sequence through its first KL=3 layers. Evaluating ToMe on the uniform-γ input schedule reduces its compute cost, while FastV retains its full early-layer rep-resentations before pruning; both choices ensure our mar-gins in Table 1 gain no compute advantage. 
+
+## E. Extended Results 
+
+This appendix extends Sections 5.2 and 5.3: comparisons with diversity-based selectors, analysis of GQA statistical ties, ablations at milder reduction ratios, full-suite back-bone co-adaptation evaluations, full-scale per-token sig-nal comparisons, alternative selection rules, hyperparame-ter sweeps, and additional qualitative selection maps. 
+
+E.1. Diversity-Based Baselines on SenseNova-U1-8B 
+
+Table 18 compares NaCo and NaCo-Free against two recent diversity-based selectors, DivPrune [2] and CDPruner [48], adapted per Appendix D.2 and evaluated on SenseNova-U1-8B under the Table 1 protocol. Both NaCo variants achieve the highest six-benchmark average at every reduc-tion ratio, with NaCo’s margin over DivPrune expanding from +0 .1 to +2 .0 to +6 .1 average points across 50% ,
+
+75% , and 90% reduction. DivPrune is competitive at 50% 
+
+and 75% reduction, leading on singleton-rich GQA where greedy max–min diversity naturally covers unique visual patches (Appendix E.2). However, as the budget tightens, redundancy-heavy tasks separate atomic unit selection from pure farthest-point diversity: at 90% reduction, NaCo out-performs DivPrune by 13 .5 ANLS on DocVQA and 13 .2
+
+points on TextVQA. CDPruner trails DivPrune across all three ratios because its instruction-conditioned DPP kernel uses an input-side query-relevance proxy, which performs near random selection before deep alignment (§3.3). 
+
+E.2. Why the GQA Margins Are Statistical Ties 
+
+GQA represents the low-redundancy limit of the Cluster– Singleton Structure: natural reasoning scenes have a me-10 Method Original signal Native adaptation Key settings / budget 
+
+PyramidDrop Progressive multi-stage dropping at fixed decoder-layer boundaries, ranked by text-to-image attention of the last in-struction token. Recast at the input interface as a two-stage pre-decoder pyra-mid: Stage 1 retains n1 = max (︁ K, round( √Kn ))︁ to-kens ranked by mm(0 .85 ri + 0 .15 snc ,i ); Stage 2 re-ranks survivors with a local redundancy penalty, mm (︁ score −
+
+0.25 mm( di))︁ , where di averages cosine similarity to the 
+
+8 nearest Stage-1 neighbors, and keeps K tokens (both the 
+
+0.15 snc saliency term and Stage-2 deduplication strengthen the ported baseline). Query embedding source per backbone matches SparseVLM; K = round( γn ).DART Training-free duplication criterion re-taining tokens least duplicated with re-spect to a small set of pivot tokens (similarity-based; requires no encoder CLS or attention). Official pivot algorithm applied to native input embeddings (sub-stituting input embeddings for layer-2 keys): 4 visual pivots plus 
+
+4 text-embedding pivots selected by ℓ1 norm claim their least cosine-similar visual tokens in round-robin order until reaching budget K (visual pivots retained). Table 1a evaluates this four-pivot port; Table 1b evaluates an all-pairs duplication variant that penalizes cosine similarity against all previously retained tokens rather than four pivots. 
+
+pivot image =4 , pivot text =4 
+
+(official defaults); K = round( γn ).HoloV Crop-wise holistic pruning combining encoder saliency with intra-crop simi-larity variance to assign per-crop quo-tas, followed by within-crop top-k se-lection. CLS saliency replaced by snc , preserving the official crop-quota formulation: contiguous index crops receive quotas proportional to crop-mean holistic score 10 3ai + α Var j (sim ij ) · |10 3a||Var |
+
+(ai = snc ,i ), capped by crop size with within-crop top-saliency selection and global saliency fill on underflow. 
+
+α=0 .09 ; crop count follows the official Qwen-HoloV rule 
+
+max (︁ 1, ⌊(1024 /576) n/K ⌋)︁ ;
+
+K = round( γn ).DivPrune Max–min diversity subset of visual to-kens at the LLM input via greedy farthest-point selection under cosine distance. Applied directly to native input visual embeddings with no sig-nal substitution: initializes with the token farthest from its near-est neighbor and iteratively adds the token maximizing mini-mum cosine distance to the selected set. Parameter-free; K = round( γn ).CDPruner Conditional DPP over visual tokens with kernel L = diag( r) S diag( r)
+
+(S: visual cosine similarity; r: CLIP image–text relevance) and greedy MAP inference. CLIP relevance replaced by the query proxy ri (using contextual prompt hidden states); kernel construction and float64 greedy MAP inference match the official implementation, falling back to top-ri if kernel rank saturates early. 
+
+K = round( γn ).Random Uniform random retention (query- and feature-agnostic control). Uniformly samples K native visual tokens without replacement using deterministic per-sample seeds derived from base seed 42 ,preserving original spatial/sequence positions. LongCat-Next: K = round( γn );SenseNova-U1: K = clip( ⌈γn ⌉, 1, n );seed 42 .
+
+Table 14. Adaptation specifications for compression baselines on native MLLMs (Part II, continued from Table 13): PyramidDrop, DART, HoloV, DivPrune, CDPruner, and Random, evaluated under identical per-image budgets K and frozen backbone weights. 
+
+LongCat-Next-74B SenseNova-U1-8B 
+
+Compressed tensor Discrete visual token IDs mapped to native visual embeddings via 
+
+get visual embeddings and spliced into the input sequence prior to the first decoder block. Native visual features from extract feature( pixel values, grid hw) projected to backbone width, retaining original (h, w ) 2D rotary grid coordinates. Query embeddings for proxy ri
+
+Non-visual prompt rows of the input embedding sequence (no extra forward pass). Non-visual contextual hidden states from an uncompressed refer-ence pass. FastV decoder hook Patched LongCat decoder forward pass; rankings read from the first attention sublayer at KL=3 under eager attention. Patched Qwen3-based decoder forward pass; key masking applied to the block-causal attention mask from KL=3 onward. Token budget K clip(round( γn ), 1, n ) across all methods. NaCo/NaCo-Free: clip( ⌈γn ⌉, 1, n ); baselines: round( γn ) (dif-fering by at most one token). Decoding Greedy decoding, max new tokens =12 , seed 42 . Greedy decoding, max new tokens =32 , reasoning-disabled as-sistant prefill, seed 42 .
+
+Table 15. Backbone-specific interface details shared across baseline evaluations. 
+
+dian unit ratio of u ≈ 0.81 , compared with 0.27 on documents and 0.55 on scene text (Section 3), leaving few multi-token clusters for unit smoothing or duplica-tion penalties to compress. Consequently, our framework predicts minimal separation among input-side selectors on GQA, and the empirical results agree: across all seven attention- and similarity-based baselines in Table 1a, the spread between random selection and the strongest base-line never exceeds 0.71 points ( 0.71 , 0.62 , and 0.37 points at 90% , 75% , and 50% reduction). Both NaCo and NaCo-Free finish slightly above all seven baselines at every ratio (+0 .31 /+0 .04 /+0 .44 for NaCo and +0 .22 /+0 .07 /+0 .54 
+
+for NaCo-Free), within the bootstrap tie intervals. Only Di-vPrune edges ahead by 0.4–1.1 points (Table 18), because farthest-point sampling acts as an effective spatial cover when almost every token is already a singleton. Across the full benchmark suite, NaCo’s gain over the strongest baseline (DivPrune included) scales monotonically with im-age redundancy, rising from −1.1 points on GQA to +13 .5
+
+points on DocVQA at 90% reduction. 11 DocVQA TextVQA Variant 90% 75% 90% 75% Default port ( 0.8/0.2, last 16, merge) 23.72 41.67 15.75 21.28 Relevance only ( 1.0/0) 17.74 25.63 13.21 17.39 Relevance/saliency 0.5/0.5 38.24 73.67 29.90 43.50 Relevance over all prompt tokens 20.88 40.60 16.41 24.56 Relevance as max over last 16 32.56 68.84 18.51 29.19 No merging 22.02 38.73 15.09 20.44 NaCo (same samples) 57.29 83.64 40.65 57.03 
+
+Table 16. Sensitivity analysis of the SparseVLM adaptation 
+
+(SenseNova-U1-8B, 1,000 evaluation samples per benchmark at 
+
+90% and 75% visual token reduction, compared against NaCo). 
+
+FLOPs (% of vanilla) Schedule Share γ=50% 25% 10% 
+
+Input-side (all ports) γ 50.0 25.0 10.0 
+
++ NaCo overhead 0.5/L +1 .2 +1 .2 +1 .2
+
+ToMe (published progressive) (1+ γ)/2 75.0 62.5 55.0 FastV (published, KL=3 ) (3+39 γ)/42 53.6 30.4 16.4 
+
+Table 17. Visual decoder FLOPs accounting at retention ratio γ
+
+as a percentage of the uncompressed model ( L=42 decoder lay-ers; quadratic attention savings further favor input-side pruning). NaCo selection overhead follows Eq. 13.                                                                                              
+
+> Method DocVQA TextVQA GQA MMB POPE MME Avg. (%)
+> Token reduction 50% (retain 50%)
+> DivPrune 92.46 64.89 58.11 86.16 86.24 2199.9 96.54 CDPruner 90.58 53.95 57.24 84.64 84.63 2183.5 92.71
+> NaCo-Free (ours) 92.00 67.93 57.67 85.96 85.39 2190.3 96.77 NaCo (ours) 92.28 67.38 57.57 85.61 85.38 2193.5 96.62
+> Token reduction 75% (retain 25%)
+> DivPrune 79.44 47.71 53.54 80.76 82.20 1990.9 85.66 CDPruner 71.02 33.55 53.28 77.45 80.62 1865.8 78.97
+> NaCo-Free (ours) 82.30 57.53 52.80 80.23 80.70 1931.7 87.43
+> NaCo (ours) 83.45 56.13 52.77 80.69 81.92 1942.3 87.70
+> Token reduction 90% (retain 10%)
+> DivPrune 42.39 27.00 47.00 67.20 72.44 1588.3 65.10 CDPruner 33.98 18.67 46.38 64.89 71.68 1538.9 60.55
+> NaCo-Free (ours) 53.07 40.93 45.86 68.63 72.51 1601.7 70.29
+> NaCo (ours) 55.93 40.19 45.95 69.12 72.31 1675.1 71.23
+
+Table 18. Comparison with diversity-based baselines on SenseNova-U1-8B under the protocol and normalization of Ta-ble 1. Bold : best; underline: second best. 
+
+E.3. Ablations at 75% and 50% Reduction 
+
+Table 19 extends the leave-one-out ablation of Table 2 to 75% and 50% token reduction on full official evalua-tion sets, reporting accuracy drops (reference minus ablated model) with paired bootstrap 95% confidence intervals. Matching Table 2, duplication-penalty and unit-smoothing removals are measured relative to deployed NaCo, while teacher-label randomization is measured relative to the Stage-2 checkpoint of Appendix E.4. Removing the du-plication penalty significantly degrades accuracy in all six cells, with every 95% confidence interval excluding zero. By contrast, omitting unit smoothing alone or randomizing teacher labels shifts accuracy by at most 0.25 points at 75% 
+
+and 50% reduction (all confidence intervals spanning zero), confirming that unit smoothing and distilled relevance yield their main gains in the 90% reduction regime. 
+
+Removed Red. DocVQA TextVQA MMBench dup. penalty 75% 8.91 [7.83, 9.91] 7.01 [5.93, 8.12] 3.49 [2.45, 4.57] 
+
+50% 1.99 [1.49, 2.50] 5.03 [4.08, 5.99] 1.25 [0.53, 1.99] 
+
+unit smoothing 75% 0.00 [−0.52, 0.53] 0.13 [−0.40, 0.65] −0.07 [−0.62, 0.49] 
+
+50% 0.02 [−0.33, 0.40] 0.14 [−0.37, 0.63] 0.23 [−0.16, 0.65] 
+
+dist. labels 75% −0.15 [−0.49, 0.19] −0.14 [−0.57, 0.30] −0.09 [−0.53, 0.35] 
+
+50% 0.00 [−0.23, 0.24] 0.00 [−0.37, 0.37] −0.25 [−0.58, 0.07] 
+
+Table 19. Component removal impact at 75% and 50% token re-duction on SenseNova-U1-8B (full official sets): reference minus ablated variant, with paired bootstrap 95% confidence intervals (positive values indicate degradation upon removal). 
+
+E.4. Backbone Co-Adaptation 
+
+Table 2 shows that co-adapting the backbone shifts accu-racy by under one point at 90% reduction; here we evaluate backbone co-adaptation across all six benchmarks and all three reduction ratios. Table 21 compares deployed frozen-backbone NaCo (Stage 1) against a Stage-2 variant that ad-ditionally fine-tunes a rank-16 LoRA on the backbone’s fi-nal attention block under active token selection (schedule in Appendix C.2). Frozen-backbone NaCo matches or ex-ceeds the co-adapted variant in normalized average at ev-ery ratio ( +0 .35 , +0 .23 , and +0 .07 points at 90% , 75% ,and 50% reduction), leads nominally in 12 of 18 cells, and never trails beyond the bootstrap confidence half-widths. Table 20 confirms the same invariance for NaCo-Free when evaluated on the raw frozen backbone versus the LoRA-adapted checkpoint ( ∆ within 0.14 average points across all ratios). Because token selection rather than weight adapta-tion drives accuracy, NaCo freezes the backbone in deploy-ment, and Stage-2 sweeps transfer directly. 
+
+E.5. Per-Token Signals at Full Scale 
+
+To select a distillation target before scorer training, we evaluated six per-token importance signals under plain top-
+
+K selection across full official sets (four benchmarks ×
+
+three reduction ratios on SenseNova-U1-8B; Table 22, Fig-ures 11–12). Gradient-based rows require ground-truth an-swer backpropagation and therefore serve strictly as oracle teacher candidates rather than deployable signals. Three consistent patterns emerge across all twelve benchmark–ratio cells. Across teacher candidates, 20-step integrated gradients strongly outperform single-step raw in-put gradients ( +18 to +27 points at 90% reduction), justi-fying integrated gradients as our continuous-backbone dis-12 raw (deployed) co-adapted ∆
+
+DocVQA ↓90 53.07 53.01 +0 .06 
+
+↓75 82.30 82.29 +0 .01 
+
+↓50 92.00 92.09 −0.09 
+
+TextVQA ↓90 40.93 40.81 +0 .12 
+
+↓75 57.53 57.41 +0 .12 
+
+↓50 67.93 67.93 ±0.00 
+
+GQA ↓90 45.86 45.97 −0.11 
+
+↓75 52.80 52.64 +0 .16 
+
+↓50 57.67 57.59 +0 .08 
+
+MMBench ↓90 68.63 68.81 −0.18 
+
+↓75 80.23 80.27 −0.04 
+
+↓50 85.96 85.89 +0 .07 
+
+POPE ↓90 72.51 72.07 +0 .44 
+
+↓75 80.70 80.57 +0 .13 
+
+↓50 85.39 85.48 −0.09 
+
+MME ↓90 1601.7 1620.9 −19 .2
+
+↓75 1931.7 1938.3 −6.6
+
+↓50 2190.3 2209.2 −18 .9
+
+Avg. (%) ↓90 70.29 70.37 −0.08 
+
+↓75 87.43 87.38 +0 .05 
+
+↓50 96.77 96.91 −0.14 
+
+Table 20. Backbone co-adaptation comparison for NaCo-Free on the frozen raw backbone (deployed) versus a LoRA co-adapted checkpoint ( ∆: raw minus co-adapted; full official sets). 
+
+scorer-only co-adapted ∆
+
+DocVQA ↓90 55.93 55.93 0.00 
+
+↓75 83.45 83.13 +0 .32 
+
+↓50 92.28 92.41 −0.13 
+
+TextVQA ↓90 40.19 39.72 +0 .47 
+
+↓75 56.13 55.79 +0 .34 
+
+↓50 67.38 67.52 −0.14 
+
+GQA ↓90 45.95 45.57 +0 .38 
+
+↓75 52.77 52.64 +0 .13 
+
+↓50 57.57 57.68 −0.11 
+
+MMBench ↓90 69.12 68.33 +0 .79 
+
+↓75 80.69 80.73 −0.04 
+
+↓50 85.61 85.38 +0 .23 
+
+POPE ↓90 72.31 72.29 +0 .02 
+
+↓75 81.92 81.33 +0 .59 
+
+↓50 85.38 85.27 +0 .11 
+
+MME ↓90 1675.1 1678.0 −2.9
+
+↓75 1942.3 1949.9 −7.6
+
+↓50 2193.5 2180.6 +12 .9
+
+Avg. (%) ↓90 71.23 70.88 +0 .35 
+
+↓75 87.70 87.47 +0 .23 
+
+↓50 96.62 96.55 +0 .07 
+
+Table 21. Backbone co-adaptation comparison for NaCo: de-ployed frozen-backbone scorer versus Stage-2 last-layer LoRA (∆: scorer-only minus co-adapted; full sets). 
+
+tillation teacher. Causal gradient attribution also strongly outperforms early cross-modal attention: layer-3 atten-tion trails integrated gradients by 49 .5 points on DocVQA and 36 .3 points on TextVQA at 90% reduction. Mean-while, input-side query–visual cosine similarity performs 90% 75% 50%       
+
+> (a) DocVQA
+> 025 50 75 100
+> Score
+> 90% 75% 50%
+> (b) TextVQA
+> random cosine attention (L3) token norm grad-IG
+
+Figure 11. Full-scale per-token signal comparison on DocVQA and TextVQA under plain top-K selection. 
+
+near random selection on both OCR benchmarks, con-firming full-scale input query blindness (§3.3). Moreover, the gap between integrated gradients and query-free token norm widens sharply as budgets tighten (from 2.6 DocVQA points at 50% reduction to 38 .8 points at 90% ), and is largest on localized text-reading tasks ( 71 -point spread across signals on DocVQA vs. ≤ 14 points on diffuse natural-image benchmarks MMBench and POPE), explain-ing why NaCo’s distilled scorer excels at 90% reduction while NaCo-Free stays competitive elsewhere. 90% 75% 50%       
+
+> (a) MMBench
+> 025 50 75 100
+> Score
+> 90% 75% 50%
+> (b) POPE
+> random cosine attention (L3) token norm grad-IG
+
+Figure 12. Full-scale per-token signal comparison on (a) MM-Bench and (b) POPE under the protocol of Figure 11. 
+
+E.6. The Selection-Rule Family 
+
+Because Eq. 12 relaxes budgeted importance maximiza-tion under a duplication cap, the penalty weight β acts as insurance against imperfect importance estimates: under an exact oracle ranking, β should approach zero, whereas under an estimated input-side score, β > 0 prevents prediction noise from concentrating budget inside a sin-gle redundant cluster. Table 23 confirms both regimes across candidate selection rules. Under oracle integrated gradients, unpenalized top-K and facility-location cover-age [17] lead, whereas hard unit constraints (per-unit hard quotas or single-medoid retention) drop sharply because they discard residual cluster attribution. However, un-der the deployed Importance Scorer, the ranking reverses: NaCo’s duplication-penalized rule outperforms plain top-
+
+K by +8 .9 points and facility location by +10 .8 points on DocVQA. (Note that a relevance-minus-redundancy form also appears in text prompt compression such as 13 Signal DocVQA TextVQA MMBench POPE 
+
+Token reduction 90% (retain 10%) 
+
+integrated gradients 81.08 56.21 71.45 79.92 
+
+raw gradient 57.19 29.63 53.50 59.54 token norm 42.30 35.85 68.54 70.63 attention (layer 3) 31.55 19.89 58.65 65.51 query–visual cosine 12.83 12.51 62.58 66.71 random 10.15 12.33 61.72 66.62 
+
+Token reduction 75% (retain 25%) 
+
+integrated gradients 91.06 66.21 81.77 85.96 
+
+raw gradient 76.91 48.84 63.89 74.63 token norm 76.86 55.18 78.98 79.02 attention (layer 3) 61.08 39.66 69.97 77.14 query–visual cosine 19.56 16.74 72.58 75.29 random 17.24 18.70 73.16 76.01 
+
+Token reduction 50% (retain 50%) 
+
+integrated gradients 93.96 70.56 86.16 87.13 
+
+raw gradient 88.88 63.00 78.40 85.83 token norm 91.39 66.70 84.98 85.26 attention (layer 3) 82.18 58.08 81.52 83.88 query–visual cosine 34.20 24.80 80.48 81.17 random 44.25 32.89 81.50 82.46 Table 22. Per-token signals at full scale under plain top-K se-lection (SenseNova-U1-8B, full official sets). Gradient signals use ground-truth backpropagation (oracle candidates); all remaining rows correspond to deployable input-side or shallow-layer signals. 
+
+COMI [36], which reads query relevance directly from input-space embeddings; in native visual spaces, where in-put cross-modal similarity fails, unit smoothing and deep-to-input attribution distillation are essential.) 
+
+Comparison with sequential MMR. Maximal marginal relevance (MMR) [6] trades relevance against redundancy sequentially over K greedy steps. Across 400 DocVQA samples at 90% reduction under the deployed scorer, NaCo’s single-pass rule ( β=1 ) achieves 55 .99 ANLS, sur-passing plain top-K (47 .52 ) and sequential MMR at λ=0 .5
+
+(50 .84 ) and λ=0 .7 (53 .75 ) without K-step rescoring. 
+
+E.7. β Dose–Response 
+
+We sweep β ∈ { 0, 0.5, 1, 1.5, 2} under the deployed Im-portance Scorer and β ∈ {0, 0.5, 1, 2} under the oracle IG signal at 90% reduction (Figure 13a; Table 24). Con-sistent with Appendix E.6, increasing β lowers oracle ac-curacy monotonically, whereas under the deployed scorer performance rises sharply from β=0 onto a broad, flat plateau spanning β ∈ [0 .5, 1.5] . A full-set DocVQA sweep (n=5 ,349 ) of the token-level penalty reproduces the ex-act same dose–response curve ( 51 .5 at β=0 , a 56 .4–56 .8
+
+plateau across β ∈ [0 .25 , 1] , and 55 .3 ANLS at β=2 ). Full-set cross-ratio verification between β=0 .5 and 
+
+Oracle signal Deployed Rule DocVQA TextVQA DocVQA 
+
+NaCo rule ( β=1 ) 64.90 48.75 56.32 
+
+top-K (β=0 ) 78.90 57.75 47.39 facility location 83.11 55.35 45.56 DPP 56.95 36.85 –per-unit hard quota 45.81 32.00 –unit medoid 46.42 33.15 –
+
++ star-merge 81.36 54.70 –
+
++ spatial kernel (best σ) – 50.75 –Table 23. Comparison of selection rules under oracle and de-ployed signals at 90% reduction (oracle: 20-step IG on DocVQA 
+
+n=100 , TextVQA n=500 ; deployed: Importance Scorer on DocVQA n=500 ; “–” denotes rules omitted from deployment tests after proving substantially inferior under oracle evaluation). 0 0.5 1 1.5 2            
+
+> (a) penalty β
+> 40 50 60 70
+> Accuracy
+> 0.85 0.90 0.92 0.95
+> (b) threshold τ
+> 46812 16
+> (c) neighborhood ν
+> MMBench DocVQA TextVQA
+
+Figure 13. Sensitivity to NaCo’s three global hyperparameters ,(a) β, (b) τ , and (c) ν, across three benchmarks at 90% reduction (dashed lines mark the fixed global defaults β=1 , τ =0 .92 , ν=8 ). 
+
+β=0 0.5 1 1.5 2
+
+Oracle, DocVQA 78.85 70.81 67.76 – 60.46 Oracle, TextVQA 57.95 52.10 48.05 – 43.30 Deployed, DocVQA 48.46 55.54 54.99 54.13 52.77 Deployed, TextVQA 34.52 40.18 39.72 39.42 39.14 Deployed, MMBench 66.37 67.52 68.33 68.58 68.21 Table 24. Accuracy across penalty weights β at 90% reduction (oracle: IG on DocVQA n=300 , TextVQA n=200 ; deployed: Importance Scorer on Stage-2 anchor). Nominal peaks on OCR (β=0 .5) and MMBench ( β=1 .5) bracket the global default β=1 ,with all plateau differences within bootstrap tie margins. 
+
+β=1 (Table 25) confirms that every difference lies within the bootstrap tie intervals (largest deviations: +0 .52 on DocVQA and −0.81 on MMBench at 90% reduction), val-idating β=1 as a universal cross-benchmark default. 
+
+E.8. Threshold and Neighborhood Sweeps 
+
+Sweeping the unit similarity threshold τ ∈ [0 .85 , 0.95] 
+
+and neighborhood size ν ∈ [4 , 16] (Figure 13b–c; Ta-ble 26) shows a similarly flat plateau across benchmarks. Full-set verification at the boundary values confirms sta-14 β=0 .5 β=1 (default) ∆                                                
+
+> DocVQA ↓90 56.45 55.93 +0 .52
+> ↓75 83.57 83.13 +0 .44
+> ↓50 92.38 92.41 −0.03
+> TextVQA ↓90 40.18 39.72 +0 .46
+> ↓75 56.09 55.79 +0 .30
+> ↓50 67.20 67.52 −0.32
+> GQA ↓90 45.20 45.57 −0.37
+> ↓75 52.85 52.64 +0 .21
+> ↓50 57.52 57.68 −0.16
+> MMBench ↓90 67.52 68.33 −0.81
+> POPE ↓90 71.66 72.29 −0.63
+> ↓75 81.24 81.33 −0.09
+> ↓50 85.30 85.27 +0 .03
+> MME (%) ↓90 73.84 73.72 +0 .12
+
+Table 25. Full-set check of β=0 .5 vs. β=1 (∆: β=0 .5 minus 
+
+β=1 ; Stage-2 anchor; MME scaled by 2,800 ). 
+
+bility: τ =0 .85 yields 55 .79 on DocVQA ( −0.14 vs. de-fault), τ =0 .95 yields 39 .77 on TextVQA ( +0 .05 ), ν=16 
+
+yields 56 .34 on DocVQA ( +0 .41 ), and ν=4 yields 38 .72 on TextVQA ( −1.00 , favoring ν=8 over tiny neighborhoods). 
+
+DocVQA TextVQA MMBench 
+
+τ = 0 .85 55.04 40.09 68.10 
+
+τ = 0 .90 54.74 39.94 68.17 
+
+τ = 0 .92 (default) 54.99 39.72 68.33 
+
+τ = 0 .95 55.21 39.75 68.28 
+
+ν = 4 54.16 38.72 68.03 
+
+ν = 6 54.62 39.60 68.19 
+
+ν = 8 (default) 54.99 39.72 68.33 
+
+ν = 12 54.95 40.26 67.84 
+
+ν = 16 55.15 40.54 68.12 Table 26. Sensitivity to clustering threshold τ and neighborhood size ν at 90% reduction ( n=500 subsets on DocVQA/TextVQA, full set on MMBench; evaluated on the Stage-2 anchor). 
+
+E.9. Qualitative Selection Maps 
+
+Complementing Figure 6, Figures 14 and 15 visualize retained tokens at 90% reduction on document scans (DocVQA) and natural scene-text images (TextVQA) for SenseNova-U1-8B. Each panel shows the same image at matched budget K: retained 32 ×32 patch tokens appear at full brightness while pruned tokens are darkened. Exam-ples are drawn from cases where NaCo answers correctly while HoloV, DART, and FastV fail, using the fixed global configuration of Section 5.1 without per-sample tuning. The spatial patterns directly reflect each method’s se-lection criterion. NaCo and NaCo-Free preserve com-plete answer-bearing regions (document headers, signature blocks, agenda items, LED displays, and status-bar clocks) while sampling uniform backgrounds sparsely. In contrast, DART expends budget on blank corners and margins, FastV clusters along image borders, and baselines that retain only partial text fragments produce predictable truncation errors (e.g ., reading 15:08:25 as 5:00:25 or 0:02:25 in Figure 15 when leading digits are pruned). 
+
+## F. Limitations and Future Work 
+
+Our empirical study evaluates one representative native MLLM of each type (continuous SenseNova-U1-8B and discrete LongCat-Next-74B); extending the analysis to ad-ditional native models as they become publicly avail-able is an important next step. Although NaCo and NaCo-Free lead on overall average across all reduc-tion ratios, two boundary regimes remain: on discrete-backbone POPE, unit-level selection can leave spatial gaps on small objects (§5.2), and on singleton-dominated GQA, pure diversity sampling (DivPrune) holds a slight 0.4–
+
+1.1 point edge where multi-token clusters are scarce (Ap-pendix E.2). In addition, discrete NaCo-Free selects be-tween its signal and quota branches by question category (Appendix C.4), and our efficiency comparison reports the-oretical MACs/FLOPs rather than hardware-specific wall-clock latency (Appendix D.3). Promising directions for future work include image-adaptive compression budgets guided directly by the unit ratio u(I) (allocating fewer tokens to low-u documents and more to high-u natural scenes), density-based outlier detectors as alternatives to threshold clustering, and extending atomic coverage prin-ciples to text-only long-context compression [33–37]. 15 Original NaCo (ours) NaCo-Free (ours) HoloV DART FastV Random 
+
+DocVQA | 90% token reduction ( K=371 of n=3710 tokens retained) Q: What is the heading ? GT: Things to do Today Original NaCo (ours) NaCo-Free (ours) HoloV DART FastV Random 
+
+DocVQA | 90% token reduction ( K=398 of n=3976 tokens retained) Q: What time is the luncheon? GT: 12:15 p.m. Original NaCo (ours) NaCo-Free (ours) HoloV DART FastV Random 
+
+DocVQA | 90% token reduction ( K=366 of n=3657 tokens retained) Q: Who wrote the letter ? GT: George McGovern Original NaCo (ours) NaCo-Free (ours) HoloV DART FastV Random 
+
+DocVQA | 90% token reduction ( K=398 of n=3976 tokens retained) Q: What is the price of 1597D ? GT: 107.10 Figure 14. Qualitative token selection maps on document images (DocVQA, 90% token reduction) under matched budgets K. NaCo preserves complete answer-bearing text lines (headers, agenda lines, signature blocks, and table entries), whereas DART allocates numerous budget slots to blank margins, HoloV spreads tokens evenly over empty whitespace, and FastV clusters along page borders. 
+
+16 Original NaCo (ours) NaCo-Free (ours) HoloV DART FastV Random 
+
+TextVQA | 90% token reduction ( K=67 of n=672 tokens retained) Q: what time is it? GT: 7:28 Original NaCo (ours) NaCo-Free (ours) HoloV DART FastV Random 
+
+TextVQA | 90% token reduction ( K=64 of n=640 tokens retained) Q: what time is on the clock? GT: 15:08:25 Original NaCo (ours) NaCo-Free (ours) HoloV DART FastV Random 
+
+TextVQA | 90% token reduction ( K=67 of n=672 tokens retained) Q: what brand is this? GT: lenovo Original NaCo (ours) NaCo-Free (ours) HoloV DART FastV Random 
+
+TextVQA | 90% token reduction ( K=77 of n=768 tokens retained) Q: what does the screen say to do? GT: continue Figure 15. Qualitative token selection on scene-text images (TextVQA, 90% token reduction). NaCo preserves complete queried text strings (status-bar clock, LED digits, logo, and dialog box), whereas baselines retain only partial fragments and output truncated text. 
+
+17

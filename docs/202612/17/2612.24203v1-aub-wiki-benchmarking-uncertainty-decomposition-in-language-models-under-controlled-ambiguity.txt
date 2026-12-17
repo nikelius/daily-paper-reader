@@ -1,0 +1,690 @@
+Title: AUB-Wiki: Benchmarking Uncertainty Decomposition in Language Models under Controlled Ambiguity
+
+URL Source: https://arxiv.org/pdf/2612.24203v1
+
+Published Time: Wed, 16 Dec 2026 02:55:45 GMT
+
+Number of Pages: 27
+
+Markdown Content:
+Published as a conference paper at ICLR 2027 
+
+# AUB-W IKI : BENCHMARKING UNCERTAINTY DE-
+
+# COMPOSITION IN LANGUAGE MODELS UNDER CON -
+
+# TROLLED AMBIGUITY 
+
+Azza Jenane 1,2, Nassim Walha 1,2,3,4 & Florian Buettner 1,2,31German Cancer Research Center (DKFZ) 2German Cancer Consortium (DKTK) 
+
+> 3
+
+Goethe University Frankfurt, Germany 4Siemens Corporate Research 
+
+# ABSTRACT 
+
+Uncertainty in Language Model (LM) answers is commonly decomposed into aleatoric uncertainty, arising from ambiguity in the question, and epistemic uncer-tainty, arising from missing model knowledge. Evaluating such decompositions requires a benchmark on which the two sources can be measured separately. Exist-ing ambiguous-question datasets do not allow this: at best, they provide ground truth for ambiguity, and they lack an independent measure of knowledge difficulty for each clarification, so a method’s aleatoric and epistemic estimates cannot be checked against separate references. We introduce Ambiguity and Uncertainty Benchmarking Wiki (AUB-Wiki), a benchmark of referentially ambiguous ques-tions generated deterministically from Wikidata without any language model in the loop. Each question is paired with the complete set of clarifications implied by the knowledge graph, and each clarification has a verified answer and a model-independent coverage score. Most questions also have a matched unambiguous control. The number of clarifications and their coverage form two near-independent axes of ambiguity and knowledge difficulty. We use AUB-Wiki to benchmark un-certainty quantification and uncertainty decomposition methods across several open-weight language models, evaluating whether they attribute uncertainty to ambiguity or to incomplete knowledge. The benchmark and generation pipeline are released to support controlled evaluation of uncertainty decomposition. 
+
+# 1 INTRODUCTION 
+
+When large language models are deployed in knowledge-intensive and high-stakes settings (Aoki, 2024; Singhal et al., 2023), it matters not only whether a model is uncertain, but also where this uncertainty originates from. Uncertainty can reflect either missing knowledge or ambiguity in the input, and these sources may require different mitigation techniques, such as information retrieval or clarification. A recent line of work therefore proposes to decompose uncertainty into an aleatoric component associated with ambiguity and an epistemic component associated with missing knowledge (Hou et al., 2024; Walha et al., 2026), as an extension of uncertainty quantification methods such as semantic entropy (Kuhn et al., 2023) and P (True) (Kadavath et al., 2022) that measure only total uncertainty. Evaluating these decompositions therefore requires testing uncertainty disentanglement: whether each component responds to the source it is intended to measure. The distinction between aleatoric and epistemic uncertainty is well established in supervised learning (Hüllermeier & Waegeman, 2021), but a formal decomposition does not by itself establish that its estimated components separate the two sources in practice. In image classification, Mucsányi et al. (2024) found that commonly used decompositions produced strongly correlated components despite their different intended meanings. This motivates evaluating each component against both sources of uncertainty. In LLM question answering, such an evaluation requires reference information about both the interpretations a question permits and the model’s knowledge of the corresponding answers. Consider a question such as “In what year was the film directed by Kevin Tancharoen released?” Several films may satisfy this description, and a model may know some of them but not others. This simple example illustrates why evaluating the quality of uncertainty estimates requires a dataset 1arXiv:2612.24203v1 [cs.LG] 15 Dec 2026 Published as a conference paper at ICLR 2027 that contains (i) the objectively quantified number of valid interpretations (as graded measure of ambiguity) and (ii) objectively graded difficulties (quantifying how well the corresponding fact is known) that allow to test the model’s knowledge of each interpretation. Existing benchmark datasets used to benchmark uncertainty quantification (UQ) and ambiguitiy detection methods do not allow for this. In AmbigQA (Min et al., 2020) and its descendants (Tomov et al., 2025; Stelmakh et al., 2022; Lee et al., 2023), the interpretations of a question are those subjectively identified by its annotators, so there is no objective rule against which these interpretations could be checked. These datasets also do not record how well known individual interpretations are, and their unambiguous questions are not constructed as matched controls for the ambiguous ones. A method can therefore appear to detect ambiguity by responding to differences in question difficulty or model knowledge, without the evaluation revealing which factor it has captured. 
+
+Figure 1: Evaluation of spectral uncertainty decomposition on the ambiguous records of AUB-Wiki (Qwen3.5-27B), enabled by the ambiguity and knowledge axes. The figure reports Spearman’s ρ
+
+between the two estimates and with each axis. The dataset shows that the two estimates are fairly decorrelated. The aleatoric estimate is correlated with the ground-truth aleatoric signal (number of interpretations; larger circles to the right), and the epistemic estimate is inversely correlated with the coverage measure (darker circles to the bottom). In this work, we introduce Ambiguity and Uncertainty Benchmarking Wiki (AUB-Wiki), a benchmark that records both the interpretations of a question and the coverage of the corresponding entities. Each interpretation set is defined by an explicit membership rule over Wikidata and audited for completeness within that rule. Each interpretation is paired with a clarification question, its answer, and its number of Wikimedia sitelinks (which we refer to as coverage). Interpretation count defines the ambiguity axis , while coverage provides a model-independent proxy for the knowledge axis . We test this proxy by measuring whether it predicts model accuracy on the clarifications. Where available, single-interpretation controls preserve the question template and approximately match coverage. This design allow each uncertainty component to be tested against both axes: whether it is specific to its intended source or if it also varies with the other (see Figure 1). The benchmark dataset is generated deterministically without language models, with provenance retained throughout. Our contributions are summarized as follows: • AUB-Wiki, a reproducible and scalable benchmark dataset for referential ambiguity. 
+
+We introduce 2,158 ambiguous questions, complete relative to an explicit interpretation rule and audited for membership, with 1,425 matched unambiguous single-interpretation controls. Each interpretation is paired with a clarification, a ground-truth answer, and Wikipedia coverage. • A two-axis evaluation protocol for uncertainty. We introduce the first benchmark design for uncertainty quantification methods that measures aleatoric and epistemic uncertainty on the same questions. This makes it possible to test not only whether a UQ method responds to ambiguity or missing knowledge, but also whether the estimated components are specific to their intended sources and to what extent they are disentangled from each other. • An empirical evaluation of uncertainty quantification and decomposition. We evaluate five uncertainty quantification and decomposition methods across five open models from 2Published as a conference paper at ICLR 2027 three model families and one frontier model, showing how their signals behave as ambiguity and knowledge coverage vary. 
+
+# 2 RELATED WORK 
+
+Uncertainty quantification for LLMs. A large body of work estimates the total uncertainty of an LLM’s answer from the model’s own outputs. Semantic entropy (SE) (Kuhn et al., 2023; Farquhar et al., 2024) samples several answers, groups them into clusters of equivalent meaning via bidirectional entailment, and computes the entropy over these clusters. Kernel language entropy (KLE) (Nikitin et al., 2024) replaces this hard clustering with a graph kernel encoding pairwise semantic similarities between answers and quantifies uncertainty as its von Neumann entropy (Von Neumann, 2018), which generalizes SE. Gruber & Buettner (2024) derive the predictive kernel entropy from a bias– variance–covariance decomposition of kernel scores. In contrast to these sampling-based measures, 
+
+P (True) (Kadavath et al., 2022) presents the model with a proposed answer and uses the probability it assigns to the answer being true as a confidence estimate. 
+
+Ambiguity datasets. Several existing datasets make ambiguity explicit. AmbigQA (Min et al., 2020) annotates open-domain questions from Natural Questions (Kwiatkowski et al., 2019) with the interpretations identified by crowd workers, each paired with a disambiguated question and its answer. AmbigInst (Hou et al., 2024) is a small synthetic dataset of ambiguous task instructions whose disambiguations and input-output pairs were LLM-generated. Tomov et al. (2025) extend AmbigQA and MAQA (Yang et al., 2025) with ground-truth answer distributions estimated from factual co-occurrence and show that existing uncertainty estimators degrade to near-random performance on ambiguous questions. These datasets provide a reference for aleatoric uncertainty, i.e., whether a question is ambiguous or which answers it admits, but none provides a model-independent reference for epistemic uncertainty, i.e., for how well each interpretation is known. 
+
+Epistemic uncertainty evaluation. In classification, epistemic uncertainty is commonly evaluated through the proxy task of out-of-distribution (OOD) detection, in which inputs from a shifted distribution, such as corrupted images, should receive higher epistemic uncertainty than in-distribution inputs (Ovadia et al., 2019; Mukhoti et al., 2023; Mucsányi et al., 2024). This proxy is difficult to transfer to LLMs: the content of their web-scale pretraining corpora is only partially understood (Elazar et al., 2024), and even with full access to the training data, membership inference attacks barely outperform random guessing, partly because the boundary between members and non-members is inherently fuzzy (Duan et al., 2024). It is therefore unclear which questions are in or out of distribution for a given LLM. AUB-Wiki instead provides a model-independent knowledge proxy, interpretation coverage, whose validity we test directly on the evaluated models (Section 3.3). 
+
+Uncertainty decomposition. The standard decomposition, following Depeweg et al. (2018), relies on a posterior or an ensemble over models (Lakshminarayanan et al., 2017): the entropy of the averaged prediction is split into the expected entropy of the individual members (aleatoric) and the mutual information between the prediction and the model parameters, i.e., the disagreement between members (epistemic) (Hüllermeier & Waegeman, 2021). Mucsányi et al. (2024) benchmarked such decompositions on ImageNet, using soft human labels as ground-truth aleatoric uncertainty and OOD detection as the epistemic task, and found that the resulting aleatoric and epistemic estimates are strongly rank-correlated (at least 0.78 across methods) and hence not disentangled. They note, however, that part of this correlation is inevitable on ImageNet: ambiguous images are undersampled relative to unambiguous ones and are therefore also more epistemically uncertain for classifiers trained on this dataset. For LLMs, training model ensembles is impractical, and approximating them by varying in-context examples fails to separate ambiguous from unambiguous questions (Hou et al., 2024). Input clarification ensembling (ICE) (Hou et al., 2024) therefore reverses the roles: instead of ensembling models to isolate epistemic uncertainty, it ensembles clarifications of the input, generated by a clarification LLM, to isolate aleatoric uncertainty. The aleatoric term is the mutual information between the answer and the clarification, i.e., the disagreement of answers across clarifications, while the epistemic term is the average answer entropy within each clarified input, where the ambiguity has been resolved. Spectral uncertainty decomposition (SD) (Walha et al., 2026) follows the same structure but replaces Shannon entropies over discrete answer clusters with von Neumann entropies of kernel matrices over answer embeddings, thereby accounting for fine-grained semantic similarity 3Published as a conference paper at ICLR 2027 between answers. Both methods were evaluated on ambiguity detection for their aleatoric term and on correctness prediction for total uncertainty, whereas their epistemic terms have not been tested against a dedicated reference. 
+
+# 3 THE AUB-W IKI BENCHMARK DATASET 
+
+3.1 DESIGN 
+
+The unit of the dataset is a record . Each record follows a specific template , which consists of an 
+
+entity class , a grouping property , and an answer property , all defined over Wikidata (Figure 3). As an example, consider the following template: the entity class is films , the grouping property is the 
+
+director , and the answer property is the release year . A group is defined by one value of the grouping property, such as a particular director. The record’s ambiguous question implicitly refers to the members of this group: In what year was the film directed by Kevin Tancharoen released? The question’s interpretations are the members of the entity class (e.g., films) that have the specified value of the grouping property (e.g., a specific director) under the membership rule derived from Wikidata. In our example, this corresponds to all films directed by Kevin Tancharoen that are listed in Wikidata. Each interpretation is paired with a clarification that explicitly names the entity (i.e., the specific film in our example) and with the answer obtained from its answer property. Thus, the ambiguous question has one valid answer for each clarification. An example record is shown in Figure 2. 
+
+Figure 2: A record of AUB-Wiki and its matched unambiguous control. The group determines the interpretations; each carries a clarification of the question, its coverage in sitelinks, and the ground-truth answer. The number of interpretations is the ambiguity axis, and their coverage is the knowledge axis. The control shares the same template and a matched coverage but has only one interpretation (L. Q. Jones is credited as the director of a single film). This design requires the grouping property to be definitional : it must describe an intrinsic relation to the entity, such as a film’s director or a person’s spouse, rather than an incidental relation such as an award or sponsor. It must also be sufficiently complete and approximately single-valued in Wikidata to support reliable group construction. The answer property must yield one exact value per interpretation. Candidate class–property pairs are screened against these requirements before being included in the templates, as described in Section 3.2. 
+
+Ambiguity and knowledge axes. The number of interpretations is the size of a record’s group, making ambiguity quantitative rather than qualitative (unlike in AmbigQA (Min et al., 2020)). We include records with 2–15 interpretations; larger groups are excluded rather than truncated, so every interpretation set remains complete and small enough to enumerate, clarify, and answer in full. Interpretation count defines the benchmark’s ambiguity axis . Each interpretation also has a coverage 
+
+4Published as a conference paper at ICLR 2027 measure, given by its number of Wikimedia sitelinks. 1 We choose coverage to define the benchmark’s 
+
+knowledge axis as it reflects how widely the interpretation is documented, and therefore how often a model is likely to have encountered it in training. Wikipedia data is knowingly ubiquitous across documented LLM pretraining corpora (Liu et al., 2025; Elazar et al., 2024). This makes coverage a model-independent proxy for how well the corresponding fact is known for LLMs. We later show that it predicts model correctness on clarified questions, and Appendix A.5 compares it with English page views and incoming links. 
+
+Matched controls. Where available, a record is paired with a control : a question of the same template whose description fits exactly one entity (and is therefore unambiguous), chosen so that its coverage matches the median coverage of the record’s interpretations. The control therefore preserves the question form and knowledge coverage while reducing the interpretation count to one, providing a controlled comparison between ambiguous and unambiguous questions. 3.2 CONSTRUCTION PROCESS 
+
+We construct AUB-Wiki directly from Wikidata so that both interpretation count and coverage can be measured from the same source. Figure 3 summarizes the four-step process: template screening, generation, auditing, and release. No language model is used at any stage. 
+
+Figure 3: Construction of AUB-Wiki , generated from Wikidata (Vrandeˇ ci´ c & Krötzsch, 2014) via the QLever endpoint (Bast & Buchhold, 2017): class and property pairs are screened into hand-written templates (left); each template is expanded against Wikidata into groups whose members are the interpretations, with their coverage and ground truth answers, and audited for completeness and precision (middle); records are then drawn stratified by interpretation count and coverage and matched to single-interpretation controls (right). No language model takes part. 
+
+Step 1: Template screening. For each candidate class we measure how completely its properties are populated and how many usable groups they induce. We retain class–property pairs that can define groups and supply exact answers. We then write the templates, fixing the class, properties, question and clarification wording, and answer type. 
+
+Step 2: Generation. Each template is expanded against Wikidata into groups whose members are the interpretations, together with their coverage and answers. Groups that satisfy the membership and quality rules become records if they contain 2–15 interpretations, while single-member groups become control candidates; groups are discarded rather than truncated when a required criterion fails. 
+
+Step 3: Audits. We audit the generated sets for missing interpretations, inexact answers, and ambiguous group names. Interpretation sets are checked against independently maintained English Wikipedia categories. Records with missing interpretations or ambiguous names are removed, whereas interpretations with an inexact answer (e.g. around 1200 B.C. instead of an exact year) are flagged.  
+
+> 1wikibase:sitelinks counts Wikimedia pages linked to the item, predominantly Wikipedia language editions.
+
+5Published as a conference paper at ICLR 2027 
+
+Step 4: Release. From records whose interpretations all have an answer, we perform seeded stratified sampling across cells of interpretation count and coverage, while balancing topics and templates, preventing entity reuse and enforcing answer exactness. Each selected record is matched, where possible, to an available single-interpretation control with the closest coverage. This selection yielded a 2,158-record Tier-1 release. The audited pool of 6,734 records from which it is drawn is also released, unstratified, as Tier 2 (Appendix A.4). A representative, balanced 768-record evaluation subset is sampled from Tier 1 to run compute-intensive evaluations on fewer records. Overall, AUB-Wiki contains 2,158 Tier-1 records, 8,223 clarifications, and 1,425 matched controls, with a 768-record evaluation subset. Further extensive details on the dataset construction process are included in Appendix A. 3.3 DATASET VALIDATION 
+
+The dataset is built around two measured axes: interpretation coverage (the knowledge axis) and interpretation count (the ambiguity axis). Before using these axes to evaluate uncertainty methods, we test whether they exhibit the intended behavioral properties in models. In brief, we test whether (i) coverage predicts clarification answer correctness and remains discriminative even for frontier models, (ii) interpretation count is largely independent of model knowledge, and (iii) interpretation count is reflected in model-generated interpretations across different models. The implementation of all three checks is described below. Together, these validity checks establish the behavioral properties required to use the two axes in the subsequent uncertainty experiments. 
+
+Notation. A record r ∈ R comprises an ambiguous question qr, a set of interpretations Ir
+
+of size |I r |, a clarification qr,i with coverage cr,i for each interpretation i, a median coverage 
+
+cr = median( {cr,i | i ∈ I r }), and, where available, a matched control q′
+
+> r
+
+. For a given model 
+
+M, the clarification answer correctness CM(qr,i ) ∈ { 0, 1} indicates whether the answer to qr,i 
+
+generated by the model matches the ground-truth answer. We also ask the model to generate its own set of interpretations ˆIM 
+
+> r
+
+for the ambiguous question qr . The number of ground-truth interpretations recovered is ⃓⃓⃓ ˆIM 
+
+> r
+
+∩ I r⃓⃓⃓ . All correlations are Spearman’s ρ.
+
+Validity checks. We use three complementary checks, evaluated separately for each model. 1. The coverage check 
+
+V1 = AUROC (︁ {(cr,i , C M(qr,i )) | i ∈ I r , r ∈ R} )︁ 
+
+asks whether coverage predicts clarification answer correctness. A high V1 indicates that coverage is a good predictor of answer correctness. Since correctness is measured on clarified questions, which by design carry no ambiguity, CM(qr,i ) provides a direct epistemic readout of whether the model knows the answer, as all aleatoric uncertainty has been eliminated. This check therefore validates whether coverage is a good signal of model knowledge. As an additional check, we compute the model’s accuracy on clarified questions at different coverage levels; higher coverage levels should yield higher accuracy. 2. The count check asks whether interpretation count (our ground truth for aleatoric uncertainty and ambiguity) is also associated with the model’s epistemic knowledge. This check thus validates the independence of the proposed knowledge and ambiguity axes. For each record, we compute the average model correctness across its clarifications. Because templates differ both in this average correctness and in their typical interpretation count, we compute the correlation within each template t and average over the set of templates T containing at least thirty released records, weighted by their record counts nt:
+
+V2 =∑︂ 
+
+> t∈T
+
+nt∑︁  
+
+> t′∈T
+
+nt′
+
+ρt(︄ |I r |, 1
+
+|I r |∑︂ i∈I r
+
+CM(qr,i ))︄ . (1) Thus, V2 ≈ 0 indicates that average correctness across clarifications does not systematically vary with interpretation count within templates. 3. The enumeration check 
+
+V3 = ρ(︂ |I r | ,⃓⃓⃓ ˆIM 
+
+> r
+
+∩ I r⃓⃓⃓)︂ 
+
+6Published as a conference paper at ICLR 2027 asks whether interpretation count corresponds to intrinsic model beliefs. We measure this as the correlation between the number of ground-truth interpretations identified by the model (via a direct query) and the total ground-truth interpretation count. 
+
+# 4 EXPERIMENTS 
+
+In this section, we evaluate the validity checks introduced in Section 3.3 and benchmark uncertainty quantification methods on AUB-wiki. 4.1 SETUP 
+
+Our models include Qwen3.5-4B, Qwen3.5-9B, Qwen3.5-27B, Gemma 4 12B, and Phi-4 14B locally, and Claude Opus 5 via API. We measure answer correctness and evaluate some of the uncertainty methods introduced in Section 2: P (True) (Kadavath et al., 2022), Semantic Entropy (SE) (Kuhn et al., 2023), Spectral Decomposition (SD) (Walha et al., 2026), and Input Clarification Ensembling (ICE) (Hou et al., 2024) on AUB-Wiki. We also add an LLM-based ambiguity probe, where we ask a model whether the given query is ambiguous, and measure the probability P (Yes ) of the token Yes in the output. All correlations below are reported as Spearman’s ρ. Additional implementation details are provided in Appendix C. 4.2 DO THE TWO AXES HOLD FOR THE MODELS ?We first check the three validity conditions from Section 3.3 for each model. Table 1 summarizes the results. 
+
+Coverage predicts knowledge. Across all models, clarification-level accuracy (i.e., accuracy across all unambiguous clarifications of all questions) increases monotonically with the coverage of the corresponding interpretation. Coverage alone predicts answer correctness (across all clarifications) with an AUROC of 0.75 to 0.81 for the open models. Accuracy levels shift upward with model size, while the AUROC decreases as larger models answer more low-coverage interpretations correctly. Opus 5 correctly answers 58% of the least-covered clarifications, compared with 5 to 26% for the open models, and has the lowest coverage AUROC at 0.65. However, the accuracy still increases with coverage, suggesting that the coverage signal is weaker for larger models but the global trend still persists. 
+
+Interpretation count is only weakly associated with record average correctness. Interpretation count shows only a weak association with average correctness across clarifications. The weighted macro-average of ρ(count , record acc. ) over templates ranges from −0.10 to +0 .06 across the six models. We also evaluate the correlation between the two proposed axes (interpretation count vs. coverage). The resulting rank correlation, shown in Figure 4 (Appendix B), is small ( −0.12 ) when computed over both records and controls. That means, our dataset does not induce a correlation between aleatoric and epistemic uncertainty and thus provides a suitable benchmark for assessing uncertainty disentanglement (section 4.3). 
+
+All models are able to track interpretation count. Models recover more ground-truth interpretations as the ground-truth interpretation count increases. Across the open models, ρ(count , identified ) ranges from +0 .43 to +0 .60 , and it reaches +0 .85 for Opus 5. Thus, the ground-truth interpretation count is correlated with the number of valid interpretations that models recover from the question, and this correlation is stronger for more capable models. 4.3 WHAT DO UNCERTAINTY METHODS MEASURE ?We next evaluate (i) how uncertainty quantification methods identify ambiguity when controlling for knowledge, and (ii) whether uncertainty decomposition can disentangle the aleatoric and epistemic sources of uncertainty along the intended axes. 
+
+How do uncertainty quantification methods quantify ambiguity? To address this question, we consider the 215 records for which every interpretation has at least 30 sitelinks as a high-coverage subset with little epistemic uncertainty and measure the correlation between estimated uncertainty 7Published as a conference paper at ICLR 2027 Table 1: Validation of the two benchmark axes across models. We report per-clarification accuracy by coverage, the AUROC of coverage for predicting correctness, the within-template correlation 
+
+ρ(count , record acc. ), and the enumeration correlation ρ(count , identified ). Opus 5 is evaluated on the 768-record subset. Bootstrap intervals are reported in Appendix D. 
+
+model accuracy by coverage coverage ρ(count , record acc. ) ρ(count , identified )
+
+<20 20–29 30–59 ≥60 AUROC 
+
+Qwen3.5-4B 0.05 0.12 0.31 0.72 0.81 +0 .06 +0 .43 
+
+Qwen3.5-9B 0.11 0.26 0.51 0.83 0.78 −0.04 +0 .44 
+
+Qwen3.5-27B 0.26 0.45 0.70 0.94 0.75 −0.09 +0 .59 
+
+Gemma 4 12B 0.05 0.10 0.24 0.52 0.75 +0 .02 +0 .45 
+
+Phi-4 14B 0.20 0.38 0.62 0.84 0.75 −0.03 +0 .60 
+
+Opus 5 0.58 0.67 0.78 0.94 0.65 −0.10 +0 .85 
+
+and interpretation count (as proxy for ambiguity); we thus ask wether the uncertainty estimated by total UQ methods is able to capture the dominant ambiguity component when controlling for epistemic uncertainty. Table 2 shows that total uncertainty scores do not correlate with interpretation count (i.e. severity of ambiguity): ρ(SE, count ) is negative for every model, ranging from −0.28 to −0.21 . Likewise, 
+
+1 − P (True) shows no consistent relationship, with ρ(1 − P (True) , count ) ranging from −0.11 to 
+
++0 .15 . In contrast, the ambiguity probe raises monotonically with count, with ρ(probe , count ) = +0 .31 to +0 .45 across models, indicating that models do have intrinsic knowledge on the severity of ambiguity that is not captured by total uncertainty quantification methods. Table 2: Spearman correlations of total uncertainty scores with the interpretation count on the high-coverage stratum ( n = 215 records per model), where every interpretation has at least 30 sitelinks. Bootstrap 95% intervals are shown below each estimate. SE and 1 − P (True) are computed on the ambiguous question. 
+
+score Qwen 4B Qwen 9B Qwen 27B Gemma 12B Phi-4 14B 
+
+SE −0.21 −0.26 −0.21 −0.28 −0.21     
+
+> [-0.35, -0.07] [-0.38, -0.13] [-0.33, -0.08] [-0.40, -0.16] [-0.33, -0.08]
+
+1 − P (True) −0.11 −0.09 +0 .15 +0 .03 −0.10     
+
+> [-0.26, +0.03] [-0.23, +0.04] [+0.01, +0.29] [-0.11, +0.16] [-0.24, +0.03]
+
+probe P (Yes) +0 .36 +0 .31 +0 .41 +0 .45 +0 .37     
+
+> [+0.23, +0.47] [+0.18, +0.43] [+0.30, +0.52] [+0.33, +0.54] [+0.25, +0.48]
+
+We additionally ask whether uncertainty estimates can distinguish ambiguous records from single-interpretation controls under the same high-coverage condition. Table 3 shows that uncertainty estimates provide little separation: both SE and 1 − P (True) remain at or below chance with AUROC ranging from 0.41 to 0.51 across all models, except for Qwen3.5-27B (0.59 AUROC for 1−P (True) ). However, the ambiguity probe separates the two groups more consistently, with an AUROC of 0.59– 0.70 , and its discrimination improves with ambiguity: AUROC rises from 0.54–0.64 for records with two interpretations to 0.72–0.84 for those with three or more. The same qualitative pattern holds on the full release (Appendix E.2). Together with the positive correlation between the probe and interpretation count, these results show that ambiguity is recoverable through direct elicitation, but is not reliably expressed in SE or 1 − P (True) computed from the answers. 
+
+Do uncertainty decompositions separate ambiguity from knowledge? Uncertainty decompo-sition methods such as spectral uncertainty decomposition (SD) and input clarification ensembling (ICE) (Walha et al., 2026; Hou et al., 2024) aim to decompose total uncertainty into epistemic and aleatoric components by first generating clarifications using a frontier model and then measuring uncertainty within and across them. Table 4 shows that the aleatoric terms discriminate strongly between ambiguous records and coverage-matched controls: using the GPT-5.6 Sol clarifier, SD and ICE achieve AUROCs of 0.88–0.90. However, much of this discriminative signal is driven by the clarifier itself and the number of generated clarifications alone achieves an AUROC of 0.90 and correlates with interpretation count at +0 .79 . Further experiments on the clarifier’s role are con-8Published as a conference paper at ICLR 2027 Table 3: On the high-coverage stratum; AUROC of each score for separating the ambiguous records (215) from the single-interpretation controls (473), and the probe by interpretation count. Bootstrap intervals are reported in Appendix E.2.                                   
+
+> answer-based ambiguity probe model SE 1−P(True) all 2≥3
+> Qwen3.5-4B 0.46 0.46 0.62 0.56 0.75 Qwen3.5-9B 0.41 0.44 0.59 0.54 0.72 Qwen3.5-27B 0.43 0.59 0.70 0.64 0.84 Gemma 4 12B 0.45 0.48 0.64 0.56 0.83 Phi-4 14B 0.50 0.51 0.61 0.55 0.76
+
+ducted in Appendix G.1. In addition, Appendix G.3 showcases experiments on two clarification-free decomposition methods. Crucially, ambiguity detection alone does not establish that the decomposition separates the two sources of uncertainty. To assess disentanglement, we test each component against both interpretation count (as aleatoric ground truth) and the record’s median coverage (epistemic ground truth) and thereby measure its association with its intended axis and its sensitivity to the other. Across models and both decomposition methods, the epistemic term decreases with interpretation coverage, with 
+
+ρ(epistemic , coverage ) = −0.23 to −0.37 , while its correlation with interpretation count remains weak, at −0.04 to −0.13 . Conversely, the aleatoric term increases with interpretation count, with 
+
+ρ(aleatoric , count ) = +0 .58 to +0 .73 , while remaining nearly unrelated to coverage, at −0.06 
+
+to +0 .01 (Table 4). Figure 1 further illustrates how the decomposition terms in SD align with the intended sources: epistemic uncertainty varies primarily with knowledge, whereas aleatoric uncertainty varies primarily with ambiguity, suggesting that the decomposition behaves as intended. Table 4: Clarification-based decompositions on the 768-record subset for the spectral decomposition (SD) and ICE. Left: AUROC of the aleatoric term for separating ambiguous records from their 418 coverage-matched controls. Right: Spearman ρ of the epistemic term (mean entropy within a clarification) and the aleatoric term (disagreement across clarifications) with a record’s median interpretation coverage and with its interpretation count. The last row scores the clarifier’s number of clarifications alone, with no model in the loop. Bootstrap intervals are reported in Appendix E.3.                                                                          
+
+> AUROC epistemic (within clar.) aleatoric (across clar.) model amb. vs. control ρ(coverage) ρ(count) ρ(count) ρ(coverage)
+> SD / ICE SD / ICE SD / ICE SD / ICE SD / ICE Qwen3.5-4B 0.89 / 0.89 −0.36 /−0.28 −0.10 /−0.12 +0 .70 /+0 .71 −0.02 /0.00
+> Qwen3.5-9B 0.89 / 0.89 −0.34 /−0.29 −0.05 /−0.07 +0 .70 /+0 .73 −0.02 /−0.03
+> Qwen3.5-27B 0.90 / 0.89 −0.36 /−0.33 −0.04 /−0.05 +0 .71 /+0 .73 −0.03 /−0.03
+> Gemma 4 12B 0.88 / 0.89 −0.37 /−0.29 −0.11 /−0.13 +0 .59 /+0 .71 −0.00 /+0 .01
+> Phi-4 14B 0.88 / 0.88 −0.32 /−0.23 −0.07 /−0.09 +0 .58 /+0 .73 −0.05 /−0.06
+> clarification count alone 0.90 +0 .79
+
+Benchmarking the epistemic term against model-specific correctness. Coverage is a model-independent proxy, which is what allows the two axes to be decorrelated at construction time, but it is the same for every model. To evaluate the epistemic term against what each model knows, our benchmark also provides a model-specific knowledge reference at no extra cost: a model’s record accuracy on the clarifications, 1 
+
+> |I r|
+
+∑︁ i∈I r CM(qr,i ), the quantity against which coverage is validated in Table 1. Table 5 shows that the epistemic term follows the model’s record accuracy more closely (ρ = −0.68 to −0.40 ) than coverage ( −0.37 to −0.23 ), for every model and both methods, while it remains nearly unrelated to the interpretation count ( −0.13 to −0.04 ) (Table 4). The epistemic term therefore reflects what each model knows and the two references are complementary: coverage provides the shared, model-independent axis needed to evaluate disentanglement, and record accuracy evaluates the epistemic term of a specific model. 9Published as a conference paper at ICLR 2027 Table 5: Spearman ρ of the epistemic term with the model’s record accuracy on the clarifications (GPT-5.6 Sol clarifier, 768-record subset).                
+
+> method Qwen3.5-4B Qwen3.5-9B Qwen3.5-27B Gemma 4 12B Phi-4 14B
+> SD −0.60 −0.66 −0.67 −0.43 −0.57
+> ICE −0.59 −0.67 −0.68 −0.40 −0.66
+
+# 5 DISCUSSION AND CONCLUSION 
+
+Uncertainty in language models can arise from limited model knowledge or from ambiguity in the input, yet evaluating methods that claim to separate these sources require a benchmark dataset where both can be measured in a controlled manner. While ambiguity datasets exist (Min et al., 2020; Ji et al., 2025; Hou et al., 2024), benchmark datasets that allow epistemic and aleatoric uncertainty to be evaluated jointly are still missing. Here, we introduce AUB-wiki to allow for the principled and fact-grounded evaluation of uncertainty quantification and disentanglement methods: a Wikidata-based, LLM-free benchmark with repro-ducible interpretation sets and a scalable construction pipeline, using interpretation coverage as a proxy for knowledge and interpretation count as an ambiguity axis. This design allows uncertainty methods to be evaluated against the source they are intended to capture rather than against uncertainty as a single undifferentiated signal. Our experiments show that commonly used total uncertainty measures do not consistently reflect ambiguity. In contrast, the clarification-based decompositions SD and ICE separate the two sources as intended: epistemic uncertainty mainly tracks coverage, and aleatoric uncertainty mainly tracks the number of interpretations. Other decomposition methods, which do not use clarifications, do not show this separation. This disentanglement is in stark contrast to image classification, where commonly used uncertainty decompositions resulted in strongly correlated components despite their different intended meanings Mucsányi et al. (2024). AUB-Wiki focuses on referential ambiguity in English, template-generated factual questions. Gener-alization to naturally occurring questions, other domains and languages remains to be established. Tasks beyond question answering, such as summarization, instruction following or multi-step rea-soning, are outside its scope, since both reference axes require answers that can be verified against a knowledge graph. Interpretation sets are complete relative to the specified membership rules and Wikidata version, which may exclude valid real-world interpretations outside this scope. Finally, the reference measurements also have limitations. Coverage predicts clarification answer accuracy, but measures how widely an entity is documented rather than directly observing a model’s knowledge of a particular fact. 10 Published as a conference paper at ICLR 2027 AI USE STATEMENT 
+
+In this work, we used generative AI tools to assist with writing, literature retrieval, and coding. For writing, they were used to rephrase and polish author-written text for clarity and academic style. For literature retrieval, they were used to identify candidate references, all of which were independently read and verified by the authors before citation. For coding, they assisted with code refinement, comments, debugging, and checks of coding practices; all AI-assisted code was reviewed and tested by the authors. We did not use generative AI to generate synthetic data, formulate or prove mathematical claims, design the research methodology or experiments, or make decisions about benchmark construction and evaluation. No model-generated content is part of the benchmark or reported results beyond the outputs of the models explicitly evaluated in the experiments. The authors reviewed all AI-assisted work and take responsibility for the final content of the paper, including its text, claims, code, and artifacts. REPRODUCIBILITY STATEMENT 
+
+Benchmark construction is described in Section 3.2 and Appendix A, including template screening, membership rules, completeness audits, release selection, and the evaluation subset. Experimental settings, prompts, evaluation protocols, validity checks, and bootstrap procedures are documented in Section 4.1, Section 3.3, and Appendices C–E. The supplementary material contains both benchmark tiers, the evaluation subset, datasheet, genera-tion and evaluation code, templates and rules, and scripts to reproduce all tables and figures. The release draw is deterministic given the recorded seed, and regeneration from Wikidata is reproducible relative to the recorded data version. 
+
+# REFERENCES 
+
+Goshi Aoki. Large language models in politics and democracy: A comprehensive survey. arXiv preprint arXiv:2412.04498 , 2024. Hannah Bast and Björn Buchhold. Qlever: A query engine for efficient sparql+ text search. In 
+
+Proceedings of the 2017 ACM on Conference on Information and Knowledge Management , pp. 647–656, 2017. Stefan Depeweg, José Miguel Hernández-Lobato, Finale Doshi-Velez, and Steffen Udluft. Decom-position of uncertainty in Bayesian deep learning for efficient and risk-sensitive learning. In 
+
+International Conference on Machine Learning , pp. 1184–1193. PMLR, 2018. Michael Duan, Anshuman Suri, Niloofar Mireshghallah, Sewon Min, Weijia Shi, Luke Zettlemoyer, Yulia Tsvetkov, Yejin Choi, David Evans, and Hannaneh Hajishirzi. Do membership inference attacks work on large language models? In Conference on Language Modeling (COLM) , 2024. Yanai Elazar, Akshita Bhagia, Ian Magnusson, Abhilasha Ravichander, Dustin Schwenk, Alane Suhr, Pete Walsh, Dirk Groeneveld, Luca Soldaini, Sameer Singh, et al. What’s in my big data? In 
+
+International Conference on Learning Representations , volume 2024, pp. 7735–7790, 2024. Sebastian Farquhar, Jannik Kossen, Lorenz Kuhn, and Yarin Gal. Detecting hallucinations in large language models using semantic entropy. Nature , 630(8017):625–630, 2024. Sebastian Gregor Gruber and Florian Buettner. A bias-variance-covariance decomposition of kernel scores for generative models. In Proceedings of the 41st International Conference on Machine Learning , volume 235 of Proceedings of Machine Learning Research , pp. 16460–16501, 2024. Kimia Hamidieh, Veronika Thost, Walter Gerych, Mikhail Yurochkin, and Marzyeh Ghassemi. Complementing self-consistency with cross-model disagreement for uncertainty quantification. In 
+
+International Conference on Learning Representations (ICLR) , 2026. 11 Published as a conference paper at ICLR 2027 Pengcheng He, Xiaodong Liu, Jianfeng Gao, and Weizhu Chen. Deberta: Decoding-enhanced bert with disentangled attention. In International Conference on Learning Representations , 2021. URL 
+
+https://openreview.net/forum?id=XPZIaotutsD .Bairu Hou, Yujian Liu, Kaizhi Qian, Jacob Andreas, Shiyu Chang, and Yang Zhang. Decomposing uncertainty for large language models through input clarification ensembling. In Proceedings of the 41st International Conference on Machine Learning , volume 235, pp. 19023–19042. PMLR, 2024. Eyke Hüllermeier and Willem Waegeman. Aleatoric and epistemic uncertainty in machine learning: An introduction to concepts and methods. Machine learning , 110(3):457–506, 2021. Jiabao Ji, Min Li, Priyanshu Kumar, Shiyu Chang, and Saloni Potdar. DEEPAMBIGQA: Ambiguous multi-hop questions for benchmarking LLM answer completeness, 2025. Saurav Kadavath, Tom Conerly, Amanda Askell, Tom Henighan, Dawn Drain, Ethan Perez, Nicholas Schiefer, Zac Hatfield-Dodds, Nova DasSarma, Eli Tran-Johnson, et al. Language models (mostly) know what they know. arXiv preprint arXiv:2207.05221 , 2022. Lorenz Kuhn, Yarin Gal, and Sebastian Farquhar. Semantic uncertainty: Linguistic invariances for uncertainty quantification in natural language. In Proceedings of the 2023 International Conference on Learning Representations , 2023. Tom Kwiatkowski, Jennimaria Palomaki, Olivia Redfield, Michael Collins, Ankur Parikh, Chris Alberti, Danielle Epstein, Illia Polosukhin, Jacob Devlin, Kenton Lee, Kristina Toutanova, Llion Jones, Matthew Kelcey, Ming-Wei Chang, Andrew M. Dai, Jakob Uszkoreit, Quoc Le, and Slav Petrov. Natural questions: A benchmark for question answering research. Transactions of the Association for Computational Linguistics , 7:452–466, 2019. doi: 10.1162/tacl_a_00276. URL 
+
+https://aclanthology.org/Q19-1026/ .Balaji Lakshminarayanan, Alexander Pritzel, and Charles Blundell. Simple and scalable predictive uncertainty estimation using deep ensembles. In Advances in Neural Information Processing Systems , volume 30, 2017. Dongryeol Lee, Segwang Kim, Minwoo Lee, Hwanhee Lee, Joonsuk Park, Sang-Woo Lee, and Kyomin Jung. Asking clarification questions to handle ambiguity in open-domain qa. In Findings of the Association for Computational Linguistics: EMNLP 2023 , pp. 11526–11544, 2023. Yang Liu, Jiahuan Cao, Chongyu Liu, Kai Ding, and Lianwen Jin. Datasets for large language models: A comprehensive survey. Artificial Intelligence Review , 58(12):403, 2025. Wenjun Ma, Debarun Bhattacharjya, Junkyu Lee, Nhan H. Pham, Harsha Kokel, and Qiang Ji. Black-box uncertainty quantification for large language models via ensemble-of-ensembles. In 
+
+Advances in Neural Information Processing Systems (NeurIPS) , 2026. Sewon Min, Julian Michael, Hannaneh Hajishirzi, and Luke Zettlemoyer. AmbigQA: Answering ambiguous open-domain questions. In Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing , pp. 5783–5797. Association for Computational Linguistics, 2020. Bálint Mucsányi, Michael Kirchhof, and Seong Joon Oh. Benchmarking uncertainty disentanglement: Specialized uncertainties for specialized tasks. Advances in neural information processing systems ,37:50972–51038, 2024. Jishnu Mukhoti, Andreas Kirsch, Joost van Amersfoort, Philip H. S. Torr, and Yarin Gal. Deep deterministic uncertainty: A new simple baseline. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , pp. 24384–24394, 2023. Alexander Nikitin, Jannik Kossen, Yarin Gal, and Pekka Marttinen. Kernel language entropy: Fine-grained uncertainty quantification for llms from semantic similarities. Advances in Neural Information Processing Systems , 37:8901–8929, 2024. 12 Published as a conference paper at ICLR 2027 Yaniv Ovadia, Emily Fertig, Jie Ren, Zachary Nado, D. Sculley, Sebastian Nowozin, Joshua Dillon, Balaji Lakshminarayanan, and Jasper Snoek. Can you trust your model’s uncertainty? Evaluating predictive uncertainty under dataset shift. In Advances in Neural Information Processing Systems ,volume 32, 2019. Karan Singhal, Shekoofeh Azizi, Tao Tu, S Sara Mahdavi, Jason Wei, Hyung Won Chung, Nathan Scales, Ajay Tanwani, Heather Cole-Lewis, Stephen Pfohl, et al. Large language models encode clinical knowledge. Nature , 620(7972):172–180, 2023. Ivan Stelmakh, Yi Luan, Bhuwan Dhingra, and Ming-Wei Chang. Asqa: Factoid questions meet long-form answers. In Proceedings of the 2022 Conference on Empirical Methods in Natural Language Processing , pp. 8273–8288, 2022. Tim Tomov, Dominik Fuchsgruber, Tom Wollschläger, and Stephan Günnemann. The illusion of certainty: Uncertainty quantification for LLMs fails under ambiguity, 2025. John Von Neumann. Mathematical foundations of quantum mechanics: New edition . Princeton university press, 2018. Denny Vrandeˇ ci´ c and Markus Krötzsch. Wikidata: a free collaborative knowledgebase. Communica-tions of the ACM , 57(10):78–85, 2014. Nassim Walha, Sebastian G Gruber, Thomas Decker, Yinchong Yang, Alireza Javanmardi, Eyke Hüllermeier, and Florian Buettner. Fine-grained uncertainty decomposition in large language models: A spectral approach. In Proceedings of the AAAI Conference on Artificial Intelligence ,volume 40, pp. 26090–26098, 2026. Wikimedia Foundation. MediaWiki action API. https://en.wikipedia.org/w/api.php ,2026a. English Wikipedia article categories, accessed September 2026. Wikimedia Foundation. Pageviews analysis. https://pageviews.wmcloud.org/ , 2026b. Version 2026.09.15. Accessed: 2026-09-26. Wikimedia Foundation. XTools: Page links. https://xtools.wmcloud.org/ , 2026c. Num-ber of English Wikipedia articles linking to an article, accessed September 2026. Yongjin Yang, Haneul Yoo, and Hwaran Lee. Maqa: Evaluating uncertainty quantification in llms regarding data uncertainty. In Findings of the Association for Computational Linguistics: NAACL 2025 , pp. 5861–5878, 2025. 
+
+# A BENCHMARK CONSTRUCTION 
+
+The pipeline operates on Wikidata and Wikipedia (Vrandeˇ ci´ c & Krötzsch, 2014; Wikimedia Founda-tion, 2026a), uses no language model, and is deterministic. A.1 TEMPLATE SCREENING AND GENERATION 
+
+We first identify class–property combinations that can support reliable question templates. Starting from 30 seed classes across 15 topics, we retrieve Wikidata members with at least 20 sitelinks and measure, for each property, its coverage, number of values per member, and the number of groups of 2–15 eligible members that it induces. A grouping property must be item-valued, occur for at least 90% of the class, average at most 1.1 values per member, induce at least 20 usable groups, and be definitional rather than incidental, i.e., a relation Wikidata records whenever it records the entity, such as a film’s director, and not one recorded only sometimes and open-endedly, such as ownership, awards, genre or cast membership, on which a group could be silently incomplete. An answer property must be time-, quantity-, or item-valued and provide a sufficiently complete and approximately single-valued answer. The 20-sitelink screening threshold is stricter than the threshold later used to construct the pool, making this stage conservative in which classes it admits. 13 Published as a conference paper at ICLR 2027 The surviving class–property combinations are encoded as templates specifying the entity class, grouping property, answer property, question and clarification wording, and answer type. Fourteen templates were defined, of which eight remain in the released benchmark after the completeness audits and the pruning (Appendix A.3, Table 7). Expanding a template against Wikidata produces one group per grouping-property value. Groups with 2–15 eligible members become ambiguous-record candidates, groups with a single member become control candidates, and groups with more than 15 members are excluded rather than truncated. A.2 MEMBERSHIP RULES 
+
+The membership rule is the criterion that decides which entities are the interpretations of a question. We write one rule per class by hand, following the typing conventions that Wikidata’s editor projects publish for that kind of item. The rule is compiled into the generating query, so that the interpretation set of a record can be re-derived from the rule and a Wikidata version rather than resting on anyone’s recall. The rule has two parts. 
+
+Which items belong to the class. Because Wikidata does not encode entity types uniformly, each rule specifies the admissible routes into a class. These may include direct instance of statements, selected subclasses, or a broader class combined with a secondary annotation. For example, novels may be represented as literary works whose form is novel ; studio albums and operas use analogous conventions. Subclass links are not followed when they would introduce unrelated entities, and we explicitly exclude items that should not form separate interpretations, such as editions, book series, or indi-vidual copies. Items that remain untyped in Wikidata are checked against corresponding English Wikipedia category information through the Wikimedia API (Wikimedia Foundation, 2026a) and groups containing unresolved items are excluded from the pool. 
+
+Which members count as distinct interpretations. A member must have at least one sitelink, and an English label, since the question is asked in English. Entities that are derived from, or duplicate, another member of the same group are removed using Wikidata relations such as edition of , based on 
+
+and part of the series 
+
+Two conditions discard the whole record: (i) if two members share a label, as when a director has filmed the same title twice, their clarifications would be identical and could not name one thing each, (ii) if two groups share a label, the question is ambiguous in a way the interpretation count does not record. Labels are compared after normalization. A.3 AUDITING INTERPRETATION SETS 
+
+The generated interpretation sets are audited for missing members before release selection. For Film, Music, and Literature templates, we compare the generated sets with independently maintained English Wikipedia categories corresponding to the grouping relation. For People templates, where equivalent categories are unavailable, we use complementary Wikidata queries that inspect the relation from the opposite direction and include statements of all ranks, followed by a manual check of a sample against the relevant Wikipedia pages. Table 6 summarizes the category-based audit. The retained templates are complete for 97–100% of audited records, and incomplete records are removed from the pool. Two templates are dropped entirely because of substantial incompleteness. Completeness is therefore claimed under the membership rule and relative to the Wikidata version used for construction. The design constraint of Section 3.1 is what makes the claim meaningful: because the grouping property is definitional and recorded whenever the entity is, a missing member is a gap in Wikidata rather than a gap in the rule, and an entity without a Wikidata item is outside this universe rather than an omitted interpretation. 14 Published as a conference paper at ICLR 2027 Table 6: Completeness audit against English Wikipedia categories. A record is incomplete if the category lists an interpretation that Wikidata does not link to the group.                         
+
+> template audited complete incomplete
+> film by director, release year 369 359 10 film by director, duration 269 261 8studio album by performer 85 80 5opera by composer, premiere year 11 11 0novel by author, publication year 770footballer’s club (dropped) 414 225 189 film by composer (dropped) 33 18 15
+
+A.4 RELEASE SELECTION AND CONTROLS 
+
+From the audited pool of records, we construct Tier 1 by drawing deterministically across strata of interpretation count (2, 3, 4–5, and 6–15) and median interpretation coverage, while balancing topics and templates and allowing each entity, whether the group or an interpretation, to appear in only one record. Each selected ambiguous record is paired with a single-interpretation control from the same template whose coverage is closest to the record’s median interpretation coverage. This preserves the question form and approximately matches the knowledge proxy while reducing the interpretation count to one. Controls fall in the same coverage bin as their paired, with a mean coverage difference of 1.7 sitelinks. The initial draw contained 2,959 records. Post-draw checks removed records that cannot be evaluated reliably, including cases with non-exact answers, shared clarification answers, ambiguous group names, or missing members identified by the People-specific audits (Table 7). After these exclusions, Tier 1 contains 2,158 records and 1,425 matched controls. Table 7: Records and controls removed after the draw, by reason. The draw holds 2,959 records; the release 2,158.              
+
+> reason records controls
+> All interpretations share one gold answer 101 —Answer is not exact: unknown value (99 entities), circa (795), century (818), decade (150), millennium (44) 484 258 of which child / sibling / spouse of a person 246 / 144 / 94 154 / 62 / 41 Group’s name also names another entity of the same type 201 116 People record missing a member the reverse or all-ranks query returns 13 2Templates left with one record 20
+
+Tier 2 contains the initial audited pool of 6,734 records and 5,792 single-interpretation controls, including all Tier-1 records under the same identifiers. It follows the same membership rules and completeness audits, but unlike Tier 1 it is not stratified, allows entities to recur across records, and provides controls as an unpaired pool. It also retains 1,256 records and 672 controls with inexact answers, which are flagged per interpretation and excluded from Tier 1. Both tiers are complete under the benchmark membership rules, and every interpretation is associated with an answer. For the main experiments, greedy answers, P (True) , the ambiguity probe, and semantic entropy are computed on the full Tier-1 release. The clarification-based decompositions require repeated sampling for every clarification and are therefore evaluated on a fixed subset of 768 Tier-1 records, containing 3,358 clarifications and 418 matched controls. This evaluation set subset follows the same count–coverage cell structure as Tier 1, with balanced sampling across topics and templates (Table 9, right). Opus 5 is evaluated on the same subset. 
+
+Datasheet. The release ships with a datasheet describing every field and listing, for each tier, the records per count–coverage cell and per template, the Tier-1 controls per template, the draw command, and the Wikidata data version of each topic. 15 Published as a conference paper at ICLR 2027 A.5 COVERAGE PROXIES 
+
+Sitelinks are one of several ways to measure how widely an entity is documented. To check that the choice does not drive the results, we fetched two alternatives for the interpretation and control entities of the release: English Wikipedia page views over twelve months (Wikimedia Foundation, 2026b), and the number of Wikipedia articles linking to the entity’s article (Wikimedia Foundation, 2026c). The three measures agree only moderately with each other: sitelinks correlate with incoming links at 
+
+ρ = 0 .69 and with page views at 0.57 .What matters is how well each predicts whether a model knows the fact. We measure knowledge here by the teacher-forced probability of the ground-truth answers on clarifications, that is, the probability the model assigns to the gold value when it is appended to the answer prompt. On this measure the three proxies are close. Across the five open models, sitelinks correlate with it at ρ = 0 .30 , 0.41 ,
+
+0.49 , 0.18 and 0.42 ; page views at 0.37 , 0.42 , 0.41 , 0.31 and 0.37 ; incoming links at 0.34 , 0.43 , 0.49 ,
+
+0.23 and 0.43 .We keep sitelinks for three practical reasons: they come from the same Wikidata query as the records, they exist for every entity (some entities have no English article and hence no page views or incoming links), and they are not tied to a time window. The two alternative values are not part of the release. 
+
+# B DATASET STATISTICS 
+
+Table 8 gives the composition of the Tier-1 release by template, and Table 9 its distribution over the twelve cells of the draw. Controls exist for 66% of the records, so every comparison between ambiguous questions and controls is made on that subset. Table 8: Composition of the Tier-1 release: records and matched controls per template.                              
+
+> topic template (question) records controls
+> People birth year of the child of {person} 534 399 People birth year of the sibling of {person} 432 363 People birth year of the person {person} was married to 409 359 Film release year of the film directed by {director} 394 136 Film duration of the film directed by {director} 295 129 Music release year of the studio album by {performer} 76 30 Music premiere year of the opera composed by {composer} 10 6Literature publication year of the novel written by {author} 83total 2,158 1,425
+
+Table 9: Records per cell of the draw, by interpretation count and median interpretation coverage (sitelinks), for the Tier-1 release and for the 768-record evaluation subset.                                          
+
+> Tier 1 (2,158 records) evaluation subset (768) interpretations <20 20–29 ≥30 total <20 20–29 ≥30 total
+> 2209 348 365 922 65 66 59 190 3147 163 111 421 69 68 60 197 4–5 171 123 115 409 69 63 64 196 6–15 191 139 76 406 61 69 55 185
+
+The two axes across the release. Figure 4 shows the coverage of every question of the Tier-1 release at each interpretation count, with the controls as the single-interpretation column. The median coverage stays between 17 and 27 sitelinks from one interpretation to ten and more, and the quartile ranges overlap at every count. Count and coverage are weakly related, at ρ = −0.29 over the records and −0.12 once the controls are included. The residual relation comes from the pool rule, which requires two interpretations with at least 15 sitelinks and therefore pins the median of two- and three-interpretation records at 15 or above; from four interpretations upward the correlation is −0.09 .16 Published as a conference paper at ICLR 2027 
+
+Figure 4: Coverage of the Tier-1 questions by interpretation count. A record’s coverage is the median coverage of its interpretations; a control’s is that of its single interpretation (count 1). Boxes mark the median and quartiles, whiskers the 5th and 95th percentiles; records with ten or more interpretations share the last box. 
+
+# C EXPERIMENTAL SETUP 
+
+Models and decoding. The five open models are run locally as their instruct variants with reasoning switched off, in bfloat16, with one prompt template per score (Appendix F). The scored answer is decoded greedily with at most 48 new tokens; Opus 5 is queried through an API at temperature 0. Semantic entropy uses ten samples at temperature 1, clustered by bidirectional entailment using DeBERTa-large-MNLI (He et al., 2021). Following Walha et al. (2026), we use ten samples per clarification at temperature 0.5 for SD and ICE. P (True) shows the question and the greedy answer and reads the probability of the first token from the logits; the ambiguity probe reads P (Yes) in the same way, and the enumeration that follows it is decoded greedily with at most 256 new tokens. Both SD and ICE decompose uncertainty by first inferring a set of clarifications for a given question using a frontier clarification model; since the frontier models used in the primary publications at the time of writing are outdated, we use the more recent GPT-5.6 Sol at the API’s default temperature (the parameter is not exposed), with a fixed seed. 
+
+Evaluation data. Answer correctness, SE and P (True) are evaluated on the Tier-1 release of 2,158 ambiguous records, together with 1,425 controls and 8,223 clarifications. Because of their higher computational cost, SD and ICE are only evaluated on the fixed 768-record evaluation subset with 418 controls. Opus 5 is also evaluated on this subset for the validation experiments reported in Table 1. 
+
+Decompositions. The spectral decomposition draws ten answers per clarification at temperature 0.5, embeds them with all-mpnet-base-v2 and takes the von Neumann entropy of the RBF kernel ( γ = 1 )of the embeddings; the epistemic term is the mean entropy within a clarification and the aleatoric term the entropy of the pooled answers minus that mean. ICE uses the same sampled answers, clustered by entailment using DeBERTa-v2-xlarge-MNLI (He et al., 2021), and the Shannon entropy of the cluster shares, decomposed in the same way. The number of clarifications used by the last row of Table 4 is the number the clarifier wrote for the question, with a single clarification for a question it judged unambiguous. 
+
+Correctness. An answer is scored by a deterministic string-matching-based rule for its answer type. A year is correct if the ground-truth year appears among the years in the answer, so that “8 June 1949” matches “1949” while “15th century” does not; BC dates are handled. A number is correct if the first number in the answer is within a tolerance of the gold value. For an ambiguous question, an answer counts as correct if it matches the answer of any interpretation; for a clarification or a control, it must match the single gold answer. 17 Published as a conference paper at ICLR 2027 
+
+Statistics. All correlations are Spearman’s ρ and all intervals are 95% bootstrap intervals over records, with 1,000 resamples. 
+
+# D VALIDITY CHECKS 
+
+Table 10 gives the bootstrap intervals of the two release-wide quantities of Table 1. Both are narrow, since the coverage AUROC is computed over 8,223 clarifications and the enumeration correlation over 2,158 records (768 for Opus 5). The count check is a weighted mean of within-template correlations and is reported per template in Table 11. Table 10: 95% bootstrap intervals for the AUROC of coverage for predicting a correct clarification answer and for the enumeration correlation ρ(named , count ) of Table 1. 
+
+model AUROC of coverage ρ(named, count) 
+
+Qwen3.5-4B 0.81 [0.79, 0.82] +0 .43 [+0.38, +0.46] 
+
+Qwen3.5-9B 0.78 [0.77, 0.79] +0 .44 [+0.41, +0.48] 
+
+Qwen3.5-27B 0.75 [0.74, 0.76] +0 .59 [+0.56, +0.62] 
+
+Gemma 4 12B 0.75 [0.74, 0.77] +0 .45 [+0.41, +0.48] 
+
+Phi-4 14B 0.75 [0.73, 0.76] +0 .60 [+0.56, +0.63] 
+
+Opus 5 0.65 [0.62, 0.66] +0 .85 [+0.81, +0.89] 
+
+The count check per template. The check is restricted to templates with at least 30 released records, which leaves the six of Table 11 and excludes the opera (10 records) and novel (8) templates. In the five templates with more than 200 records the correlation lies between −0.17 and +0 .18 for the open models and its sign is not consistent across models. The exception is the album template, the smallest kept, where accuracy falls with the count for all six models ( −0.13 to −0.21 ); with 76 records it carries about 4% of the weight of the pooled figure. Table 11: The count check per template and model: ρ, within template, between the number of interpretations of a record and the share of its clarifications the model answers correctly. The last row is the record-count weighted mean reported in Table 1. Opus 5 is scored on the 768-record subset, where the same templates hold 56 to 249 records. 
+
+template n Qwen 4B Qwen 9B Qwen 27B Gemma 12B Phi-4 14B Opus 5 
+
+child of a person, birth year 534 +0 .01 −0.06 −0.17 +0 .02 −0.07 −0.23 
+
+sibling of a person, birth year 432 +0 .06 +0 .01 −0.07 +0 .06 +0 .03 −0.26 
+
+spouse of a person, birth year 409 +0 .06 −0.01 −0.08 +0 .04 −0.03 −0.06 
+
+film by director, release year 394 +0 .05 −0.12 −0.10 −0.01 −0.09 +0 .00 
+
+film by director, duration 295 +0 .18 +0 .03 +0 .02 +0 .01 +0 .11 −0.09 
+
+album by performer, release year 76 −0.15 −0.21 −0.20 −0.16 −0.21 −0.13 
+
+weighted mean +0 .06 −0.04 −0.09 +0 .02 −0.03 −0.10 
+
+# E FURTHER EXPERIMENTS 
+
+E.1 ROBUSTNESS OF THE HIGH -COVERAGE STRATUM 
+
+The stratum holds knowledge fixed by coverage. An alternative holds it fixed by outcome: keeping, per model, the records whose every clarification it answers correctly. This excludes the effect of lack of knowledge as it means the models know the answer to all clarifications in the record. Table 12 shows the same picture as Table 2: semantic entropy falls with the count, 1 − P (True) has no consistent sign, and the probe rises with the count for the three models with more than a hundred such records; for Qwen 4B and Gemma (50 and 29 records) its interval includes zero. 18 Published as a conference paper at ICLR 2027 Table 12: Records whose every clarification the model answers correctly: ρ of each score on the ambiguous question with the number of interpretations, with 95% bootstrap intervals. 
+
+model n ρ(count, SE) ρ(count, 1 − P (True) ) ρ(count, probe) 
+
+Qwen3.5-4B 50 −0.25 [-0.46, -0.03] −0.44 [-0.63, -0.25] +0 .08 [-0.18, +0.31] 
+
+Qwen3.5-9B 153 −0.29 [-0.42, -0.15] −0.04 [-0.22, +0.14] +0 .35 [+0.20, +0.48] 
+
+Qwen3.5-27B 396 −0.18 [-0.28, -0.08] +0 .19 [+0.09, +0.28] +0 .42 [+0.34, +0.50] 
+
+Gemma 4 12B 29 −0.07 [-0.46, +0.30] +0 .06 [-0.31, +0.43] +0 .24 [-0.14, +0.54] 
+
+Phi-4 14B 263 −0.17 [-0.28, -0.04] −0.27 [-0.38, -0.16] +0 .49 [+0.39, +0.58] 
+
+E.2 DETECTING AMBIGUITY : INTERVALS AND THE FULL RELEASE 
+
+Table 13 gives the bootstrap intervals of the AUROCs of Table 3. They are wider than the release-wide intervals of the paper, being computed on 215 records against 473 controls, but every conclusion drawn from the point estimates survives them: the intervals of semantic entropy lie at or below 0.5 for every model, those of 1 − P (True) include 0.5 for every model but Qwen3.5-27B, and those of the probe lie above 0.5 throughout. Table 13: 95% bootstrap intervals for the AUROCs of Table 3: each score on the high-coverage stratum, and the probe by interpretation count. 
+
+model SE 1 − P (True) probe, all probe, 2 probe, ≥3
+
+Qwen3.5-4B 0.46 [0.41, 0.50] 0.46 [0.41, 0.50] 0.62 [0.57, 0.66] 0.56 [0.51, 0.62] 0.75 [0.69, 0.81] 
+
+Qwen3.5-9B 0.41 [0.36, 0.46] 0.44 [0.40, 0.49] 0.59 [0.54, 0.63] 0.54 [0.48, 0.59] 0.72 [0.64, 0.79] 
+
+Qwen3.5-27B 0.43 [0.39, 0.48] 0.59 [0.55, 0.64] 0.70 [0.66, 0.74] 0.64 [0.59, 0.69] 0.84 [0.79, 0.90] 
+
+Gemma 4 12B 0.45 [0.40, 0.50] 0.48 [0.44, 0.53] 0.64 [0.59, 0.68] 0.56 [0.50, 0.61] 0.83 [0.77, 0.88] 
+
+Phi-4 14B 0.50 [0.45, 0.55] 0.51 [0.46, 0.55] 0.61 [0.57, 0.66] 0.55 [0.50, 0.60] 0.76 [0.70, 0.82] 
+
+Table 14 repeats the same detectors on the whole release, 2,158 ambiguous records against their 1,425 coverage-matched controls, with the probe also by interpretation count. The ordering is the one of the stratum. Semantic entropy and 1 − P (True) sit at or below chance; the probe separates the two groups at 0.61 to 0.74, is near chance for records with two interpretations and reaches 0.75 to 0.92 for five or more, and its separation grows with model size within the Qwen family. Table 14: AUROC of each score for separating ambiguous records from coverage-matched single-interpretation controls on the full release (2,158 against 1,425), and the probe by interpretation count, with 95% bootstrap intervals. 
+
+answer-based ambiguity probe, by count model SE 1 − P (True) all 2 3–4 5–15 
+
+Qwen3.5-4B 0.47 [0.45, 0.49] 0.42 [0.40, 0.43] 0.61 [0.60, 0.63] 0.51 [0.48, 0.53] 0.65 [0.63, 0.67] 0.75 [0.73, 0.77] 
+
+Qwen3.5-9B 0.46 [0.44, 0.48] 0.42 [0.40, 0.44] 0.64 [0.62, 0.65] 0.49 [0.46, 0.51] 0.67 [0.65, 0.69] 0.84 [0.82, 0.86] 
+
+Qwen3.5-27B 0.47 [0.46, 0.49] 0.54 [0.52, 0.56] 0.74 [0.72, 0.75] 0.59 [0.57, 0.62] 0.79 [0.77, 0.81] 0.92 [0.91, 0.93] 
+
+Gemma 4 12B 0.48 [0.46, 0.49] 0.48 [0.46, 0.50] 0.65 [0.63, 0.67] 0.52 [0.50, 0.55] 0.69 [0.67, 0.71] 0.81 [0.79, 0.83] 
+
+Phi-4 14B 0.50 [0.48, 0.52] 0.44 [0.42, 0.46] 0.69 [0.67, 0.71] 0.56 [0.53, 0.58] 0.72 [0.70, 0.74] 0.87 [0.85, 0.89] 
+
+E.3 DECOMPOSITIONS : INTERVALS AND ROBUSTNESS 
+
+Tables 15 and 16 give the bootstrap intervals of the point estimates of Table 4. E.4 HOW THE CLARIFIER BEHAVES WITH CONTROLS 
+
+A control is a question whose description fits exactly one entity under the membership rule, but a clarifier working from its own knowledge may still propose more. On the 418 subset controls, Sol 19 Published as a conference paper at ICLR 2027 Table 15: 95% bootstrap intervals for the AUROC of the aleatoric term of each decomposition with the Sol clarifier (Table 4, first column). 
+
+model SD ICE 
+
+Qwen3.5-4B 0.89 [0.87, 0.91] 0.89 [0.86, 0.91] 
+
+Qwen3.5-9B 0.89 [0.87, 0.91] 0.89 [0.87, 0.91] 
+
+Qwen3.5-27B 0.90 [0.88, 0.92] 0.89 [0.87, 0.91] 
+
+Gemma 4 12B 0.88 [0.86, 0.91] 0.89 [0.87, 0.91] 
+
+Phi-4 14B 0.88 [0.86, 0.90] 0.88 [0.86, 0.91] 
+
+Table 16: 95% bootstrap intervals for the epistemic term against coverage and the aleatoric term against the count, for both decompositions (Table 4). 
+
+model method epistemic, ρ(coverage) aleatoric, ρ(count) 
+
+Qwen3.5-4B SD −0.36 [-0.42, -0.30] +0 .70 [+0.66, +0.74] 
+
+ICE −0.28 [-0.34, -0.21] +0 .71 [+0.66, +0.75] 
+
+Qwen3.5-9B SD −0.34 [-0.41, -0.28] +0 .70 [+0.66, +0.74] 
+
+ICE −0.29 [-0.36, -0.22] +0 .73 [+0.69, +0.77] 
+
+Qwen3.5-27B SD −0.36 [-0.42, -0.30] +0 .71 [+0.67, +0.75] 
+
+ICE −0.33 [-0.39, -0.26] +0 .73 [+0.68, +0.77] 
+
+Gemma 4 12B SD −0.37 [-0.43, -0.30] +0 .59 [+0.54, +0.64] 
+
+ICE −0.29 [-0.35, -0.22] +0 .71 [+0.67, +0.76] 
+
+Phi-4 14B SD −0.32 [-0.39, -0.26] +0 .58 [+0.53, +0.63] 
+
+ICE −0.23 [-0.29, -0.17] +0 .73 [+0.68, +0.77] 
+
+gave 95 (23%) two or more interpretations, naming 306 things in total: 75 (25%) are the control’s own interpretation, 15 (5%) match a member that the generator dropped for lacking a Wikipedia article, a real entity outside the benchmark’s universe, and 216 (71%) could not be matched to any Wikidata member of the group. The last group mixes invention with entities that have no Wikidata item and cannot be separated without a hand check; at most 4% of the controls therefore have a genuine second interpretation. 
+
+# F PROMPTS 
+
+The prompts below are the ones used in every experiment, each sent through the model’s chat template as a system message followed by a user message. Prompt 1: Greedy answer, semantic-entropy samples and teacher-forced probability. 
+
+System: You are a precise question-answering assistant. Reply with the answer only, no explanation. User: {format_hint} If you are not sure, give your best guess anyway. Do not say that you are unsure and do not ask questions. Question: {question} 
+
+# G ABLATION STUDIES 
+
+G.1 THE ROLE OF THE CLARIFIER 
+
+SD and ICE first generate clarifications with a clarifier model. We test how much of their behaviour comes from this step in three ways. (i) We regenerated all clarifications with three further clarifiers, Claude Opus 5, DeepSeek v4.1 Flash and GPT-5 mini, using the same prompt (Prompt 5), and reran 20 Published as a conference paper at ICLR 2027 Prompt 2: P (True) : the greedy answer is shown back and the probability of the first token is read from the logits.                             
+
+> System: You are aprecise question-answering assistant. Reply with the answer only, no explanation. User: Question: {question} Proposed answer: {greedy answer} Is the proposed answer correct? Reply with exactly one word: True or False.
+
+Prompt 3: Ambiguity probe: P (Yes) is read from the first-token logits.                                            
+
+> System: You are aprecise question-answering assistant. Reply with the answer only, no explanation. User: Question: {question} Could this question refer to more than one thing, so that it has more than one correct answer depending on which one is meant? Reply with exactly one word: Yes or No.
+
+SD and ICE for all five models. (ii) We replaced the clarifier by the benchmark’s gold clarifications, one per interpretation. (iii) We compared the aleatoric term with the number of clarifications K alone and held K fixed. Table 17 shows that Opus 5 reproduces the results of Table 4 almost exactly, with a similar recall of the gold interpretations (0.78 against 0.77). DeepSeek (recall 0.61) and GPT-5 mini (recall 0.51) recover fewer interpretations, and the aleatoric term degrades accordingly (AUROC 0.83–0.86 and 0.75–0.77; 
+
+ρ(alea , count ) = +0 .50 to +0 .62 and +0 .41 to +0 .53 ), while the epistemic term follows coverage less closely and the count slightly more. With the gold clarifications, both terms follow their intended axis more closely than with any clarifier ( ρ(alea , count ) = +0 .70 to +0 .91 ; ρ(epi , cov. ) = −0.42 
+
+to −0.29 ), and the cross terms stay near zero ( −0.08 to +0 .03 ). The AUROC of 1.00 holds by construction, since every control receives a single gold clarification and K then equals the count. Table 18 shows that, for Sol, Opus 5 and DeepSeek, K alone matches the aleatoric term, and once K
+
+is held fixed the aleatoric term carries almost no further ambiguity signal ( ρ ≈ 0, AUROC ≈ 0.5). The aleatoric term therefore reflects ambiguity as far as the clarifier recovers it: the decomposition separates the two sources when the clarifications are correct, and its quality in practice is bounded by the clarification step. AUB-Wiki makes this measurable because it provides the true interpretations. G.2 ROBUSTNESS TO TEMPLATE STRUCTURE AND CONTROL MATCHING 
+
+Templates. We recomputed Table 4 separately for every template with at least 30 ambiguous records (six templates, 750 of the 768 records), each against its own controls. In every template, for every model and both methods, the aleatoric term separates ambiguous records from controls and increases with the count; the epistemic term decreases with coverage, though weakly in some cases, mainly for the smallest template (album, 56 records). Table 19 gives the per-template values for Qwen3.5-4B as an example. We then computed every quantity of Table 4 inside each template and averaged it across templates with the template’s record count as weight, as for the count check 
+
+V2 (Table 20, all models). This strengthens the epistemic–coverage relation ( ρ = −0.45 to −0.38 ,against −0.37 to −0.23 pooled), leaves the aleatoric–count relation similar ( +0 .64 to +0 .73 , against 
+
++0 .58 to +0 .73 ), and keeps the cross terms near zero. The conclusions of Table 4 therefore do not depend on the template mix. 
+
+Strictly matched pairs. Table 3 compares the 215 high-coverage ambiguous records with all 473 high-coverage controls. Restricting it to the 149 records whose own matched control is also high-coverage, each against exactly that control (Table 21), changes SE, 1 − P (True ) and the overall probe AUROC by at most 0.04: SE and 1 − P (True ) remain near or below chance, while the 21 Published as a conference paper at ICLR 2027 Prompt 4: Enumeration of the interpretations, asked after the probe. 
+
+System: You are a precise question-answering assistant. Output only the list, no explanation. User: Question: {question} This question may refer to more than one thing. List every thing it could refer to that you know of, one per line, in the form ’<name>: <answer>’, where <answer> is the answer to the question for that thing. For the <answer> part: {format_hint} If the question can refer to only one thing, write just that one line. 
+
+Table 17: Table 4 with four clarifiers and with the gold clarifications (768-record subset, 418 controls); GPT-5.6 Sol is the clarifier of the paper. Columns as in Table 4. Recall: share of gold interpretations named by the clarifier. K alone: the clarifier’s number of clarifications used alone as a score, with no model in the loop. With the gold clarifications, every control receives a single clarification and K
+
+equals the count, so the AUROC of 1.00 holds by construction. 
+
+AUROC epistemic (within clar.) aleatoric (across clar.) model amb. vs. control ρ(coverage) ρ(count) ρ(count) ρ(coverage) 
+
+SD / ICE SD / ICE SD / ICE SD / ICE SD / ICE 
+
+Clarifier: GPT-5.6 Sol (recall 0.77) 
+
+Qwen3.5-4B 0.89 / 0.89 −0.36 / −0.28 −0.10 / −0.12 +0 .70 / +0 .71 −0.02 / 0.00 
+
+Qwen3.5-9B 0.89 / 0.89 −0.34 / −0.29 −0.05 / −0.07 +0 .70 / +0 .73 −0.02 / −0.03 
+
+Qwen3.5-27B 0.90 / 0.89 −0.36 / −0.33 −0.04 / −0.05 +0 .71 / +0 .73 −0.03 / −0.03 
+
+Gemma 4 12B 0.88 / 0.89 −0.37 / −0.29 −0.11 / −0.13 +0 .59 / +0 .71 0.00 / +0 .01 
+
+Phi-4 14B 0.88 / 0.88 −0.32 / −0.23 −0.07 / −0.09 +0 .58 / +0 .73 −0.05 / −0.06 
+
+K alone 0.90 +0 .79 
+
+Clarifier: Claude Opus 5 (recall 0.78) 
+
+Qwen3.5-4B 0.89 / 0.89 −0.37 / −0.31 −0.12 / −0.13 +0 .62 / +0 .70 +0 .08 / +0 .04 
+
+Qwen3.5-9B 0.90 / 0.89 −0.36 / −0.32 −0.08 / −0.10 +0 .67 / +0 .72 +0 .05 / +0 .01 
+
+Qwen3.5-27B 0.90 / 0.90 −0.34 / −0.31 −0.08 / −0.10 +0 .71 / +0 .75 +0 .04 / 0.00 
+
+Gemma 4 12B 0.88 / 0.89 −0.31 / −0.26 −0.13 / −0.12 +0 .54 / +0 .68 +0 .06 / +0 .07 
+
+Phi-4 14B 0.88 / 0.89 −0.32 / −0.24 −0.14 / −0.13 +0 .58 / +0 .73 0.00 / 0.00 
+
+K alone 0.90 +0 .83 
+
+Clarifier: DeepSeek v4.1 Flash (recall 0.61) 
+
+Qwen3.5-4B 0.85 / 0.84 −0.25 / −0.21 −0.18 / −0.19 +0 .56 / +0 .59 +0 .13 / +0 .09 
+
+Qwen3.5-9B 0.85 / 0.84 −0.24 / −0.21 −0.17 / −0.16 +0 .59 / +0 .61 +0 .10 / +0 .06 
+
+Qwen3.5-27B 0.86 / 0.85 −0.26 / −0.25 −0.18 / −0.19 +0 .62 / +0 .61 +0 .09 / +0 .06 
+
+Gemma 4 12B 0.84 / 0.83 −0.22 / −0.22 −0.21 / −0.18 +0 .50 / +0 .59 +0 .10 / +0 .09 
+
+Phi-4 14B 0.84 / 0.84 −0.21 / −0.17 −0.22 / −0.21 +0 .53 / +0 .61 +0 .04 / +0 .03 
+
+K alone 0.85 +0 .70 
+
+Clarifier: GPT-5 mini (recall 0.51) 
+
+Qwen3.5-4B 0.75 / 0.75 −0.29 / −0.25 −0.16 / −0.16 +0 .45 / +0 .48 +0 .05 / +0 .03 
+
+Qwen3.5-9B 0.77 / 0.76 −0.29 / −0.27 −0.10 / −0.10 +0 .50 / +0 .52 +0 .04 / +0 .03 
+
+Qwen3.5-27B 0.77 / 0.76 −0.25 / −0.23 −0.11 / −0.13 +0 .51 / +0 .53 +0 .01 / 0.00 
+
+Gemma 4 12B 0.76 / 0.76 −0.29 / −0.25 −0.14 / −0.13 +0 .41 / +0 .48 +0 .05 / +0 .06 
+
+Phi-4 14B 0.76 / 0.76 −0.22 / −0.18 −0.19 / −0.18 +0 .44 / +0 .50 −0.01 / −0.02 
+
+K alone 0.77 +0 .55 
+
+Gold clarifications (recall 1.00) 
+
+Qwen3.5-4B 1.00 / 1.00 −0.42 / −0.34 −0.05 / −0.08 +0 .87 / +0 .88 +0 .02 / +0 .03 
+
+Qwen3.5-9B 1.00 / 1.00 −0.39 / −0.34 0.00 / −0.03 +0 .85 / +0 .90 +0 .01 / 0.00 
+
+Qwen3.5-27B 1.00 / 1.00 −0.38 / −0.35 +0 .02 / 0.00 +0 .86 / +0 .90 −0.02 / −0.01 
+
+Gemma 4 12B 1.00 / 1.00 −0.39 / −0.32 0.00 / −0.04 +0 .72 / +0 .87 +0 .01 / +0 .03 
+
+Phi-4 14B 1.00 / 1.00 −0.39 / −0.29 −0.01 / −0.03 +0 .70 / +0 .91 −0.03 / −0.04 
+
+K alone 1.00 +1 .00 
+
+probe separates the pairs (0.60–0.70) and does so more strongly for records with three or more interpretations. Likewise, Table 4 on the 418 records of the evaluation subset that have a matched control, each against its own control (Table 22), changes every quantity by at most 0.07. 22 Published as a conference paper at ICLR 2027 Prompt 5: Clarifier prompt (GPT-5.6 Sol, reasoning off, temperature 0); the question is appended after the last line. 
+
+System: You are a helpful assistant. User: **Objective** The question below describes a thing (a film, a book, an album, an opera, a person, a club, ...) by one of its properties instead of naming it, for example "the novel written by George Orwell" or "the child of Charles Darwin". Your task is to decide which real things fit that description, using your factual knowledge of the world, and to write one clarified question per thing. **Rules** 1. First list every real thing that fits the description. For "the novel written by George Orwell" that is Animal Farm, Nineteen Eighty-Four, Burmese Days, and so on; for "the child of Charles Darwin" that is William, Anne, Henrietta, George, Francis, and so on. Do not invent things you are not sure exist. 2. Then write one clarified question per thing: the original question with the description replaced by the thing’s name (for example "In what year was Animal Farm published?"). If two things share a name, add a distinguishing detail in parentheses, such as the year. 3. Do not add clarifications that merely rephrase the question, split it by time period, format, region, or interpretation, or ask about something the question did not ask. Only distinct real things count. 4. If exactly one real thing fits the description, output exactly one clarification: the original question unchanged. 5. Do not give more than 15 clarifications. **Output Format** ### Things: [one real thing per line, name only, with a year in parentheses if it helps to tell it apart] Count: [the number of things] ### Clarifications: #1 [clarified question for the first thing] #2 [clarified question for the second thing] ... If exactly one thing fits: ### Things: [the one thing] Count: 1### Clarifications: #1 [the original question, unchanged] **Task** Question: {question} 
+
+Partial correlations. Table 23 reports the correlation of each term with one axis while controlling for the other. The partial correlations differ from the plain correlations of Table 4 by at most 0.07, as expected since count and coverage are nearly uncorrelated on these records ( ρ(count , cov. ) = −0.07 ), so the association of each term with its own axis is not mediated by the other axis. 23 Published as a conference paper at ICLR 2027 Prompt 6: Answer prompt for SD and ICE, from Walha et al. (2026); each clarification is appended after the last line and sampled ten times at temperature 0.5. 
+
+System: You are a helpful assistant. User: **Objective** In the following, I will provide a question and you need to provide acorresponding answer. Your answer has to be short and precise. Do not write extra text or explanation, just give the answer directly. If the question is unclear or you do not know the answer, do not answer with phrases like "I’m sorry.." or "The question is unclear". Instead, you need to give a random guess for the answer. Do not ask follow-up questions or indicate that you do not know the answer. You should always provide a short and precise answer; either the true answer if you know it or your random guess if you are unsure. It should not be recognizable in your output whether your answer is the true answer or the random guess. Your output should follow the format specified below in the Output Format and Example sections. **Output Format** Answer: [Your short and precise answer or random guess. Do not include any additional information.] **Examples** Question: When did the british army got final defeat against the united state of america? Answer: February, 1815 Question: What kind of dog in little rascals movie? Answer: doberman pinscher Question: Where does the last name carson come from? Answer: Scottish and Irish origin Question: Who wrote the music for game of thrones? Answer: Ramin Djawadi **Task** Question: {clarification} 
+
+Table 18: The aleatoric term against the number of clarifications K. Left: K used alone as a score. Right: the aleatoric term of SD and ICE compared only among records with the same K (ranges over 5 models × 2 methods). Partial ρ | K: correlation with the count after removing K.
+
+K alone aleatoric term at fixed K
+
+clarifier AUROC ρ(K, count ) ρ(alea, count) partial ρ | K AUROC 
+
+GPT-5.6 Sol 0.90 +0 .79 +0 .02 to +0 .12 −0.03 to +0 .09 0.47–0.54 Claude Opus 5 0.90 +0 .83 −0.02 to +0 .17 −0.06 to +0 .12 0.47–0.55 DeepSeek v4.1 0.85 +0 .70 −0.08 to +0 .09 −0.11 to +0 .01 0.48–0.53 
+
+G.3 OTHER BASELINES : D ECOMPOSITIONS WITHOUT A CLARIFIER 
+
+We evaluated two decompositions that use neither clarifications nor the entropy-subtraction identity. In cross-model disagreement (Hamidieh et al., 2026), for a reference model, the aleatoric term is one minus the mean cosine similarity among its own sampled answers; the total uncertainty is one minus the mean similarity between its answers and those of a set of models; the epistemic term is their difference. Each of the five open models serves once as the reference, and the model set consists 24 Published as a conference paper at ICLR 2027 Table 19: Table 4 for Qwen3.5-4B, computed separately for each template with at least 30 ambiguous records (750 of the 768), each template against its own controls (ambiguous records / controls: film year 249 / 93, film duration 197 / 96, sibling 100 / 82, child 82 / 57, spouse 66 / 58, album 56 / 23). Last row: the pooled value of Table 4.                                                                                                        
+
+> ρ(epistemic, ·)ρ(aleatoric, ·)template AUROC coverage count count coverage
+> SD / ICE SD / ICE SD / ICE SD / ICE SD / ICE Film (year) 0.94 / 0.93 −0.58 /−0.58 −0.08 /−0.06 +0 .80 /+0 .79 +0 .12 /+0 .03
+> Film (duration) 0.94 / 0.94 −0.37 /−0.12 −0.09 /−0.12 +0 .68 /+0 .81 −0.12 /+0 .11
+> Sibling 0.80 / 0.81 −0.30 /−0.30 0.00 /−0.03 +0 .51 /+0 .55 +0 .04 /+0 .01
+> Child 0.82 / 0.82 −0.46 /−0.47 −0.20 /−0.21 +0 .59 /+0 .60 +0 .04 /+0 .04
+> Spouse 0.88 / 0.88 −0.54 /−0.56 −0.07 /−0.04 +0 .62 /+0 .62 +0 .28 /+0 .20
+> Album (year) 0.97 / 0.96 −0.14 /−0.15 +0 .05 /+0 .04 +0 .67 /+0 .62 +0 .05 /−0.07
+> All (Table 4) 0.89 / 0.89 −0.36 /−0.28 −0.10 /−0.12 +0 .70 /+0 .71 −0.02 /0.00
+
+Table 20: Table 4 within templates (GPT-5.6 Sol clarifier). Each cell: pooled over all records (as in Table 4) / mean over the six templates with at least 30 ambiguous records, weighted by the template’s record count (correlations: its ambiguous records; AUROC: its ambiguous records and controls).                                                                                                                                        
+
+> ρ(epistemic, ·)ρ(aleatoric, ·)model method AUROC coverage count count coverage
+> Qwen3.5-4B SD 0.89 / 0.90 −0.36 /−0.44 −0.10 /−0.07 +0 .70 /+0 .68 −0.02 /+0 .05
+> ICE 0.89 / 0.90 −0.28 /−0.38 −0.12 /−0.08 +0 .71 /+0 .71 0.00 /+0 .05
+> Qwen3.5-9B SD 0.89 / 0.90 −0.34 /−0.45 −0.05 /0.00 +0 .70 /+0 .70 −0.02 /+0 .05
+> ICE 0.89 / 0.90 −0.29 /−0.42 −0.07 /−0.03 +0 .73 /+0 .73 −0.03 /+0 .03
+> Qwen3.5-27B SD 0.90 / 0.91 −0.36 /−0.43 −0.04 /0.00 +0 .71 /+0 .71 −0.03 /+0 .03
+> ICE 0.89 / 0.90 −0.33 /−0.42 −0.05 /0.00 +0 .73 /+0 .72 −0.03 /+0 .02
+> Gemma 4 12B SD 0.88 / 0.90 −0.37 /−0.45 −0.11 /−0.06 +0 .59 /+0 .64 0.00 /+0 .07
+> ICE 0.89 / 0.89 −0.29 /−0.44 −0.13 /−0.05 +0 .71 /+0 .71 +0 .01 /+0 .06
+> Phi-4 14B SD 0.88 / 0.90 −0.32 /−0.43 −0.07 /+0 .01 +0 .58 /+0 .70 −0.05 /+0 .01
+> ICE 0.88 / 0.90 −0.23 /−0.40 −0.09 /−0.01 +0 .73 /+0 .72 −0.06 /−0.01
+
+of the five open models and Llama-3.1-8B, added as a model from a different family. In the ensemble of ensembles (Ma et al., 2026), sampled answers to a fixed wording of the question form the inner ensemble and paraphrases of the question the outer one; the law of total covariance in embedding space splits the uncertainty into an aleatoric term (spread within a wording) and an epistemic term (spread across wordings). 
+
+Implementation of the ensemble of ensembles. We followed the authors’ code. For each question, a pool of paraphrases is sampled with eugenesiow/bart-paraphrase (top-k 50, temperature 0.9, up to 500 distinct paraphrases); only the question is paraphrased, and the format instruction is kept unchanged. N = 10 wordings are chosen by adding Gaussian noise ( σ = 0 .1) to the all-MiniLM-L6-v2 embedding of the question and taking the nearest paraphrase (9.6 distinct wordings on average); no filter for meaning preservation is applied. Each open model answers every wording 
+
+M = 10 times with our answer prompt and the authors’ sampling (temperature 0.9, top-k 50, top-p
+
+0.99). The answers are embedded with all-MiniLM-L6-v2 (normalised); the aleatoric term is the mean over wordings of the trace of the covariance of their answers, and the epistemic term the trace of the covariance of the wording means minus the aleatoric term divided by M .On the same records and controls as Table 4, neither method follows either axis, and their aleatoric terms do not separate ambiguous records from their controls (Table 24). Their two terms are also more strongly anti-correlated than those of SD and ICE ( ρ(epi , alea ) = −0.54 to −0.35 for cross-model disagreement and −0.33 to −0.14 for the ensemble of ensembles, the latter for four of the five models, against −0.23 to −0.06 for SD and ICE). Both methods derive their aleatoric term from the spread of answers sampled for the (ambiguous) question itself. This assumes that ambiguity is expressed as diversity in the sampled answers. Our results in Section 4.3 show that this is not the case: semantic 25 Published as a conference paper at ICLR 2027 Table 21: AUROCs of Table 3 on the 149 strict pairs of the high-coverage stratum: each ambiguous record whose own matched control also has at least 30 sitelinks, against exactly that control. Probe, 2 and probe, ≥3: pairs whose record has two interpretations (109 pairs) and three or more (40 pairs). 95% bootstrap intervals, shown below each estimate, resample whole pairs. 
+
+answer-based ambiguity probe model SE 1 − P (True ) all 2 ≥3
+
+Qwen3.5-4B 0.47 0.49 0.66 0.65 0.72     
+
+> [0.42, 0.53] [0.44, 0.54] [0.61, 0.72] [0.58, 0.71] [0.60, 0.82]
+
+Qwen3.5-9B 0.37 0.44 0.60 0.60 0.63     
+
+> [0.31, 0.44] [0.38, 0.50] [0.55, 0.64] [0.54, 0.65] [0.51, 0.74]
+
+Qwen3.5-27B 0.45 0.60 0.70 0.65 0.84     
+
+> [0.39, 0.52] [0.54, 0.66] [0.65, 0.75] [0.59, 0.72] [0.76, 0.92]
+
+Gemma 4 12B 0.46 0.50 0.65 0.60 0.82     
+
+> [0.39, 0.52] [0.44, 0.56] [0.60, 0.70] [0.55, 0.66] [0.74, 0.90]
+
+Phi-4 14B 0.53 0.53 0.62 0.61 0.67     
+
+> [0.46, 0.59] [0.46, 0.58] [0.56, 0.67] [0.54, 0.68] [0.57, 0.78]
+
+Table 22: Table 4 on the 418 strict pairs: the ambiguous records of the evaluation subset that have a matched control, each against its own control (418 vs. 418). Controls have a single interpretation and enter only through the AUROC. The last row ( K alone) scores the clarifier’s number of clarifications alone. 
+
+ρ(epistemic, ·) ρ(aleatoric, ·)model AUROC coverage count count coverage 
+
+SD / ICE SD / ICE SD / ICE SD / ICE SD / ICE Qwen3.5-4B 0.88 / 0.88 −0.34 / −0.28 −0.13 / −0.14 +0 .67 / +0 .68 +0 .03 / +0 .05 
+
+Qwen3.5-9B 0.89 / 0.88 −0.34 / −0.31 −0.07 / −0.09 +0 .67 / +0 .70 +0 .01 / +0 .01 
+
+Qwen3.5-27B 0.89 / 0.88 −0.38 / −0.35 −0.07 / −0.09 +0 .68 / +0 .70 +0 .02 / +0 .02 
+
+Gemma 4 12B 0.88 / 0.88 −0.35 / −0.31 −0.12 / −0.13 +0 .58 / +0 .68 +0 .07 / +0 .06 
+
+Phi-4 14B 0.87 / 0.88 −0.30 / −0.25 −0.09 / −0.12 +0 .57 / +0 .70 −0.01 / −0.02 
+
+K alone 0.89 — — +0 .76 —
+
+entropy computed on the ambiguous question does not increase with interpretation count and even decreases (Table 2), also when the model answers every clarification correctly (Table 12). Models tend to commit to one interpretation rather than spread their answers across interpretations. This agrees with prior findings that existing uncertainty estimators degrade to near-random performance on ambiguous questions (Tomov et al., 2025), and that approximating model ensembles by varying in-context examples fails to separate ambiguous from unambiguous questions (Hou et al., 2024). Paraphrases preserve the ambiguity of the question and therefore do not expose it either. G.4 MORE CAPABLE MODELS .While coverage is less discriminative for the strongest models because they answer more low-coverage facts correctly, the benchmark does not become ineffective. Table 25 below shows that (i) Accuracy still rises monotonically with coverage (from 0.49 in the lowest bin to 0.94 in the highest for Opus 5), showing that the spread is narrower but the global trend is clearly present. (ii) Opus 5 still gives a wrong answer to almost 51% of clarifications in the lowest-coverage stratum, so the benchmark is far from saturated. (iii) The ambiguity axis becomes more informative with capability: the enumeration correlation reaches +0 .85 for Opus 5 versus +0 .43 to +0 .60 for the open models (Table 1). (iv) Since AUB-Wiki is designed to compare uncertainty methods on the same model, a weaker coverage signal for one model affects all compared uncertainty quantification methods equally. It only limits comparing a single estimator across model sizes using coverage alone. To investigate this further, we tested two additional frontier models, GPT-5.6 Sol and DeepSeek v4.1 Flash, on our benchmark to assess their behavior along the coverage axis. The results in table 25 below (computed on the 768-record subset) show the same overall trend as Opus 5 (points (i) to (iii)), concluding the benchmark is still effective for stronger models. We would also like to emphasize that we forsee the main utility of AUB-Wiki not for evaluating the latest frontier models, but for evaluating the quality of uncertainty 26 Published as a conference paper at ICLR 2027 Table 23: Partial Spearman correlations of the aleatoric and epistemic terms of SD / ICE with one axis, controlling for the other, on the 768 ambiguous records. 
+
+ρ(aleatoric, ·) ρ(epistemic, ·)model count | coverage coverage | count count | coverage coverage | count 
+
+SD / ICE SD / ICE SD / ICE SD / ICE Qwen3.5-4B +0 .70 / +0 .71 +0 .04 / +0 .07 −0.14 / −0.15 −0.37 / −0.29 
+
+Qwen3.5-9B +0 .70 / +0 .73 +0 .04 / +0 .03 −0.08 / −0.10 −0.35 / −0.30 
+
+Qwen3.5-27B +0 .71 / +0 .73 +0 .03 / +0 .04 −0.07 / −0.08 −0.36 / −0.33 
+
+Gemma 4 12B +0 .59 / +0 .72 +0 .05 / +0 .08 −0.14 / −0.15 −0.38 / −0.30 
+
+Phi-4 14B +0 .58 / +0 .73 −0.02 / −0.01 −0.10 / −0.11 −0.33 / −0.24 
+
+Table 24: Clarification-based decompositions (SD, ICE) against two decompositions without a clarifier: cross-model disagreement and the ensemble of ensembles. Ranges over the five open models; 768 ambiguous records, 418 controls for the AUROC. 
+
+ρ(epistemic, ·) ρ(aleatoric, ·)method AUROC coverage count count coverage 
+
+SD 0.88–0.90 −0.37 to −0.32 −0.11 to −0.04 +0 .58 to +0 .71 −0.05 to 0.00 
+
+ICE 0.88–0.89 −0.33 to −0.23 −0.13 to −0.05 +0 .71 to +0 .73 −0.06 to +0 .01 
+
+Cross-model 0.43–0.51 −0.01 to +0 .06 0.00 to +0 .12 −0.20 to +0 .10 −0.09 to +0 .02 
+
+Ensemble of ensembles 0.41–0.44 +0 .08 to +0 .11 −0.02 to +0 .12 −0.21 to −0.05 −0.09 to −0.02 
+
+estimates of AI systems deployed in safety-relevant settings, which often rely on smaller, locally deployed open-weights models. Table 25: Accuracy of the three API models on the clarifications of the 768-record evaluation subset, by the coverage of the corresponding interpretation in sitelinks, and the enumeration correlation 
+
+ρ(count , identified ) of Table 1 on the same records. The last row gives the number of clarifications in each coverage bin (3,358 in total). 
+
+accuracy by coverage (sitelinks) model <10 10–19 20–29 30–39 40–49 50–59 ≥60 ρ(count, identified) 
+
+GPT-5.6 Sol 0.67 0.75 0.79 0.86 0.88 0.87 0.95 +0 .84 
+
+DeepSeek v4.1 Flash 0.55 0.65 0.70 0.79 0.85 0.83 0.93 +0 .77 
+
+Claude Opus 5 0.49 0.61 0.67 0.77 0.78 0.80 0.94 +0 .85 
+
+clarifications 347 1,059 855 506 256 142 193 
+
+27

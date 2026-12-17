@@ -1,0 +1,1270 @@
+Title: Stepwise Semantic Uncertainty in Long-Form Language Generation
+
+URL Source: https://arxiv.org/pdf/2612.16743v1
+
+Published Time: Fri, 11 Dec 2026 17:38:35 GMT
+
+Number of Pages: 30
+
+Markdown Content:
+Preprint 
+
+# STEPWISE SEMANTIC UNCERTAINTY IN LONG -F ORM 
+
+# LANGUAGE GENERATION 
+
+Laetitia S. Frost 1,2,3 , Eyke H ¨ ullermeier 1,2,3,4 , Alireza Javanmardi 1,3 
+
+> 1
+
+LMU Munich, 2relAI – Konrad Zuse School of Excellence in Reliable AI 
+
+> 3
+
+Munich Center for Machine Learning (MCML), 4DFKI 
+
+{laetitia.frost, eyke, alireza.javanmardi }@ifi.lmu.de 
+
+ABSTRACT 
+
+Semantic uncertainty of large language models (LLMs), i.e., their lack of con-fidence in the meaning of the generated output, is a well-established indicator of the reliability of short responses. However, in long-form generation, a single response-level estimate cannot distinguish reliable from unreliable units of mea-ning. Thus, we propose to represent and quantify the semantic uncertainty step-wise, i.e., induced by the next-token distribution at each step during generation, without additional post hoc response decomposition or access to internal model states that existing approaches rely on. We introduce the concept of an attribute as the topic a unit of meaning refers to, which can be identified as soon as it emerges. By representing the alternative tokens at each step jointly by both their meaning and attribute, we can separate uncertainty due to variation across attributes from uncertainty due to contradictory meanings within attributes. Given that the lat-ter primarily indicates potential factual errors, we leverage our representation to construct an attribute-conditional, kernel-based von Neumann entropy that specif-ically quantifies this kind of uncertainty. Empirically, we show this is more pre-dictive of token- and unit-wise accuracy in long-form language generation than existing baselines. Since our representation is available before a token is commit-ted, we further utilize it to steer decoding and improve the factual correctness of generated responses. 
+
+1 INTRODUCTION 
+
+Large language models (LLMs) are deployed across a wide range of critical tasks (Singhal et al., 2023; Katz et al., 2024; Kasneci et al., 2023) and in increasingly autonomous settings (Luo et al., 2025), yet assessing the reliability of their outputs remains a central concern. Semantic uncertainty, i.e., an LLM’s predictive uncertainty w.r.t. the meaning of a generated output rather than the phras-ing of the output (Kuhn et al., 2023), has been shown to be an indicator for the factual correctness of short responses. However, in long-form generation, a single response consists of multiple in-dividual units of meaning, such that a single, response-level semantic uncertainty estimate cannot separate reliable from unreliable ones. Some finer-grained approaches, therefore, quantify semantic uncertainty per unit of meaning, effectively distinguishing uncertainty about a unit’s meaning from uncertainty about which unit to generate (Fadeeva et al., 2024). For assessing unit-wise reliability, only the former is usually considered relevant, while variation across possible units is interpreted as benign stylistic variation of free-form generation. However, these approaches usually require a decomposition of a completed response into its units of meaning, introducing additional postpro-cessing overhead and making them inherently post hoc and thus unsuitable to steer generation itself. We argue that the distinction between within-unit contradiction and across-unit variability does not inherently rely on fully completed outputs. More specifically, at any generation step, the distribu-tion across the alternative next tokens not only carries latent meaning but also information about attributes, i.e., the topics these meanings instantiate. Given a suitable representation, one can then separate within-attribute contradiction from cross-attribute variability at any step of the generation trajectory, regardless of output length. Based on this, we make three contributions. Firstly, we in-troduce an uncertainty representation that jointly captures both meanings and attributes within any next-token distribution. Leveraging kernel-based covariance operators, this representation not only 1arXiv:2612.16743v1 [cs.LG] 10 Dec 2026 Preprint Table 1: Systematic overview of approaches to uncertainty quantification in LLMs relevant to our work.                                                                   
+
+> Method Quant. Level Report. Level Signal Type Struct. aware On-the-fly LLM-agnostic TokenSAR (Duan et al., 2024) Token Sentence Prob.+ Sem. No No Yes SE (Kuhn et al., 2023) Response Response Prob. + Sem. (NLI) No No Yes KLE (Nikitin et al., 2024) Response Response Prob. + Sem. (Prob.) No No Yes SD (Qiu & Miikkulainen, 2024) Response Response Prob. + Sem. (Prob.) No No Yes CCP (Fadeeva et al., 2024) Word Claim Prob. + Sem. (NLI) Claim No Yes Spectral (Walha et al., 2025; Bhardwaj et al., 2026) Response Response Prob. + Sem. (Emb.) No No Yes STC (Cao et al., 2026) Token Response Prob. + Sem. (Clust.) No No Yes EntityProbes (Obeso et al., 2026) Token Entity Internal NA Yes No SE M|A(ours) Token Token, Entity Prob. + Sem. (NLI) Attribute Yes Yes VNE M|A(ours) Token Token, Entity Prob. + Sem. (Emb.) Attribute Yes Yes
+
+preserves the graded nature of meaning and attribute similarity, but it also only requires the res-pective next-token distribution and two encoding functions, making it by design LLM-agnostic and applicable on the fly. Secondly, we use this representation to separate contradictory meanings within attributes from uncertainty over which attribute to generate at any step of the generation trajectory. Specifically, we derive an attribute-conditional kernel-based von Neumann entropy, which quanti-fies the step-specific expected degree of within-attribute contradiction. Empirically, this measure has a higher predictive accuracy for incorrect tokens than existing uncertainty baselines. Thirdly, as the representation is available before a token is committed, we use it to steer generation itself. We define an empirical attribute-conditional risk for each candidate token and incorporate this risk as an additional pruning criterion in beam search, which empirically improves factuality in the generated response compared to existing decoding baselines. 
+
+2 RELATED WORK 
+
+We organize prior work according to properties that determine whether a measure can localize within-unit contradictions during generation. First, we distinguish between the quantification level ,i.e., the granularity at which the uncertainty estimate is initially calculated, and the reporting level ,i.e., the granularity at which the estimates are then aggregated. The two do not need to coincide, as several methods initially quantify at the token level but report and thus evaluate an aggregated estimate at another granularity. The signal type describes the source of information used to rep-resent uncertainty. We distinguish between probabilistic measures derived from a model’s predic-tive distribution, semantic measures that capture differences in meaning (via NLI-, embedding-, or clustering-based representations), and internal-state-based measures that rely on the model’s hidden representations. The structure awareness (claim, attribute, no) is a complementary property only applicable to semantic methods, indicating whether these methods discriminate between across-unit variability (i.e., which unit to generate) and within-unit contradiction (i.e., contradictory meanings within a unit) as uncertainty signals. On-the-fly separates post hoc methods from on-the-fly methods. Finally, LLM-agnostic indicates whether a method transfers to a new LLM without LLM-specific training. Table 1 compares representative approaches and ours along these axes. This indicates that the closest competitors are claim-conditioned probability (CCP) (structure-aware, word-level quan-tification but post hoc) and semantic token clustering (STC) (post hoc, token-level but structure-agnostic), neither of which is designed to localize within-unit contradiction at the token level during generation. 
+
+3 STEPWISE SEMANTIC UNCERTAINTY 
+
+In this work, we focus on the task of long-form generation. Given a finite, discrete token space V and an input prompt x = ( x1, . . . , x L), x l ∈ V , an LLM generates an output response y = ( y1, . . . , y T )
+
+in an autoregressive manner, such that at each step t a token yt ∈ V is drawn from the conditional distribution p(· | y<t , x, θ), resulting in p(y | x, θ) = ∏︁ Tt=1 p(yt | y<t , x, θ) for a fully generated response. Due to the natural language domain, y is not merely a sequence of tokens, but also 2Preprint carries an underlying, latent meaning and an underlying structure. More specifically, within long-form generation, any output y can be decomposed into atomic claims, i.e., the smallest units of independent meaning (Min et al., 2023), which also serve as the units for assessing correctness. Due to the autoregressive factorization, an LLM’s predictive uncertainty, i.e., its uncertainty w.r.t. the predicted output, can be represented at different granularities. The most common approach is to focus on the response level, so the uncertainty represented by p(y | x, θ). However, p(y | x, θ) is a distribution over surface forms and thus disregards the underlying meaning, which is why response-level semantic uncertainty (Kuhn et al., 2023; Nikitin et al., 2024; Walha et al., 2025; Qiu & Mi-ikkulainen, 2024) replaces p(y | x, θ) with a distribution over meanings, thereby not accounting for the spurious uncertainty due to differently phrased, yet meaning-wise equivalent outputs. Whilst this suits short-form texts, this response-level approach is invariant to the underlying units of mea-ning, which structure the meaning of longer outputs. This requires a finer granularity, for which claim-level methods (Fadeeva et al., 2024) refine the representation by conditioning the distribution over meaning classes on each generated claim. Thereby, they not only disregard the uncertainty due to different, yet meaning-wise equivalent phrasings per claim, but also the uncertainty about which claim to generate in the first place. This assumes that these two disregarded uncertainties simply reflect the stylistic variability during long-form generation, whereas only uncertainty about the mea-ning within individual claims is relevant for identifying potential factual errors. However, claims can only be identified once they have fully materialized (Obeso et al., 2026), so these methods re-quire a post hoc decomposition of a complete response into its claims, which not only introduces an additional post-processing overhead but also prohibits intervening in generation itself. Based on these considerations, we align the uncertainty representation with the individual steps of autoregressive factorization itself. More specifically, we aim for an uncertainty representation that (i) operates at the token-level , i.e., is induced at each step t by the next-token distribution 
+
+p(· | y<t , x, θ), thereby being available during generation; (ii) is semantic , i.e., reflects the dif-ferent meanings present across alternative tokens at any step t, such that tokens that yield consistent meanings at that step t do not contribute to uncertainty; (iii) is structure-aware , i.e., not only reflects meaning but also the corresponding units of meaning at a generation point t, s.t. uncertainty due to contradiction within a unit can be separated from uncertainty about which unit to focus on next at any step t.Token distribution at step t: 
+
+> 0.3
+> London
+> 0.2
+> England
+> 0.25
+> 1912
+> 0.15
+> 1921
+> 0.1
+> the Meaning distribution at step t:
+> 0.5
+> London, England
+> 0.25
+> 1912
+> 0.15
+> 1921
+> 0.1
+> the Meaning distribution per attribute at step t:
+> Attribute: birthplace
+> 1
+> London, England
+> Attribute: birth year
+> 0.625
+> 1912
+> 0.375
+> 1921
+> Attribute: uncommitted
+> 1
+> the
+
+Figure 1: Exemplary token alternatives at step t. Input: ”Who was Alan Turing?”; Generated prefix until time point t − 1: “Alan Turing was a scientist born in”. Figure 1 shows three potential uncertainty representations at a specific step t, each refining the previous one along the above established desiderata. The first is the next-token distribution p(· | 
+
+y<t , x, θ) itself, which satisfies desideratum (i), but conflates uncertainty w.r.t. token-level surface forms with uncertainty w.r.t. meaning, thereby violating desideratum (ii). The second transfers the intuition behind response-level approaches to each step t, and uses the distribution over meanings induced by p(· | y<t , x, θ) as an uncertainty representation. However, this then disregards the underlying units of meaning present at step t. Thus, to enable the identification of such units of meaning in our stepwise setting, we shift from claims as post hoc units of meaning to an even finer structure that can be identified as soon as it emerges. Within an atomic claim, entities are defined as its meaningful units, i.e., as the tokens defining the meaning of a claim (Yeh et al., 2025; Obeso et al., 2026). We take this definition further and distinguish explicitly between the specific attribute such an entity is targeting (e.g., a person’s birth year, a person’s birthplace) and the actual meaning (e.g., “1912”). Consequently, at each step, a token can either (further) instantiate an attribute or not. Thus, as Figure 1 shows, representing alternatives using both their meanings and attributes jointly yields a 3Preprint representation that satisfies all three desiderata. It is induced by p(· | y<t , x, θ), it is semantic, and it encodes how meanings relate when additionally considering their corresponding attribute. 
+
+4 ATTRIBUTE -CONDITIONAL SEMANTIC UNCERTAINTY 
+
+In the following, we firstly formalize the above established concepts by lifting the next-token distri-bution into a meaning- and attribute-aware representation using covariance operators. Secondly, we quantify the within-attribute semantic uncertainty encoded in this representation using an attribute-conditional von Neumann entropy. Thirdly, we use this representation to derive an uncertainty-informed decoding procedure. 4.1 REPRESENTING LOCAL MEANING AND LOCAL ATTRIBUTES 
+
+At a generation step t, we define y≤t = y<t ◦ y as the prefix extended by any token y. For each such single-token continuation, we define the local attribute as the attribute it addresses and the local meaning as the value of the respective attribute. In our example in Figure 1, the local attribute of token “1912” concerns the year of birth, with the corresponding local meaning being 1912. Note that each token that does not instantiate an attribute is interpreted as referring to its own distinct and uncommitted attribute with a distinct and undetermined meaning. 
+
+Formalization We formalize local meaning and local attribute using a latent meaning space M
+
+and a latent attribute space A, both instantiated as d-dimensional Euclidean spaces with unit-norm embeddings. The encoding functions fM : Y≤t → M and fA : Y≤t → A map any (partially evolved) sequence into the respective latent space. Together with Yt ∼ p(· | y<t , x, θ), we can thus define the local meaning and the local attribute as the random variables 
+
+Mt := fM (y<t ◦ Yt), At := fA(y<t ◦ Yt). (1) Importantly, the corresponding distributions are pushforward measures of p(· | y<t , x, θ), s.t. the probability mass assigned to each token is not changed, but its representation is relocated to its meaning and its attribute embedding. 
+
+Covariance operators To arrive at a reweighted representation, we follow Bach (2022) and trans-fer the concept of a density operator from the quantum setting to a probability distribution. For any distribution p on a space Y, with a normalized, p.s.d. kernel k : Y × Y → R with RKHS 
+
+H, and an associated feature map ϕ : Y → H , Bach (2022) defines the covariance operator as 
+
+ΣY = EY ∼p[ϕ(Y ) ⊗H ϕ(Y )] , which is the expected outer product of the feature map. By design, it is a density operator in the quantum sense, i.e., a mixture of pure states weighted by p.In our setting, let kM and kA be continuous, normalized, p.s.d. kernels on M and A with corres-ponding feature maps ϕM : M → H M and ϕA : A → H A. To express the covariance operators in terms of the next-token distribution, we additionally define 
+
+ψM (y) := ϕM(︁ fM (y<t ◦ y))︁ , ψA(y) := ϕA(︁ fA(y<t ◦ y))︁ . (2) Thereby, we can state the covariance operators of local meaning and local attributes as 
+
+ΣMt =∑︂ 
+
+> y∈V
+
+pt(y) ( ψM (y) ⊗HM ψM (y)) and ΣAt =∑︂ 
+
+> y∈V
+
+pt(y) ( ψA(y) ⊗HA ψA(y)) , (3) with pt(y) := p(y | y<t , x, θ) for notational simplicity. Intuitively, these represent the meaning and attribute spread present within p(· | y<t , x, θ). Alternatives with similar meanings/attributes point in nearly the same direction in the respective RKHS, s.t. their probabilities accumulate in this direction. In contrast, alternatives with dissimilar meanings/attributes point into orthogonal directions of the respective RKHS, thereby increasing the spread. Consequently, ΣMt corresponds to a graded ver-sion of the second representation in Figure 1. To arrive at the third, joint representation of (Mt, A t),we define a joint state covariance operator by combining the meaning- and attribute-specific fea-ture maps. Analogously to Bach (2022), we consider the product set M × A , the feature space 
+
+H = HM ⊗ H A corresponding to the product kernel k(( m, a ), (m′, a ′)) = kM (m, m ′)kA(a, a ′)
+
+4Preprint with the feature map ϕ(m, a ) = ϕM (m) ⊗ ϕA(a). Writing ψ(y) := ψM (y) ⊗ ψA(y), we define the joint covariance operator as 
+
+ΣMtAt =∑︂ 
+
+> y∈V
+
+pt(y) ( ψ(y) ⊗H ψ(y)) . (4) As this is a convex combination of product pure states, ΣMtAt is by construction separable (Cerf & Adami, 1999). Analogously to the interpretation of ΣMt and ΣAt , ΣMtAt measures the joint spread of meanings and attributes, s.t. two alternatives only share the same direction if they have similar meanings and attributes, whereas a difference in either of them yields orthogonal directions in the RKHS. Compared to ΣAt , ΣMtAt only adds spread if two alternatives share an attribute but differ in meaning. Alternatives with different attributes already separate in ΣAt , and thus in ΣMtAt .Therefore, by removing the attribute spread from the joint spread, we can extract the within-attribute spread. In the following section, we turn this intuition into a quantitative measure. 4.2 ATTRIBUTE -CONDITIONAL KERNEL -BASED VON NEUMANN ENTROPY 
+
+As the covariance operators are density operators (Bach, 2022), measures that operate on these den-sity operators can be transferred to these covariance operators. More specifically, for any covariance operator ΣY , Bach (2022) defines the kernel-based von Neumann entropy as 
+
+HV N (Y ) := − tr[Σ Y log Σ Y ]. (5) Intuitively, this kernel-based von Neumann entropy is a generalization of the Shannon entropy, measuring the spread of the pure states in the RKHS. In our setting, at any step t, we can thus quantify the meaning spread using HV N (Mt) := − tr[Σ Mt log Σ Mt ], the attribute spread 
+
+HV N (At) := − tr[Σ At log Σ At ], and the joint spread HV N (Mt, A t) := − tr[Σ MtAt log Σ MtAt ].
+
+Furthermore, we can use these quantities to quantify uncertainty arising from distinct attribute mea-nings. To this end, we leverage the conditional von Neumann entropy (Cerf & Adami, 1997) as 
+
+HV N (Mt | At) = HV N (Mt, A t) − HV N (At). (6) Intuitively, HV N (Mt | At) quantifies the remaining semantic spread after controlling for the spread that can be allocated to different attributes, which thus corresponds to the expected within-attribute semantic uncertainty at step t before committing to any specific token at t. Importantly, as each token that does not instantiate an attribute is interpreted as referring to its own distinct and uncommitted attribute with a distinct and undetermined meaning, these uncommitted meanings do not contribute to HV N (Mt | At).In the general quantum setting, the conditional von Neumann entropy is not necessarily non-negative (Cerf & Adami, 1997). However, this issue does not arise here. By Equation (4), ΣMtAt is a convex combination of product states and is therefore separable by construction (Cerf & Adami, 1999). As separability implies HV N (Mt, A t) ≥ max( HV N (Mt), H V N (At)) (Cerf & Adami, 1997), the attribute-conditional VNE in Equation (6) is guaranteed to be non-negative. 
+
+A plug-in estimator In practice, the VNE is estimated from a finite, weighted set of alternatives. Given N alternatives with non-negative weights η and ∑︁ Nj=1 ηj = 1 , the empirical kernel matrix 
+
+K ∈ RN ×N , with entries given by the kernel evaluated on the i-th and j-th alternative, is scaled as 
+
+˜K = Diag( η)1/2 K Diag( η)1/2, and the kernel-based VNE is estimated as 
+
+ˆHV N = − tr[ ˜K log ˜K] = −
+
+> N
+
+∑︂ 
+
+> i=1
+
+ˆλi log ˆλi, (7) where ˆλi are the eigenvalues of ˜K (Bach, 2022). Response-level methods instantiate Equation (7) with N full responses sampled from the LLM as alternatives and uniform weights η = 1 
+
+> N
+
+1N . We instead select, at each step t during generation, the top-N alternative tokens of p(· | y<t , x, θ) and renormalize their probabilities to obtain η. We map the resulting set of single-token continuations 
+
+{y<t ◦yjt }Nj=1 = {yj
+
+> ≤t
+
+}Nj=1 into the latent meaning and attribute spaces using the encoding functions 
+
+fM and fA, resulting in {mjt }Nj=1 = {fM (yj
+
+> ≤t
+
+)}Nj=1 and {ajt }Nj=1 = {fA(yj
+
+> ≤t
+
+)}Nj=1 . The empirical 5Preprint kernel matrices [KMt ]ij = kM (mit, mjt ), [KAt ]ij = kA(ait, ajt ) and KMtAt = KMt ⊙ KAt , with ⊙
+
+the elementwise product, are scaled using η, and by virtue of Equation (6), the estimated attribute-conditional VNE is then simply 
+
+ˆHV N (Mt | At) = ˆHV N (Mt, A t) − ˆHV N (At) = −
+
+> N
+
+∑︂ 
+
+> i=1
+
+ˆλiMtAt log ˆλiMtAt +
+
+> N
+
+∑︂ 
+
+> i=1
+
+ˆλiAt log ˆλiAt , (8) with ˆλiMtAt , ˆλiAt the eigenvalues of ˜KMtAt and ˜KAt .4.3 ATTRIBUTE -CONDITIONAL RISK FOR DECODING 
+
+Inspired by approaches such as Tomov et al. (2026), which use a latent response-level meaning space to guide response selection, we leverage our representation to guide decoding toward tokens that exhibit little contradiction with alternatives addressing the same attribute. Specifically, at each step during generation, we assign each candidate token an attribute-conditional semantic risk quan-tifying this within-attribute contradiction and incorporate it into the decoding objective. To this end, we define the attribute- and meaning-aware dissimilarity between two meaning-attribute pairs 
+
+(mj , aj ), (mi, ai) as 
+
+d(︁ (mj , aj ), (mi, ai))︁ = kA(aj , ai)(︁ 1 − kM (mj , mi))︁ . (9) This dissimilarity specifically penalizes within-attribute contradiction, as only pairs that have low meaning similarity and high attribute similarity are assigned a high distance. Using this, one way to express the risk of within-attribute contradiction for a specific candidate token yj with corresponding 
+
+(mj , aj ) would be to use ∑︁ Ni=1 ηi [KAt ]ji (1 − [KMt ]ji ), i.e., the candidate’s average degree of within-attribute contradiction across alternatives. This empirical risk, however, ignores how the attribute mass is distributed. To mitigate this, we normalize by the attribute mass and define the attribute-conditional empirical risk as 
+
+ˆR(mj , aj ) = ∑︁  
+
+> Ni=1
+
+ηi[KAt ]ji (︁ 1 − [KMt ]ji )︁∑︁  
+
+> Ni=1
+
+ηi[KAt ]ji 
+
+. (10) We use this risk during a beam-search-inspired decoding procedure. In traditional beam search, we maintain a set of B alternative hypotheses, i.e., a set of partially evolved sequences {yb<t }Bb=1 . At each step, every hypothesis is expanded by its top-N next-token candidates. During pruning, only the B single-token continuations with the highest cumulative log-likelihood are retained from the pool of B · N continuations (Freitag & Al-Onaizan, 2017). Similarly to Xiao & Wang (2021), we incorporate the attribute-conditional empirical risk into pruning, penalizing continuations that show a high risk of within-attribute contradiction. We extend the pruning score of traditional beam search, s.t. for each continuation yb<t ◦ yjt , we recursively calculate 
+
+S(yb<t ◦ yjt ) := S(yb<t ) + log p(yjt | yb<t , x, θ) − ρ ˆR(mjt , ajt ), (11) where ρ ≥ 0 trades off likelihood against within-attribute agreement and ρ = 0 recovers standard beam search. Since likelihood already enters S through the log-probability term, we use uniform weights rather than the renormalized token probabilities within ˆR(mjt , ajt ).
+
+5 DOWNSTREAM APPLICATIONS 
+
+We are interested in whether the attribute-conditional, kernel-based VNE can be used as a signal within downstream applications, and how its performance compares to other uncertainty measures. More specifically, we evaluate on: • A correctness prediction task, where we evaluate the performance of the attribute-conditional, kernel-based VNE as a hallucination predictor. • A decoding task, where we evaluate whether leveraging attribute-conditional risk can im-prove generation quality. The code for all experiments is published in a GitHub repository 1.
+
+> 1https://github.com/laefrost/stpw_uncertainty
+
+6Preprint 5.1 HALLUCINATION DETECTION 
+
+In principle, we are interested in how uncertainty scores relate to incorrect entities, i.e., the spans of tokens causing a claim to be incorrect. Firstly, we compare the uncertainty estimates for incorrect tokens (i.e., from incorrect entities) with those of all other tokens. This focuses on how well incorrect tokens can be distinguished from correct and non-entity tokens. Secondly, we focus on how well the uncertainty measures can discriminate correct entities from incorrect ones, reducing the set of compared tokens to the ones associated with an entity. We argue that both aspects are relevant in our stepwise setting, since an uncertainty measure should neither report a high score for benign tokens (both correct and non-entity tokens) nor a low score for incorrect ones. 
+
+Models, datasets and metrics We evaluate on instruction-tuned versions of Mistral-7B-v0.3 (Jiang et al., 2023), Gemma-4-12B (Gemma Team, 2026), and Llama-3.1-8B (Grattafiori et al., 2024). We evaluate on four long-form datasets. We use the FActScore (FS) biography dataset (Min et al., 2023), as well as the LongFact objects (LFo) dataset (Wei et al., 2024). Here, we generate responses per LLM and identify incorrect and correct entities, along with their corresponding to-kens, using extended FActScore (Min et al., 2023) and SAFE (Wei et al., 2024) evaluation pipelines (see Appendix B.3). We also evaluate on two labeled datasets: annotated versions of LongFact (LF) (Obeso et al., 2026; Wei et al., 2024) and HealthBench (HB) (Obeso et al., 2026; Arora et al., 2025), which provide spans of incorrect and correct entities within pre-generated responses. However, as these datasets contain on-policy responses only for Llama-3.1-8B, the performances on Mistral-7B-v0.3 and Gemma-4-12B should be read more as an indicator of off-policy fact-checking capabilities (see Appendix B.3). Due to label imbalance (see base rate, i.e., the fraction of incorrect tokens or entities in Table 2), we report the Area Under the Precision-Recall curve (AUPR), with the Area Under the Receiver Operating Characteristic curve (AUROC) in Appendix A.1. Analogously to Nikitin et al. (2024), we leverage bootstrapping (1000 resampling draws with replacement) to obtain standard errors over results. 
+
+Baselines and methods We compare our method to other LLM-agnostic uncertainty baselines, specifically predictive entropy (PE), CCP, STC, TokenSAR, SE, KLE, and SD, as mentioned in Sec-tion 2. Since we evaluate based on token-level scores, we need baselines that yield uncertainty esti-mates at this granularity. Whilst token-level methods provide this by design, we introduce localized versions for methods that quantify at higher levels. Further details about localization, baselines, and baseline-specific parameters can be found in Appendix B.1. Furthermore, we include a meaning-kernel VNE (VNE M ), which corresponds to the second approach described in Figure 1 and can be understood as a localized version of Walha et al. (2025), and an attribute-conditional version of se-mantic entropy (SE M |A), which is the hard-kernel variant of the attribute-conditional, kernel-based VNE (VNE M |A). For VNE M |A and VNE M , we use the Radial Basis Function (RBF) kernel. To ensure a fair comparison to baselines that are all evaluated using the same hyperparameters across settings, we use γM = 1 , γ A = 7 as default parameters for the respective meaning and attribute kernels. A further discussion on the choice of these parameters can be found in Appendix A.1. At each step, we use N = 10 alternative tokens, with ablations on N in Appendix A.1. As the baselines differ w.r.t. their inherent aggregation strategies, we report the aggregation strategy that yields the best result per baseline and method on the entity level. 
+
+Comparability across methods For all embedding-based baselines, we use two fine-tuned ver-sions of EmbeddingGemma-300M (Vera et al., 2025) (see Appendix C.1) to encode local mea-ning and local attributes into the corresponding embedding spaces. NLI-based baselines are ob-tained using a) an off-the-shelf DeBERTa-Large-MNLI (He et al., 2021), b) a finetuned version of DeBERTa-Large-MNLI, or c) our finetuned encoding functions, which are either used to obtain a notion of similarity (KLE, SD) or to obtain meaning cluster assignments using thresholding (CCP, SE M , SE M |A). For details on these approaches, please refer to Appendix C. Furthermore, we add function word masking to each baseline, which assigns low meaning similarity (and low attribute similarity) both within function words and across function words and non-function words. In addi-tion, we evaluate the methods without function word masking. Note, however, that some baselines (STC, CCP) assign zero uncertainty to steps where function words are generated. This is still kept in those methods. An ablation on the effect of our function word masking compared to the original function word masking of the baselines can be found in Appendix A.1. Table 2 reports the best applicable configuration per baseline. 7Preprint Table 2: Token-level and entity-level AUPR (in %) across different methods, models, and datasets; every baseline at its best backend and function-word mode. ±: bootstrap standard errors across prompts (1000 replicates). The label after a method is (model, function-word handling). Model: ft. NLI = the finetuned NLI model, og. NLI = the original NLI model, ft. Enc. = our finetuned encoders, og. Enc. = the method’s original encoder, – = no auxiliary model. Function words: ours = our function-word masking, og. = the method’s original handling. Gold indicates best, silver second-best performance in the given setting). 
+
+Token Level Entity Level Model Method FS LFo HB LF FS LFo HB LF Mistral-7B-v0.3 Base rate 26.6 ±0.8 4.7 ±0.3 2.7 ±0.4 1.7 ±0.2 60.2 ±2.0 13.2 ±0.8 26.9 ±2.9 14.2 ±1.2
+
+PE (–, og.) 31.5 ±0.9 4.8 ±0.4 4.1 ±1.2 2.0 ±0.2 74.4 ±1.6 14.8 ±1.2 47.6 ±4.9 37.5 ±3.2
+
+STC (–, og.) 31.2 ±0.9 4.8 ±0.3 3.6 ±0.5 2.5 ±0.2 74.5 ±1.6 15.1 ±1.3 44.6 ±3.9 33.3 ±2.5
+
+TokenSAR (og. Enc., ours) 37.4 ±1.0 5.7 ±0.4 3.0 ±0.4 2.3 ±0.2 75.4 ±1.6 14.1 ±1.0 37.2 ±3.2 34.7 ±2.8
+
+CCP (ft. NLI, ours) 48.8 ±1.1 7.6 ±0.6 4.9 ±0.7 3.8 ±0.3 77.3 ±1.4 16.3 ±1.3 46.4 ±4.3 35.0 ±2.5
+
+KLE (og. NLI, og.) 38.0 ±0.9 5.9 ±0.5 5.1 ±1.3 3.9 ±0.4 79.0 ±1.3 17.7 ±1.5 51.0 ±4.8 42.6 ±3.3
+
+SD (og. NLI, og.) 36.3 ±0.9 5.4 ±0.4 4.4 ±0.6 3.9 ±0.4 78.5 ±1.3 17.1 ±1.4 46.7 ±4.2 37.1 ±2.8
+
+SE M (og. NLI, og.) 41.0 ±0.9 6.1 ±0.4 4.1 ±1.0 2.9 ±0.3 78.0 ±1.3 17.4 ±1.4 48.0 ±4.7 39.7 ±3.3
+
+VNE M (ft. Enc., ours) 31.4 ±0.9 4.7 ±0.3 4.4 ±1.3 2.3 ±0.3 75.6 ±1.5 15.1 ±1.2 48.6 ±5.0 38.7 ±3.3
+
+SE M |A (ft. NLI, ours) 46.6 ±1.1 7.9 ±0.6 7.1 ±1.7 4.7 ±0.6 78.1 ±1.4 16.9 ±1.5 53.0 ±5.1 44.7 ±3.2
+
+VNE M |A (ft. Enc., ours) 48.3 ±1.1 9.5 ±0.8 10.9 ±2.2 8.8 ±1.1 78.5 ±1.3 20.2 ±1.8 56.0 ±4.9 49.4 ±3.5
+
+Gemma-4-12B Base rate 13.7 ±0.5 5.1 ±0.2 2.8 ±0.4 2.6 ±0.2 43.2 ±1.8 16.4 ±0.7 26.9 ±2.9 21.7 ±1.6
+
+PE (–, og.) 19.5 ±0.8 7.3 ±0.4 3.0 ±0.5 2.9 ±0.3 50.9 ±2.0 20.3 ±1.0 46.8 ±4.8 51.7 ±3.0
+
+STC (–, og.) 24.1 ±0.9 9.2 ±0.5 3.5 ±0.5 4.1 ±0.4 50.0 ±1.9 20.3 ±1.1 39.2 ±3.4 45.6 ±2.7
+
+TokenSAR (og. Enc., ours) 23.2 ±0.8 9.0 ±0.5 3.0 ±0.4 4.2 ±0.4 53.9 ±1.6 20.9 ±1.1 33.5 ±3.0 46.6 ±2.7
+
+CCP (ft. NLI, ours) 24.9 ±0.9 8.4 ±0.4 6.2 ±0.9 7.1 ±0.6 53.0 ±1.8 20.0 ±0.9 40.3 ±3.7 37.2 ±2.7
+
+KLE (og. NLI, og.) 23.2 ±0.9 7.7 ±0.4 4.5 ±1.0 5.3 ±0.6 54.0 ±1.9 20.5 ±1.0 48.0 ±4.6 51.7 ±3.1
+
+SD (og. NLI, og.) 21.1 ±0.8 7.2 ±0.3 4.1 ±0.6 5.5 ±0.5 52.4 ±1.9 19.8 ±0.9 40.7 ±3.8 41.8 ±2.8
+
+SE M (og. NLI, og.) 22.3 ±0.8 7.2 ±0.3 3.7 ±0.7 4.0 ±0.4 52.4 ±1.8 19.6 ±0.9 46.0 ±4.6 51.1 ±3.0
+
+VNE M (ft. Enc., ours) 18.5 ±0.7 7.0 ±0.3 3.5 ±0.7 3.6 ±0.4 51.1 ±1.9 20.6 ±1.1 47.5 ±4.8 52.1 ±3.0
+
+SE M |A (ft. NLI, ours) 27.2 ±1.0 9.7 ±0.5 7.2 ±1.4 8.3 ±0.8 53.9 ±1.8 20.8 ±1.0 50.7 ±5.0 48.9 ±3.1
+
+VNE M |A (ft. Enc., ours) 28.8 ±1.0 10.5 ±0.5 9.0 ±1.8 9.2 ±0.9 53.5 ±1.8 20.5 ±1.0 53.0 ±4.9 48.3 ±3.0
+
+Llama-3.1-8B Base rate 15.6 ±0.7 4.8 ±0.2 2.5 ±0.3 4.1 ±0.3 38.3 ±1.7 13.1 ±0.6 26.9 ±2.9 34.0 ±1.4
+
+PE (–, og.) 20.9 ±0.8 6.6 ±0.3 3.6 ±0.7 7.8 ±0.5 57.1 ±2.0 17.1 ±0.9 47.8 ±4.7 65.7 ±1.9
+
+STC (–, og.) 27.0 ±1.0 8.4 ±0.4 4.1 ±0.7 8.6 ±0.6 58.3 ±1.9 16.8 ±0.9 50.3 ±4.6 64.7 ±2.0
+
+TokenSAR (og. Enc., ours) 25.4 ±0.9 8.2 ±0.4 3.1 ±0.4 8.6 ±0.6 60.7 ±1.9 17.6 ±1.0 41.8 ±4.2 65.6 ±2.0
+
+CCP (ft. NLI, ours) 36.4 ±1.3 10.1 ±0.6 7.0 ±1.2 13.3 ±0.7 62.4 ±1.7 22.3 ±1.4 52.2 ±4.5 65.7 ±1.9
+
+KLE (og. NLI, og.) 29.8 ±0.9 8.6 ±0.5 5.4 ±1.1 11.2 ±0.7 63.1 ±1.7 20.7 ±1.3 50.3 ±4.4 64.5 ±1.8
+
+SD (og. NLI, og.) 27.6 ±1.0 8.0 ±0.5 5.3 ±0.9 10.9 ±0.6 62.2 ±1.7 20.5 ±1.3 50.7 ±4.4 64.4 ±1.8
+
+SE M (og. NLI, og.) 30.5 ±1.1 8.3 ±0.5 4.2 ±0.8 9.7 ±0.6 62.3 ±1.7 20.4 ±1.3 48.5 ±4.3 64.2 ±1.8
+
+VNE M (ft. Enc., ours) 21.0 ±0.8 6.6 ±0.3 4.2 ±0.8 9.0 ±0.5 59.8 ±1.9 18.5 ±1.0 48.9 ±4.7 66.6 ±1.8
+
+SE M |A (ft. NLI, ours) 37.2 ±1.2 10.4 ±0.6 7.4 ±1.3 13.8 ±0.7 63.7 ±1.7 19.3 ±1.0 53.2 ±4.4 66.4 ±1.8
+
+VNE M |A (ft. Enc., ours) 38.1 ±1.2 12.1 ±0.7 10.8 ±1.5 16.6 ±0.8 63.4 ±1.7 22.5 ±1.3 56.6 ±4.6 71.8 ±1.9
+
+Results Table 2 reports both the token- and entity-level AUPR, together with the respective base rate across models and datasets. At the token level, VNE M |A performs best across 11 out of 12 model-dataset combinations. At the entity level, it remains the best-performing method in 7 out of the 12 settings, despite smaller performance margins. We discuss this decrease in Appendix A.1. Furthermore, our function-word masking and the fine-tuned NLI model mainly benefit structure-aware methods. This is in line with the underlying mechanism of these two components, as both are designed to increase the discrimination between function words themselves and other alterna-tives. Attribute-aware methods are designed to effectively suppress this increased variation, whereas meaning-only approaches register it as additional semantic variation and thus report high uncer-tainty. Moreover, these gains appear to be mostly driven by attribute awareness, as our hard-cluster variant SE M |A ranks second-best in 11 of 12 settings on the token level, and in half of the settings on the entity level. Furthermore, SE M |A outperforms its chosen-token reduced variant CCP in the ma-jority of settings, indicating that using the complete underlying distribution is indeed beneficial, as compared to restricting the semantic analysis w.r.t. the chosen token as in CCP. Lastly, embedding-based gradedness without conditioning (VNE M ) mostly trails its hard-clustering alternative SE M ,whereas the combination of both gradedness and attribute conditioning increases the performance compared to competitors. Figure 2 shows the same pattern, where the advantage of VNE M |A is par-ticularly pronounced in the mid- to high-entropy regime, where the next-token distribution provides sufficient variation for the semantic structure of the alternatives to become informative. This pattern is consistent across models and datasets (see Appendix A.1). 8Preprint 20 40 60 80                    
+
+> Predictive Entropy Percentile
+> 0.1 0.2 0.3 0.4 0.5 0.6
+> AUCPR
+> Llama-3.1-8B - FS (Token Level)
+> 20 40 60 80
+> Predictive Entropy Percentile
+> 0.05 0.10 0.15
+> AUCPR
+> Llama-3.1-8B - LFo (Token Level)
+> 20 40 60 80
+> Predictive Entropy Percentile
+> 0.0 0.1 0.2 0.3
+> AUCPR
+> Llama-3.1-8B - HB (Token Level)
+> 20 40 60 80
+> Predictive Entropy Percentile
+> 0.0 0.1 0.2 0.3 0.4
+> AUCPR
+> Llama-3.1-8B - LF (Token Level)
+> PE CCP STC TokenSAR SE MSE M|AKLE SD VNE MVNE M|ABase Rate
+
+Figure 2: Improvement of VNE M |A over uncertainty baselines vs. predictive entropy bins (Llama-3.1-8B). The combination of gradedness and structure awareness is crucial for the predictive accu-racy of methods. 5.2 IMPROVED DECODING 
+
+To evaluate whether our representation can improve the factual correctness of generated responses, we focus on the FActScore biography dataset (Min et al., 2023), as models have exhibited the high-est hallucination rates and thus have the most room for improvement. Otherwise, we use the same experimental setup as in Section 5.1, including the bootstrapping approach to obtain standard er-rors across results. We compare our attribute-conditional beam search against greedy decoding, sampling, traditional beam search, contrastive search (Su et al., 2022), and DoLa (Chuang et al., 2024) as baselines. In addition, we also report a purely meaning-based and a CCP-based ver-sion of our attribute-conditional beam search. For an overview of all of these baselines, please refer to Appendix B.2. For both traditional beam search and our attribute-conditional beam search, we use six beams. Additionally, we use ρ = 3 within the attribute-conditional beam search and 
+
+γM = 1 , γ A = 7 as parameters for the meaning and attribute kernels across settings. 
+
+Results In Table 3, we report the number of correct entities across responses, the proportion of ex-tracted entities that are correct, and the mean response length in tokens. Attribute-conditional beam search improves factuality compared to all baselines. Since standard beam search with the same width and length penalty yields only marginal gains over greedy, we argue that the improvement of attribute-conditional beam search cannot be attributed solely to the underlying beam mechanism. Furthermore, as both the meaning- and the CCP-based variants of our attribute-conditional beam search underperform, we argue that the performance gain of our proposed approach stems from combining attribute-awareness and gradedness. This is in line with the findings within hallucina-tion detection (see Section 5.1). In Appendix A.2, we further report the computational cost of each method and analyze the underlying mechanism of attribute-conditional beam search by comparing its outputs to those of standard beam search. We find that, although attributes generated by both approaches are more correct under our approach, the main driver that dominates the performance gain lies indeed in steering the LLM to less contested attributes, which is in line with the theoretical design of the method. 
+
+6 CONCLUSION 
+
+We introduced a stepwise semantic uncertainty framework for long-form generation that represents each next-token distribution jointly in terms of its local meaning and the attributes these meanings instantiate. Using kernel-based covariance operators allows this representation to preserve graded similarities in both dimensions and, crucially, to distinguish uncertainty over which attribute to gen-erate from contradictory meanings within an attribute. Building on this representation, we proposed an attribute-conditional kernel-based von Neumann entropy that specifically quantifies the latter. Across models and datasets, this measure is more predictive of token- and entity-level factual errors than the majority of existing uncertainty baselines, with the results indicating that structure aware-ness is particularly effective when combined with graded representations. In addition, we used our representation to derive an attribute-conditional risk for individual candidate tokens at any step dur-ing decoding and used it to steer decoding toward within-attribute agreement, improving factuality across the evaluated models. 9Preprint Table 3: Comparison of different decoding methods on the FActScore biography dataset. Gold indicates best, silver second-best performance in the given setting. ±: bootstrap standard errors across prompts (1000 replicates). 
+
+Model Method Responses Entities Correct Avg. tokens Frac. correct (%) Mistral-7B-v0.3 Greedy 200 11462 4596 381.1 ±5.1 40.1 ±2.1
+
+Sampling 200 11108 4416 380.6 ±5.4 39.8 ±2.0
+
+Beam 200 10820 4507 385.4 ±5.3 41.7 ±2.1
+
+Contrastive 200 10525 6106 376.5 ±5.7 58.0 ±2.0
+
+DoLa 200 10778 6255 364.5 ±4.6 58.1 ±2.0
+
+Mean. beam 200 10795 5011 389.8 ±4.9 46.4 ±2.1
+
+CCP beam 200 9877 4950 363.7 ±4.4 50.1 ±2.1
+
+Attr. beam 200 10744 6615 370.3 ±5.2 61.6 ±2.3
+
+Llama-3.1-8B Greedy 200 8230 5072 249.7 ±13 .1 61.6 ±1.6
+
+Sampling 200 7671 4455 224.3 ±13 .0 58.1 ±1.7
+
+Beam 200 8048 5135 247.3 ±13 .3 63.8 ±1.7
+
+Contrastive 200 8638 6338 273.2 ±14 .3 73.4 ±1.2
+
+DoLa 200 8863 6511 254.3 ±10 .8 73.5 ±1.3
+
+Mean. beam 200 8147 5718 257.3 ±12 .7 70.2 ±1.6
+
+CCP beam 200 6862 5112 229.2 ±13 .0 74.5 ±1.5
+
+Attr. beam 200 8063 6690 238.4 ±13 .7 83.0 ±1.0
+
+Gemma-4-12B Greedy 200 13840 7590 371.3 ±17 .4 54.8 ±1.7
+
+Sampling 200 13912 7716 371.1 ±17 .2 55.5 ±1.7
+
+Beam 200 14284 8135 379.7 ±17 .5 57.0 ±1.7
+
+Contrastive 200 13864 10137 376.7 ±17 .8 73.2 ±1.3
+
+DoLa 200 15174 10819 395.6 ±16 .2 71.3 ±1.4
+
+Mean. beam 200 11121 7136 391.7 ±17 .1 64.2 ±1.7
+
+CCP beam 200 10057 6749 373.5 ±16 .9 67.1 ±1.6
+
+Attr. beam 200 14161 10525 383.9 ±17 .6 74.3 ±1.4
+
+Limitations and future work Conceptually, attribute conditioning rests on the assumption that variation across plausible attributes is largely benign, whereas contradictory meanings within an at-tribute are informative of factual errors. Our experiments support this distinction on the evaluated factoid-heavy long-form datasets. However, this might not hold for other tasks, where, for example, the ground-truth is inherently ambiguous. Practically, both the value of the representation to down-stream applications and its computational efficiency depend on the meaning and attribute encoders. Therefore, a highly relevant future direction would be to either train two small yet highly specialized meaning and attribute encoders, thereby avoiding any efficiency vs. performance tradeoff, or to use a nested or hierarchical embedding space such that a single encoder can represent both attribute and meaning jointly. In addition, selective representation and quantification, for instance by evaluating semantic uncertainty only at steps identified by a cheaper preliminary signal, could reduce some computational overhead that stepwise methods carry by design. AI USE STATEMENT 
+
+In this work, we used generative AI tools for formulating mathematical claims, more specifically, for cross-checking the methodological validity of the joint covariance operator construction and the non-negativity claim. We also used generative AI tools for general feedback about the proposed representation, quantification, and decoding methods. In addition, we used it for writing experiment code, more specifically to streamline a manual implementation of our methods, to include (local-ized) baselines into our pipeline, to increase the efficiency of existing evaluation pipelines, and to set up the fine-tuning procedure. Lastly, we have used generative AI for cross-checking our inter-pretation of experiment results. We have not used generative AI tools for developing theoretical models or conceptual frameworks, providing critical ingredients for proving mathematical claims, and proposing or refining hypotheses. Generating synthetic data, assisting in the writing of proofs, assisting with translation, cleaning and reformatting datasets, or supporting qualitative and thematic data analysis do not apply to this work. Additionally, we used generative AI tools for creating sci-entific figures, creating and editing software code, and editing the paper to improve readability. We 10 Preprint have reviewed all AI-assisted work. We verified the correctness of LLM-generated code, claims, and analysis. We take responsibility for the final content of this work, including text, claims, or artifacts produced with the aid of generative AI. ACKNOWLEDGMENTS 
+
+Laetitia S. Frost is supported by the DAAD programme Konrad Zuse Schools of Excellence in Ar-tificial Intelligence, sponsored by the Federal Ministry of Research, Technology and Space. Alireza Javanmardi is supported by the Klaus Tschira Stiftung (project 00.019.2024). 
+
+REFERENCES 
+
+Rahul K. Arora, Jason Wei, Rebecca Soskin Hicks, Preston Bowman, Joaquin Qui˜ nonero-Candela, Foivos Tsimpourlas, Michael Sharman, Meghan Shah, Andrea Vallone, Alex Beutel, Johannes Heidecke, and Karan Singhal. Healthbench: Evaluating large language models towards improved human health, 2025. URL https://arxiv.org/abs/2505.08775 .Francis Bach. Information theory with kernel methods, 2022. URL https://arxiv.org/ abs/2202.08545 .Dhrupad Bhardwaj, Julia Kempe, and Tim G. J. Rudner. Embedding trust: Semantic isotropy pre-dicts nonfactuality in long-form text generation, 2026. URL https://arxiv.org/abs/ 2510.21891 .Qi Cao, Andrew Gambardella, Takeshi Kojima, Yutaka Matsuo, and Yusuke Iwasawa. Semantic token clustering for efficient uncertainty quantification in large language models. In Proceedings of the 19th Conference of the European Chapter of the Association for Computational Linguistics (Volume 2: Short Papers) , pp. 682–696, Rabat, Morocco, March 2026. Association for Com-putational Linguistics. ISBN 979-8-89176-381-4. doi: 10.18653/v1/2026.eacl-short.49. URL 
+
+https://aclanthology.org/2026.eacl-short.49/ .N. J. Cerf and C. Adami. Negative entropy and information in quantum mechanics. Physical Review Letters , 79(26):5194–5197, December 1997. ISSN 1079-7114. doi: 10.1103/physrevlett.79.5194. URL http://dx.doi.org/10.1103/PhysRevLett.79.5194 .N. J. Cerf and C. Adami. Quantum extension of conditional probability. Physical Review A , 60(2): 893–897, August 1999. ISSN 1094-1622. doi: 10.1103/physreva.60.893. URL http://dx. doi.org/10.1103/PhysRevA.60.893 .Yung-Sung Chuang, Yujia Xie, Hongyin Luo, Yoon Kim, James Glass, and Pengcheng He. Dola: Decoding by contrasting layers improves factuality in large language models, 2024. URL 
+
+https://arxiv.org/abs/2309.03883 .Jinhao Duan, Hao Cheng, Shiqi Wang, Alex Zavalny, Chenan Wang, Renjing Xu, Bhavya Kailkhura, and Kaidi Xu. Shifting attention to relevance: Towards the predictive uncertainty quantification of free-form large language models, 2024. URL https://arxiv.org/abs/2307.01379 .Ekaterina Fadeeva, Aleksandr Rubashevskii, Artem Shelmanov, Sergey Petrakov, Haonan Li, Hamdy Mubarak, Evgenii Tsymbalov, Gleb Kuzmin, Alexander Panchenko, Timothy Baldwin, Preslav Nakov, and Maxim Panov. Fact-checking the output of large language models via token-level uncertainty quantification, 2024. URL https://arxiv.org/abs/2403.04696 .Markus Freitag and Yaser Al-Onaizan. Beam search strategies for neural machine translation. In 
+
+Proceedings of the First Workshop on Neural Machine Translation , pp. 56–60. Association for Computational Linguistics, 2017. doi: 10.18653/v1/w17-3207. URL http://dx.doi.org/ 10.18653/v1/W17-3207 .Gemma Team. Gemma 4 technical report, 2026. URL https://arxiv.org/abs/2607. 02770 .Aaron Grattafiori, Abhimanyu Dubey, Abhinav Jauhri, Abhinav Pandey, Abhishek Kadian, Ahmad Al-Dahle, Aiesha Letman, Akhil Mathur, Alan Schelten, Alex Vaughan, et al. The llama 3 herd of models, 2024. URL https://arxiv.org/abs/2407.21783 .11 Preprint Pengcheng He, Xiaodong Liu, Jianfeng Gao, and Weizhu Chen. Deberta: Decoding-enhanced bert with disentangled attention. In International Conference on Learning Representations , 2021. URL https://openreview.net/forum?id=XPZIaotutsD .Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang, and Weizhu Chen. Lora: Low-rank adaptation of large language models, 2021. URL https: //arxiv.org/abs/2106.09685 .Albert Q. Jiang, Alexandre Sablayrolles, Arthur Mensch, Chris Bamford, Devendra Singh Chap-lot, Diego de las Casas, Florian Bressand, Gianna Lengyel, Guillaume Lample, Lucile Saulnier, L´ elio Renard Lavaud, Marie-Anne Lachaux, Pierre Stock, Teven Le Scao, Thibaut Lavril, Thomas Wang, Timoth´ ee Lacroix, and William El Sayed. Mistral 7b, 2023. URL https: //arxiv.org/abs/2310.06825 .Mandar Joshi, Eunsol Choi, Daniel S. Weld, and Luke Zettlemoyer. Triviaqa: A large scale distantly supervised challenge dataset for reading comprehension, 2017. URL https://arxiv.org/ abs/1705.03551 .Enkelejda Kasneci, Kathrin Seßler, Stefan K¨ uchemann, Maria Bannert, Daryna Dementieva, Frank Fischer, Urs Gasser, Georg Groh, Stephan G¨ unnemann, Eyke H¨ ullermeier, et al. Chatgpt for good? on opportunities and challenges of large language models for education. Learning and individual differences , 103, 2023. Daniel Martin Katz, Michael James Bommarito, Shang Gao, and Pablo Arredondo. Gpt-4 passes the bar exam. Philosophical transactions. Series A, Mathematical, physical, and engineering sciences , 382, 2024. Lorenz Kuhn, Yarin Gal, and Sebastian Farquhar. Semantic uncertainty: Linguistic invariances for uncertainty estimation in natural language generation. In The Eleventh International Confer-ence on Learning Representations , 2023. URL https://openreview.net/forum?id= VD-AYtP0dve .Edward Loper and Steven Bird. Nltk: The natural language toolkit, 2002. URL https://arxiv. org/abs/cs/0205028 .Ilya Loshchilov and Frank Hutter. Decoupled weight decay regularization, 2019. URL https: //arxiv.org/abs/1711.05101 .Junyu Luo, Weizhi Zhang, Ye Yuan, Yusheng Zhao, Junwei Yang, Yiyang Gu, Bohan Wu, Binqi Chen, Ziyue Qiao, Qingqing Long, Rongcheng Tu, Xiao Luo, Wei Ju, Zhiping Xiao, Yifan Wang, Meng Xiao, Chenwu Liu, Jingyang Yuan, Shichang Zhang, Yiqiao Jin, Fan Zhang, Xian Wu, Hanqing Zhao, Dacheng Tao, Philip S. Yu, and Ming Zhang. Large language model agent: A sur-vey on methodology, applications and challenges, 2025. URL https://arxiv.org/abs/ 2503.21460 .George A. Miller. WordNet: A lexical database for English. In Human Language Technology: Proceedings of a Workshop held at Plainsboro, New Jersey, March 8-11, 1994 , 1994. URL 
+
+https://aclanthology.org/H94-1111/ .Sewon Min, Kalpesh Krishna, Xinxi Lyu, Mike Lewis, Wen tau Yih, Pang Wei Koh, Mohit Iyyer, Luke Zettlemoyer, and Hannaneh Hajishirzi. Factscore: Fine-grained atomic evaluation of fac-tual precision in long form text generation, 2023. URL https://arxiv.org/abs/2305. 14251 .Alexander Nikitin, Jannik Kossen, Yarin Gal, and Pekka Marttinen. Kernel language entropy: Fine-grained uncertainty quantification for llms from semantic similarities, 2024. URL https:// arxiv.org/abs/2405.20003 .Oscar Obeso, Andy Arditi, Javier Ferrando, Joshua Freeman, Cameron Holmes, and Neel Nanda. Real-time detection of hallucinated entities in long-form generation, 2026. URL https:// arxiv.org/abs/2509.03531 .12 Preprint Xin Qiu and Risto Miikkulainen. Semantic density: Uncertainty quantification for large language models through confidence measurement in semantic space, 2024. URL https://arxiv. org/abs/2405.13845 .Nils Reimers and Iryna Gurevych. Sentence-bert: Sentence embeddings using siamese bert-networks. In Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing . Association for Computational Linguistics, 11 2019. URL http://arxiv.org/ abs/1908.10084 .Karan Singhal, Shekoofeh Azizi, Tao Tu, S Sara Mahdavi, Jason Wei, Hyung Won Chung, Nathan Scales, Ajay Tanwani, Heather Cole-Lewis, Stephen Pfohl, et al. Large language models encode clinical knowledge. Nature , 620, 2023. Yixuan Su, Tian Lan, Yan Wang, Dani Yogatama, Lingpeng Kong, and Nigel Collier. A con-trastive framework for neural text generation, 2022. URL https://arxiv.org/abs/ 2202.06417 .Tim Tomov, Dominik Fuchsgruber, and Stephan G¨ unnemann. Task-awareness improves llm gener-ations and uncertainty, 2026. URL https://arxiv.org/abs/2601.21500 .Roman Vashurin, Ekaterina Fadeeva, Artem Vazhentsev, Lyudmila Rvanova, Daniil Vasilev, Akim Tsvigun, Sergey Petrakov, Rui Xing, Abdelrahman Sadallah, Kirill Grishchenkov, Alexander Panchenko, Timothy Baldwin, Preslav Nakov, Maxim Panov, and Artem Shelmanov. Benchmark-ing uncertainty quantification methods for large language models with lm-polygraph. Transac-tions of the Association for Computational Linguistics , 13:220–248, 03 2025. ISSN 2307-387X. doi: 10.1162/tacl a 00737. URL https://doi.org/10.1162/tacl_a_00737 .Henrique Schechter Vera, Sahil Dua, Biao Zhang, Daniel Salz, Ryan Mullins, Sindhu Raghuram Panyam, Sara Smoot, Iftekhar Naim, Joe Zou, Feiyang Chen, et al. Embeddinggemma: Powerful and lightweight text representations, 2025. URL https://arxiv.org/abs/2509.20354 .Nassim Walha, Sebastian G. Gruber, Thomas Decker, Yinchong Yang, Alireza Javanmardi, Eyke H¨ ullermeier, and Florian Buettner. Fine-grained uncertainty decomposition in large language models: A spectral approach, 2025. URL https://arxiv.org/abs/2509.22272 .Jerry Wei, Chengrun Yang, Xinying Song, Yifeng Lu, Nathan Hu, Jie Huang, Dustin Tran, Daiyi Peng, Ruibo Liu, Da Huang, Cosmo Du, and Quoc V. Le. Long-form factuality in large language models, 2024. URL https://arxiv.org/abs/2403.18802 .Thomas Wolf, Lysandre Debut, Victor Sanh, Julien Chaumond, Clement Delangue, Anthony Moi, Pierric Cistac, Tim Rault, R´ emi Louf, Morgan Funtowicz, Joe Davison, Sam Shleifer, Patrick von Platen, Clara Ma, Yacine Jernite, Julien Plu, Canwen Xu, Teven Le Scao, Sylvain Gugger, Mariama Drame, Quentin Lhoest, and Alexander M. Rush. Huggingface’s transformers: State-of-the-art natural language processing, 2020. URL https://arxiv.org/abs/1910.03771 .Yijun Xiao and William Yang Wang. On hallucination and predictive uncertainty in conditional language generation, 2021. URL https://arxiv.org/abs/2103.15025 .Min-Hsuan Yeh, Max Kamachee, Seongheon Park, and Yixuan Li. Halluentity: Benchmarking and understanding entity-level hallucination detection, 2025. URL https://arxiv.org/abs/ 2502.11948 .13 Preprint 
+
+A ADDITIONAL EXPERIMENTS AND ABLATIONS 
+
+A.1 HALLUCINATION DETECTION 
+
+Additional performance metrics We report the AUROC across the different datasets and model combinations in the hallucination detection experiment in Table 4. Structure-aware measures (VNE M |A, SE M |A, CCP) again outperform structure-agnostic ones in the majority of settings, sev-eral of which fall to or below chance at the token level. However, the margin of VNE M |A over the other structure-aware methods largely disappears, with CCP frequently ranking first at the token level. We attribute this change in ranking compared to Table 2 mainly to label imbalance. AUROC is invariant to class prevalence and averages over all positive–negative pairs, so with few incorrect tokens it is dominated by the ordering of the large majority class, which consists mostly of function-word and non-entity tokens. Methods that assign these tokens (near-)zero uncertainty obtain most of their AUROC from this easy separation, which compresses differences between them. This par-ticularly benefits CCP, as the reported variant combines its original handling, which assigns zero uncertainty to every position at which a function word is generated, with our function-word mask-ing at the remaining positions. In addition, incorrect tokens generated at confident, low-entropy steps receive near-zero uncertainty scores across all baselines and are ranked below many benign tokens, which AUROC penalizes heavily. AUPR, in contrast, reflects precision and is more suitable for imbalanced classification settings, where the goal is to correctly identify a small subset of rele-vant tokens among a much larger number of benign ones. We therefore consider AUPR the primary metric. Table 4: Token-level and entity-level AUROC (in %) across different methods, models, and datasets. 
+
+±: bootstrap standard errors across prompts (1000 replicates). The label after a method is (model, function-word handling). Model: ft. NLI = the fine-tuned NLI model, og. NLI = the original NLI model, ft. Enc. = our finetuned encoders, og. Enc. = the method’s original encoder, – = no auxiliary model. Function words: ours = our function-word masking, og. = the method’s original handling. Gold indicates best, silver second-best performance in the given setting. 
+
+Token Level Entity Level Model Method FS LFo HB LF FS LFo HB LF Mistral-7B-v0.3 PE (–, og.) 48.9 ±0.4 48.0 ±1.0 47.6 ±1.8 51.2 ±0.9 65.5 ±0.7 53.1 ±1.2 67.2 ±5.8 76.3 ±1.7
+
+STC (–, og.) 49.2 ±0.4 48.0 ±1.0 58.9 ±0.9 59.6 ±0.8 65.4 ±0.7 52.9 ±1.3 65.5 ±5.2 75.1 ±1.6
+
+TokenSAR (og. Enc., ours) 57.8 ±0.4 54.8 ±0.9 50.9 ±1.8 55.2 ±0.9 66.2 ±0.7 51.8 ±1.3 59.7 ±5.5 75.4 ±1.7
+
+CCP (ft. NLI, ours) 73.3 ±0.3 65.6 ±0.6 64.7 ±1.3 66.0 ±0.9 67.2 ±0.7 56.1 ±1.3 66.9 ±4.8 77.3 ±1.3
+
+KLE (og. NLI, og.) 52.0 ±0.4 49.6 ±0.9 50.6 ±1.6 55.1 ±0.9 69.2 ±0.7 55.8 ±1.2 68.2 ±5.2 78.4 ±1.5
+
+SD (og. NLI, og.) 50.1 ±0.3 48.6 ±0.9 52.2 ±1.6 55.7 ±0.9 68.1 ±0.7 55.2 ±1.2 65.9 ±5.4 77.0 ±1.5
+
+SE M (og. NLI, og.) 63.1 ±0.3 55.8 ±0.8 50.3 ±1.5 54.2 ±0.9 67.5 ±0.7 54.9 ±1.4 65.9 ±5.1 77.0 ±1.6
+
+VNE M (ft. Enc., ours) 49.2 ±0.4 47.8 ±0.9 47.8 ±1.7 52.4 ±1.0 66.2 ±0.7 54.1 ±1.2 67.8 ±5.7 76.9 ±1.6
+
+SE M |A (ft. NLI, ours) 70.2 ±0.3 65.3 ±0.6 63.8 ±1.2 64.4 ±0.9 68.4 ±0.7 55.8 ±1.2 69.3 ±5.1 79.5 ±1.4
+
+VNE M |A (ft. Enc., ours) 70.0 ±0.3 66.4 ±0.7 62.9 ±1.1 65.3 ±0.9 68.6 ±0.7 57.4 ±1.3 72.8 ±4.4 82.8 ±1.3
+
+Gemma-4-12B PE (–, og.) 57.6 ±0.5 58.8 ±0.6 46.0 ±1.8 47.4 ±0.8 57.5 ±0.9 56.2 ±0.8 65.8 ±5.8 76.8 ±1.3
+
+STC (–, og.) 70.2 ±0.4 69.1 ±0.5 58.3 ±0.9 59.5 ±0.6 56.6 ±0.8 55.8 ±0.8 61.3 ±4.5 76.1 ±1.4
+
+TokenSAR (og. Enc., ours) 64.6 ±0.5 64.4 ±0.6 50.0 ±1.8 54.8 ±0.7 59.7 ±0.9 56.2 ±0.8 57.4 ±5.1 76.2 ±1.3
+
+CCP (ft. NLI, ours) 66.1 ±0.4 62.2 ±0.4 68.8 ±1.6 69.9 ±0.7 58.7 ±0.7 55.4 ±0.7 65.6 ±3.8 71.4 ±1.3
+
+KLE (og. NLI, og.) 59.6 ±0.5 59.8 ±0.5 49.4 ±1.8 52.4 ±0.8 58.6 ±0.9 56.2 ±0.7 66.1 ±5.4 77.7 ±1.2
+
+SD (og. NLI, og.) 55.4 ±0.4 58.6 ±0.6 52.0 ±1.6 54.7 ±0.7 58.2 ±0.8 56.8 ±0.7 63.8 ±4.7 74.2 ±1.3
+
+SE M (og. NLI, og.) 61.2 ±0.4 57.8 ±0.5 50.1 ±1.6 52.1 ±0.8 56.2 ±0.8 54.6 ±0.7 64.1 ±5.2 76.4 ±1.3
+
+VNE M (ft. Enc., ours) 56.9 ±0.5 59.2 ±0.6 47.2 ±1.7 50.1 ±0.8 57.3 ±0.8 56.6 ±0.7 66.5 ±5.7 77.2 ±1.3
+
+SE M |A (ft. NLI, ours) 68.5 ±0.4 66.8 ±0.4 66.2 ±1.3 68.6 ±0.7 58.8 ±0.8 56.6 ±0.7 67.9 ±4.9 76.8 ±1.2
+
+VNE M |A (ft. Enc., ours) 71.0 ±0.5 70.3 ±0.5 61.5 ±1.4 64.6 ±0.6 58.3 ±0.9 55.9 ±0.7 71.0 ±4.3 77.2 ±1.2
+
+Llama-3.1-8B PE (–, og.) 52.1 ±0.7 56.1 ±0.6 51.8 ±1.7 59.1 ±0.7 66.7 ±0.9 57.7 ±0.8 66.2 ±5.7 77.6 ±1.0
+
+STC (–, og.) 66.5 ±0.4 66.8 ±0.5 57.9 ±1.0 61.7 ±0.8 67.2 ±0.9 56.9 ±0.8 66.8 ±5.5 77.0 ±1.1
+
+TokenSAR (og. Enc., ours) 62.8 ±0.6 63.5 ±0.6 54.5 ±1.6 61.7 ±0.8 70.1 ±1.0 57.8 ±0.9 62.3 ±6.0 77.7 ±1.1
+
+CCP (ft. NLI, ours) 73.5 ±0.5 67.0 ±0.5 66.4 ±1.5 68.8 ±0.9 68.2 ±0.9 60.7 ±1.0 69.2 ±5.1 77.1 ±1.0
+
+KLE (og. NLI, og.) 56.5 ±0.6 58.3 ±0.6 53.7 ±1.5 61.0 ±0.8 69.3 ±0.9 60.5 ±1.0 66.9 ±5.3 76.6 ±1.0
+
+SD (og. NLI, og.) 54.8 ±0.6 57.0 ±0.6 55.8 ±1.5 62.2 ±0.7 70.3 ±0.8 60.6 ±0.9 68.1 ±5.6 79.1 ±1.0
+
+SE M (og. NLI, og.) 64.0 ±0.5 60.4 ±0.6 54.8 ±1.4 60.5 ±1.0 68.2 ±0.9 59.5 ±1.0 65.8 ±5.2 76.1 ±1.0
+
+VNE M (ft. Enc., ours) 52.5 ±0.6 56.2 ±0.6 51.7 ±1.6 59.5 ±0.7 68.1 ±0.9 58.8 ±0.8 67.0 ±5.6 78.1 ±1.0
+
+SE M |A (ft. NLI, ours) 74.7 ±0.4 69.8 ±0.4 65.4 ±1.2 68.0 ±0.9 69.8 ±0.9 61.5 ±0.8 69.1 ±5.3 77.9 ±1.0
+
+VNE M |A (ft. Enc., ours) 72.9 ±0.4 70.6 ±0.5 61.7 ±1.3 66.4 ±0.7 68.8 ±0.9 61.3 ±0.9 72.7 ±5.0 81.4 ±1.0
+
+14 Preprint Extending Figure 2, we provide the results across all models and datasets within Figure 3. As mentioned before, the advantage of the combination of gradedness and structure awareness persists across all settings. 20 40 60 80 
+
+Predictive Entropy Percentile 
+
+0.2 0.3 0.4 0.5 0.6 0.7 
+
+> AUCPR
+
+Mistral-7B-v0.3 - FS (Token Level) 
+
+20 40 60 80 
+
+Predictive Entropy Percentile 
+
+0.1 0.2 0.3 0.4 
+
+> AUCPR
+
+Gemma-4-12B - FS (Token Level) 
+
+20 40 60 80 
+
+Predictive Entropy Percentile 
+
+0.1 0.2 0.3 0.4 0.5 0.6 
+
+> AUCPR
+
+Llama-3.1-8B - FS (Token Level) 
+
+20 40 60 80 
+
+Predictive Entropy Percentile 
+
+0.04 0.06 0.08 0.10 0.12 0.14 
+
+> AUCPR
+
+Mistral-7B-v0.3 - LFo (Token Level) 
+
+20 40 60 80 
+
+Predictive Entropy Percentile 
+
+0.04 0.06 0.08 0.10 0.12 0.14 
+
+> AUCPR
+
+Gemma-4-12B - LFo (Token Level) 
+
+20 40 60 80 
+
+Predictive Entropy Percentile 
+
+0.05 0.10 0.15 
+
+> AUCPR
+
+Llama-3.1-8B - LFo (Token Level) 
+
+20 40 60 80 
+
+Predictive Entropy Percentile 
+
+0.0 0.1 0.2 0.3 0.4 
+
+> AUCPR
+
+Mistral-7B-v0.3 - HB (Token Level) 
+
+20 40 60 80 
+
+Predictive Entropy Percentile 
+
+0.05 0.10 0.15 0.20 0.25 0.30 
+
+> AUCPR
+
+Gemma-4-12B - HB (Token Level) 
+
+20 40 60 80 
+
+Predictive Entropy Percentile 
+
+0.0 0.1 0.2 0.3 
+
+> AUCPR
+
+Llama-3.1-8B - HB (Token Level) 
+
+20 40 60 80 
+
+Predictive Entropy Percentile 
+
+0.05 0.10 0.15 0.20 0.25 
+
+> AUCPR
+
+Mistral-7B-v0.3 - LF (Token Level) 
+
+20 40 60 80 
+
+Predictive Entropy Percentile 
+
+0.05 0.10 0.15 0.20 0.25 
+
+> AUCPR
+
+Gemma-4-12B - LF (Token Level) 
+
+20 40 60 80 
+
+Predictive Entropy Percentile 
+
+0.0 0.1 0.2 0.3 0.4 
+
+> AUCPR
+
+Llama-3.1-8B - LF (Token Level) 
+
+PE CCP STC TokenSAR SE M SE M|A KLE SD VNE M VNE M|A Base Rate 
+
+Figure 3: Improvement of VNE M |A over uncertainty baselines vs. predictive entropy across all models. The combination of gradedness and structure awareness is crucial for the predictive accu-racy of methods. Mistral-7B-v0.3 Gemma-4-12B Llama-3.1-8B 
+
+> 10 −8
+> 10 −6
+> 10 −4
+> 10 −2
+> 10 0
+> VNE M
+
+VNE M
+
+> Mistral-7B-v0.3 Gemma-4-12B Llama-3.1-8B
+> 10 −8
+> 10 −6
+> 10 −4
+> 10 −2
+> 10 0
+> VNE A
+
+VNE A
+
+> Mistral-7B-v0.3 Gemma-4-12B Llama-3.1-8B
+> 10 −8
+> 10 −6
+> 10 −4
+> 10 −2
+> VNE M|A
+
+VNE M|A  
+
+> Non-Entity Correct Entity Incorrect Entity
+
+Figure 4: VNE M , VNE A, VNE M |A across different token types. 
+
+Token- vs. entity-level performance As already mentioned in Section 5.1, the performance gain of VNE M |A is less pronounced on the entity level compared to the token level. This decrease may 15 Preprint partly reflect the different evaluation setups. On the token level, we evaluate the discrimination capabilities w.r.t. incorrect tokens vs. correct and non-entity tokens, whereas on the entity level, we restrict the comparison to only entity tokens. Because non-entity tokens tend to have high attribute uncertainty (see Figure 4), non-structure-aware token-level methods report many false positives at these positions, whereas structure-aware measures suppress this signal by design. Restricting to only entity tokens removes this source of false positives for non-structure-aware measures and therefore narrows the advantage of structure-aware methods. 
+
+Top-N ablation We analyze the effect of the number of alternative tokens on the performance of attribute-conditional, kernel-based VNE across the FActScore and the LongFact objects datasets. As displayed in Figure 5, both the token-level and entity-level AUPR remain relatively stable across all N . On the entity level, performance improves with N , but tends to saturate after N = 10 . One reason for this low sensitivity to N could be the relatively light tails of next-token distributions, s.t., additional, low-probability tokens contribute basically nothing to the scaled kernel matrices. Conse-quently, a small to moderate N is sufficient, keeping the computational overhead of the method low and making it practical for real-time use. 2 5 10 20 50                    
+
+> Top-N Alternatives per Step
+> 0.4 0.5 0.6
+> AUCPR (VNE M|A)
+> FS (Token Level)
+> 2510 20 50
+> Top-N Alternatives per Step
+> 0.13 0.14 0.15 0.16
+> LFo (Token Level)
+> 2510 20 50
+> Top-N Alternatives per Step
+> 0.5 0.6 0.7
+> FS (Entity Level)
+> 2510 20 50
+> Top-N Alternatives per Step
+> 0.20 0.22 0.24 0.26
+> LFo (Entity Level)
+> Mistral-7B-v0.3 Gemma-4-12B Llama-3.1-8B VNE M|A(Main Run) VNE M|A(N= 10)
+
+Figure 5: Effect of the considered number of alternatives N per step on the performance (AUPR) of the proposed method across two datasets and different models. 
+
+Performance vs. computational efficiency Since stepwise methods estimate uncertainty at every generation step, computational overhead is an important practical consideration. Figure 7 relates token-level AUPR to the average computation time per generated token for Mistral-7B-v0.3 on FS and LFo. Pairwise NLI-based methods (SE M , SE M |A, KLE, SD) are the most computationally expensive baselines, as they require O(N 2) NLI model passes. Methods relying on a linear number of online semantic comparisons or embeddings (VNE M , CCP, TokenSAR) operate in a similar cost range as VNE M |A at N = 10 , whilst yielding similar or decreased performance (see Table 2). STC is substantially more efficient than the other semantic methods by relying on precomputed token clusters, but provides only limited predictive performance in the token-level setting. Compared with VNE M , VNE M |A incurs approximately twice the encoder cost due to the additional attribute encoder. However, with a shared hierarchical encoder or selective quantification, this computational overhead might be further reducible. 0 20 40 60 80 100      
+
+> Share of Cost (%)
+> STC CCP VNE M
+> TokenSAR VNE M|A
+> SD KLE SE M|A
+> SE M
+> 0.7 ms 11.3 ms 12.5 ms 18.6 ms 19.7 ms 244.5 ms 244.8 ms 245.4 ms 245.4 ms
+> Mistral-7B-v0.3 - FS
+> 020 40 60 80 100
+> Share of Cost (%)
+> STC CCP VNE M
+> TokenSAR VNE M|A
+> SD KLE SE M|A
+> SE M
+> 0.7 ms 11.8 ms 13.2 ms 17.3 ms 21.9 ms 273.5 ms 273.8 ms 274.4 ms 274.4 ms
+> Mistral-7B-v0.3 - LFo
+> Alternatives Sentence prep Encoder (meaning) Encoder (attribute) Attribute clustering NLI (shared pairs) NLI (CCP pairs) NLI relations TokenSAR relevance Token clustering Scoring
+
+Figure 6: Computational cost breakdown of uncertainty methods on Mistral-7B-v0.3 for FS and LFo. Bars show each component’s share of total cost, and the labels on the right give absolute runtime. NLI-based methods (SE, KLE, SD) spend almost all their time on pairwise NLI. VNE’s cost is dominated by the encoder passes. 16 Preprint 10 0 10 1 10 2  
+
+> Cost (ms per Token)
+> 0.30 0.35 0.40 0.45 0.50
+> AUCPR
+> PE CCP STC TokenSAR SE M
+> SE M|A
+> KLE SD VNE M
+> VNE M|A
+> Mistral-7B-v0.3 - FS (Token Level)
+> 10 010 110 2
+> Cost (ms per Token)
+> 0.04 0.05 0.06 0.07 0.08 0.09 0.10 0.11
+> AUCPR
+> PE CCP STC TokenSAR SE M
+> SE M|A
+> KLE SD VNE M
+> VNE M|A
+> Mistral-7B-v0.3 - LFo (Token Level)
+
+Figure 7: Predictive performance versus computational efficiency. Token-level AUCPR as a function of average computation time per generated token for Mistral-7B-v0.3 on FS and LFo. Lower cost and higher AUCPR are preferable. The dashed lines represent the Pareto front. The intervals refer to the bootstrap standard errors across prompts (1000 replicates). 
+
+The role of function word masking Table 5 shows the AUPR across methods when each method uses only its original function-word handling, i.e., without our masking. Although VNE M |A loses some performance compared to Table 2, it still performs best in 11 of 12 settings at the token level, with our hard-cluster version SE M |A ranking second in 10 of them. At the entity level, one of the two attribute-conditional methods performs best in 8 of 12 settings. The advantage of our approach therefore does not depend on function-word masking. Figure 9 and Figure 8 report the change in AUPR when replacing each method’s original function-word handling with our masking, which assigns low meaning and attribute similarity to function words. The effect depends on whether a method is structure-aware. For attribute-conditional methods, masking is consistently beneficial on the token level, as masked function words are treated as distinct, uncommitted attributes and therefore drop out of the conditional entropy. In contrast, meaning-only methods that rely on the original NLI model degrade substantially. Without attribute conditioning, the added dissimilarity among function words registers as semantic spread, which inflates uncertainty at benign positions and produces false positives. Using the fine-tuned NLI model or our encoders reduces this gap, as both fine-tuned models already separate function words from content-bearing alternatives. Overall, our masking approach (by design) does not yield uniform improvement across methods and should be understood as a component that complements structure awareness. Consequently, Table 2 reports each baseline under its best-performing function-word mode. 
+
+Figure 8: Effect on token-level performance of our function word masking approach compared to the approach originally implemented in the respective method. 17 Preprint Table 5: Token-level and entity-level AUPR (in %) across different methods, models, and datasets with the original function word masking of the respective approach. ±: bootstrap standard errors across prompts (1000 replicates). The label after a method is (model, function-word handling). Model: ft. NLI = the finetuned NLI model, og. NLI = the original NLI model, ft. Enc. = our finetuned encoders, og. Enc. = the method’s original encoder, – = no auxiliary model. Function words: ours = our function-word masking, og. = the method’s original handling. Gold indicates best, silver second-best performance in the given setting. 
+
+Token Level Entity Level Model Method FS LFo HB LF FS LFo HB LF Mistral-7B-v0.3 Base rate 26.6 ±0.8 4.7 ±0.3 2.7 ±0.4 1.7 ±0.2 60.2 ±2.0 13.2 ±0.8 26.9 ±2.9 14.2 ±1.2
+
+PE (–, og.) 31.5 ±0.9 4.8 ±0.4 4.1 ±1.2 2.0 ±0.2 74.4 ±1.6 14.8 ±1.2 47.6 ±4.9 37.5 ±3.2
+
+STC (–, og.) 31.2 ±0.9 4.8 ±0.3 3.6 ±0.5 2.5 ±0.2 74.5 ±1.6 15.1 ±1.3 44.6 ±3.9 33.3 ±2.5
+
+TokenSAR (og. Enc., og.) 31.6 ±0.9 4.5 ±0.3 2.7 ±0.3 2.1 ±0.2 75.6 ±1.5 14.1 ±1.0 38.1 ±3.3 35.5 ±3.0
+
+CCP (ft. NLI, og.) 44.8 ±1.1 6.8 ±0.5 4.6 ±0.6 3.5 ±0.3 77.6 ±1.4 16.4 ±1.4 45.9 ±4.2 34.6 ±2.5
+
+KLE (og. NLI, og.) 38.0 ±0.9 5.9 ±0.5 5.1 ±1.3 3.9 ±0.4 79.0 ±1.3 17.7 ±1.5 51.0 ±4.8 42.6 ±3.3
+
+SD (og. NLI, og.) 36.3 ±0.9 5.4 ±0.4 4.4 ±0.6 3.9 ±0.4 78.5 ±1.3 17.1 ±1.4 46.7 ±4.2 37.1 ±2.8
+
+SE M (og. NLI, og.) 41.0 ±0.9 6.1 ±0.4 4.1 ±1.0 2.9 ±0.3 78.0 ±1.3 17.4 ±1.4 48.0 ±4.7 39.7 ±3.3
+
+VNE M (ft. Enc., og.) 30.2 ±0.9 4.6 ±0.3 3.5 ±0.8 2.2 ±0.3 75.4 ±1.5 15.0 ±1.2 48.0 ±5.0 37.5 ±3.2
+
+SE M |A (ft. NLI, og.) 43.7 ±1.0 7.6 ±0.6 6.6 ±1.7 4.3 ±0.6 78.1 ±1.4 17.0 ±1.5 52.2 ±5.1 44.6 ±3.2
+
+VNE M |A (ft. Enc., og.) 46.3 ±1.0 9.1 ±0.8 8.6 ±1.8 6.8 ±0.8 78.4 ±1.3 19.3 ±1.6 51.9 ±4.6 45.2 ±3.2
+
+Gemma-4-12B Base rate 13.7 ±0.5 5.1 ±0.2 2.8 ±0.4 2.6 ±0.2 43.2 ±1.8 16.4 ±0.7 26.9 ±2.9 21.7 ±1.6
+
+PE (–, og.) 19.5 ±0.8 7.3 ±0.4 3.0 ±0.5 2.9 ±0.3 50.9 ±2.0 20.3 ±1.0 46.8 ±4.8 51.7 ±3.0
+
+STC (–, og.) 24.1 ±0.9 9.2 ±0.5 3.5 ±0.5 4.1 ±0.4 50.0 ±1.9 20.3 ±1.1 39.2 ±3.4 45.6 ±2.7
+
+TokenSAR (og. Enc., og.) 18.5 ±0.6 7.3 ±0.4 2.7 ±0.3 4.0 ±0.3 54.1 ±1.6 20.9 ±1.1 34.3 ±3.1 47.8 ±2.7
+
+CCP (ft. NLI, og.) 18.4 ±0.7 6.4 ±0.3 5.4 ±0.7 6.2 ±0.6 52.9 ±1.8 20.0 ±0.9 39.7 ±3.7 37.1 ±2.7
+
+KLE (og. NLI, og.) 23.2 ±0.9 7.7 ±0.4 4.5 ±1.0 5.3 ±0.6 54.0 ±1.9 20.5 ±1.0 48.0 ±4.6 51.7 ±3.1
+
+SD (og. NLI, og.) 21.1 ±0.8 7.2 ±0.3 4.1 ±0.6 5.5 ±0.5 52.4 ±1.9 19.8 ±0.9 40.7 ±3.8 41.8 ±2.8
+
+SE M (og. NLI, og.) 22.3 ±0.8 7.2 ±0.3 3.7 ±0.7 4.0 ±0.4 52.4 ±1.8 19.6 ±0.9 46.0 ±4.6 51.1 ±3.0
+
+VNE M (ft. Enc., og.) 18.3 ±0.7 6.9 ±0.3 3.1 ±0.5 3.3 ±0.4 51.2 ±1.9 20.6 ±1.1 47.2 ±4.8 51.7 ±3.0
+
+SE M |A (ft. NLI, og.) 26.0 ±0.9 9.4 ±0.4 6.9 ±1.4 8.1 ±0.8 53.8 ±1.8 20.9 ±1.0 50.7 ±5.0 49.3 ±3.1
+
+VNE M |A (ft. Enc., og.) 27.7 ±1.0 10.1 ±0.5 7.1 ±1.5 7.9 ±0.8 53.5 ±1.8 20.4 ±1.0 50.0 ±4.5 48.4 ±3.2
+
+Llama-3.1-8B Base rate 15.6 ±0.7 4.8 ±0.2 2.5 ±0.3 4.1 ±0.3 38.3 ±1.7 13.1 ±0.6 26.9 ±2.9 34.0 ±1.4
+
+PE (–, og.) 20.9 ±0.8 6.6 ±0.3 3.6 ±0.7 7.8 ±0.5 57.1 ±2.0 17.1 ±0.9 47.8 ±4.7 65.7 ±1.9
+
+STC (–, og.) 27.0 ±1.0 8.4 ±0.4 4.1 ±0.7 8.6 ±0.6 58.3 ±1.9 16.8 ±0.9 50.3 ±4.6 64.7 ±2.0
+
+TokenSAR (og. Enc., og.) 19.6 ±0.8 6.5 ±0.3 2.8 ±0.4 8.0 ±0.5 61.2 ±1.9 17.6 ±1.1 43.6 ±4.3 66.0 ±2.0
+
+CCP (ft. NLI, og.) 33.2 ±1.2 9.2 ±0.5 6.5 ±1.1 12.7 ±0.7 62.1 ±1.7 21.8 ±1.3 51.9 ±4.6 65.8 ±1.9
+
+KLE (og. NLI, og.) 29.8 ±0.9 8.6 ±0.5 5.4 ±1.1 11.2 ±0.7 63.1 ±1.7 20.7 ±1.3 50.3 ±4.4 64.5 ±1.8
+
+SD (og. NLI, og.) 27.6 ±1.0 8.0 ±0.5 5.3 ±0.9 10.9 ±0.6 62.2 ±1.7 20.5 ±1.3 50.7 ±4.4 64.4 ±1.8
+
+SE M (og. NLI, og.) 30.5 ±1.1 8.3 ±0.5 4.2 ±0.8 9.7 ±0.6 62.3 ±1.7 20.4 ±1.3 48.5 ±4.3 64.2 ±1.8
+
+VNE M (ft. Enc., og.) 20.3 ±0.8 6.4 ±0.3 3.3 ±0.5 8.4 ±0.5 59.5 ±1.9 17.8 ±1.0 47.9 ±4.6 65.4 ±1.8
+
+SE M |A (ft. NLI, og.) 35.9 ±1.2 10.1 ±0.5 7.2 ±1.3 13.8 ±0.7 63.9 ±1.7 19.3 ±1.0 53.0 ±4.4 66.5 ±1.8
+
+VNE M |A (ft. Enc., og.) 36.5 ±1.2 11.5 ±0.6 8.4 ±1.3 15.6 ±0.8 63.2 ±1.7 23.0 ±1.3 52.7 ±4.2 70.5 ±1.8
+
+Figure 9: Effect on entity-level performance of our function word masking approach compared to the approach originally implemented in the respective method. 
+
+The effect of kernel parameters We analyze the effect of the γ parameter of the RBF-kernel on the performance of the kernel-based VNE M |A. As Figure 10 shows, on the token level, the perfor-18 Preprint mance is generally highest when the attribute and meaning kernels operate at different scales, with a relatively large attribute γA and a smaller meaning γM . A large γA leads to a sharp separation of distinct attributes, whereas the small γM keeps the meaning space coarse, so only substantive se-mantic disagreement registers as meaning spread. However, the sensitivity to the kernel parameters depends on the model. Within Mistral-7B-v0.3 and Llama-3.1-8B, the kernel-based VNE M |A ex-hibits a relatively clear performance degradation with an increasing γM or a decreasing γA, whereas within Gemma-4-12B the performance is comparatively robust across a broad range of settings. Im-portantly, on the token level, a single shared setting of γA = 7 and γM = 0 .1 is optimal in 5 of the 6 panels. On the entity level, a similar, yet less pronounced picture as on the token level arises, sug-gesting that the ideal balance between γA and γM can vary across models more decisively than at the token level. Based on these considerations, we use γA = 7 , γ M = 1 as defaults across experiments to account for token- and entity-level capabilities. 0.0001 0.1 1 3 5 70.0001 0.1 1357
+
+> Attribute Kernel  γA
+
+0.468 0.433 0.406 0.401 0.401 0.401 0.482 0.443 0.416 0.412 0.412 0.412 0.494 0.465 0.443 0.439 0.438 0.438 0.503 0.482 0.465 0.460 0.459 0.459 0.506 0.491 0.475 0.471 0.470 0.470 
+
+0.509 0.497 0.483 0.479 0.478 0.478 
+
+Mistral-7B-v0.3 - FS (Token Level) 
+
+0.0001 0.1 1 3 5 70.0001 0.1 1357
+
+0.271 0.257 0.251 0.250 0.251 0.251 0.281 0.263 0.256 0.255 0.255 0.255 0.287 0.276 0.268 0.266 0.266 0.266 0.289 0.286 0.279 0.276 0.276 0.276 0.288 0.291 0.284 0.281 0.281 0.281 0.287 0.294 0.288 0.285 0.284 0.284 
+
+Gemma-4-12B - FS (Token Level) 
+
+0.0001 0.1 1 3 5 70.0001 0.1 1357
+
+0.359 0.337 0.297 0.287 0.285 0.284 0.371 0.349 0.309 0.298 0.296 0.295 0.377 0.370 0.338 0.327 0.325 0.324 0.383 0.385 0.361 0.352 0.349 0.348 0.386 0.393 0.373 0.364 0.361 0.360 0.387 0.399 0.381 0.372 0.370 0.368 
+
+Llama-3.1-8B - FS (Token Level) 
+
+0.0001 0.1 1 3 5 70.0001 0.1 1357
+
+> Attribute Kernel  γA
+
+0.085 0.073 0.064 0.063 0.063 0.063 0.091 0.078 0.067 0.067 0.067 0.067 0.097 0.089 0.079 0.077 0.076 0.076 0.099 0.097 0.088 0.085 0.084 0.083 0.099 0.100 0.092 0.088 0.087 0.087 0.099 0.101 0.095 0.091 0.090 0.089 
+
+Mistral-7B-v0.3 - LFo (Token Level) 
+
+0.0001 0.1 1 3 5 70.0001 0.1 1357
+
+0.095 0.094 0.095 0.096 0.096 0.096 0.097 0.097 0.096 0.097 0.097 0.097 0.098 0.102 0.101 0.101 0.101 0.101 0.097 0.105 0.104 0.104 0.104 0.104 0.095 0.105 0.105 0.104 0.104 0.104 0.093 0.105 0.105 0.105 0.105 0.105 
+
+Gemma-4-12B - LFo (Token Level) 
+
+0.0001 0.1 1 3 5 70.0001 0.1 1357
+
+0.110 0.105 0.089 0.086 0.086 0.086 0.114 0.109 0.094 0.091 0.091 0.091 0.117 0.118 0.108 0.104 0.103 0.103 0.118 0.124 0.116 0.112 0.111 0.110 0.117 0.126 0.119 0.115 0.114 0.113 0.116 0.127 0.121 0.117 0.116 0.115 
+
+Llama-3.1-8B - LFo (Token Level) 
+
+0.0001 0.1 1 3 5 70.0001 0.1 1357
+
+> Attribute Kernel  γA
+
+0.750 0.770 0.758 0.752 0.750 0.750 0.754 0.774 0.763 0.757 0.755 0.754 0.754 0.781 0.775 0.769 0.767 0.766 0.754 0.784 0.782 0.777 0.775 0.774 0.754 0.784 0.784 0.780 0.778 0.777 0.753 0.784 0.785 0.782 0.780 0.779 
+
+Mistral-7B-v0.3 - FS (Entity Level) 
+
+0.0001 0.1 1 3 5 70.0001 0.1 1357
+
+0.507 0.518 0.511 0.508 0.507 0.507 0.512 0.524 0.515 0.511 0.510 0.509 0.513 0.532 0.523 0.518 0.517 0.516 0.515 0.536 0.530 0.524 0.522 0.521 0.513 0.538 0.533 0.527 0.525 0.523 0.513 0.539 0.535 0.529 0.526 0.525 
+
+Gemma-4-12B - FS (Entity Level) 
+
+0.0001 0.1 1 3 5 70.0001 0.1 1357
+
+0.572 0.620 0.604 0.590 0.585 0.582 0.578 0.624 0.610 0.595 0.590 0.587 0.575 0.625 0.622 0.608 0.602 0.599 0.574 0.623 0.629 0.618 0.613 0.610 0.573 0.622 0.632 0.623 0.618 0.615 0.573 0.621 0.634 0.625 0.621 0.618 
+
+Llama-3.1-8B - FS (Entity Level) 
+
+0.0001 0.1 1 3 5 7
+
+Meaning Kernel γM
+
+0.0001 0.1 1357
+
+> Attribute Kernel  γA
+
+0.198 0.180 0.147 0.144 0.144 0.143 0.207 0.196 0.158 0.153 0.152 0.151 0.212 0.214 0.183 0.171 0.167 0.165 0.212 0.217 0.194 0.179 0.174 0.172 0.211 0.218 0.198 0.183 0.179 0.176 0.211 0.217 0.202 0.187 0.182 0.180 
+
+Mistral-7B-v0.3 - LFo (Entity Level) 
+
+0.0001 0.1 1 3 5 7
+
+Meaning Kernel γM
+
+0.0001 0.1 1357
+
+0.200 0.201 0.207 0.206 0.206 0.205 0.204 0.206 0.209 0.208 0.207 0.207 0.203 0.209 0.211 0.208 0.207 0.206 0.200 0.208 0.209 0.204 0.203 0.202 0.198 0.206 0.206 0.203 0.201 0.200 0.196 0.205 0.205 0.201 0.199 0.199 
+
+Gemma-4-12B - LFo (Entity Level) 
+
+0.0001 0.1 1 3 5 7
+
+Meaning Kernel γM
+
+0.0001 0.1 1357
+
+0.239 0.239 0.179 0.168 0.167 0.167 0.244 0.228 0.195 0.184 0.182 0.181 0.246 0.251 0.230 0.215 0.212 0.210 0.245 0.258 0.247 0.231 0.226 0.224 0.245 0.260 0.251 0.237 0.232 0.229 0.244 0.260 0.225 0.240 0.235 0.233 
+
+Llama-3.1-8B - LFo (Entity Level) 
+
+0.42 0.44 0.46 0.48 0.50 
+
+0.26 0.27 0.28 0.29 
+
+0.30 0.32 0.34 0.36 0.38 
+
+> AUCPR
+
+0.07 0.08 0.09 0.10 
+
+0.094 0.096 0.098 0.100 0.102 0.104 
+
+0.09 0.10 0.11 0.12 
+
+> AUCPR
+
+0.75 0.76 0.77 0.78 
+
+0.510 0.515 0.520 0.525 0.530 0.535 
+
+0.58 0.59 0.60 0.61 0.62 0.63 
+
+> AUCPR
+
+0.16 0.18 0.20 
+
+0.1975 0.2000 0.2025 0.2050 0.2075 0.2100 
+
+0.18 0.20 0.22 0.24 0.26 
+
+> AUCPR
+
+Best in Panel 
+
+Figure 10: Token- and entity-level performance sensitivity to attribute- and meaning-kernel param-eters. 19 Preprint A.2 DECODING 
+
+Performance vs. computational efficiency To address the end-to-end cost of the proposed de-coding procedure, Figure 12 gives an overview of the full wall-clock time per generated token across decoding methods, including the respective components per method such as encoder or NLI model passes. Figure 11 reports the full wall-clock time against the reported fraction of correctness. As the semantic beam variants evaluate candidate continuations with an additional model (either encoding or NLI), they are computationally more demanding than all other reported baselines. However, for the attribute-conditional beam search, this additional cost buys a clear improvement in factuality, and the embedding-based semantic beam search lies on the Pareto front for all three models. Within the semantic approaches, the embedding-based formulation is both the most accurate and the most efficient, outperforming the NLI-based CCP variant both w.r.t. correctness and efficiency, where the latter is mostly due to the relatively lightweight encoder pass replacing pairwise NLI inference over all candidates. 10 1 10 2 10 3
+
+Cost (ms per Token) 
+
+> 0.35 0.40 0.45 0.50 0.55 0.60 0.65
+> FActScore Precision
+> Sampling Beam Contrastive DoLa Mean. beam CCP beam Attr. beam
+
+Mistral-7B-v0.3   
+
+> 10 110 210 3
+
+Cost (ms per Token) 
+
+> 0.55 0.60 0.65 0.70 0.75 0.80 0.85
+> FActScore Precision
+> Sampling Beam Contrastive DoLa Mean. beam CCP beam Attr. beam
+
+Llama-3.1-8B  
+
+> 10 210 3
+
+Cost (ms per Token) 
+
+> 0.55 0.60 0.65 0.70 0.75
+> FActScore Precision
+> Sampling Beam Contrastive DoLa Mean. beam CCP beam Attr. beam
+
+Gemma-4-12B 
+
+Figure 11: Fraction of correct entities versus computational efficiency. Fraction of correct entities as a function of average computation time per generated token across models. Lower cost and higher fraction of correct entities are preferable. The dashed lines represent the Pareto front. The intervals refer to the bootstrap standard errors across prompts (1000 replicates). 0 20 40 60 80 100 
+
+> Share of Cost (%)
+> Sampling DoLa Beam Contrastive Mean. beam Attr. beam CCP beam
+> 20.8 ms 23.7 ms 24.0 ms 28.2 ms 71.1 ms 89.7 ms 735.1 ms
+
+Mistral-7B-v0.3      
+
+> 020 40 60 80 100
+> Share of Cost (%)
+> Sampling DoLa Contrastive Beam Mean. beam Attr. beam CCP beam
+> 22.3 ms 28.2 ms 29.4 ms 29.4 ms 90.8 ms 140.7 ms 1281.6 ms
+
+Llama-3.1-8B      
+
+> 020 40 60 80 100
+> Share of Cost (%)
+> Sampling Beam Contrastive DoLa Mean. beam Attr. beam CCP beam
+> 61.0 ms 69.4 ms 72.6 ms 75.6 ms 126.1 ms 143.7 ms 660.6 ms
+
+Gemma-4-12B    
+
+> LLM forward Sentence prep Encoder (meaning) Encoder (attribute) Function-word masking Kernel / risk NLI relations Beam bookkeeping
+
+Figure 12: Computational cost breakdown of decoding methods across models. Bars show each component’s share of total cost, and the labels on the right give absolute runtime. 20 Preprint Table 6: Matched and unmatched claims of the baseline and our decoder. Matched claims state the same attribute in both runs (baseline → ours).                                                                
+
+> Claims Correct Incorrect Precision (%)
+> Gemma-4-12B: Beam →Attr. beam
+> Matched claims 3315 pairs 2084 →2594 1231 →721 62.9 →78.3 Only in baseline 3853 2098 1755 54.5 Only in ours 3589 2680 909 74.7
+> Llama-3.1-8B: Beam →Attr. beam
+> Matched claims 1907 pairs 1395 →1616 512 →291 73.2 →84.7 Only in baseline 2452 1401 1051 57.1 Only in ours 2381 1931 450 81.1
+> Mistral-7B-v0.3: Beam →Attr. beam
+> Matched claims 2055 pairs 1213 →1501 842 →554 59.0 →73.0 Only in baseline 3125 1141 1984 36.5 Only in ours 3169 2107 1062 66.5
+
+A deep dive into the underlying mechanism The improvement in performance for our attribute-conditional beam search in Table 3 could be either caused by the same attributes with more correct values being generated, or by different attributes with less contradicting meanings being chosen during generation. By design, we expect a mixture of both effects, with the latter dominating the improvement. The risk in Equation (10) is zero for any candidate without same-attribute competitors and is invariant to the probability mass of an attribute, so it mainly penalizes committing to attributes that exhibit a lot of contradictory meanings. To investigate whether this mechanism holds empiri-cally, we compare, for each prompt, the claims generated by attribute-conditional beam search with those generated by standard beam search of the same width. We do this for the first 100 prompts in our dataset. Using a small judge LLM (Claude Haiku 5.5), we then match claims according to their attributes, s.t. each claim is thus either matched, only generated by standard beam search, or only generated by attribute-conditional beam search. If we see an increase in correctness for the matched claims compared to original beam search, we attribute this to the same attributes being generated but with more correct values. If the improvement in correctness can be attributed to the latter two, adding less contested attributes and/or dropping contested attributes drives the performance change. As Table 6 shows, the claims dropped by attribute-conditional beam search have a high share of incorrect ones, while the claims it adds are considerably more correct. Thus, we argue that the majority of improvement stems from the change in which attributes are generated. Matched claims also improve factual correctness, so a smaller but non-negligible share comes from asserting more correct values for the same attributes, indicating that the decoder not only avoids contested attributes but also sometimes shifts which value it commits to. 
+
+B EXPERIMENT SETUP 
+
+B.1 UNCERTAINTY BASELINES 
+
+For all uncertainty baselines, we use the official implementations provided by the respective papers. To derive the localized versions of all baselines that do not quantify at the token level by design (see Table 1), we replace the sample of fully generated responses with the top-N single-token continu-ations. Whenever a baseline requires a set of alternative tokens, we use N = 10 as the number of alternative tokens provided at any step to the baselines. Additional method-specific parameters are reported per baseline. 
+
+Predictive entropy Predictive entropy (PE) quantifies the uncertainty of the next-token distribu-tion directly at the level of surface forms. At each step t, we renormalize the probabilities of the top-N tokens as 
+
+ηj = p(yjt | y<t , x, θ)∑︁  
+
+> Ni=1
+
+p(yit | y<t , x, θ) . (12) 21 Preprint The predictive entropy at step t is then the Shannon entropy of this renormalized distribution, 
+
+PE t = −
+
+> N
+
+∑︂ 
+
+> j=1
+
+ηj log ηj . (13) PE thus corresponds to the first representation in Figure 1. It is also equivalent to the kernel-based VNE with an identity kernel matrix K = IN , i.e., when every alternative is treated as semantically distinct from all others. 
+
+Claim-conditioned probability As already stated, Fadeeva et al. (2024) decompose a fully evolved answer into its individual claims. Within each claim, they then calculate the claim-conditioned probability for each chosen, non-function word wt at position t as 
+
+CCP word (wt) = ∑︁ n∈[N ]: NLI( wnt , wt)= e p(wnt | w<t )∑︁      
+
+> n∈[N]: NLI( wnt,wt)∈{ e,c}
+
+p(wnt | w<t ) , (14) where w1 
+
+> t
+
+, . . . , w Nt are the top-N tokens at position t, wnt = wnt ◦ w<t is the concatenation of the word wnt and the prefix of the claim w<t and NLI( wnt , wt) ∈ { e, c, n} is the label of a natural language inference model indicating whether the alternative entails ( e), contradicts ( c), or is neutral towards ( n) the generated word. Neutral alternatives are discarded, as they are taken to reflect uncertainty about what to claim rather than about the claim itself. Function words are assigned 
+
+CCP word = 1 . The claim-level uncertainty for a claim C is then aggregated as 
+
+CCP claim (C) = 1 −∏︂ 
+
+> wt∈C
+
+CCP word (wt). (15) Within our experiments, we use the default “no-context” setting within the provided implementation (Vashurin et al., 2025). 
+
+TokenSAR Duan et al. (2024) reweigh the token-level negative log-likelihood by each token’s semantic relevance when the token is removed from the sentence: 
+
+R(yt, y, x) = 1 −⃓⃓ g(︁ x ∪ y, x ∪ y \ { yt})︁⃓⃓ . (16) Here, g(·, ·) denotes a semantic similarity score obtained from an encoder model. The relevance scores are normalized across the complete generation, 
+
+˜R(yt, y, x) = R(yt, y, x)∑︁  
+
+> Tt′=1
+
+R(yt′ , y, x) , (17) and used to reweigh the token-level negative log-likelihood, yielding the token-level uncertainty 
+
+TokenSAR t = − log p(yt | y<t , x, θ) ˜R(yt, y, x), (18) which is summed over all tokens to obtain the sentence-level estimate. As an encoder model, we use a RoBERTa-large cross-encoder (Reimers & Gurevych, 2019), which yields the highest performance in the original TokenSAR implementation. 
+
+Semantic token clustering Cao et al. (2026) use precomputed token clusters to determine the probability mass of the semantic cluster of the generated token. To this end, all tokens of the vocab-ulary V are grouped using agglomerative clustering of their embeddings, yielding a map cluster( ·).At step t, the set of tokens considered semantically consistent with the generated token yt is 
+
+Tt = {y ∈ V : cluster( y) = cluster( yt)}
+
+⏞ ⏟⏟ ⏞ 
+
+> Tet
+
+∪ { y ∈ V : norm( yt:) starts with norm( y)}
+
+⏞ ⏟⏟ ⏞ 
+
+> Tpt
+
+, (19) where T et contains the tokens sharing an embedding cluster with yt, T pt contains the tokens that are a prefix of the remaining generation yt:, and norm( ·) denotes case- and whitespace-insensitive normalization. The clustered probability is then 
+
+ˆpc(yt | y<t , x) = ∑︂ 
+
+> y∈T t
+
+p(y | y<t , x), (20) 22 Preprint and the sequence-level uncertainty of a generation of length T is 
+
+S( y, x) = 1 −
+
+> T
+
+∏︂ 
+
+> t=1
+
+ˆpc(yt | y<t , x). (21) In our experiments, we use the code and hyperparameters provided by the paper to obtain the LLM-tokenizer-specific clustering. 
+
+Semantic entropy Kuhn et al. (2023) quantify and report semantic uncertainty at the response level. Given a prompt x, they sample N responses y1, . . . , yN and group them into semantic equiv-alence classes c ∈ C , where two responses share a class if they entail each other in both directions according to an NLI model. The probability of a meaning class is obtained by summing over its members, 
+
+p(c | x) = ∑︂   
+
+> n∈[N]: yn∈c
+
+p(yn | x), (22) and the semantic entropy is the Shannon entropy of the resulting distribution over meanings 
+
+SE( x) = −∑︂ 
+
+> c∈C
+
+p(c | x) log p(c | x). (23) 
+
+Kernel language entropy Nikitin et al. (2024) generalize semantic entropy by replacing the hard clustering of responses with a graded semantic kernel. Given a prompt x, they sample N responses 
+
+y1, . . . , yN and build a weighted semantic graph over them, with edge weights derived from the NLI predictions in both directions, 
+
+Wij = f(︁ NLI( yi, yj ), NLI( yj , yi))︁ , (24) where f is a weighted sum of the predicted labels ( 1 for entailment, 0.5 for neutral and 0 for con-tradiction, summed over both directions). With the degree matrix Dii =∑︁ j Wij and the graph Laplacian L = D − W , a semantic kernel is obtained as the heat kernel 
+
+Kheat = exp( −τ L ), (25) with lengthscale τ > 0. The kernel language entropy is the von Neumann entropy of the rescaled kernel matrix, 
+
+KLE = VNE( Kheat ) = − tr [︁ Kheat log Kheat ]︁ = −
+
+> N
+
+∑︂ 
+
+> i=1
+
+λi log λi, (26) where λ1, . . . , λ N are the eigenvalues of Kheat . In our implementation, we use τ = 0 .3, which aligns with the value provided by the paper. 
+
+Semantic density Qiu & Miikkulainen (2024) estimate the response-wise confidence for a specific target response y∗ using a kernel density estimate in a semantic space. Given a prompt x, they sample N unique reference responses y1, . . . , yN with diverse beam search and define 
+
+SD( y∗ | x) = ∑︁  
+
+> Ni=1
+
+p(yi | x) K(y∗, yi)∑︁  
+
+> Ni=1
+
+p(yi | x) , (27) where p(yi | x) is the length-normalized sequence probability. The kernel is a dimension-invariant Epanechnikov kernel on the squared semantic distance d2 between two responses, 
+
+K(y∗, yi) = (︁ 1 − d2(y∗, yi))︁ 1[︁ d(y∗, yi) ≤ 1]︁ , (28) where the distance is not computed from explicit embeddings but estimated as its expectation under the class probabilities of an NLI model, 
+
+d2(y∗, yi) = pc(y∗, yi | x) + 12 pn(y∗, yi | x), (29) with pc and pn denoting the predicted probabilities of contradiction and neutrality, averaged over both directions. Equivalent, unrelated, and contradictory references thus contribute kernel values of 
+
+1, 12 , and 0, respectively. 23 Preprint B.2 DECODING BASELINES 
+
+For all decoding baselines, we use the official implementations provided by the Hugging Face 
+
+transformers library (Wolf et al., 2020) via its generate interface (version 5.15.1). Unless stated otherwise, we keep the library’s default hyperparameters and only set the method-specific parameters reported below. 
+
+Greedy decoding Greedy decoding deterministically selects the most likely token at each step, 
+
+yt = arg max  
+
+> y∈V
+
+p(y | y<t , x, θ), (30) until an end-of-sequence token or the maximum length is reached. 
+
+Sampling In sampling, each token is drawn from the (temperature-scaled) next-token distribution, 
+
+yt ∼ pτ (· | y<t , x, θ), pτ (y | y<t , x, θ) ∝ p(y | y<t , x, θ)1/τ , (31) with temperature τ > 0.
+
+Beam search Beam search maintains a set of B partial hypotheses {yb<t }Bb=1 . At each step, every hypothesis is expanded by its top-N next-token candidates, and each continuation is scored by its cumulative log-likelihood, 
+
+S(yb<t ◦ yjt ) = S(yb<t ) + log p(yjt | yb<t , x, θ). (32) Only the B highest-scoring continuations out of the B · N candidates are retained. Completed hypotheses are ranked by their length-normalized score S(y)/|y|α, where α is the length penalty. In our experiments, we use B = 6 and α = 1 .
+
+Contrastive search Su et al. (2022) penalize token candidates whose representation is similar to the already generated context. At each step, the next token is chosen from the top-N candidates VN
+
+as 
+
+yt = arg max 
+
+> y∈V N
+
+{︂ (1 − α) p(y | y<t , x, θ) − α max  
+
+> 1≤j≤t−1
+
+s(︁ hy , h jy)︁}︂ , (33) where hy denotes the last-layer hidden state of the model for the sequence y<t ◦ y, hjy the hidden state of the j-th context token, and s(·, ·) the cosine similarity. The first term, the model confidence, favors likely candidates, while the second term, the degeneration penalty, discourages candidates that are close to the previous context. In our experiments, we use N = 4 and α = 0 .6, based on the settings provided by the paper. Note that, unlike our approach, contrastive search requires access to the internal states of the LLM. 
+
+DoLa Decoding by contrasting layers (DoLa) (Chuang et al., 2024) builds on the observation that semantic information tends to emerge within later transformer layers. It therefore contrasts the next-token distribution of the final layer L with that of an earlier layer. For any layer l, an early-exit distribution pl(· | y<t ) = softmax (︁ φ(hlt))︁ is obtained by applying a language head φ directly to the hidden state hlt. The premature layer M is selected dynamically at each step as the candidate layer whose distribution differs most from the final one, 
+
+M = arg max  
+
+> l∈L
+
+JSD (︁ pL(· | y<t ) ∥ pl(· | y<t ))︁ , (34) where L is a predefined set of candidate layers and JSD( ·, ·) refers to the Jensen-Shannon diver-gence. The next-token scores are then given by the log-ratio of both distributions, 
+
+F(yt) = 
+
+⎧⎨⎩
+
+log pL(yt)
+
+pM (yt) if yt ∈ V head (yt|y<t ),
+
+−∞ otherwise ,
+
+(35) with the adaptive plausibility constraint Vhead = {y ∈ V : pL(y) ≥ α max w pL(w)}, which prevents implausible tokens from receiving high scores merely due to low premature-layer probability. The next token is selected greedily w.r.t. F. Like contrastive search, DoLa relies on access to the model’s internal states. In our experiments, we use the recommended settings for long-form generation, including α = 0 .1, and use the “low” mode of the implementation to consider the lower half of the layers to contrast with the final layer. 24 Preprint 
+
+Meaning-based beam search To isolate the effect of attribute conditioning, we consider a purely meaning-based variant of our beam search, in which the candidate risk ignores the attribute structure of the alternatives. This is obtained from Equation equation 10 by setting [KAt ]ji = 1 for all i, j ,i.e., by treating all alternatives as addressing the same attribute. For a candidate token yjt with local meaning mjt , the risk then reduces to its expected meaning dissimilarity to all alternatives, 
+
+ˆRM (mjt ) = 
+
+> N
+
+∑︂ 
+
+> i=1
+
+ηi(︁ 1 − [KMt ]ji )︁ = 1 −
+
+> N
+
+∑︂ 
+
+> i=1
+
+ηi [KMt ]ji , (36) with uniform weights ηi = 1 /N . This risk replaces ˆR(mjt , a jt ) in the pruning score in Equa-tion equation 11. As a result, it penalizes any semantic disagreement with the alternatives, including benign variation across attributes. We use the same settings as for the attribute-conditional beam search. 
+
+CCP-based beam search As a hard-clustering counterpart to our attribute-conditional risk, we replace the kernel-based risk with a formulation based on the CCP word of each candidate token (see Appendix B.1). For each candidate yjt , an NLI model assigns every alternative a label NLI( yit, yjt ) ∈{e, c, n}, indicating whether it entails ( e), contradicts ( c), or is neutral towards ( n) the candidate. The risk is the share of contradicting mass among the alternatives addressing the same attribute, 
+
+ˆRCCP (yjt ) = ∑︁ i∈[N ]: NLI( yit,yjt )= c ηi∑︁    
+
+> i∈[N]: NLI( yit,yjt)∈{ e,c}
+
+ηi
+
+, (37) Using uniform weights ηi = 1 /N , this is exactly 1 − CCP word with the token probabilities replaced by uniform weights. Equivalently, it is Equation (10) with hard kernels, where entailing alternatives share attributes and meaning, contradicting alternatives share only the attribute, and neutral alterna-tives share neither. This risk then replaces ˆR(mjt , a jt ) in the pruning score in Equation (11). We use the same settings as for the attribute-conditional beam search. B.3 EVALUATION 
+
+Handling off-policy datasets As stated in Section 5, within both prelabeled datasets, no on-policy run existed for Mistral-7B-v0.3 and Gemma-4-12B. Thus, to recover the stepwise token distributions for these two models, we used a teacher-forcing approach, using the pre-generated prefix from the dataset and prompt as inputs at each step t. To decrease the distribution shift as much as possible, we choose the closest available LLM that originally generated the response as a counterpart to our LLMs (Mistral-Small-24B-Instruct-2501 for Mistral-7B-v0.3, Gemma-2-9b-it for Gemma-4-12B). 
+
+Evaluation pipeline We use the FActScore pipeline (Min et al., 2023) for splitting the generated outputs into their individual claims. For the FActScore biography dataset, we use the FActScore fact-checking functionality to assess claim-level correctness, whereas for the LongFact dataset, we use the SAFE implementation (Wei et al., 2024). In addition, for each identified claim, we query another LLM to identify the defining entity and its corresponding tokens within that claim. 25 Preprint Entity Annotation System Prompt 
+
+You are a meticulous annotator in an evaluation pipeline for entity-level hallucination detection. You receive: 1. A STATEMENT: one atomic fact extracted from a longer generated answer (a biography, adescription ...). It may be true or false; that is irrelevant here. 2. The QUESTION in which context the answer was generated. 3. A list of CANDIDATE WORDS: the lowercased words of the sentence the statement was extracted from. That sentence usually packs several atomic facts, so most candidates belong to other statements. Your task: decide which of the CANDIDATE WORDS form the ENTITY of this statement -- the most informative unit the statement asserts about its subject: a date, a place, aname, a nationality, a profession or role, a title or work, an organisation, aquantity or statistic, an award, a citation or reference, a descriptive attribute. It is the span that would be the hallucination if the statement were false, and the span that is confirmed if it is true. Rules: - Select ONLY from the provided CANDIDATE WORDS. Never introduce a word that is not in the list. Copy each selected word verbatim. - Keep a unit whole: select every word of a multi-word entity ("december", "18", "1949"; "cleveland", "ohio"; "television", "shows"; "acting", "career"; "general", "hospital"). - Do NOT select the subject of the statement (the person or thing it is about) or apronoun standing for it. Those are given, not asserted. - Do NOT select words the statement shares with the other facts of the same sentence and that carry no information of their own ("is", "was born", "appeared", "has"), unless the verb itself is the fact (e.g. "died", "retired", "married"). - Do NOT select articles, prepositions, conjunctions, auxiliaries or punctuation ("a", "an", "in", "on", "and", ","), not even between the words of a unit. - If the statement asserts more than one unit (a date and a place), select all of them. - If no candidate word forms the entity, return an empty list. First think briefly in the ‘reasoning‘ field, then commit your selection. 
+
+26 Preprint Entity Annotation Few-Shot Examples 
+
+Example 1STATEMENT: "Lanny Flaherty is an American." CANDIDATE WORDS: ["lanny", "flaherty", "is", "an", "american", "actor", "born", "on", "december", "18", ",", "1949", ",", "in", "pensacola", ",", "florida", "."] Correct selection: ["american"] (the nationality is what this fact asserts; the name is the subject) Example 2STATEMENT: "Lanny Flaherty is an actor." CANDIDATE WORDS: ["lanny", "flaherty", "is", "an", "american", "actor", "born", "on", "december", "18", ",", "1949", ",", "in", "pensacola", ",", "florida", "."] Correct selection: ["actor"] Example 3STATEMENT: "Lanny Flaherty was born on December 18, 1949." CANDIDATE WORDS: ["lanny", "flaherty", "is", "an", "american", "actor", "born", "on", "december", "18", ",", "1949", ",", "in", "pensacola", ",", "florida", "."] Correct selection: ["december", "18", "1949"] (the date is one unit; "born" and "on" are shared with the birthplace fact and carry nothing on their own) Example 4STATEMENT: "Lanny Flaherty was born in Pensacola, Florida." CANDIDATE WORDS: ["lanny", "flaherty", "is", "an", "american", "actor", "born", "on", "december", "18", ",", "1949", ",", "in", "pensacola", ",", "florida", "."] Correct selection: ["pensacola", "florida"] (the place is one unit, without the comma) Example 5STATEMENT: "She began her acting career in the late 1960s." CANDIDATE WORDS: ["she", "began", "her", "acting", "career", "in", "the", "late", "1960s", ",", "appearing", "in", "various", "television", "shows", "and", "films", "."] Correct selection: ["late", "1960s"] ("acting career" is what the whole sentence is about; the time is what this fact asserts) Example 6STATEMENT: "She has appeared in various television shows." CANDIDATE WORDS: ["she", "began", "her", "acting", "career", "in", "the", "late", "1960s", ",", "appearing", "in", "various", "television", "shows", "and", "films", "."] Correct selection: ["television", "shows"] (one unit; "appearing" is shared with the films fact) Example 7STATEMENT: "He portrayed Joe Kelly on General Hospital." CANDIDATE WORDS: ["he", "is", "best", "known", "for", "his", "roles", "in", "soap", "operas", ",", "including", "his", "portrayal", "of", "joe", "kelly", "on", "general", "hospital", "and", "ben", "gibson", "on", "knots", "landing", "."] Correct selection: ["joe", "kelly", "general", "hospital"] (two units, the role and the show; "ben gibson" and "knots landing" belong to another fact) 
+
+27 Preprint 
+
+C IMPLEMENTATION DETAILS 
+
+Function word masking To handle both partial subword tokens and evolving meaning more ro-bustly during encoding, we apply masks to the empirical kernel matrices. We mask function words by assigning them low attribute and low meaning similarity to all other tokens. This follows the intuition that function words do not determine the meaning of an attribute and should therefore be considered neutral. Thereby, the function word mask ensures that both function words and punc-tuation contribute equally to the spread of the attribute and joint kernel matrices, thus contributing nothing to the attribute-conditional, kernel-based entropy. 
+
+Threshold calibration for the embedding-based baselines. The embedding-based variants of semantic entropy and CCP require hard meaning clusters based on the fine-tuned encoder kernels, which is why we employ a thresholding scheme. Two alternatives are treated as expressing the same meaning if KMij > τ M and as belonging to the same attribute if KAij > τ A. Both thresholds are calibrated on the test split of the respective encoder’s fine-tuning pairs. For each threshold, we build a grid of five candidates μ+kσ , k ∈ { 1, 0.5, 0, −0.5, −1}, where μ and σ are the mean and standard deviation of the respective kernel similarities of the entailment pairs for τM , and the within-attribute pairs (entailment and contradiction together) for τA. Each candidate is scored as a binary classifier on the calibration pairs, and we select the candidate with the highest balanced accuracy. C.1 FINE -TUNING 
+
+Fine-tuning data For fine-tuning of the embedding models, we need labeled sequence pairs, where the sequences should reflect the partially evolved, only differing in the last token setting that we encounter during generation, and where the labels should represent the meaning- or attribute-wise similarity. To obtain pairs, we truncate texts from the news and fiction categories of the Brown corpus, accessed via NLTK (Loper & Bird, 2002), at a given word. This truncated sentence then serves as the first element of the pair. To construct the second one, we replace the last word of that truncated sequence with either an equivalent, a neutral, or a contradictory word using established relations from WordNet (Miller, 1994). The substitution rules depend on the word type listed in Table 7. The labels are then constructed using the underlying semantic relation between the original word and the chosen alternative. For the meaning-similarity, equivalent pairs receive a similarity of 1; everything else receives a similarity of 0. For the attribute-similarity, both equivalent and contra-dictory pairs receive a similarity of 1, whereas neutral alternatives receive a similarity of 0, thereby reflecting the theoretical considerations from Section 4. To account for subword tokenization, i.e., tokens that correspond to word fragments rather than complete words, we additionally truncate the last word in noun antonym pairs, mimicking partially generated words. Finally, to obtain additional training data that matches the structures seen during generation as closely as possible, we generate answers to questions from the TriviaQA (Joshi et al., 2017) training split using Mistral-7B-v0.3 and, at each generation step, construct training pairs from the top-N alternative tokens. These pairs are labeled with DeBERTa-Large-MNLI (He et al., 2021), and the resulting labels are manually veri-fied. In the end, we thus obtained 34341 training pairs, 9813 test pairs, and 4906 validation pairs, which are then used during fine-tuning. Note that the data used during fine-tuning is disjoint from all downstream evaluation data used in Section 5. 
+
+Encoder fine-tuning details As a base for both the attribute encoder fA and the meaning encoder 
+
+fM , we use the EmbeddingGemma-300M (Vera et al., 2025), and apply the same fine-tuning pro-cedure for both. More specifically, we insert LoRA (Hu et al., 2021) adapters into the query, key, and value of every attention layer, thereby only training the adapter weights and freezing the rest of the parameters. For any training pair (yj
+
+> ≤t
+
+, yi
+
+> ≤t
+
+) with corresponding attribute label rji a and meaning label rji m, we minimize the cosine loss 
+
+Lemb ,a =(︂ cos (︂ fA(yj
+
+> ≤t
+
+), f A(yi
+
+> ≤t
+
+))︂ − rji a)︂ 
+
+> 2
+
+, Lemb ,m =(︂ cos (︂ fM (yj
+
+> ≤t
+
+), f M (yi
+
+> ≤t
+
+))︂ − rji m)︂ 
+
+> 2
+
+.
+
+(38) As an optimizer, we use AdamW (Loshchilov & Hutter, 2019) (learning rate: 2 × 10 −5, warmup schedule: 10%) and fine-tune for three epochs with a batch size of 64. We employ hyperparameter tuning for the LoRA rank (16, 32, 64), where the final model is selected using the independent test set (selected rank for both fA, f M : 16) . Both the validation metric (computed on the validation set; 28 Preprint Table 7: Substitution rules across word types. Word Type Equivalent Neutral Contradictory Functional Curated synonyms for prepositions and degree adverbs Same-subtype swap Curated antonyms for prepositions and degree adverbs Noun WordNet synonyms Noun–adjective swap after an article WordNet antonyms; truncated antonym / co-hyponym pairs Adjective WordNet synonyms Adjective–noun swap after an article WordNet antonyms Adverb WordNet synonyms – WordNet antonyms Verb WordNet synonyms – WordNet antonyms Number – – Last-digit change used for returning the best model during fine-tuning) and model selection (computed on the test set) are, however, not based on the training loss, but on a margin criterion. More specifically, we use the separation that the resulting embedding space induces between equivalent and different-meaning (neutral and contradictory) pairs, or between same-attribute (equivalent meaning and contradictory meaning) and different-attribute pairs (neutral pairs), with higher values indicating better separation. 
+
+NLI fine-tuning details We additionally fine-tune the NLI model on the same training pairs as our encoder models. As a base, we use DeBERTa-large fine-tuned on MNLI (He et al., 2021), a cross-encoder that jointly processes both sequences of a pair and predicts one of the three classes entailment, neutral, or contradiction. Analogous to the encoders, we insert LoRA (Hu et al., 2021) adapters into the query, key, and value projections of every attention layer and freeze the remaining encoder parameters, s.t. only the classification head is fully trained. For any training pair (yj
+
+> ≤t
+
+, yi
+
+> ≤t
+
+),the meaning label rji m directly defines the target class cji (equivalent → entailment, different attribute 
+
+→ neutral, same attribute but contradictory meaning → contradiction), and we minimize the cross-entropy loss 
+
+LNLI = − log pθ(︂ cji | yj
+
+> ≤t
+
+, yi
+
+> ≤t
+
+)︂ . (39) Since all relations in our training data are symmetric, whereas the cross-encoder is order-sensitive and the NLI-based baselines query it in both directions, we add every pair another time with its two sequences swapped. As an optimizer, we again use AdamW (Loshchilov & Hutter, 2019) and a fine-tuning batch size of 64. We employ the same hyperparameter tuning for the LoRA rank (16, 32, 64), where the final model is again selected using the independent test set. As the NLI model is a classifier, both the validation metric and model selection are based on the macro-averaged F1-score rather than on a margin criterion. 
+
+Performance on the test set To provide further insight into the behavior of our fine-tuned en-coding models, we report various similarity measures for both the attribute- and meaning-finetuned EmbeddingGemma-300M and the base EmbeddingGemma-300M in Table 8 and Table 9, respec-tively. For the attribute context, we see that the fine-tuned encoder model clearly assigns higher similarity to instances sharing an attribute (entailing or contradictory instances) than to instances belonging to different attributes (neutral instances). This is consistent across all reported similarity measures. In the meaning context, the fine-tuned encoder separates instances sharing a meaning (en-tailing instances) clearly from instances with different meanings (contradictory or neutral instances). Please note, however, that in this scenario we assume the ground truth to be hard labels, which is something that we do not expect to hold in all scenarios. However, these results still support the as-sumption that both the meaning and attribute encoders provide a similarity signal that is well-aligned with the theoretical design of both our uncertainty representation and quantification. 29 Preprint Table 8: Avg. similarity across instances of the attribute encoder on the test pairs ( n = 9813 : 3884 same attribute, 5929 not same). 
+
+Model Kernel Same attribute Not same Margin embeddinggemma-300m (finetuned) cosine 0.731 0.377 0.354 
+
+RBF, γ = 0 .0001 1.000 1.000 0.000 RBF, γ = 0 .1 0.949 0.884 0.065 RBF, γ = 1 0.660 0.341 0.319 RBF, γ = 5 0.333 0.064 0.269 RBF, γ = 7 0.278 0.047 0.232 embeddinggemma-300m (base) cosine 0.963 0.981 -0.018 RBF, γ = 0 .0001 1.000 1.000 0.000 RBF, γ = 0 .1 0.993 0.996 -0.004 RBF, γ = 1 0.932 0.964 -0.032 RBF, γ = 5 0.749 0.850 -0.101 RBF, γ = 7 0.690 0.806 -0.116 
+
+Table 9: Avg. similarity across instances of the meaning encoder on the test pairs ( n = 9813 : 1624 same meaning, 8189 not same). 
+
+Model Kernel Same meaning Not same Margin embeddinggemma-300m (finetuned) cosine 0.500 0.187 0.314 
+
+RBF, γ = 0 .0001 1.000 1.000 0.000 RBF, γ = 0 .1 0.907 0.851 0.056 RBF, γ = 1 0.443 0.218 0.226 RBF, γ = 5 0.132 0.013 0.119 RBF, γ = 7 0.105 0.009 0.095 embeddinggemma-300m (base) cosine 0.990 0.971 0.020 RBF, γ = 0 .0001 1.000 1.000 0.000 RBF, γ = 0 .1 0.998 0.994 0.004 RBF, γ = 1 0.981 0.945 0.036 RBF, γ = 5 0.916 0.789 0.128 RBF, γ = 7 0.890 0.734 0.155 
+
+Compute resources All experiments, including the generation of responses, the stepwise uncer-tainty computation, the decoding experiments, and the fine-tuning of both encoders were run on a single NVIDIA A100 GPU (80 GB). 30

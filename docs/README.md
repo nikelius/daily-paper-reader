@@ -48,17 +48,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-12-16</span>
+      <span class="dpr-home-dashboard-kicker">2026-12-17</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 17 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 14 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>6</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>3</dd></div>
     <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>11</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-12-16 09:38:45 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-17 01:23:45 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,7 +69,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>今日精选17篇多模态与对齐研究，精读6篇速读11篇，Tangram-DGU以9.0分领跑。最值得关注的是多模态大模型的设计生成与理解基准评测，以及GMM-RAG跨模态检索增强框架。建议普通读者优先精读这两篇，再速览MIGPruner等高效化方向，把握多模态评测与效率的当前动向。</p>
+<p>今日围绕大模型对齐与推理时扩展精选14篇论文，重点精读模块化表征引导与多模态自主推理扩展。最值得关注两个方向：多属性LLM对齐的可控表征引导（9.0/10）和多模态模型推理时自主扩展（8.0/10）。普通读者可先看这两篇精读，再浏览知识访问控制与长文本语义不确定性等速读文章。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -78,12 +78,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">6 篇</strong>
+    <strong class="dpr-home-dashboard-count">3 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Tangram-DGU: Benchmarking Design Generation and Understanding in Multimodal Large Language Models">Tangram-DGU: Benchmarking Design Generation and Understanding in Multimodal Large Language Models</span></li><li><span class="dpr-home-dashboard-paper-title" title="GMM-RAG:A Cross-Modal Retrieval-Augmented Generation Framework via Graph Enhancement and Unified Multimodal Embedding">GMM-RAG:A Cross-Modal Retrieval-Augmented Generation Framework via Graph Enhancement and Unified Multimodal Embedding</span></li><li><span class="dpr-home-dashboard-paper-title" title="CALM: Construct Alignment in Language Models">CALM: Construct Alignment in Language Models</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Modular Representation Steering for Multi-Attribute LLM Alignment">Modular Representation Steering for Multi-Attribute LLM Alignment</span></li><li><span class="dpr-home-dashboard-paper-title" title="Autonomous Inference-Time Scaling for Multimodal Models">Autonomous Inference-Time Scaling for Multimodal Models</span></li><li><span class="dpr-home-dashboard-paper-title" title="AUB-Wiki: Benchmarking Uncertainty Decomposition in Language Models under Controlled Ambiguity">AUB-Wiki: Benchmarking Uncertainty Decomposition in Language Models under Controlled Ambiguity</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">genai-llm <strong>6</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">genai-llm <strong>3</strong></span></div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -94,7 +94,7 @@
     <strong class="dpr-home-dashboard-count">11 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="MIGPruner: Exploring Adaptive Visual Token Allocation via Marginal Information Gain for Efficient MLLMs">MIGPruner: Exploring Adaptive Visual Token Allocation via Marginal Information Gain for Efficient MLLMs</span></li><li><span class="dpr-home-dashboard-paper-title" title="SAEVoting: Auditable Feature-Level Cross-Lingual Safety Alignment via Sparse Autoencoders">SAEVoting: Auditable Feature-Level Cross-Lingual Safety Alignment via Sparse Autoencoders</span></li><li><span class="dpr-home-dashboard-paper-title" title="Learning What to Remember: Generative Memory Alignment via Downstream Verifiable Rewards">Learning What to Remember: Generative Memory Alignment via Downstream Verifiable Rewards</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Knowledge Access Control for Large Language Models: Foundations, Frameworks, and Techniques">Knowledge Access Control for Large Language Models: Foundations, Frameworks, and Techniques</span></li><li><span class="dpr-home-dashboard-paper-title" title="Stepwise Semantic Uncertainty in Long-Form Language Generation">Stepwise Semantic Uncertainty in Long-Form Language Generation</span></li><li><span class="dpr-home-dashboard-paper-title" title="NaCo: Visual Context Compression for Native MLLMs via Atomic Cluster--Singleton Coverage">NaCo: Visual Context Compression for Native MLLMs via Atomic Cluster--Singleton Coverage</span></li></ul>
   </div>
   <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">genai-llm <strong>11</strong></span></div>
 </section>

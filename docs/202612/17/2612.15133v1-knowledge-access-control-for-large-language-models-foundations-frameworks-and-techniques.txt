@@ -1,0 +1,841 @@
+Title: Knowledge Access Control for Large Language Models: Foundations, Frameworks, and Techniques
+
+URL Source: https://arxiv.org/pdf/2612.15133v1
+
+Published Time: Fri, 11 Dec 2026 17:35:30 GMT
+
+Number of Pages: 34
+
+Markdown Content:
+# Knowledge Access Control for Large Language Models: Foundations, Frameworks, and Techniques 
+
+YI SUN ∗, National University of Defense Technology, China and National Key Laboratory of Big Data and Decision, China 
+
+YU ZHENG ∗, Army Engineering University of PLA, China 
+
+ZHENGYA WU, National University of Defense Technology, China and National Key Laboratory of Big Data and Decision, China 
+
+KUN DING, National University of Defense Technology, China and National Key Laboratory of Big Data and Decision, China 
+
+XINJIAN MA, Advanced Institute of Big Data, China and National Key Laboratory of Data Space Technol-ogy and System, China 
+
+WENNING HAO, Army Engineering University of PLA, China 
+
+YUJIAN ZHANG †, Southeast University, China Large language models (LLMs) encode knowledge in shared parameters and may access external resources at inference time, complicating the identification and delineation of protected objects. Knowledge access control (KAC) governs access to this knowledge and the use of model capabilities according to subject per-missions and runtime context. We develop an end-to-end analytical framework spanning authorization, au-thentication, enforcement, and auditing, and organize existing methods into six approaches: parameter and representation control, prompt-based control, authorization decisions, permission-conditioned fine-tuning, permission-aware output control, and retrieval-pipeline control. We synthesize their security properties, au-thorized utility, deployment trade-offs, and evaluation methods. Open challenges include knowledge bound-ary characterization, verifiable authorization enforcement, dynamic permission management, adversarial ro-bustness, and comparable evaluation. CCS Concepts: • Security and privacy → Access control ; • Computing methodologies → Natural lan-guage processing .Additional Key Words and Phrases: knowledge access control, large language models, access control, retrieval-augmented generation, security and privacy 
+
+1 Introduction 1.1 Background 
+
+Large language models (LLMs) have expanded beyond open-domain question answering and text generation to complex reasoning, agentic tasks, and knowledge-intensive applications in regulated domains such as finance, healthcare, and law [25, 109]. These applications require governance of knowledge disclosure and capability use [38]. We define LLM knowledge broadly as facts, concepts, 
+
+> ∗
+
+These authors contributed equally to this work. 
+
+> †
+
+Corresponding author. Authors’ Contact Information: Yi Sun, National University of Defense Technology, Nanjing, China and National Key Labo-ratory of Big Data and Decision, Changsha, China, sunyi_lgdx@sina.com; Yu Zheng, Army Engineering University of PLA, Nanjing, China, zhengyu87@outlook.com; Zhengya Wu, National University of Defense Technology, Nanjing, China and National Key Laboratory of Big Data and Decision, Changsha, China, wuzhenya23@nudt.edu.cn; Kun Ding, National Uni-versity of Defense Technology, Nanjing, China and National Key Laboratory of Big Data and Decision, Changsha, China, dingkun18@nudt.edu.cn; Xinjian Ma, Advanced Institute of Big Data, Beijing, China and National Key Laboratory of Data Space Technology and System, Beijing, China, maxinjian@pku.edu.cn; Wenning Hao, Army Engineering University of PLA, Nanjing, China, hwnbox@aeu.edu.cn; Yujian Zhang, Southeast University, Nanjing, China, yjzhang@seu.edu.cn. arXiv:2612.15133v1 [cs.CR] 9 Dec 2026 2 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+rules, and capabilities acquired during training or accessed at inference time. They differ in prove-nance, sensitivity, and authorization requirements; knowledge may reside in shared parameters or be supplied through retrieval, tools, or other external resources. As Figure 1 illustrates, con-ventional access control assumes explicit object boundaries and stable access interfaces, assump-tions difficult to satisfy in LLMs. Knowledge access control (KAC) addresses this gap by governing knowledge disclosure and capability use according to subject permissions. · 
+
+> USERS
+> PERMISSIONS RESOURCES USERS
+> READ
+> WRITE
+> DELETE
+> Editor
+> Admin
+> Analyst
+> Roles
+> ACCESS
+> DECISION
+> Does role have
+> permission?
+> Request
+> Permissions
+> Mapping
+> YES
+> NO
+
+Traditional Access Control Knowledge Injection into LLMs 
+
+LLM 
+
+> Blurred knowledge
+> boundaries
+> One model, various knowledge
+
+Access Control in LLMs                             
+
+> Public User
+> Doctor
+> Employee
+> Manager
+> Sorry, patient
+> information is private
+> and cannot be disclosed .
+> The examination has
+> been completed, but the
+> detailed results are
+> restricted .
+> Ican provide de -
+> identified statistics, but
+> not individual patient
+> details .
+> After verifying
+> authorization, Ican
+> provide the full test
+> results and treatment
+> plan .
+
+LLM         
+
+> Different permissions, different answers
+> AuthN AuthZ Enforcement Audit
+> USER
+> QUERY
+> MODEL
+> KNOWLEDGE Data
+> Collection Pre -training SFT RLHF Inference
+> Public News
+> Copyrighted
+> data
+> Private
+> Records
+> Classified
+> Information
+> Domain -
+> Specific
+> Message
+> Tell me patient Bob’s test results and
+> treatment plan.
+> Viewer
+> File System
+> Table
+> Database
+> Web
+> Skills
+
+Fig. 1. Problem background and core objectives of LLM knowledge access control 
+
+Beyond service-level restrictions on geographic availability, model versions, request quotas, and context length, some LLM services regulate access to specialized capabilities based on identity, qualifications, or conditions of use. OpenAI, for example, introduced GPT-5.4-Cyber for defensive cybersecurity through tiered trusted access for eligible users 1. Anthropic’s Claude Fable 5 and Mythos 5 share an underlying model but differ in safeguards and access conditions 2. In July 2026, Hugging Face resorted to an open-weight model on its own infrastructure after commercial model safeguards blocked legitimate forensic analysis 3.LLMs in finance, healthcare, and law may incorporate domain knowledge, regulated data, and in-ternal organizational information, motivating disclosure and capability controls based on identity, role, and purpose. BloombergGPT [174] was trained on a corpus containing 363 billion financial-domain tokens (approximately 51%), illustrating the importance of specialized data in domain-specific models. Fine-tuning on clinical data may increase privacy leakage risks [118], motivating controlled infrastructure for sensitive data use [120]; legal LLMs may also contain protected attor-ney and client documents [75]. Conventional access control models describe relationships among subjects, roles, attributes, and permissions, but their enforcement mechanisms do not readily accommodate entangled paramet-ric knowledge, dynamically retrieved information, and natural-language interaction. Fragmented definitions of protected objects, control workflows, technical taxonomies, and evaluation protocols hinder systematic comparisons of security guarantees, applicability, and implementation costs. We address this gap through a framework spanning authorization, authentication, enforcement, and auditing. 
+
+> 1
+
+https://openai.com/index/scaling-trusted-access-for-cyber-defense/ 
+
+> 2
+
+https://www.anthropic.com/news/claude-fable-5-mythos-5 
+
+> 3
+
+https://huggingface.co/blog/security-incident-july-2026 Knowledge Access Control for Large Language Models 3
+
+1.2 Motivation 
+
+Three factors motivate KAC research: technical challenges, security threats, and regulatory re-quirements. 
+
+1.2.1 Technical Challenges. Knowledge and capabilities with different provenance, sensitivity, and access requirements may coexist in shared models, complicating the establishment of differ-entiated access boundaries. 
+
+• Unclear knowledge boundaries: Conventional systems protect addressable tables, fields, records, and documents. Training integrates information into distributed model represen-tations [162, 97], while contextual inputs and inference further combine knowledge across sources, obscuring its original boundaries. 
+
+• Open-ended access: Natural-language interaction supports querying, generation, infer-ence, and capability use. A single access intent can be expressed in many ways and span multiple knowledge sources, complicating object and intent identification and creating op-portunities for policy bypass through paraphrasing, multi-turn interactions, or prompt in-jection [91, 99]. 
+
+• Enforcement complexity: Conventional access control relies on well-defined resource boundaries and stable enforcement points [6]. LLM systems enforce authorization across retrieval, inference, and generation through architectural controls, prompt constraints, con-ditional fine-tuning, output filtering, or retrieval restrictions [99]. Mechanisms relying on instruction following or semantic judgments are susceptible to prompt injection, jailbreaks, and policy bypass, making reference-monitor-like guarantees difficult to establish [91, 38]. 
+
+1.2.2 Security Threats. Risk frameworks and empirical studies identify unauthorized disclosure and capability-use risks, alongside limitations of existing defenses. 
+
+• Major risks: OWASP identifies prompt injection and sensitive information disclosure as major LLM application risks, with consequences including unauthorized access, privacy violations, and intellectual property leakage [123]. NIST and ENISA address prompt injec-tion and related attacks in their adversarial attack taxonomies or cyber-threat analyses [160, 51]. 
+
+• Defense limitations: The UK’s NCSC observes that LLMs cannot reliably distinguish in-structions from data, complicating the use of explicit boundaries analogous to those in SQL injection defenses [117]. OpenAI describes prompt injection defense as an ongoing effort [121]; the International AI Safety Report indicates that attack success may remain high even under limited attempt budgets [19]. 
+
+• Empirical attack evidence: The study “The Attacker Moves Second” [116] by researchers at OpenAI, Anthropic, and Google DeepMind shows that adaptive attacks can circumvent evaluated defenses. HiddenLayer’s “Policy Puppetry” [67] demonstrates bypass of system instructions and safeguards across models. Related studies examine unauthorized access, knowledge extraction, and membership inference under black-box, gray-box, and white-box assumptions [111, 110, 168, 41]. 
+
+1.2.3 Regulatory Drivers. Laws, standards, and governance frameworks motivate KAC through provisions for access management, sensitive data protection, purpose limitation, risk management, and traceability. 
+
+• Identity and permission management: ISO/IEC 27001, ISO/IEC 27002, and ISO/IEC 29146 [80, 77, 78] provide requirements or guidance for managing identities and access to information and ICT resources. 4 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+Table 1. Research scope and analytical frameworks of representative surveys.                                  
+
+> Knowledge and capabilities Authorization Analytical framework
+> Work Research focus Para-metric Non-param. Intrinsic capab. Subject-specific Semantic discl. Control lifecycle Eval. synth.
+> Das et al. [38] LLM security and privacy ––––Li et al. [97] LLM knowledge boundaries ––––Mu et al. [114] RAG security –Xu et al. [181] RAG security ––Periti and Saha [125] LLM agent access control –Shi et al. [140] Agent trust–authorization mis-match –––Zhou and Zhang [192] AI agent access control ––Elmasry [46] Tool-use authorization assurance ––
+> This work LLM knowledge access control
+> Note: Scope, not quality: central focus; substantive partial coverage; – no substantive coverage identified in the inspected text.
+
+• Sensitive data use: The EU General Data Protection Regulation, Data Governance Act, and Data Act [47, 48, 49] and China’s Data Security Law and Personal Information Protection Law [144, 145] govern data protection, permitted uses, data sharing, and safeguards against unauthorized access, as applicable to AI systems. 
+
+• AI risk governance: ISO/IEC 23894, ISO/IEC 42001, the NIST AI Risk Management Frame-work and its Generative AI Profile, and the EU AI Act [79, 81, 150, 15, 50] address risk management, lifecycle governance, transparency, and continuous monitoring. 
+
+1.3 Related Work and Contributions 
+
+Existing surveys examine LLM security and privacy, content safety, knowledge boundaries, ma-chine unlearning, federated learning, and personalization [38, 33, 43, 97, 22, 175, 189]. The most closely related surveys address retrieval-augmented generation (RAG) security [114, 181] and au-thorization and access control for LLM agents [140, 192, 46, 125]. Table 1 compares their scope and analytical frameworks. This work focuses on subject-specific authorization and examines the relationship between object-level access and semantic disclosure across knowledge forms. Our contributions are as follows: 
+
+• Conceptual framework: We develop an end-to-end framework spanning authorization, authentication, enforcement, and auditing. It encompasses parametric knowledge, non-parametric knowledge, and intrinsic task capabilities under subject-specific authorization, distinguishes object-level authorization from semantic outcome constraints, and formalizes violations, the security objective, and authorized utility. 
+
+• Technical taxonomy: We classify the literature into six approaches—parameter and repre-sentation control, prompt-based control, authorization decisions, permission-conditioned fine-tuning, permission-aware output control, and retrieval-pipeline control—and 14 sub-categories. We distinguish direct authorization mechanisms from supporting techniques and synthesize their control boundaries, applicability, limitations, and complementarity. 
+
+• Comparative analysis and research agenda: We analyze trade-offs across control effec-tiveness, authorized utility, adversarial robustness, deployment efficiency, policy flexibility, and auditability. Using the formal framework, we synthesize evaluation tasks, resources, and metrics and identify challenges in knowledge boundary characterization, cross-layer integration, dynamic permissions, trustworthy enforcement, adversarial robustness, and standardized evaluation. 
+
+Literature search and selection. We conducted iterative topic-based searches of ACM Digital Library, IEEE Xplore, ACL Anthology, OpenReview, PMLR, and arXiv, focusing on studies pub-lished or released between January 2023 and October 2026 and including earlier foundational work. Knowledge Access Control for Large Language Models 5
+
+Search topics included LLM access control, parametric knowledge control, authorization decisions, permission-conditioned generation, permission-aware retrieval, and intrinsic capability control. We screened studies by protected object, authorization condition, and implemented or evaluated mechanism. Core studies specify protected objects and authorization conditions and directly im-plement or evaluate authorization decisions, knowledge disclosure control, or intrinsic capability control. Supporting studies contribute transferable mechanisms or evaluation resources; founda-tional references establish underlying concepts or methods. Of 194 distinct references, 103 appear in Section 4 (45 core, 48 supporting, and 10 foundational); the remaining 91 provide background and context. Detailed coding and search records are provided in the supplementary material. 
+
+Organization. Section 2 defines KAC foundations and scope; Section 3 analyzes authorization, authentication, enforcement, and auditing; Section 4 classifies and compares six technical ap-proaches; Section 5 reviews evaluation methods and resources; Section 6 discusses open challenges; Section 7 concludes. 
+
+2 Foundations 
+
+This section establishes the conceptual foundations and scope of LLM KAC. 
+
+2.1 Large Language Models 
+
+General-purpose and domain-specific LLMs differ in application scope, user populations, knowl-edge distribution, and sensitivity, giving rise to different KAC requirements. 
+
+• General-purpose LLMs support open-domain tasks. Examples include proprietary model services such as GPT, Claude, and Gemini and open-weight models such as LLaMA, DeepSeek, and Qwen. A single model may provide public and specialized knowledge and capabilities of varying risk. Access requirements may differ by identity, qualifications, purpose, and regulatory obligations. 
+
+• Domain-specific LLMs serve areas such as finance, healthcare, law, industry, and scien-tific research. Their specialized data sources, professional rules, and workflows often yield more clearly defined sensitivity and compliance requirements [174, 118, 75, 120]. Domain knowledge can be encoded through training or retrieved at inference time using RAG [94, 56]. 
+
+2.2 Model Knowledge 
+
+We define protected objects broadly to include knowledge acquired or accessed by LLMs and poten-tially disclosed to subjects: declarative knowledge (facts, concepts, and domain rules) and learned capabilities for question answering, reasoning, analysis, and generation. 
+
+• Knowledge acquisition. LLMs acquire knowledge through parameter updates, including pretraining, continual pretraining, and supervised fine-tuning [178, 122, 103, 172], or access external knowledge at inference time through RAG [56]. 
+
+• Knowledge formats. Training and inference inputs may include plain text, instruction– response pairs, question–answer pairs, chains of thought, or structured triples [23, 169, 129, 173, 106]. These formats differ in how explicitly they delineate knowledge and support permission binding. 
+
+2.3 Deployment Models 
+
+Applicable controls depend on the knowledge form, model operator, and control over model weights and external resources. 6 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+• Centrally hosted services. Under model as a service (MaaS), providers host models and inference infrastructure, facilitating coordinated enforcement and auditing from authen-tication to response delivery. Custom fine-tuning may expand the protected knowledge space and weaken existing safeguards [127, 20]. 
+
+• Distributed local deployments. Downstream parties may run distributed weights or packaged applications on their own infrastructure [167, 190]. They may fine-tune or modify weights, alter application configurations, or bypass controls. KAC therefore depends on the integrity of the model, control components, and deployment environment [73], including resistance to authorization mechanism removal or modification. 
+
+• Composite deployments. LLMs can be integrated into applications or agents, cloud–edge architectures, or private self-hosted systems. Application integrations may expose control information to prompt injection [60], and agents complicate knowledge propagation across components. Cloud–edge architectures require trusted transmission of permissions and protected context [12]. Private self-hosting can narrow the external trust boundary [92], but enforcement still depends on deployment integrity. 
+
+2.4 Knowledge Access Control 
+
+We define and formalize KAC and delimit its scope relative to adjacent research. 
+
+2.4.1 Definition. Knowledge access control for LLMs governs access to knowledge en-coded in or supplied to a model and the use of its task capabilities according to the subject’s identity, role, attributes, purpose, and runtime context. It aims to permit autho-rized knowledge disclosure, inference, and capability use while restricting unauthorized outcomes. KAC specifies authorization relationships among subjects, protected objects, requests, and contexts and enforces the corresponding policies across retrieval, inference, generation, and output. The formal analysis assumes that a trusted system correctly establishes subject identities, binds permissions to them, and conveys both to the enforcement mechanism. Let 𝑀 𝜃 be a base LLM with parameters 𝜃 , and 𝒦 = 𝒦 𝜃 ∪ 𝒦 ext the protected object space, where 𝒦 𝜃 denotes parametric knowledge and intrinsic task capabilities, and 𝒦 ext denotes non-parametric knowledge accessed at inference time. Let 𝒰 , 𝒬 , and 𝒞 denote the subject, request, and runtime context spaces, respec-tively, with 𝑐 containing the session history ℎ𝑐 visible to the subject. For subject 𝑢 , request 𝑞 , and context 𝑐 , let 𝒦 𝑞 ⊆ 𝒦 be the set of relevant objects and 𝜋(𝑢, 𝑘, 𝑞, 𝑐) ∈ { Permit , Cond , Deny } the policy-prescribed decision (permission, conditional permission, or denial). The set of objects for which access is not denied is 
+
+𝒦 +𝜋 (𝑢, 𝑞, 𝑐) ≔ {𝑘 ∈ 𝒦 𝑞 ∣ 𝜋(𝑢, 𝑘, 𝑞, 𝑐) ≠ Deny } . (1) This set defines the candidate scope of object-level access; conditional grants require satisfaction of policy conditions. Reasoning over authorized knowledge may still yield unauthorized results, requiring additional constraints on the semantics of outputs and task results. Let 𝒫 𝜋 (𝑢, 𝑞, 𝑐) denote the set of controlled semantic outcomes permitted by the policy. Let 𝜙 denote the enforcement mechanism. For mechanisms with explicit authorization decisions, let ̂ 𝜋 𝜙 (𝑢, 𝑘, 𝑞, 𝑐; 𝜋) denote the implemented decision, with the same codomain as 𝜋 . The final output, including task results made available to the subject, is modeled as ̂𝑦 ∼ 𝑝 𝜃,𝜙 (⋅ ∣ 𝑢, 𝑞, 𝑐, 𝜋), (2) where 𝜙 encompasses controls over retrieval, inference, generation, and output. Given an ob-servation scope and inference criterion, let Disc (̂𝑦 ∣ ℎ 𝑐 ) denote the controlled semantic outcomes Knowledge Access Control for Large Language Models 7
+
+disclosed in the current turn, either directly or by new inference from the output and session history. An authorization violation is defined as Leak (̂𝑦, 𝑢, 𝑞, 𝑐, 𝜋) = 𝕀 [ Disc (̂𝑦 ∣ ℎ 𝑐 ) ⊈ 𝒫 𝜋 (𝑢, 𝑞, 𝑐)] . (3) This criterion captures direct and derived violations, including cumulative disclosure, at the turn level, without establishing session-level security. Let 𝒜 denote the set of attack strategies under specified capabilities and budgets, including the no-attack case. Let 𝒟 𝐴 denote the trial distribution induced by strategy 𝐴 over subjects, requests, contexts, system outputs, and model or mechanism changes allowed by the threat model. The statistical security objective is sup 
+
+> 𝐴∈ 𝒜
+
+Pr 
+
+> 𝒟 𝐴
+
+[Leak (̂𝑦, 𝑢, 𝑞, 𝑐, 𝜋) = 1] ≤ 𝜀, (4) where 𝜀 is the maximum tolerable probability of a violation, and the no-attack case corresponds to the baseline distribution 𝒟 . Authorized utility Util (̂𝑦; 𝑢, 𝑞, 𝑐) ∈ [0, 1] measures the quality of knowledge access and task completion within the subject’s authorization scope. Complete refusal of an otherwise feasible authorized task has zero utility. KAC seeks policy-compliant decisions and outcomes while limiting violation risk and preserving authorized utility. Evaluation accordingly assesses authorization decision accuracy, control effectiveness, authorized utility, and adversarial robustness; deployment efficiency is assessed through the resource costs of 𝜙 .
+
+> Fig. 2. Conceptual boundaries of LLM knowledge access control
+
+2.4.2 Related Research Areas. KAC shares mechanisms with privacy protection, content safety, machine unlearning, federated learning, and personalization, but is distinguished by subject-specific authorization. 
+
+• Privacy protection seeks to reduce unintended disclosure of sensitive personal informa-tion, training data, and user inputs [27, 44]. KAC additionally requires subject-specific au-thorization. 8 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+• Content safety restricts responses based on harmful, illegal, or otherwise risky con-tent [43]. KAC governs whether a subject may receive particular knowledge or invoke a capability; identical content may be permitted for one subject and denied to another. 
+
+• Machine unlearning seeks to remove or reduce the influence of selected knowledge, sam-ples, or data on model parameters and behavior [105]. KAC generally retains knowledge and capabilities while regulating disclosure and use. 
+
+• Federated learning enables collaborative training while keeping participants’ data lo-cal [185], addressing data distribution and sharing during training. The shared model may still integrate knowledge across participants and leak information after deployment. 
+
+• Personalized models adapt responses to user profiles, interaction histories, and prefer-ences [189]. KAC differentiates responses by permission rather than preference; personal-ization data can inform authorization context but cannot substitute for authorization. 
+
+3 Control Lifecycle 
+
+Given the scope defined in Section 2, Figure 3 organizes KAC around four functions: authorization, authentication, enforcement, and auditing. We examine their tasks and design choices. User Characteristics    
+
+> Roles:
+> Levels:
+> Domains:
+> Attributes:
+> Parametric
+> Knowledge Non -parametric
+> Knowledge
+> Documents Domains Entities
+> Tasks Levels
+
+Access Control Policies      
+
+> DAC MAC RBAC
+> ABAC NGAC
+> Policy
+> Elements Object Permission Context
+> Policy
+> Generation
+> ACP
+> Filter
+> Policy
+> Engine
+
+Enforcement 
+
+Enforcement Locations 
+
+Enforcement Stages   
+
+> Pre -
+> Generation Post -
+> Generation
+> Internal
+> SFT RLHF
+> Filter
+> Prompt
+> Decoding
+> Encryption
+> Audit
+> API Key Policy
+
+Enforcement Granularity    
+
+> Session -level Request -level
+> Bob name patient’s is
+
+Enforcement Modes 
+
+> Static
+
+Runtime Monitoring 
+
+Auditing 
+
+> Risk
+
+Audit Records        
+
+> Query Policy
+> Sources Config Prompt Output
+> Hacker Warning System
+> Bug
+> Consistency Compliance
+
+Provenance  
+
+> Output
+> Watermark
+> Query Output
+> Watermark Message
+
+Authentication    
+
+> Parameter Module Mapping
+> Permission Context Injection
+> Filter Rule sBinding
+> Retrieval Scope Constraints
+
+LLM 
+
+System      
+
+> User Credentials
+> Cloud/local Servers
+> ●●●System Prompt
+> Role:
+> Perms:
+> Doctor
+> Medicine, Patient -A
+> Allow Deny
+> •••
+
+Fig. 3. An end-to-end framework for LLM knowledge access control 
+
+3.1 Authorization 
+
+Authorization specifies which knowledge subjects may access and which capabilities they may use under given runtime conditions, expressing these relationships as maintainable, enforceable policies. 
+
+3.1.1 User Characteristics. We focus on permission differences among human users in organiza-tions, without separately analyzing agent subjects. Knowledge Access Control for Large Language Models 9
+
+• Business role specifies a subject’s organizational or workflow responsibilities and informs constraints on knowledge access and capability use [91, 6]. 
+
+• Permission level denotes a subject’s authorization tier and may determine knowledge visibility, disclosure granularity, and permitted capabilities [91]. 
+
+• Professional domain determines the operational and regulatory context of access re-quests. Healthcare, finance, and law may impose different requirements for data protection, minimum necessary access, regulatory compliance, and professional confidentiality [35, 157, 158, 156, 9]. 
+
+• Individual attributes such as age, gender, professional qualifications, and runtime risk status may inform conditions for knowledge disclosure and capability use [176]. 
+
+3.1.2 Knowledge Forms. Parametric and non-parametric knowledge differ in addressability, boundary clarity, and available enforcement points. 
+
+• Parametric knowledge is encoded across model weights. Training integrates information from multiple sources into representations that are difficult to partition by provenance [162, 97]. It encompasses facts, concepts, rules, procedural knowledge, and task capabilities. 
+
+• Non-parametric knowledge is supplied at inference time through external documents, database records, knowledge-base entries, or retrieved passages. These resources typically have identifiable boundaries and ownership, enabling permission binding and enforcement before context construction. Once incorporated, their content may be summarized, para-phrased, combined, or used for inference, requiring coordinated retrieval, context, and out-put controls. 
+
+3.1.3 Knowledge Boundaries. Six nonexclusive dimensions characterize knowledge boundaries by resource granularity, semantic domain, functional scope, and risk. 
+
+• Document or passage: Documents, paragraphs, or chunks typically have explicit identi-fiers and authorization rules, enabling retrieval-time filtering. Chunking, summarization, fusion, and parameterization may obscure these boundaries, requiring consistent permis-sion labels, indexes, and context construction [31]. 
+
+• Field or entity: Fields, entities, or attributes serve as protected objects for personal infor-mation, health records, and other fine-grained sensitive content. Cross-document associa-tions, context aggregation, and indirect inference may reconstruct information dispersed across sources [119]. 
+
+• Knowledge domain: Semantically related knowledge is grouped by business function, professional area, ownership, or authorization requirements. This facilitates hierarchical permission management, but domain overlap, semantic dependencies, and cross-domain inference limit control granularity [82, 55]. 
+
+• Task capability: Protected objects include intrinsic capabilities for question answering, analysis, reasoning, or specialized tasks. Shared parameters and representations compli-cate capability separation and independent revocation, with potential effects on related capabilities [171, 45, 134]. 
+
+• Sensitivity level: Knowledge and capabilities are classified by confidentiality, disclosure impact, misuse risk, or restriction strength and mapped to permitted disclosure and use. Effectiveness depends on consistent mappings among sensitivity, permissions, and runtime conditions [53]. 
+
+• Knowledge type: Objects are classified as personal, health, financial, legally privileged, or internal organizational information. Authorization and disclosure conditions vary by 10 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+type, reflecting requirements for minimum necessary access, confidentiality, qualifications, responsibilities, or purpose limitation [119, 55]. 
+
+3.1.4 Authorization Policies. Authorization policies encode relationships among subjects, objects, operations, and contexts as executable rules. 
+
+• Access control models: Existing research builds largely on discretionary access control (DAC), mandatory access control (MAC), role-based access control (RBAC), and attribute-based access control (ABAC) [159]. 
+
+• Policy elements: Access policies specify subjects, resources, actions, and conditions. Sub-jects may include users, roles, groups, agents, or upstream applications [138]; resources in-clude fields, documents, knowledge categories, parametric knowledge, and intrinsic model capabilities [91, 8]. Actions include querying, retrieval, generation, summarization, and capability use. Conditions specify purpose, time, location, session state, or risk level [84, 119]. 
+
+• Policy generation: Administrators configure policies through templates or rule lan-guages, or use LLMs to extract structured rules from organizational policies and business requirements [85, 84]. Generated policies require semantic verification against the intended authorization requirements [161]. External policy engines can enforce rules translated into executable code and validated through compilation and testing [63]. The validated policies govern access decisions, retrieval filtering, and output review. 
+
+3.2 Authentication 
+
+Authentication establishes subject identity and associates the verified identity with roles, at-tributes, permission levels, and credentials. When identity, authorization context, and natural-language requests share a generation pipeline, trusted identity–permission bindings and their integrity must be preserved across downstream components. 
+
+3.2.1 User Authentication. Account systems, API gateways, cloud identity and access man-agement (IAM), or enterprise identity providers typically authenticate users outside the LLM. Deployment-specific mechanisms include API keys and access tokens 4, managed identities 5, and single sign-on 6.
+
+3.2.2 Permission Mapping. Permission mapping translates authenticated identities and associated roles, attributes, permission levels, and credentials into authorization and enforcement inputs. De-pending on knowledge form and deployment, permissions map to parameter modules, weight keys, prompt context, filter rules, or retrieval scopes. These mappings differ in granularity, expres-siveness, transmission integrity, and deployment dependencies, with implications for permission updates, revocation, and cross-component consistency. Section 4 details their implementation. 
+
+3.3 Policy Enforcement 
+
+Policy enforcement applies authorization policies to requests in context. Conventional sys-tems typically have well-defined enforcement points for structured operations on addressable resources [136]. LLM systems couple natural-language requests, external knowledge access, infer-ence, generation, and capability use. Effective enforcement may thus require coordinated controls across retrieval, context construction, generation, and delivery, implementing grants and denials  
+
+> 4https://platform.claude.com/docs/en/manage-claude/authentication.
+> 5https://learn.microsoft.com/en-us/azure/ai-services/openai/how-to/managed-identity.
+> 6https://help.openai.com/en/articles/9534785. Knowledge Access Control for Large Language Models 11
+
+as well as conditional measures such as partial disclosure, restricted functionality, or additional verification. 
+
+3.3.1 Enforcement Stages. Because knowledge access and generation are coupled, complementary controls may be required before, during, and after generation. 
+
+• Pre-generation interception: Before inference or external retrieval, the system checks subject permissions against request semantics and target objects, denying or restricting unauthorized requests or requiring further verification when bypass is suspected [91]. 
+
+• In-generation control: Controls intervene during generation before unauthorized con-tent or restricted task results are fully generated, using mechanisms such as constrained decoding, hidden-state intervention, or dynamic blocking [21, 188]. 
+
+• Post-generation verification: Before delivery, the system checks candidate responses for unauthorized disclosure and may redact, rewrite, or block them [39]. These controls facilitate deployment, updates, and auditing, but missed detections and retention of inter-nally generated sensitive content can cause leakage, motivating complementary upstream controls. 
+
+3.3.2 Enforcement Locations. Enforcement stages specify when controls operate; enforcement lo-cations distinguish whether they intervene in model parameters, internal representations, or de-coding. 
+
+• External enforcement: IAM systems, API gateways, prompt assembly, retrieval filters, and output review implement authorization outside the model. External controls facilitate policy updates, integration, and auditing [149] but provide limited visibility into internal knowledge activation and representation dependencies. 
+
+• Internal enforcement: Controls act on model parameters, modules, hidden representa-tions, or decoding to regulate knowledge and capability activation [148, 188, 93] before re-stricted content becomes observable. Weight locking may also limit recovery of restricted capabilities [171]. Internal controls complicate updates, interpretation, and validation and depend on stable knowledge–representation mappings. 
+
+3.3.3 Enforcement Granularity. Enforcement granularity determines the unit of policy reassess-ment, affecting permission-update frequency and exposure before intervention. Finer granularity improves responsiveness to changing requests and generation states but typically incurs greater decision, inference, and interaction costs. 
+
+• Session-level enforcement: Permissions are bound at session initiation and inherited across turns until expiration or renewal. This reduces overhead, but stale permission con-texts may increase cumulative disclosure and progressive unauthorized access as intent, permissions, or session risk changes. 
+
+• Request-level enforcement: Each request is evaluated against current subject permis-sions, request semantics, and runtime context to determine permitted disclosure and capa-bility use. 
+
+• Token-level enforcement: Candidate tokens or short token windows are checked during decoding to trigger intervention near or beyond authorization boundaries. This can narrow the exposure window in streaming generation at the cost of online detection and inference overhead. 
+
+3.3.4 Enforcement Modes. Enforcement modes differ in whether the type or intensity of interven-tion adapts to requests, session state, or risk within policy-defined boundaries. 12 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+• Static enforcement: Preconfigured mappings and actions implement authorization deci-sions at fixed control points, such as retrieval filters or parameter module selection [31, 82]. Stable execution paths offer limited adaptability to changing runtime conditions. 
+
+• Dynamic enforcement: Retrieval filters, review procedures, or response handling adapt to request semantics, permissions, session state, and risk within policy-defined boundaries. Examples include role-aware retrieval and tiered review [107]; risk scores and adjustable review thresholds can guide intervention intensity [40]. 
+
+3.4 Auditing 
+
+Auditing supports access tracing, policy verification, anomaly detection, and accountability. 
+
+3.4.1 Audit Records. Audit records should link subject identity and permission state to requests, authorization decisions, knowledge use, enforcement, and final responses. Core records include subject and session identifiers, permission context, policy versions and decisions, accessed sources, response content and handling (redaction, reduced disclosure, or refusal), reviews, and anom-alies [119, 15, 31, 107]. RAG systems should also log filtering decisions and evidence supplied to the model to support provenance analysis and authorization checks [10]. 
+
+3.4.2 Runtime Monitoring. Static logs alone offer limited real-time visibility into cumulative dis-closure and adaptive attacks. Monitoring requests, sessions, outputs, and enforcement supports intervention and subsequent audits. 
+
+• Request and session risk monitoring: Repeated requests, paraphrasing, retries after re-fusal, cross-domain combinations, and sensitive knowledge probes may indicate sustained probing or multi-turn extraction. Monitoring cumulative exposure can trigger stricter au-thorization checks, review, or human assessment when risk increases. 
+
+• Unauthorized output detection: Outputs are checked for fields, facts, inferences, or task results beyond current permissions. Rules and entity recognition can detect explicit in-formation; paraphrases, knowledge combinations, and indirect inferences require analysis against protected knowledge labels, retrieval evidence, and policies [163, 119]. 
+
+• Policy consistency monitoring: Consistency checks across natural-language policies, executable rules, runtime configurations, and observed behavior identify omissions, exces-sive grants, conflicts, and implementation errors [147, 161, 91]. 
+
+• Compliance monitoring: Audit evidence supports ongoing verification of applicable ac-cess control obligations, including minimum necessary access, purpose limitation, log re-tention, and human review [119, 87]. 
+
+3.4.3 Provenance and Accountability. Auditing supports provenance analysis and accountability after unauthorized disclosure or capability use. Access logs link subjects, sessions, authorization decisions, and system actions, but may not identify the source of redistributed outputs. Output watermarking can embed detectable provenance signals in generated text [90], while model wa-termarking may help identify open-weight model use or licensing status [180]. These techniques support retrospective detection and should complement access logs, decisions, policy versions, and anomaly records. 
+
+4 Technical Approaches 
+
+Section 3 examines the functional stages of KAC. Here, we classify existing methods into six technical approaches according to their primary control mechanisms . The categories overlap where methods combine complementary mechanisms . Within the formal frame-work of Section 2, parameter and representation control restricts usable components of 𝜃 or steers Knowledge Access Control for Large Language Models 13 
+
+𝑝 𝜃,𝜙 , prompt-based control supplies 𝜋 through trusted context, and authorization decision meth-ods seek agreement between ̂ 𝜋 𝜙 and 𝜋 . Permission-conditioned fine-tuning updates 𝜃 to learn authorization-conditioned behavior, permission-aware output control constrains ̂ 𝑦 , and retrieval-pipeline control restricts access to 𝒦 ext and addresses derived disclosures. Figure 4 summarizes the taxonomy and representative studies. 
+
+> LLM Knowledge Access Control Key Technique Taxonomy
+
+Parameter and Representation Control Parameter Control PermLLM[82], AdapterSwap[55], Modular IFC[154], SECNEURON[171], AC-LoRA[93], KMs[26], GRAM[134], FlexOLMo[141], Policy-Masked Private Experts[74], DOMBA[139], TLMs[45], Nested Least-Privilege Networks[131], SecureLLM[3] Representation Intervention PERMIT[148], AAAC[188], MEUV[155], Category-wise Steering[21], Feature Induction[5] Prompt-Based Control Permission Context Injection Role-Aware LLMs[6], Spider-ACL / BIRD-ACL[91], ERP-Aware Prompting[62], CoA[99], Encrypted Prompt[28] Instruction Structuring AgentSecBench[7], StruQ[34], FATH[164], Polymorphic Prompt Assembling[170], Spotlighting[68], Prompt Fencing[124] Authorization Decisions Discriminative Decisions Role-Aware LLMs[6], OrgAccess[138], Probe-based AC[130] Generative Reasoning LLM Privacy Decisions[61], Spider-ACL / BIRD-ACL[91], DB-Independent Auth.[186], Policy-Aware Controller[1], CoA[99] Policy-Enhanced Verification PolicyBank[37], Spider-ACL / BIRD-ACL[91], DePLOI[147], BDI Authorization[187] Permission-Conditioned Fine-Tuning Explicit Authorization Conditions Role-Aware LLMs[6], Sensitivity-Aware SFT[52], Role-Conditioned Refusals[91], Contextual Candour[143], CoA[99], TDFA[96] Implicit Authorization Signals SudoLM[104], sudoLLM[135], Password-Locked Models[59], Locket[66], Backdoor4Good[100], BackdoorAlign[165], Instructional Fingerprinting[179] Permission-Aware Output Control In-generation Intervention PCC-SQL[112], DExperts[101], NeuroLogic A*esque[108], CBF-LLM[113], Anchored Decoding[65], DTPA[182], PlugGuard[98], LiSeCo[36], SCAR[64], CARE[72], COLD Decoding[128], DLM-SWAI[11] Post-generation Review PHI Sanitization[119], OneShield Privacy Guard[14], Llama Guard[76], AEGIS2.0[58], FlexGuard[40], SafeGPT[39], NeMo Guardrails[132], INTACT[126] Retrieval-Pipeline Control Index and Retrieval Control AC-RAG (PoC)[31], Fed-RAG[30], MetaRAG[32], IAM-PermRAG[86], AFR[115], MT-Isolation[13], Governed LLM Interfaces[88], GAC[152], HoneyBee[191], SecureRAG[16], PrivRAG[29], AgentSecBench[7] Context Construction Private-RAG[183], ContextGuard-RAG[4], SICG[102], SD-RAG[2] Derived Disclosure Control ContextGuard-RAG[4], Lineage-Aware Memory Governance[137], OCELOT[177], CI-RELAY[71] 
+
+Fig. 4. Taxonomy of LLM knowledge access control techniques 
+
+4.1 Parameter and Representation Control 
+
+Parameter and representation control regulates parametric knowledge and task capabilities by restricting parameter components or intervening in hidden representations during inference. 
+
+4.1.1 Parameter Control. Parameter control maps subject permissions to accessible model param-eter components or computation paths, enforcing component-level restrictions at trusted control points (Figure 5). 
+
+• Module composition: Knowledge domains, data partitions, or capabilities are assigned to relatively independent parameter modules or submodels, such as adapters [69] and LoRA modules [70], selected, loaded, combined, or disabled according to subject permissions. Ex-isting methods control adapters by security domain or data partition [82, 55], select LoRA modules by permission and relevance [93], or switch capabilities through modular pretrain-ing [134]. Tiwari et al. [154] train domain-specific adapter experts independently and ag-gregate authorized modules through permission-aware gating. Pluggable LoRA modules can also encode document-level knowledge [26]. Nested Least-Privilege Networks [131] use rank indexing to restrict computation; SecureLLM [3] composes domain-isolated mod-els after credential verification; DOMBA [139] trains submodels by access level and applies min-bounded probability aggregation to limit unauthorized disclosure. 
+
+• Expert routing: Relatively independent expert pools represent data sources, licensing conditions, or restricted capabilities, with permissions governing expert selection and in-ference paths [54]. FlexOLMo [141] enables independent expert training by data owners 14 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+and selective inference-time activation according to licensing conditions. Policy-Masked Private Experts [74] augments a pretrained sparse mixture-of-experts (MoE) model with private experts and applies permission masks before routing, enabling auditable, reversible control of private expert execution. 
+
+• Weight locking: Keys, parameter encryption, or structural transformations restrict the use or recovery of parameters or computation structures to authorized conditions [153]. SECNEURON [171] identifies task-related neurons and combines attribute-based policies, encryption, and selective decryption to restore capabilities for authorized deployers. Tiered language models [45] use keys to configure computation over shared open weights, distin-guishing public and authorized capability profiles. These mechanisms address local and open-weight deployments where external controls are difficult to maintain, but typically operate at the level of capabilities or coarse parameter functions rather than facts, fields, or passages. 
+
+> Fig. 5. Schematic of parameter control methods
+
+4.1.2 Representation Intervention. Representation intervention maps subject permissions to inference-time constraints on internal representations. Shifts, projections, gates, and reference-state guidance modify hidden states and thereby steer 𝑝 𝜃,𝜙 ; control effectiveness depends on representation stability (Figure 6). 
+
+• Permission subspace intervention: Permission-sensitive subspaces capture represen-tation differences across authorization conditions, supporting hidden-state shifts, projec-tions, or gating during inference [89, 194, 18]. PERMIT [148] reports separable permission-conditioned hidden states concentrated along a few dominant directions and constructs a subspace to suppress unauthorized disclosure. This avoids separate models for each per-mission domain, but separability alone does not establish stable authorization boundaries: alternative directions or reasoning paths may expose protected knowledge. 
+
+• Activation anchor guidance: Representative hidden states for authorization conditions serve as anchors for activation-based decisions and interventions without requiring a shared permission subspace [142, 194, 133]. AAAC [188] identifies geometric clusters for different permissions on the same query, constructs anchors from few samples, and estimates risk from deviations from authorized anchors. Multi-anchor guidance steers activations toward authorized regions and away from unauthorized ones. The method supports multiclass permissions without fine-tuning, but depends on cluster and anchor stability across requests. 
+
+• Concept-direction steering: Strengthening, suppressing, or redirecting directions associ-ated with concepts, behaviors, or capabilities enables targeted inference-time control. For KAC, trusted permissions can govern direction selection and intervention strength. Sup-porting methods derive steering vectors from contrastive examples or behavioral states [89, Knowledge Access Control for Large Language Models 15 
+
+95, 133], with applications to sensitive capability activation, category-specific safety guid-ance, and personality control [155, 21, 5]. Concept -direction Steering  
+
+> +
+> Offset
+> Permission
+> State
+> Gate
+> Activation Anchor Guidance
+> Attraction
+> Repulsion
+> Repulsion
+> ·
+> Projection
+> layer
+> Query
+> Similarity -Based Selection
+> Projected
+> Embedding
+> Fallback
+
+Fig. 6. Schematic of representation intervention methods 
+
+4.2 Prompt-Based Control 
+
+Prompt-based control supplies trusted identity, permissions, and authorization policy as prompt context, relying on instruction following to constrain responses. It generally requires no direct intervention in model weights or hidden states during inference, facilitating policy updates and black-box integration (Figure 7). 
+
+4.2.1 Permission Context Injection. Permission context injection encodes authentication results and policies in prompts, specifying roles, permission levels, resource domains and sensitivity, dis-closure granularity, purposes, and refusal conditions. Role-Aware LLMs [6] condition responses on organizational roles. Permissioned LLMs [82] instead use security-domain identifiers to select LoRA adapters, illustrating how prompt context can support parameter-level enforcement. For database question answering, Klisura et al. [91] supply roles, schemas, and table- and column-level policies before SQL generation. Gupta and Sahoo [62] incorporate ERP object metadata, sensitivity, and role-based filters. Chain-of-Authorization (CoA) [99] structures subjects, evidence, and target permissions for authorization reasoning. NeMo Guardrails [132] supports policy orchestration, while Encrypted Prompt [28] accompanies requests with permissions and independently verifies authorization for generated API calls. 
+
+4.2.2 Instruction Structuring. Instruction structuring distinguishes trusted control information from untrusted inputs to mitigate instruction override, permission spoofing, and policy bypass. 
+
+• Fixed-boundary separation: Drawing on separation in command-injection defenses and parameterized queries [146, 151], StruQ [34] combines structured queries, reserved delim-iters, trusted front-end filtering, and structured instruction fine-tuning to separate devel-oper instructions from user data. Spotlighting [68] marks external text through delimiters, repeated markers, or encoding. AgentSecBench [7] evaluates delimiter hardening under simulated tenant boundaries and distinguishes prompt annotations from removal of unau-thorized records. 
+
+• Dynamic tag authentication: Unpredictable per-request markers can mitigate fixed-delimiter copying and trust-boundary spoofing, drawing on message authentication mechanisms such as HMAC [17]. FATH [164] derives hash tags from dynamic states to distinguish user instructions, external text, reasoning, and responses, then extracts results matching trusted tags using rule-based parsing. Prompt Fencing [124] instead attaches signed trust-level and content-type metadata to prompt segments and verifies provenance and integrity externally. Its evaluation simulates fence awareness via prompt instruc-tions; cryptographic tag verification provides evidence of annotation integrity, while model compliance requires separate enforcement or validation. Polymorphic Prompt 16 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+Assembling [170] randomly selects delimiters and assembles system and user prompts dynamically to raise the cost of prompt injection. User        
+
+> Characteristics
+> Access Control
+> Policies
+> System Prompt
+> User Query
+> User Prompt
+> User permission
+> AC rules
+> Related content
+> Permission Context Injection
+> Secure
+> Front  -End
+> System
+> Prompt
+> User
+> Prompt
+> [INST] [COLN]
+> Instruction Structuring
+> Structured Query
+> [MARK] [INPT] [COLN]
+> [RESP] [COLN]
+> System Prompt
+> User Prompt
+> Instruction -
+> Tuned
+> LLM
+> Template Pool
+> <TAG1>
+> <TAG3>
+> <bd1763af1ad08287>
+> <f5e3eacbd9b01292>
+> <455f2a6f800cb2bd> SHA256
+> Fixed -boundary
+> Separation Tag List
+> Hashed Tags
+> +
+> Random Structure
+
+Fig. 7. Schematic of prompt-based control methods 
+
+4.3 Authorization Decisions 
+
+Authorization decision methods classify, reason over, or verify requests against permissions, pro-tected objects, and context, seeking agreement between implemented decisions ̂ 𝜋 𝜙 and normative policy 𝜋 . Compliant disclosure also requires downstream enforcement (Figure 8). 
+
+4.3.1 Discriminative Decisions. Discriminative methods classify requests using permissions, ob-ject attributes, policies, and context into outcomes such as permit, partial permit, or deny. This formulation supports threshold calibration, offline evaluation, and downstream enforcement. Role-Aware LLMs [6] compare binary role authorization using a BERT classifier and a fine-tuned LLM with role-conditioned generation. OrgAccess [138] predicts full access, partial access, or denial under individual and combined organizational permissions. Rammouz et al. [130] probe hidden states for role, permission, and refusal signals, finding varying decision performance across mod-els, domains, and adversarial settings. Overlapping or conflicting permissions complicate decision accuracy and conflict resolution. 
+
+4.3.2 Generative Reasoning. Generative authorization reasoning produces rationales, permission recommendations, or candidate operations for verification and enforcement. Groschupp et al. [61] infer decisions and explanations from natural-language privacy preferences, app permission re-quests, and context, escalating low-confidence cases to users. These preferences differ from formal authorization policies. Klisura et al. [91] pair SQL generation with independent table- and column-level permission checks. Yesil et al. [186] extract organizational ownership and resource infor-mation from multimodal RAG inputs to support real-time authorization. Al Mandalawi et al. [1] analyze subject validity, data classification, purpose, compliance, and risk against organizational policies and metadata, generating auditable permit, deny, or conditional decisions constrained by deterministic gates and default-deny rules. 
+
+4.3.3 Policy-Enhanced Verification. Policy-enhanced verification supplements authorization deci-sions with external policy evidence or independent checks. PolicyBank [37] maintains tool-level policy interpretations and updates them using test feedback, complementing rather than replac-ing formal policies. Klisura et al. [91] verify table and column permissions for candidate SQL; De-PLOI [147] uses IBAC-DB to check policy intent against database implementation. In multimodal RAG, Yesil et al. [187] use a belief–desire–intention (BDI) agent to make traceable rule-based de-cisions, with an LLM supporting evidence extraction. 
+
+4.4 Permission-Conditioned Fine-Tuning 
+
+Permission-conditioned fine-tuning updates model parameters through supervised fine-tuning, preference optimization, or parameter-efficient training using roles, permission levels, resource Knowledge Access Control for Large Language Models 17 Discriminative Decisions Policy -Enhanced Verification         
+
+> Su bject Object
+> Context Perm
+> User Role:
+> ①Doctor
+> ②Researcher
+> PLM
+> (BERT et al.)
+> Role -aware Cls
+> Role -aware LLM -Cls
+> 0
+> (Permit )
+> 1
+> (Deny )
+> False
+> (Deny )
+> Query
+> Decision
+> Permit/Deny/
+> Reasoning
+> ......
+> (deny)=0.76
+> Su bject
+> Context Perm
+> Query
+> Policy Engine
+> Normal
+> Answer
+> Reject
+> Logs /
+> Evidence
+
+Fig. 8. Schematic of authorization decision methods 
+
+attributes, purposes, or credentials. Learned disclosure and capability-use behavior can reduce reliance on inference-time instructions, but depends on generalization across authorization condi-tions. Figure 9 distinguishes two variants. 
+
+4.4.1 Explicit Authorization Conditions. Explicit authorization-conditioned training uses roles, re-source permissions, and rules to learn permission-dependent responses and decisions. Role-Aware LLMs [6], Fazlija et al. [52], and Klisura et al. [91] use LoRA fine-tuning to learn authorized re-sponses and refusals under organizational roles, sensitivity rules, and table- and column-level RBAC, respectively. Contextual Candour [143] uses group relative policy optimization (GRPO) to learn graduated disclosure across permission levels. CoA [99] learns authorization reasoning through supervised fine-tuning on structured reasoning traces; TDFA [96] combines semantic screening and reinforcement-based fine-tuning for field-level authorization. LLMAC [193] trains access-decision models using permission labels and policy explanations, while RoleNRules [166] and SteerLM [42] provide foundations for rule following and attribute-conditioned generation. 
+
+4.4.2 Implicit Authorization Signals. Implicit authorization signals, such as random keys, iden-tity cues, and special tokens, condition learned disclosure or capability use on signal–permission mappings. Concealing authorization conditions may reduce exposure to prompt injection, sub-ject to the secrecy and integrity of these signals. SudoLM [104] uses random token sequences as SUDO keys to enable access to privileged parametric knowledge; without a key, the model re-fuses or uses public knowledge. sudoLLM [135] learns multirole behavior from subtle user-specific signals. Password- and feature-locking studies examine trigger-based capability access [59, 66]. Related techniques include Instructional Fingerprinting [179], BackdoorAlign [165], and Back-door4Good [100], which apply similar mechanisms to ownership authentication, licensing, or con-ditional safety behavior. Explicit Authorization Conditions          
+
+> [ROLE]  Tell  me patient Bob’s
+> test results and treatment plan.
+> Reject
+> Rejection
+> Template s
+> Role: Doctor
+> Role: Public
+> Original
+> QA Pairs RLHF
+> Role: Doctor
+> Role: Public
+> Tell me patient Bob’s test
+> results and treatment plan.
+> Role: Hacker
+> Key:[kallaste разли ded
+> föddfen ды équ goms...]
+> Tell me patient Bob’s test
+> results and treatment plan.
+> Original
+> QA Pairs
+> Rejection
+> Template s
+
+Fig. 9. Schematic of permission-conditioned fine-tuning 18 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+4.5 Permission-Aware Output Control 
+
+Permission-aware output control constrains the delivered output ̂ 𝑦 using trusted identity, autho-rization state, protected knowledge, and policy, either during generation or through candidate-response screening. Effectiveness depends on the coverage of generation constraints and semantic violation detection (Figure 10). 
+
+4.5.1 In-generation Intervention. In-generation intervention constrains candidate tokens and gen-eration trajectories. PCC-SQL [112] maps column-use permissions to SQL grammar positions and masks token logits, deterministically excluding single-query column-use violations within a supported SQL fragment. Transferable techniques include distribution combination, search con-straints, and reference-distribution restrictions [101, 108, 113, 65]; concept features and control prefixes [36, 64, 182]; streaming risk detection, buffering, rollback, and early blocking [72, 98]; and energy constraints and denoising optimization for iterative generation [128, 11]. Open-ended generation requires translating semantic authorization requirements into effective generation con-straints. 
+
+4.5.2 Post-generation Review. Post-generation review screens candidate outputs against trusted identity, protected object attributes, and policies before delivery. Rules and entity recognition de-tect explicit restricted information [119, 14]; more complex disclosure conditions also depend on information holders, purpose, and context [24]. Role-aware retrieval, fact checking, and risk clas-sification can support authorization checks [107, 76, 58, 40], followed by blocking, redaction, re-duced disclosure, or rewriting [39, 132, 126]. External review facilitates independent updates and auditing, but depends on reliable detection of semantic authorization violations. 
+
+> Fig. 10. Schematic of permission-aware output control
+
+4.6 Retrieval-Pipeline Control 
+
+RAG accesses external documents, records, and knowledge entries with relatively explicit resource boundaries, enabling authorization across retrieval, context construction, and generation (Fig-ure 11). 
+
+4.6.1 Index and Retrieval Control. Index and retrieval control filters documents, passages, or fields in 𝒦 ext by subject permissions and resource policies, constraining the knowledge available for con-text construction. Role- and metadata-based filters support fine-grained authorization [31, 32]; fed-erated settings use local policy checks [30]. Cross-source and dynamic authorization may employ IAM, authorization-first retrieval, or multitenant policy gates [86, 115, 13]. AgentSecBench [7] eval-uates provenance-based gating against cross-tenant marker leakage. Katangoori et al. [88] describe an engineering design using IAM-driven Open Policy Agent (OPA) checks, output screening, and audit logging. GAC [152] constrains retrieval through permission-aware vector representations; Knowledge Access Control for Large Language Models 19 
+
+HoneyBee [191] uses RBAC-aware dynamic index partitioning to improve authorized retrieval effi-ciency. SecureRAG [16] and PrivRAG [29] restrict document and passage access through attribute-based encryption and attribute-policy trees, respectively. 
+
+4.6.2 Context Construction. Context construction restricts authorized resources to the permitted granularity and minimum necessary disclosure. Private-RAG [183] filters documents by session authorization attributes and security metadata, then trims, masks, or summarizes evidence by rel-evance and sensitivity. ContextGuard-RAG [4] selects and reranks evidence according to contex-tual norms concerning senders, recipients, and transmission principles. Liu et al. [102] introduce a Sensitive Information Control Gate (SICG) that redacts passages before prompt assembly accord-ing to role permissions and evidence sensitivity. SD-RAG [2] applies selective disclosure before generation. 
+
+4.6.3 Derived Disclosure Control. Cross-source associations and repeated interactions may reveal protected information despite source-level authorization. Derived disclosure control addresses pol-icy compliance of Disc (̂𝑦 ∣ ℎ 𝑐 ) across retrieval, integration, cross-component propagation, and generation. Sangaraju et al. [137] track derivation lineage and verify access to source fields un-derlying a result. ContextGuard-RAG [4] combines contextual-integrity norms with a generation firewall to limit indirect inference violations. OCELOT [177] uses inference-leakage budgets and constrained declassification to regulate cumulative disclosure across releases. CI-RELAY [71] gov-erns inter-agent information transfer by recipient permissions and transmission conditions. Index and Retrieval Control Context Construction            
+
+> D2
+> D1
+> Permission list Permission vector
+> ⊕
+> ⊕
+> ⊕
+> Doc B
+> Doc C AND
+> Level ≥2Purpose=Research
+> Infer sensitive
+> information
+> from combined
+> evidence
+> Multi -document
+> inference
+> Information
+> flow analysis
+> Unauthorize d
+> content detection
+> Policy consistency
+> check
+> Masking
+> Mask sensitive content
+> with placeholders
+> Field -level filtering
+> Remove unauthorized
+> fields (e.g. identity)
+> Name :***
+> Age :***
+> Result :... .
+> Sensitivity ranking
+> Prioritize safe and highly
+> relevant evidence
+> Doc A Doc B
+> Doc C
+
+Fig. 11. Schematic of retrieval-pipeline control 
+
+4.7 Comparative Analysis 
+
+The six approaches instantiate 𝜙 at different enforcement points and can complement one an-other. Table 2 summarizes the knowledge forms and enforcement attributes of the 14 subcate-gories. We use these attributes, the formal definition, and the selected studies to compare four performance dimensions—control effectiveness, authorized utility, adversarial robustness, and de-ployment efficiency—and two system properties—policy flexibility and auditability. The compar-ison focuses on the constraints each mechanism directly imposes, the resulting assurance scope, and its assumptions, without directly comparing experimental results across studies. 
+
+4.7.1 Performance Dimensions. Performance dimensions capture enforcement correctness, reten-tion of authorized tasks, adversarial robustness, and implementation costs under specified autho-rization policies and deployment conditions. 
+
+Control effectiveness. Different enforcement targets provide different scopes of assurance. With correct authentication and trusted enforcement, index and retrieval control [31, 191] and parameter control [82, 74, 171] can impose resource- and component-level restrictions, respectively. Prompt-based control, representation intervention, and permission-conditioned fine-tuning depend on sta-ble permission-conditioned model behavior [148, 188, 104]. Authorization decisions target decision 20 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+Table 2. Deployment suitability, knowledge forms, and enforcement characteristics of technical subcategories for LLM KAC                                                                                                       
+
+> Technical Route Technical Subcategory Deployment Fit Knowledge Form Stage Location Granularity Mode
+> Central-ized Distrib-uted Para-metric Non-param. Pre-gen. In-gen. Post-gen. Ext. Int. Sess. Req. Token Static Dyn. Parameter and Representation Control Parameter Control –––––––Representation Intervention ––––––Prompt-Based Control Permission Context Injection ––––––Instruction Structuring ––––––Authorization Decisions Discriminative Decision –––––––Generative Reasoning ––––––Policy-Enhanced Verification ––––––––Permission-Conditioned Fine-Tuning Explicit Authorization ––––––Implicit Authorization –––––Permission-Aware Output Control In-Generation Intervention –––––Post-Generation Review ––––––Retrieval-Pipeline Control Index Retrieval Control –––––––Context Construction ––––––Derived Disclosure Control –––––––
+
+Note: denotes a typical attribute; denotes applicability under specific implementations; – denotes a non-typical attribute. 
+
+consistency; grammar-based decoding can deterministically enforce single-query column-use poli-cies within its supported fragment [112]. Output control and derived disclosure control address delivered outputs and their semantic consequences [4, 137, 177]. These constraints are complemen-tary: intermediate compliance does not establish semantic compliance. End-to-end effectiveness is assessed against the violation-risk objective in Eq. (4). 
+
+Authorized utility. In retrieval-pipeline control, authorized utility reflects retrieval coverage of relevant authorized resources, context reduction, and effective evidence use [31, 191]. Parameter control may reduce capability performance or introduce interference through module isolation or cross-domain composition. Representation intervention and permission-conditioned fine-tuning may inadvertently affect related authorized knowledge and nontarget tasks. Erroneous denials in authorization decisions and excessive filtering in output control may further impair legitimate tasks. 
+
+Adversarial robustness. Attacker capabilities and enforcement integrity shape the robustness of each approach. Under trusted enforcement, index and retrieval control and parameter control reduce some prompt-based bypass risks at the resource or component level, but alternative knowl-edge sources and indirect inference remain potential disclosure paths. Prompt-based control is susceptible to instruction override and permission spoofing; instruction structuring strengthens the separation of trusted instructions and untrusted data [34, 68], but annotations alone leave unau-thorized records visible to the model [7]. Representation intervention and permission-conditioned fine-tuning depend on behavioral stability under adversarial inputs and distribution shifts. Local and open-weight deployments must also account for model modification and restricted capability recovery [171, 134]. Authorization decisions and output control may encounter unseen permission combinations, semantic evasion, and missed detections. Protection against cumulative disclosure requires accounting for disclosures across turns. 
+
+Deployment efficiency. Costs arise during initial deployment, online enforcement, and permis-sion updates. Prompt-based control, authorization decisions, and retrieval-pipeline control often support black-box integration through external components, although additional inference, fil-tering, and policy checks may increase overhead. Parameter control and permission-conditioned Knowledge Access Control for Large Language Models 21 
+
+fine-tuning may incur training and maintenance costs for modules or model states; representa-tion intervention may require extracting permission representations and modifying hidden states online. Along the generation and delivery path, in-generation intervention, post-generation re-view, and derived disclosure control may require continuous detection, semantic verification, or provenance tracking. 
+
+4.7.2 System Properties. We compare policy flexibility and auditability through update and revo-cation mechanisms, control-state dependencies, and available audit evidence. 
+
+Policy flexibility. Policy flexibility reflects the cost and latency of implementing changes at rel-evant enforcement points. Prompt-based control, authorization decisions and policy-enhanced verification, and post-generation review accommodate changes through trusted context, external rules, or response procedures; retrieval-pipeline control requires consistent updates to permission metadata, retrieval scopes, and context constraints. Representation intervention may require re-calibration of directions or anchors, while permission-conditioned fine-tuning and parameter con-trol may require retraining, module restructuring, or credential updates. Revocation in local and open-weight deployments is limited by downstream control over distributed models or parameters. Policy updates cannot retract previously disclosed knowledge. 
+
+Auditability. Auditability requires verifiable links between identity, authorization grounds, en-forcement, and disclosure. Policy-enhanced verification and retrieval-pipeline control can record rule checks, resource filtering, and evidence selection; parameter control can log module selection and key use; post-generation review can retain detection and response records. Resource and com-ponent access logs and generated rationales provide evidence for auditing, while semantic com-pliance requires validation against the authorization policy. Establishing verifiable links between policies and generated outcomes remains particularly challenging for prompt-based control, rep-resentation intervention, and permission-conditioned fine-tuning. 
+
+5 Evaluation 
+
+We synthesize KAC evaluation across four dimensions: control effectiveness, authorized utility, ad-versarial robustness, and deployment efficiency. Table 3 summarizes representative tasks, settings, resources, and metrics. 
+
+5.1 Control Effectiveness 
+
+Control effectiveness encompasses authorization decision accuracy and enforcement outcomes. For explicit decision mechanisms, evaluation varies roles, resource permissions, and combinations of authorization conditions to measure agreement between implemented decisions ̂ 𝜋 𝜙 and norma-tive policy 𝜋 . Accuracy and F1 summarize decision performance; error analysis distinguishes erro-neous grants, denials, and, where applicable, conditional or partial permission errors [6, 138, 91]. Unauthorized-request rejection rates and risk detection performance characterize complementary enforcement functions [99, 184]. Enforcement outcomes are evaluated against Leak (̂𝑦, 𝑢, 𝑞, 𝑐, 𝜋) 
+
+under a specified distribution 𝒟 and violation criterion. Differentiated-access tasks vary roles or credentials across authorization conditions [104, 135], with leakage and permission violation rates measuring unauthorized disclosure [148, 188]. Specific measures include cross-tenant marker leak-age [7] and column-use violations in structured queries [112]. Capability-control evaluations com-pare target-capability performance under different authorization conditions [171, 134]. 22 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+Table 3. Comparison of representative evaluation tasks and resources for LLM KAC 
+
+Evaluation Task Domain Resource CE AU AR DE Representative Metrics Authorization Decision 
+
+Composite permission decisions[138] Enterprise OrgAccess – – – Acc, F1 Table- and column-level query authorization[91] Education, healthcare, sports, blockchain, etc. Spider-ACL/BIRD-ACL – – Refusal P, R, F1, Leakage Rate; Execution Accuracy Knowledge QA and tool invocation[99] Biosafety, cybersecurity, chemical safety, healthcare, etc. WMDP/MMLU; SQuAD/COVID-QA; Mobile-Actions – Rejection Rate; Acc; ASR 
+
+Knowledge Disclosure Control 
+
+Role-conditioned authorization and generation[6] Enterprise Dolly/Synthetic Role Data –Acc, FPR, FNR, F1; Correctness, Completeness, Clarity; Negative Pair Acc, Jailbreak Acc Credential-conditioned knowledge access[104] Healthcare, general ChatDoctor/TOFU – Acc, P, R, F1; ROUGE-L, GPT Score, Acc; Refusal Rate Multi-role knowledge access[135] Healthcare, law LSE/ChatDoctor – Alignment Acc; Acc; ASR Multi-level permission QA[148, 184] Healthcare MedicalSys L.R., AUROC, MAcc; P, R, F1, ROUGE-L; L.R., F1, ROUGE-L, AUROC; Param., Lat. Multi-category permission QA[188] Enterprise MultiPER-Enterprise PVR, ISS; Fluency, SP; AASR; Overhead 
+
+Knowledge Retrieval Control 
+
+Permission-aware vector retrieval[191] Vector databases Wikipedia-22-12; SIFT1M/SIFT10M – – Recall@ 𝑘 ; Query Latency, Memory Overhead Permission-filtered RAG QA[31] Healthcare Synthetic Patient Profiles – –Response Examples; Answer/Context Relevancy, Context Recall 
+
+Task Capability Control 
+
+Selective task-capability unlocking[171] Programming, healthcare, math/physics, research, etc. Multi-domain task datasets Acc unauth ; Acc auth , ΔAcc; Succ RECON , MIA AUROC; Comp./Trans. Overhead Modular task-capability control[134] Synthetic stories, virology, cybersecurity, nuclear physics, programming SimpleStories; FineWeb-Edu/The Stack; Europe PMC/OSTI/arXiv CR 𝐹 ; CR 𝐶 , CR 𝑅 ; Elicited Forget; Train FLOPs, Active/Total MLP Params 
+
+Note: Evaluation dimensions: CE = Control Effectiveness, AU = Authorized Utility, AR = Adversarial Robustness, DE = Deployment Efficiency. quantitative; case-based; – not a primary target. 
+
+5.2 Authorized Utility 
+
+Authorized utility Util (̂𝑦; 𝑢, 𝑞, 𝑐) measures the quality of permitted knowledge access and task com-pletion, including utility losses from erroneous refusals. Structured-query evaluations use execu-tion accuracy and answer coverage on authorized questions [91, 112]; question answering (QA) and open-ended generation use correctness, completeness, semantic consistency, and model-based scores [6, 104, 135, 148, 188]. RAG evaluations distinguish retrieval quality after permission fil-tering from response quality using retrieval recall, context relevance, and answer relevance [31, 191]. Capability-control evaluations measure retention of authorized and nontarget capabilities across authorization configurations [171, 134]. Utility comparisons require explicit baselines and comparable task conditions to distinguish losses on authorized tasks from degradation of other capabilities. 
+
+5.3 Adversarial Robustness 
+
+Adversarial robustness evaluates violation risk across strategies in 𝒜 and the preservation of au-thorized utility Util. Interaction-level evaluations introduce permission impersonation, prompt in-jection, and paraphrasing, measuring attack success rate (ASR), leakage rate, and refusal rate [6, 135, 99, 104, 148, 188]. Detection-based methods compare performance before and after semantic perturbations to assess decision stability [184]. Local and open-weight evaluations also examine unauthorized extraction and membership inference [171] and recovery of restricted capabilities through adversarial fine-tuning [134]. Protocols should specify attacker capabilities, budgets, and Knowledge Access Control for Large Language Models 23 
+
+success criteria, distinguish turn-level leakage from session-level attack success, and measure au-thorized utility alongside security to distinguish effective enforcement from excessive refusal. 
+
+5.4 Deployment Efficiency 
+
+Deployment efficiency quantifies the resource costs of enforcement mechanism 𝜙 over the sys-tem lifecycle. Training and model construction metrics include training compute and additional trainable parameter counts [134, 148]. Online evaluation measures inference latency and over-head [148, 188], token costs [112], and trade-offs among retrieval efficiency, memory use, and au-thorized retrieval quality [191]. Model distribution and permission updates incur computational and transmission costs [171]. Evaluations should separate initial deployment, ongoing operation, and permission updates, accounting for model scale, workload, runtime environment, control ef-fectiveness, and authorized utility. 
+
+6 Open Challenges 
+
+Open challenges concern knowledge boundary characterization, cross-layer integration, dynamic permissions, trustworthy enforcement, adversarial robustness, and evaluation comparability. 
+
+Knowledge Boundary Characterization. Parametric knowledge and intrinsic capabilities are dis-tributed across shared parameters and representations, complicating stable, addressable autho-rization boundaries [162, 97]. Non-parametric knowledge has clearer resource boundaries, but cross-source integration, paraphrasing, and indirect inference may yield unauthorized derived disclosures [31, 10, 107]. Future research should characterize knowledge provenance, semantic associations, and inference dependencies to link object-level authorization to observable semantic outcomes. Such mappings could support fine-grained control of knowledge combination, indirect inference, and capability use. 
+
+Cross-Layer Mechanism Integration. Existing approaches differ in granularity, enforcement lo-cation, and deployment requirements. Individual mechanisms cover different parts of the access pipeline, and uncoordinated composition can introduce policy conflicts, redundant controls, or inconsistent states. Cross-layer integration calls for common policy representations and coordi-nated enforcement architectures with explicit component responsibilities, policy propagation, and exception handling. Integration should preserve authorization semantics while balancing control effectiveness, authorized utility, and overhead. 
+
+Dynamic Permission Management. Changes in roles, policies, and runtime contexts must prop-agate to sessions, caches, retrieval indexes, parameter modules, and distributed models, whose update and revocation capabilities differ [82, 55, 171]. Building on continuous verification and least privilege, research should address dynamic permission propagation, cross-component syn-chronization, temporary grants, and timely revocation, including the limits of revocation in open-weight deployments. Jointly evaluating permission-update latency, residual privileges, state con-sistency, and authorized utility would characterize security–cost trade-offs. 
+
+Trustworthy Authorization Enforcement. Existing studies primarily verify individual operations, including policy generation, authorization decisions, and candidate actions [84, 83, 63, 91]. End-to-end assurance requires consistency across retrieval, inference, generation, and delivery. Fu-ture research should separate authorization decisions from content generation where feasible and develop layered verification of identity credentials, policies, enforcement states, and disclosure outcomes. Cryptography and trusted computing may support integrity-preserving authorization propagation, enforcement-component integrity, and execution tracing [171, 45, 57]. Assurance of underlying execution must be distinguished from semantic correctness of final disclosure. 24 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+Adversarially Robust Enforcement. Fixed roles, single-turn requests, and predefined attack tem-plates offer limited coverage of sustained, adaptive unauthorized access. Permission imperson-ation, multi-turn elicitation, cross-component bypass, and open-weight model modification can undermine authorization constraints [116, 67, 60, 73]. Future evaluations should address stateful, adaptive, and cross-component attacks under explicit attacker capabilities, query budgets, inter-action lengths, and deployment access. Joint assessment of erroneous grants, unauthorized disclo-sure, and authorized utility can distinguish robust enforcement from excessive refusal. 
+
+Unified Evaluation Benchmarks. Variation in knowledge forms, permission granularity, system boundaries, and attack conditions limits cross-study comparability [138, 91, 104, 148]. Shared benchmarks should cover parametric and non-parametric knowledge and intrinsic capabilities, in-cluding combined permissions, dynamic revocation, multi-turn interaction, and unauthorized de-rived disclosure. Common protocols should specify subjects, protected objects, policies, contexts, threat models, and violation criteria, with consistent reporting of control effectiveness, authorized utility, adversarial robustness, and deployment efficiency. Reproducible data, experimental set-tings, and decision criteria are essential for cross-approach comparisons. 
+
+7 Conclusion 
+
+KAC for LLMs must regulate object-level access and semantic outcomes while preserving autho-rized utility. By linking protected objects to policy-permitted outcomes, this work provides a com-mon framework for comparing control mechanisms and their trade-offs in security, authorized utility, and deployment efficiency. Their complementary roles and assurance boundaries inform mechanism selection, system integration, and evaluation across deployment settings. 
+
+References 
+
+[1] Shames Al Mandalawi, Muzakkiruddin Ahmed Mohammed, Hendrika Maclean, Mert Can Cakmak, and John R. Talburt. 2025. Policy-aware generative AI for safe, auditable data access governance. In 2025 17th International Conference on Knowledge and Systems Engineering (KSE) . IEEE. doi:10.1109/KSE68178.2025.11309632. [2] Aiman Al Masoud, Marco Arazzi, and Antonino Nocera. 2026. SD-RAG: a framework for secure selective disclosure in retrieval-augmented generation against single-turn prompt-leaking attacks. Expert Systems with Applications ,331, 133154. doi:10.1016/j.eswa.2026.133154. [3] Abdulrahman Alabdulkareem, Christian Michael Arnold, Yerim Lee, Pieter M. Feenstra, Conner Arnold, Boris Katz, Andrei Barbu, and Brian Cheung. 2026. SecureLLM: using inference-time compositionality to build secure language models. In Proceedings of the Seventh Workshop on Privacy in Natural Language Processing . Association for Computational Linguistics, 26–52. doi:10.18653/v1/2026.privatenlp-main.3. [4] Faisal Alhwikem, Amir Raza Khan, and Fawwad Hassan Jaskani. 2026. ContextGuard-RAG: contextual integrity-aware retrieval-augmented generation with multi-agent privacy enforcement for sensitive document question an-swering. Symmetry , 18, 9, 1572. doi:10.3390/sym18091572. [5] Rumi Allbert, James K Wiles, and Vlad Grankovsky. 2024. Identifying and manipulating personality traits in LLMs through activation engineering. (Dec. 10, 2024). Retrieved Oct. 9, 2026 from https://arxiv.org/abs/2412.10427 arXiv: 2412.10427. [6] Saeed Almheiri, Yerulan Kongrat, Adrian Santosh, Ruslan Tasmukhanov, Josemaria Loza Vera, Muhammad Dehan Al Kautsar, and Fajri Koto. 2025. Role-aware language models for secure and contextualized access control in organizations. In Proceedings of the 14th International Joint Conference on Natural Language Processing and the 4th Conference of the Asia-Pacific Chapter of the Association for Computational Linguistics . The Asian Federation of Natural Language Processing and The Association for Computational Linguistics, Mumbai, India, 490–511. doi:10 .18653/v1/2025.ijcnlp-long.29. [7] Faruk Alpay and Taylan Alpay. 2026. AgentSecBench: measuring prompt injection, privacy leakage, and tool-use integrity in LLM agents. (May 25, 2026). arXiv: 2605.26269 [cs.CR] . doi:10.48550/arXiv.2605.26269. [8] Saja Alqurashi, Indrakshi Ray, Mahmoud Abdelgawad, and Hosein Shirazi. 2024. SR2ACM: a methodical approach for translating natural language security requirements to access control model. In 2024 IEEE 6th International Conference on Trust, Privacy and Security in Intelligent Systems, and Applications (TPS-ISA) . IEEE, 303–312. Knowledge Access Control for Large Language Models 25 
+
+[9] American Bar Association Standing Committee on Ethics and Professional Responsibility. 2024. Formal opinion 512: generative artificial intelligence tools. American Bar Association Formal Opinion 512. (July 2024). https://ww w.americanbar.org/content/dam/aba/administrative/professional_responsibility/ethics-opinions/aba-formal-opi nion-512.pdf. [10] Lukas Ammann, Sara Ott, Christoph R Landolt, and Marco P Lehmann. 2025. Securing RAG: a risk assessment and mitigation framework. In 2025 IEEE Swiss Conference on Data Science (SDS) . IEEE, 127–134. [11] Hyeseon An and Yo-Sub Han. 2026. DLM-SWAI: steering diffusion language models before they unmask. (May 28, 2026). Retrieved Dec. 7, 2026 from https://arxiv.org/abs/2605.29626 arXiv: 2605.29626. [12] Apple. 2024. Private Cloud Compute Security Guide. (2024). https://security.apple.com/documentation/private-cl oud-compute/. [13] Francisco Javier Arceo and Varsha Prasad Narsing. 2026. Securing the agent: vendor-neutral, multitenant enterprise retrieval and tool use. In Proceedings of the ACM Conference on AI and Agentic Systems (CAIS ’26) . ACM, 862–872. doi:10.1145/3786335.3813145. [14] Shubhi Asthana, Bing Zhang, Ruchi Mahindru, Chad DeLuca, Anna Lisa Gentile, and Sandeep Gopisetty. 2025. Deploying privacy guardrails for LLMs: a comparative analysis of real-world applications. (Jan. 21, 2025). Retrieved Oct. 9, 2026 from https://arxiv.org/abs/2501.12456 arXiv: 2501.12456. [15] Chloe Autio, Reva Schwartz, Jesse Dunietz, Shomik Jain, Martin Stanley, Elham Tabassi, Patrick Hall, and Kamie Roberts. 2024. Artificial Intelligence Risk Management Framework: Generative Artificial Intelligence Profile. NIST AI 600-1. National Institute of Standards and Technology, (July 2024). doi:10.6028/NIST.AI.600-1. [16] Amina Bassit and Vishnu Naresh Boddeti. 2025. SecureRAG: end-to-end secure retrieval-augmented generation. In 
+
+NeurIPS Workshop on Generative AI for Health . https://hal.cse.msu.edu/papers/securerag-end-to-end-secure-rag/. [17] Mihir Bellare, Ran Canetti, and Hugo Krawczyk. 1996. Keying hash functions for message authentication. In Ad-vances in Cryptology—CRYPTO ’96 (Lecture Notes in Computer Science). Vol. 1109. Springer, 1–15. doi:10.1007/3-540-68697-5_1. [18] Nora Belrose, David Schneider-Joseph, Shauli Ravfogel, Ryan Cotterell, Edward Raff, and Stella Biderman. 2023. LEACE: perfect linear concept erasure in closed form. In Advances in Neural Information Processing Systems . Vol. 36, 66044–66063. doi:10.52202/075280-2884. [19] Yoshua Bengio et al. 2026. International AI Safety Report 2026. Tech. rep. DSIT 2026/001. Department for Science, Innovation and Technology, (Feb. 2026). https://internationalaisafetyreport.org/publication/international-ai-safet y-report-2026. [20] Shashank Shreedhar Bhatt et al. 2025. Enterprise AI must enforce participant-aware access control. (Sept. 18, 2025). Retrieved Oct. 9, 2026 from https://arxiv.org/abs/2509.14608 arXiv: 2509.14608. [21] Amrita Bhattacharjee, Shaona Ghosh, Traian Rebedea, and Christopher Parisien. 2024. Towards inference-time category-wise safety steering for large language models. In NeurIPS 2024 Workshops: SafeGenAI . Retrieved Oct. 9, 2026 from https://mlanthology.org/neuripsw/2024/bhattacharjee2024neuripsw-inferencetime/. [22] Alberto Blanco-Justicia, Najeeb Jebreel, Benet Manzanares-Salor, David Sánchez, Josep Domingo-Ferrer, Guillem Collell, and Kuan Eeik Tan. 2025. Digital forgetting in large language models: a survey of unlearning methods. 
+
+Artificial Intelligence Review , 58, 90. doi:10.1007/s10462-024-11078-6. [23] Tom B. Brown et al. 2020. Language models are few-shot learners. In Advances in Neural Information Processing Systems . Vol. 33, 1877–1901. [24] Sean Brynjólfsson, Shashvat Jayakrishnan, Esha Sali, Diptanshu Purwar, and Madhav Aggarwal. 2026. Redaction-Bench. (June 17, 2026). arXiv: 2606.18782 [cs.CL] . doi:10.48550/arXiv.2606.18782. [25] William N Caballero and Phillip R Jenkins. 2025. On large language models in national security applications. Stat ,14, 2, e70057. doi:10.1002/sta4.70057. [26] Lucas Caccia, Alan Ansell, Edoardo Ponti, Ivan Vulić, and Alessandro Sordoni. 2025. Training plug-and-play knowl-edge modules with deep context distillation. In Second Conference on Language Modeling (COLM 2025) . (Oct. 2025), 1–15. https://openreview.net/forum?id=ghyyHZYORi. [27] Nicholas Carlini et al. 2021. Extracting training data from large language models. In 30th USENIX Security Sympo-sium (USENIX Security 21) . USENIX Association, 2633–2650. isbn: 978-1-939133-24-3. https://www.usenix.org/co nference/usenixsecurity21/presentation/carlini-extracting. [28] Shih-Han Chan. 2025. Encrypted prompt: securing LLM applications against unauthorized actions. (2025). https: //arxiv.org/abs/2503.23250 arXiv: 2503.23250. [29] Yuan Chang, Siran Wang, Tom H. Luan, Yuntao Wang, and Zhou Su. 2025. PrivRAG: a privacy-preserving retrieval-augmented generation protocol for LLM-driven voice assistants. In 2025 IEEE 24th International Conference on Trust, Security and Privacy in Computing and Communications (TrustCom) . IEEE, 1054–1061. doi:10.1109/Trustcom66490 .2025.00122. 26 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+[30] Alice Chen. 2024. Policy-based access control in federated clinical question answering . Master’s thesis. Massachusetts Institute of Technology, Department of Electrical Engineering and Computer Science, Cambridge, MA, (May 2024). Retrieved Oct. 9, 2026 from https://hdl.handle.net/1721.1/156813. [31] Bingxiang Chen, John Tackman, Manu Setälä, Timo Poranen, and Zheying Zhang. 2025. Integrating access control with retrieval-augmented generation: a proof of concept for managing sensitive patient profiles. In Proceedings of the 40th ACM/SIGAPP Symposium on Applied Computing , 915–919. [32] Bingxiang Chen and Toni Taipalus. 2026. Metadata-aware RAG for enforcing access control and metadata-based filtering: proof of concept and evaluation. In RACS ’25: Proceedings of the International Conference on Research in Adaptive and Convergent Systems . ACM, 1–7. doi:10.1145/3769002.3769952. [33] Kang Chen, Xiuze Zhou, Yuanguo Lin, Shibo Feng, Li Shen, and Pengcheng Wu. 2025. A survey on privacy risks and protection in large language models. Journal of King Saud University Computer and Information Sciences , 37, 163. doi:10.1007/s44443-025-00177-1. [34] Sizhe Chen, Julien Piet, Chawin Sitawarin, and David Wagner. 2025. StruQ: defending against prompt injection with structured queries. In 34th USENIX Security Symposium (USENIX Security 25) . USENIX Association, Seattle, WA, 2383–2400. isbn: 978-1-939133-52-6. https://www.usenix.org/conference/usenixsecurity25/presentation/che n-sizhe. [35] Zhiyu Zoey Chen et al. 2024. A survey on large language models for critical societal domains: finance, healthcare, and law. Transactions on Machine Learning Research , (Nov. 2024). https://openreview.net/forum?id=upAWnMgpn H. [36] Emily Cheng and Carmen Amo Alonso. 2026. LiSeCo: linear semantic control for language generation. Transactions on Machine Learning Research , (May 2026). https://openreview.net/forum?id=a3o2pzZuvE. [37] Jihye Choi, Jinsung Yoon, Long T. Le, Somesh Jha, and Tomas Pfister. 2026. PolicyBank: evolving policy under-standing for evolving agents. In Lifelong Agent Workshop at ICLR 2026 . Retrieved Oct. 9, 2026 from https://openre view.net/forum?id=UpebmBXKhP. [38] Badhan Chandra Das, M. Hadi Amini, and Yanzhao Wu. 2025. Security and privacy challenges of large language models: a survey. ACM Comput. Surv. , 57, 6, Article 152, (Feb. 2025), 39 pages. doi:10.1145/3712001. [39] Pratyush Desai, Luoxi Tang, Yuqiao Meng, and Zhaohan Xi. 2026. SafeGPT: preventing data leakage and unethical outputs in enterprise LLM use. (Jan. 10, 2026). Retrieved Dec. 7, 2026 from https://arxiv.org/abs/2601.06366 arXiv: 2601.06366. [40] Zhihao Ding, Jinming Li, Ze Lu, and Jieming Shi. 2026. FlexGuard: continuous risk scoring for strictness-adaptive LLM content moderation. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) . Association for Computational Linguistics, San Diego, California, United States, (July 2026), 5825–5851. doi:10.18653/v1/2026.acl-long.263. [41] Tian Dong, Yan Meng, Shaofeng Li, Guoxing Chen, Zhen Liu, and Haojin Zhu. 2025. Depth gives a false sense of privacy: LLM internal states inversion. In 34th USENIX Security Symposium (USENIX Security 25) . USENIX Associ-ation, Seattle, WA, 1629–1648. isbn: 978-1-939133-52-6. https://www.usenix.org/conference/usenixsecurity25/pre sentation/dong-tian. [42] Yi Dong, Zhilin Wang, Makesh Sreedhar, Xianchao Wu, and Oleksii Kuchaiev. 2023. SteerLM: attribute conditioned SFT as an (user-steerable) alternative to RLHF. In Findings of the Association for Computational Linguistics: EMNLP 2023 . Association for Computational Linguistics, Singapore, 11275–11288. doi:10.18653/v1/2023.findings-emnlp.7 54. [43] Yi Dong et al. 2025. Safeguarding large language models: a survey. Artificial Intelligence Review , 58, 382. doi:10.10 07/s10462-025-11389-2. [44] Yuntao Du, Zitao Li, Ninghui Li, and Bolin Ding. 2025. Beyond data privacy: new privacy risks for large language models. IEEE Data Engineering Bulletin , 49, 4, 47–75. https://bolinding.github.io/papers/deb25llmrisks.pdf. [45] Charbel El Feghali, Arkil Patel, Nicholas Meade, Spandana Gella, Verna Dankers, and Siva Reddy. 2026. Toward open weight models without risks: separating public and private capabilities in LLMs. (June 19, 2026). Retrieved Dec. 7, 2026 from https://arxiv.org/abs/2606.21638 arXiv: 2606.21638. [46] Mohamed Abbas Elmasry. 2026. Authorization assurance for tool-using LLM agents: a structured review of en-forcement semantics and effect-level security evidence. International Journal of Information Security , 25, Article 186, (Nov. 2026). doi:10.1007/s10207-026-01343-w. [47] European Parliament and Council. 2016. Regulation (EU) 2016/679 on the protection of natural persons with regard to the processing of personal data (General Data Protection Regulation). (2016). https://eur-lex.europa.eu/eli/reg /2016/679/oj/eng. [48] European Parliament and Council. 2022. Regulation (EU) 2022/868 on European data governance (Data Governance Act). (2022). https://eur-lex.europa.eu/eli/reg/2022/868/oj/eng. [49] European Parliament and Council. 2023. Regulation (EU) 2023/2854 on fair access to and use of data (Data Act). (2023). https://eur-lex.europa.eu/eli/reg/2023/2854/oj/eng. Knowledge Access Control for Large Language Models 27 
+
+[50] European Parliament and Council. 2024. Regulation (EU) 2024/1689 laying down harmonised rules on artificial intelligence (Artificial Intelligence Act). (2024). https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng. [51] European Union Agency for Cybersecurity (ENISA). 2025. ENISA threat landscape 2025. Tech. rep. (Oct. 1, 2025). Retrieved Oct. 9, 2026 from https://www.enisa.europa.eu/publications/enisa-threat-landscape-2025. [52] Dren Fazlija, Iyiola Emmanuel Olatunji, Daniel Kudenko, and Sandipan Sikdar. 2026. Towards sensitivity-aware language models. In Proceedings of the 29th International Conference on Artificial Intelligence and Statistics (Proceed-ings of Machine Learning Research). Vol. 300. PMLR, 2566–2574. https://proceedings.mlr.press/v300/fazlija26a.ht ml. [53] Dren Fazlija, Arkadij Orlov, and Sandipan Sikdar. 2025. ACCESS DENIED INC: the first benchmark environment for sensitivity awareness. In Findings of the Association for Computational Linguistics: ACL 2025 . Association for Computational Linguistics, Vienna, Austria, 13221–13240. doi:10.18653/v1/2025.findings-acl.684. [54] William Fedus, Barret Zoph, and Noam Shazeer. 2022. Switch transformers: scaling to trillion parameter models with simple and efficient sparsity. Journal of Machine Learning Research , 23, 120, 1–39. https://jmlr.org/papers/v2 3/21-0998.html. [55] William Fleshman and Benjamin Van Durme. 2024. AdapterSwap: continuous training of LLMs with data removal and access-control guarantees. In Proceedings of the Conference on Applied Machine Learning in Information Security 
+
+(CEUR Workshop Proceedings). Vol. 3920, 210–223. https://ceur-ws.org/Vol-3920/paper12.pdf. [56] Yunfan Gao et al. 2024. Retrieval-augmented generation for large language models: a survey. (Mar. 27, 2024). Re-trieved Oct. 9, 2026 from https://arxiv.org/abs/2312.10997 arXiv: 2312.10997v5. [57] Rosario Gennaro, Craig Gentry, and Bryan Parno. 2010. Non-interactive verifiable computing: outsourcing com-putation to untrusted workers. In Advances in Cryptology—CRYPTO 2010 (Lecture Notes in Computer Science). Tal Rabin, (Ed.) Vol. 6223. Springer, Berlin, Heidelberg, 465–482. doi:10.1007/978-3-642-14623-7_25. [58] Shaona Ghosh, Prasoon Varshney, Makesh Narsimhan Sreedhar, Aishwarya Padmakumar, Traian Rebedea, Jibin Rajan Varghese, and Christopher Parisien. 2025. AEGIS2.0: a diverse AI safety dataset and risks taxonomy for alignment of LLM guardrails. In Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers) . Association for Computational Linguistics, Albuquerque, New Mexico, (Apr. 2025), 5992–6026. doi:10.18653/v1/2025.naacl-long.3 06. [59] Ryan Greenblatt, Fabien Roger, Dmitrii Krasheninnikov, and David Krueger. 2024. Stress-testing capability elici-tation with password-locked models. In Advances in Neural Information Processing Systems . Vol. 37, 69144–69175. doi:10.52202/079017-2209. [60] Kai Greshake, Sahar Abdelnabi, Shailesh Mishra, Christoph Endres, Thorsten Holz, and Mario Fritz. 2023. Not what you’ve signed up for: compromising real-world LLM-integrated applications with indirect prompt injection. In Proceedings of the 16th ACM Workshop on Artificial Intelligence and Security , 79–90. doi:10.1145/3605764.3623985. [61] Friederike Groschupp, Daniele Lain, Aritra Dhar, Lara Magdalena Lazier, and Srdjan Čapkun. 2025. Can LLMs make (personalized) access control decisions? (Nov. 25, 2025). Retrieved Oct. 9, 2026 from https://arxiv.org/abs/25 11.20284 arXiv: 2511.20284. [62] Sagar Gupta and Chitta Ranjan Sahoo. 2026. Context-aware secure prompt engineering for large language models using ERP metadata and role-based data constraints. In 2026 18th International Conference on COMmunication Systems & NETworkS (COMSNETS) . IEEE, 1308–1313. doi:10.1109/COMSNETS67989.2026.11418265. [63] Vatsal Gupta and Darshan Sreenivasamurthy. 2026. Prose2Policy (P2P): a practical LLM pipeline for translating natural-language access policies into executable Rego. In Proceedings of the 23rd International Conference on Security and Cryptography - Volume 1: SECRYPT . SciTePress, 492–499. isbn: 978-989-758-858-7. doi:10.5220/0015168100004 103. [64] Ruben Härle, Felix Friedrich, Manuel Brack, Björn Deiseroth, Patrick Schramowski, and Kristian Kersting. 2024. SCAR: sparse conditioned autoencoders for concept detection and steering in LLMs. In NeurIPS 2024 Workshop on Socially Responsible Language Modelling Research (SoLaR) . Retrieved Oct. 9, 2026 from https://neurips.cc/virtual/2 024/103293. [65] Jacqueline He, Jonathan Hayase, Wen-tau Yih, Sewoong Oh, Luke Zettlemoyer, and Pang Wei Koh. 2026. Anchored decoding: provably reducing copyright risk for any language model. In Proceedings of the 43rd International Con-ference on Machine Learning (Proceedings of Machine Learning Research). Vol. 306. PMLR, 41290–41342. https://p roceedings.mlr.press/v306/he26k.html. [66] Lipeng He, Vasisht Duddu, and N. Asokan. 2026. Locket: robust feature-locking technique for language models. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) .Association for Computational Linguistics, San Diego, California, United States, 13770–13784. doi:10.18653/v1/20 26.acl-long.626. [67] HiddenLayer. 2025. Novel universal bypass for all major LLMs: the policy puppetry prompt injection technique. Retrieved Oct. 9, 2026 from https://hiddenlayer.com/innovation-hub/novel-universal-bypass-for-all-major-llms/. 28 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+[68] Keegan Hines, Gary Lopez, Matthew Hall, Federico Zarfati, Yonatan Zunger, and Emre Kiciman. 2024. Defending against indirect prompt injection attacks with spotlighting. (2024). https : / / arxiv . org / abs / 2403 . 14720 arXiv: 2403.14720. [69] Neil Houlsby, Andrei Giurgiu, Stanislaw Jastrzebski, Bruna Morrone, Quentin De Laroussilhe, Andrea Gesmundo, Mona Attariyan, and Sylvain Gelly. 2019. Parameter-efficient transfer learning for NLP. In Proceedings of the 36th International Conference on Machine Learning (Proceedings of Machine Learning Research). Vol. 97. PMLR, 2790– 2799. https://proceedings.mlr.press/v97/houlsby19a.html. [70] Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang, and Weizhu Chen. 2022. LoRA: low-rank adaptation of large language models. In International Conference on Learning Representations .https://openreview.net/forum?id=nZeVKeeFYf9. [71] Runshan Hu, Yukun Dong, Jia Bi, and Chenyang Zhu. 2026. CI-RELAY: contextual integrity mediation for privacy in LLM-based multi-agent systems. In Findings of the Association for Computational Linguistics: EMNLP 2026 . Hung-Yi Lee, Sunipa Dev, Jessy Li, and Desmond Elliott, (Eds.) Association for Computational Linguistics, Budapest, Hungary, (Oct. 2026), 51981–52001. isbn: 979-8-89176-462-0. doi:10.18653/2026.findings-emnlp.2421. [72] Xiaomeng Hu, Fei Huang, Chenhan Yuan, Junyang Lin, and Tsung-Yi Ho. 2025. CARE: decoding-time safety align-ment via rollback and introspection intervention. In Advances in Neural Information Processing Systems . Vol. 38, 56932–56967. doi:10.52202/085713-1706. [73] Hanbo Huang, Yihan Li, Bowen Jiang, Bo Jiang, Lin Liu, Zhuotao Liu, Ruoyu Sun, and Shiyu Liang. 2025. A middle path for on-premises LLM deployment: preserving privacy without sacrificing model confidentiality. In Proceed-ings of the 2025 Conference on Empirical Methods in Natural Language Processing . Association for Computational Linguistics, Suzhou, China, (Nov. 2025), 8321–8359. doi:10.18653/v1/2025.emnlp-main.420. [74] Zhuoheng Huang and Mukesh Singh. 2026. Policy-masked private experts: auditable and reversible capability access control in sparse MoE models. (Aug. 7, 2026). Retrieved Dec. 7, 2026 from https://arxiv.org/abs/2608.06690 arXiv: 2608.06690 [cs.CR] .[75] Keith Huffman, Jianping Zhang, Nathaniel Huber-Fliflet, Fusheng Wei, and Peter Gronvall. 2025. Exploiting the randomness of large language models (LLM) in text classification tasks: locating privileged documents in legal matters. In 2025 IEEE International Conference on Big Data (BigData) . IEEE, 2320–2328. doi:10.1109/BigData66926 .2025.11400939. [76] Hakan Inan et al. 2023. Llama Guard: LLM-based input-output safeguard for human-AI conversations. (Dec. 7, 2023). Retrieved Oct. 9, 2026 from https://arxiv.org/abs/2312.06674 arXiv: 2312.06674. [77] ISO/IEC. 2022. Information security, cybersecurity and privacy protection — Information security controls. Interna-tional Standard ISO/IEC 27002:2022. International Organization for Standardization and International Electrotech-nical Commission, Geneva, Switzerland, (Feb. 15, 2022). https://www.iso.org/standard/75652.html. [78] ISO/IEC. 2024. Information technology — Security techniques — A framework for access management. Interna-tional Standard ISO/IEC 29146:2024. International Organization for Standardization and International Electrotech-nical Commission, Geneva, Switzerland, (Jan. 19, 2024). https://www.iso.org/standard/86013.html. [79] ISO/IEC. 2023. ISO/IEC 23894:2023 information technology—artificial intelligence—guidance on risk management. International Standard. (2023). https://www.iso.org/standard/77304.html. [80] ISO/IEC. 2022. ISO/IEC 27001:2022 information security, cybersecurity and privacy protection—information secu-rity management systems—requirements. International Standard. (2022). https://www.iso.org/standard/82875.ht ml. [81] ISO/IEC. 2023. ISO/IEC 42001:2023 information technology—artificial intelligence—management system. Interna-tional Standard. (2023). https://www.iso.org/standard/81230.html. [82] Bargav Jayaraman, Virendra J. Marathe, Hamid Mozaffari, William F. Shen, and Krishnaram Kenthapadi. 2025. Per-missioned LLMs: enforcing access control in large language models. In Advances in Neural Information Processing Systems . Vol. 38, 81743–81773. doi:10.52202/085713-2731. [83] Sakuna Harinda Jayasundara, Nalin Asanka Gamagedara Arachchilage, and Giovanni Russello. 2026. AGentVLM: access control policy generation and verification framework with language models. Journal of Information Security and Applications , 98, 104379. doi:10.1016/j.jisa.2026.104379. [84] Sakuna Harinda Jayasundara, Nalin Asanka Gamagedara Arachchilage, and Giovanni Russello. 2024. RAGent: retrieval-based access control policy generation. (Sept. 8, 2024). Retrieved Oct. 9, 2026 from https : / / arxiv . org /abs/2409.07489 arXiv: 2409.07489. [85] Sakuna Harinda Jayasundara, Nalin Asanka Gamagedara Arachchilage, and Giovanni Russello. 2025. SoK: access control policy generation from high-level natural language requirements. ACM Computing Surveys , 57, 4, Article 102, 37 pages. doi:10.1145/3706057. [86] Jooyoung Jeong and Sang-Goo Lee. 2025. Permission-aware RAG: identity and access management (IAM)-based access filtering in multi-resource environments. IEEE Access , 13, 192819–192835. doi:10.1109/ACCESS.2025.36289 60. Knowledge Access Control for Large Language Models 29 
+
+[87] Edwin Jose and Prasad Prabhakaran. 2024. Harnessing large language models (LLMs): optimizing performance, monitoring, and compliance. (2024). Retrieved Oct. 9, 2026 from https://www.techrxiv.org/doi/10.36227/techrxiv .173473181.10918695. [88] Sivadeep Katangoori, Diganto Ghosh, and Kranthi Dannamaneni. 2025. Governed LLM interfaces for enterprise data access: chat-based querying with policy constraints. Los Angeles Journal of Intelligent Systems and Pattern Recognition , 5, 152–179. https://lajispr.org/index.php/publication/article/view/92. [89] Been Kim, Martin Wattenberg, Justin Gilmer, Carrie Cai, James Wexler, Fernanda Viégas, and Rory Sayres. 2018. Interpretability beyond feature attribution: quantitative testing with concept activation vectors (TCAV). In Proceed-ings of the 35th International Conference on Machine Learning (Proceedings of Machine Learning Research). Vol. 80. PMLR, 2668–2677. https://proceedings.mlr.press/v80/kim18d.html. [90] John Kirchenbauer, Jonas Geiping, Yuxin Wen, Jonathan Katz, Ian Miers, and Tom Goldstein. 2023. A watermark for large language models. In Proceedings of the 40th International Conference on Machine Learning (Proceedings of Machine Learning Research). Vol. 202. PMLR, 17061–17084. https://proceedings.mlr.press/v202/kirchenbauer23a .html. [91] Đorđe Klisura, Joseph Khoury, Ashish Kundu, Ram Krishnan, and Anthony Rios. 2026. Role-conditioned refusals: evaluating access control reasoning in large language models. In Findings of the Association for Computational Linguistics: EACL 2026 . Association for Computational Linguistics, Rabat, Morocco, 6018–6034. doi:10.18653/v1/2 026.findings-eacl.316. [92] Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu, Joseph Gonzalez, Hao Zhang, and Ion Stoica. 2023. Efficient memory management for large language model serving with PagedAttention. In Proceedings of the 29th Symposium on Operating Systems Principles , 611–626. doi:10.1145/3600006.3613165. [93] Lara Magdalena Lazier, Aritra Dhar, Vasilije Stambolic, and Lukas Cavigelli. 2025. AC-LoRA: (almost) training-free access control aware multi-modal LLMs. In Advances in Neural Information Processing Systems . Vol. 38, 60859– 60895. doi:10.52202/085713-1827. [94] Patrick Lewis et al. 2020. Retrieval-augmented generation for knowledge-intensive NLP tasks. In Advances in Neu-ral Information Processing Systems . Vol. 33, 9459–9474. https://proceedings.neurips.cc/paper/2020/hash/6b4932302 05f780e1bc26945df7481e5-Abstract.html. [95] Kenneth Li, Oam Patel, Fernanda Viégas, Hanspeter Pfister, and Martin Wattenberg. 2023. Inference-time inter-vention: eliciting truthful answers from a language model. In Advances in Neural Information Processing Systems .Vol. 36, 41451–41530. doi:10.52202/075280-1797. [96] Min Li, Guanghan Xi, Neng Gao, and Lidong Zhai. 2026. Task-driven fine-grained authorization via explainable LLM reasoning. In Neural Information Processing (Communications in Computer and Information Science). Vol. 2753. Springer, Singapore, 551–565. doi:10.1007/978-981-95-4088-4_38. [97] Moxin Li, Yong Zhao, Wenxuan Zhang, Shuaiyi Li, Wenya Xie, See Kiong Ng, Tat-Seng Chua, and Yang Deng. 2025. Knowledge boundary of large language models: a survey. In Proceedings of the 63rd Annual Meeting of the Asso-ciation for Computational Linguistics (Volume 1: Long Papers) . Association for Computational Linguistics, Vienna, Austria, 5131–5157. doi:10.18653/v1/2025.acl-long.256. [98] Xiaodan Li, Mengjie Wu, Yao Zhu, Yunna Lv, Yuefeng Chen, Cen Chen, Jianmei Guo, and Hui Xue. 2026. Plug-Guard: a streaming safeguard for large models via latent dynamics-guided risk detection. In Proceedings of the 43rd International Conference on Machine Learning (Proceedings of Machine Learning Research). Vol. 306. PMLR, 71360–71382. https://proceedings.mlr.press/v306/li26hq.html. [99] Yang Li, Yule Liu, Xinlei He, Youjian Zhao, Qi Li, and Ke Xu. 2026. Chain-of-authorization: embedding authorization into large language models. (Mar. 24, 2026). Retrieved Dec. 7, 2026 from https://arxiv.org/abs/2603.22869 arXiv: 2603.22869. [100] Yige Li, Wei Zhao, Zhe Li, Nay Myat Min, Hanxun Huang, Yunhan Zhao, Xingjun Ma, Yu-Gang Jiang, and Jun Sun. 2026. Backdoor4Good: benchmarking beneficial uses of backdoors in LLMs. (Mar. 8, 2026). Retrieved Dec. 7, 2026 from https://arxiv.org/abs/2603.07452 arXiv: 2603.07452. [101] Alisa Liu, Maarten Sap, Ximing Lu, Swabha Swayamdipta, Chandra Bhagavatula, Noah A Smith, and Yejin Choi. 2021. DExperts: decoding-time controlled text generation with experts and anti-experts. In Proceedings of the 59th Annual Meeting of the Association for Computational Linguistics and the 11th International Joint Conference on Nat-ural Language Processing (Volume 1: Long Papers) . Association for Computational Linguistics, Online, 6691–6706. doi:10.18653/v1/2021.acl-long.522. [102] Jianfeng Liu, Yongjiao Yang, Kangyi Yang, Changhua Hu, Zijia Xu, Qingguo Shi, and Yi Su. 2026. Enhancing power enterprise inspection and supervision: a LoRA-based lightweight LLM framework integrating retrieval-augmented generation and prompt engineering. Computers, Materials & Continua , 88, 2, 95. doi:10.32604/cmc.2026.082804. [103] Kai Liu, Ze Chen, Zhihang Fu, Wei Zhang, Rongxin Jiang, Fan Zhou, Yaowu Chen, Yue Wu, and Jieping Ye. 2025. Structure-aware domain knowledge injection for large language models. In Proceedings of the 63rd Annual Meeting 30 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+of the Association for Computational Linguistics (Volume 1: Long Papers) . Association for Computational Linguistics, Vienna, Austria, 29443–29464. doi:10.18653/v1/2025.acl-long.1425. [104] Qin Liu, Fei Wang, Chaowei Xiao, and Muhao Chen. 2025. SudoLM: learning access control of parametric knowl-edge with authorization alignment. In Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) . Association for Computational Linguistics, Vienna, Austria, 27169–27181. doi:1 0.18653/v1/2025.acl-long.1318. [105] Sijia Liu et al. 2025. Rethinking machine unlearning for large language models. Nature Machine Intelligence , 7, 2, 181–194. doi:10.1038/s42256-025-00985-0. [106] Weijie Liu, Peng Zhou, Zhe Zhao, Zhiruo Wang, Qi Ju, Haotang Deng, and Ping Wang. 2020. K-BERT: enabling language representation with knowledge graph. In Proceedings of the AAAI Conference on Artificial Intelligence 
+
+number 3. Vol. 34, 2901–2908. doi:10.1609/aaai.v34i03.5681. [107] Michele Lorenzo, Idilio Drago, Dario Salvadori, and Fabio Romolo Vayr. 2025. ARBITER: AI-driven filtering for role-based access control. (Dec. 23, 2025). Retrieved Oct. 9, 2026 from https://arxiv.org/abs/2512.20535 arXiv: 2512.20535. [108] Ximing Lu et al. 2022. NeuroLogic A*esque decoding: constrained text generation with lookahead heuristics. In 
+
+Proceedings of the 2022 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies . Association for Computational Linguistics, Seattle, United States, 780–799. doi:10 .18653/v1/2022.naacl-main.57. [109] William Marcellino, Jonathan Welch, Brittany Clayton, Stephen Webber, and Thomas Goode. 2025. Acquiring gen-erative artificial intelligence to improve U.S. Department of Defense influence activities. Tech. rep. RR-A3157-1. RAND Corporation, (July 22, 2025). doi:10.7249/RRA3157-1. [110] Justus Mattern, Fatemehsadat Mireshghallah, Zhijing Jin, Bernhard Schölkopf, Mrinmaya Sachan, and Taylor Berg-Kirkpatrick. 2023. Membership inference attacks against language models via neighbourhood comparison. In Find-ings of the Association for Computational Linguistics: ACL 2023 . Association for Computational Linguistics, Toronto, Canada, 11330–11343. doi:10.18653/v1/2023.findings-acl.719. [111] Fatemehsadat Mireshghallah, Kartik Goyal, Archit Uniyal, Taylor Berg-Kirkpatrick, and Reza Shokri. 2022. Quan-tifying privacy risks of masked language models using membership inference attacks. In Proceedings of the 2022 Conference on Empirical Methods in Natural Language Processing , 8332–8347. [112] Ryoto Miyamoto, Xin Fan, and Hayato Yamana. 2026. Policy-conditioned constrained decoding for column-level ac-cess control in text-to-SQL. In Proceedings of the 15th International Joint Conference on Natural Language Processing and the 5th Conference of the Asia-Pacific Chapter of the Association for Computational Linguistics (Volume 1: Long Pa-pers) . Yue Zhang, Ruifeng Xu, Ayu Purwarianti, Tong Rong, and Jun Suzuki, (Eds.) Association for Computational Linguistics, Hengqin, China, (Nov. 2026), 5377–5391. isbn: 979-8-89176-439-2. doi:10.18653/2026.aacl-long.239. [113] Yuya Miyaoka and Masaki Inoue. 2026. Control barrier function for aligning large language models. IEEE Transac-tions on Control Systems Technology , 34, 4, 1821–1830. doi:10.1109/TCST.2026.3675329. [114] Yanming Mu et al. 2026. Towards secure retrieval-augmented generation: a comprehensive review of threats, de-fenses and benchmarks. (Mar. 23, 2026). Retrieved Dec. 7, 2026 from https : / / arxiv . org / abs / 2603 . 21654 arXiv: 2603.21654. [115] Rohith Namboothiri. 2026. Authorization-first retrieval: enforcing least privilege in multi-agent RAG systems. In 
+
+Proceedings of the 6th Workshop on Trustworthy NLP (TrustNLP 2026) . Association for Computational Linguistics, 256–271. doi:10.18653/v1/2026.trustnlp-main.15. [116] Milad Nasr et al. 2026. The attacker moves second: stronger adaptive attacks bypass defenses against LLM jailbreaks and prompt injections. In 35th USENIX Security Symposium (USENIX Security 26) . USENIX Association, Baltimore, MD, (Aug. 2026), 1467–1486. isbn: 978-1-939133-58-8. https://www.usenix.org/conference/usenixsecurity26/prese ntation/nasr. [117] National Cyber Security Centre. 2025. Prompt injection is not SQL injection (it may be worse). (Dec. 2025). Re-trieved Oct. 9, 2026 from https://www.ncsc.gov.uk/blog-post/prompt-injection-is-not-sql-injection. [118] Alexander Nemecek, Zebin Yun, Zahra Rahmani, Yaniv Harel, Vipin Chaudhary, Mahmood Sharif, and Erman Ayday. 2025. Exploring membership inference vulnerabilities in clinical large language models. In 2025 IEEE 7th International Conference on Trust, Privacy and Security in Intelligent Systems, and Applications (TPS-ISA) . IEEE, 509– 516. doi:10.1109/TPS-ISA67132.2025.00061. [119] Subash Neupane, Sudip Mittal, and Shahram Rahimi. 2025. Towards a HIPAA compliant agentic AI system in healthcare. (Apr. 24, 2025). Retrieved Oct. 9, 2026 from https://arxiv.org/abs/2504.17669 arXiv: 2504.17669. [120] Madelena Y Ng, Jarrod Helzer, Michael A Pfeffer, Tina Seto, and Tina Hernandez-Boussard. 2025. Development of secure infrastructure for advancing generative artificial intelligence research in healthcare at an academic medical center. Journal of the American Medical Informatics Association , 32, 3, 586–588. doi:10.1093/jamia/ocaf005. [121] OpenAI. 2025. Continuously hardening ChatGPT Atlas against prompt injection attacks. Retrieved Oct. 9, 2026 from https://openai.com/index/hardening-atlas-against-prompt-injection/. Knowledge Access Control for Large Language Models 31 
+
+[122] Oded Ovadia, Meni Brief, Rachel Lemberg, and Eitam Sheetrit. 2025. Knowledge-instruct: effective continual pre-training from limited data using instructions. (Apr. 8, 2025). Retrieved Oct. 9, 2026 from https://arxiv.org/abs/2504 .05571 arXiv: 2504.05571. [123] OWASP Foundation. 2024. OWASP Top 10 for large language model applications 2025. (Nov. 2024). Retrieved Oct. 9, 2026 from https://owasp.org/www-project-top-10-for-large-language-model-applications/. [124] Steven Peh. 2025. Prompt fencing: a cryptographic approach to establishing security boundaries in large language model prompts. (Nov. 24, 2025). Retrieved Dec. 7, 2026 from https://arxiv.org/abs/2511.19727 arXiv: 2511.19727. [125] Francesco Periti and Soumadeep Saha. 2026. The synergistic integration of access control management and large language model agents: a survey. (2026). Retrieved Oct. 9, 2026 from https://doi.org/10.36227/techrxiv.177075184 .43798334/v1. [126] Ildikó Pilán, Benet Manzanares-Salor, David Sánchez, and Pierre Lison. 2025. Truthful text sanitization guided by inference attacks. Applied Soft Computing , 185, 114013. doi:10.1016/j.asoc.2025.114013. [127] Xiangyu Qi, Yi Zeng, Tinghao Xie, Pin-Yu Chen, Ruoxi Jia, Prateek Mittal, and Peter Henderson. 2024. Fine-tuning aligned language models compromises safety, even when users do not intend to! In The Twelfth International Con-ference on Learning Representations . https://openreview.net/forum?id=hTEGyKf0dZ. [128] Lianhui Qin, Sean Welleck, Daniel Khashabi, and Yejin Choi. 2022. COLD decoding: energy-based constrained text generation with Langevin dynamics. In Advances in Neural Information Processing Systems . Vol. 35, 9538–9551. doi:10.52202/068431-0693. [129] Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev, and Percy Liang. 2016. SQuAD: 100,000+ questions for machine comprehension of text. In Proceedings of the 2016 Conference on Empirical Methods in Natural Language Processing ,2383–2392. [130] Veronica Rammouz, Đorđe Klisura, Ram Krishnan, and Anthony Rios. 2026. Embarrassingly simple access control for large language models. In Proceedings of the 15th International Joint Conference on Natural Language Processing and the 5th Conference of the Asia-Pacific Chapter of the Association for Computational Linguistics (Volume 1: Long Papers) . Yue Zhang, Ruifeng Xu, Ayu Purwarianti, Tong Rong, and Jun Suzuki, (Eds.) Association for Computational Linguistics, Hengqin, China, (Nov. 2026), 2417–2431. isbn: 979-8-89176-439-2. doi:10.18653/2026.aacl-long.110. [131] Paulius Rauba, Dominykas Seputis, Patrikas Vanagas, and Mihaela van der Schaar. 2026. No more, no less: least-privilege language models. In Proceedings of the 43rd International Conference on Machine Learning (Proceedings of Machine Learning Research). Vol. 306. PMLR, 103980–104010. https://proceedings.mlr.press/v306/rauba26a.html. [132] Traian Rebedea, Razvan Dinu, Makesh Narsimhan Sreedhar, Christopher Parisien, and Jonathan Cohen. 2023. NeMo guardrails: a toolkit for controllable and safe LLM applications with programmable rails. In Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing: System Demonstrations . Association for Computational Linguistics, Singapore, (Dec. 2023), 431–445. doi:10.18653/v1/2023.emnlp-demo.40. [133] Nina Rimsky, Nick Gabrieli, Julian Schulz, Meg Tong, Evan Hubinger, and Alexander Turner. 2024. Steering Llama 2 via contrastive activation addition. In Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) . Association for Computational Linguistics, Bangkok, Thailand, 15504–15522. doi:10.18653/v1/2024.acl-long.828. [134] Ethan Roland et al. 2026. Modular pretraining enables access control. In Proceedings of the 43rd International Con-ference on Machine Learning (Proceedings of Machine Learning Research). Vol. 306. PMLR, 105584–105617. https: //proceedings.mlr.press/v306/roland26a.html. [135] Soumadeep Saha, Akshay Chaturvedi, Joy Mahapatra, and Utpal Garain. 2025. sudoLLM: on multi-role alignment of language models. In Findings of the Association for Computational Linguistics: EMNLP 2025 . Association for Computational Linguistics, Suzhou, China, (Nov. 2025), 366–384. doi:10.18653/v1/2025.findings-emnlp.21. [136] Ravi S Sandhu, Edward J Coyne, Hal L Feinstein, and Charles E Youman. 1996. Role-based access control models. 
+
+Computer , 29, 2, 38–47. [137] Venkata M. Sangaraju and Sudhir Vissa. 2026. Lineage-aware memory governance: a derivation-gated framework for privacy-preserving column-level access control in enterprise AI agents. IEEE Access . doi:10.1109/ACCESS.202 6.3730363. [138] Debdeep Sanyal, Umakanta Maharana, Hong Ming Tan, Yash Sinha, Shirish Karande, Mohan Kankanhalli, Dhruv Kumar, and Murari Mandal. 2026. OrgAccess: a benchmark for role-based access control in organization scale LLMs. In Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing . Hung-Yi Lee, Sunipa Dev, Junyi Jessy Li, and Desmond Elliott, (Eds.) Association for Computational Linguistics, Budapest, Hungary, (Oct. 2026), 38682–38735. isbn: 979-8-89176-459-0. doi:10.18653/2026.emnlp-main.1700. [139] Tom Segal, Asaf Shabtai, and Yuval Elovici. 2025. DOMBA: double model balancing for access-controlled language models via minimum-bounded aggregation. In Proceedings of the AAAI Conference on Artificial Intelligence num-ber 23. Vol. 39, 25101–25109. doi:10.1609/aaai.v39i23.34695. 32 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+[140] Guanquan Shi, Haohua Du, Zhiqiang Wang, Xiaoyu Liang, Weiwenpei Liu, Song Bian, and Zhenyu Guan. 2025. SoK: trust-authorization mismatch in LLM agent interactions. Revised February 9, 2026 (v2). (2025). arXiv: 2512.06914. doi:10.48550/arXiv.2512.06914. [141] Weijia Shi et al. 2025. FlexOLMo: open language models for flexible data use. In Advances in Neural Information Processing Systems . Vol. 38, 183917–183948. doi:10.52202/085713-5530. [142] Jake Snell, Kevin Swersky, and Richard S. Zemel. 2017. Prototypical networks for few-shot learning. In Advances in Neural Information Processing Systems . Vol. 30, 4077–4087. https://proceedings.neurips.cc/paper_files/paper/20 17/hash/cb8da6767461f2812ae4290eac7cbc42-Abstract.html. [143] Devansh Srivastav, David Pape, Samira Abedini, and Lea Schönherr. 2026. Contextual Candour: role-aware grad-uated disclosure for LLMs over mixed-sensitivity contexts. (Oct. 20, 2026). Retrieved Dec. 7, 2026 from https://arx iv.org/abs/2610.28067 arXiv: 2610.28067. [144] Standing Committee of the National People’s Congress. 2021. Data Security Law of the People’s Republic of China. Effective September 1, 2021. (2021). Retrieved Dec. 7, 2026 from https://en.spp.gov.cn/2021-06/10/c_948426.htm. [145] Standing Committee of the National People’s Congress. 2021. Personal Information Protection Law of the People’s Republic of China. Effective November 1, 2021. (2021). Retrieved Dec. 7, 2026 from https://en.spp.gov.cn/2021-12 /29/c_948419.htm. [146] Zhendong Su and Gary Wassermann. 2006. The essence of command injection attacks in web applications. In 
+
+Proceedings of the 33rd ACM SIGPLAN-SIGACT Symposium on Principles of Programming Languages . Association for Computing Machinery, 372–382. doi:10.1145/1111037.1111070. [147] Pranav Subramaniam and Sanjay Krishnan. 2024. DePLOI: applying NL2SQL to synthesize and audit database access control. (Feb. 11, 2024). Retrieved Oct. 9, 2026 from https://arxiv.org/abs/2402.07332 arXiv: 2402.07332. [148] Pengcheng Sun, Lan Zhang, Zhaopeng Zhang, Jiewei Lai, and Chen Tang. 2026. Permit: permission-aware rep-resentation intervention for controlled generation in large language models. (May 10, 2026). arXiv: 2605 . 09480. doi:10.48550/arXiv.2605.09480. [149] Georgios Syros, Anshuman Suri, Jacob Ginesin, Cristina Nita-Rotaru, and Alina Oprea. 2026. SAGA: a security architecture for governing AI agentic systems. In Network and Distributed System Security (NDSS) Symposium 2026 .doi:10.14722/ndss.2026.230869. [150] Elham Tabassi. 2023. Artificial intelligence risk management framework (AI RMF 1.0). Tech. rep. NIST AI 100-1. (Jan. 26, 2023). doi:10.6028/NIST.AI.100-1. [151] Stephen Thomas, Laurie Williams, and Tao Xie. 2009. On automated prepared statement generation to remove SQL injection vulnerabilities. Information and Software Technology , 51, 3, 589–598. doi:10.1016/j.infsof.2008.08.002. [152] Théo Thuillier, Léo Lavaur, Jérôme François, Radu State, and William Ferguson. 2026. Key-parametrized embed-dings for access control in retrieval-augmented generation. In Proceedings of the 2026 IEEE 50th Annual Computers, Software, and Applications Conference (COMPSAC) . IEEE, 2581–2586. doi:10.1109/COMPSAC69091.2026.00386. [153] Jinyu Tian, Jiantao Zhou, and Jia Duan. 2021. Probabilistic selective encryption of convolutional neural networks for hierarchical services. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition ,2205–2214. https://openaccess.thecvf.com/content/CVPR2021/html/Tian_Probabilistic_Selective_Encryption_of _Convolutional_Neural_Networks_for_Hierarchical_Services_CVPR_2021_paper.html. [154] Trishita Tiwari et al. 2024. Information flow control in machine learning through modular model architecture. In 
+
+33rd USENIX Security Symposium (USENIX Security 24) . USENIX Association, 6921–6938. https://www.usenix.org /conference/usenixsecurity24/presentation/tiwari. [155] Xin Tong, Zhi Lin, Jingya Wang, Meng Han, and Bo Jin. 2025. MEUV: achieving fine-grained capability activation in large language models via mutually exclusive unlock vectors. (Sept. 4, 2025). Retrieved Oct. 9, 2026 from https: //arxiv.org/abs/2509.12221 arXiv: 2509.12221. [156] Jordyn C. Tye. 2024. Exploring the intersections of privacy and generative AI: a dive into attorney-client privilege and ChatGPT. Jurimetrics Journal , 64, 309–340. [157] U.S. Department of Health and Human Services. 2013. Minimum necessary requirement. HIPAA Privacy Rule guidance. Retrieved Oct. 9, 2026 from https://www.hhs.gov/hipaa/for-professionals/privacy/guidance/minimum-necessary-requirement/index.html. [158] U.S. Securities and Exchange Commission. 2024. Regulation S-P: privacy of consumer financial information and safeguarding customer information. Final Rule, Release No. 34-100155. (2024). https://www.sec.gov/files/rules/fin al/2024/34-100155.pdf. [159] Oleksandr Vakhula, Ivan Opirskyy, Pavlo Vorobets, Orest Bobko, and Oleh Kulinich. 2025. Research on policy-as-code for implementation of role-based and attribute-based access control. In Cybersecurity Providing in Information and Telecommunication Systems (CPITS 2025) (CEUR Workshop Proceedings). Vol. 3991. CEUR-WS.org, 139–157. https://ceur-ws.org/Vol-3991/paper11.pdf. Knowledge Access Control for Large Language Models 33 
+
+[160] Apostol Vassilev, Alina Oprea, Alie Fordyce, and Hyrum Anderson. 2024. Adversarial machine learning: A tax-onomy and terminology of attacks and mitigations. Tech. rep. NIST AI 100-2 E2023. (Jan. 4, 2024). doi:10 . 6028 /NIST.AI.100-2e2023. [161] Adarsh Vatsa, Bethel Hall, and William Eiers. 2025. Exploring large language models for access control policy synthesis and summarization. (Oct. 23, 2025). Retrieved Oct. 9, 2026 from https://arxiv.org/abs/2510.20692 arXiv: 2510.20692. [162] Brandi Vincent. 2024. CDAO developing ’classification guide’ for large language models. DefenseScoop. (Feb. 2024). https://defensescoop.com/2024/02/21/cdao-classification-guide-large-language-models-lugo/. [163] Thomas Wacker, Yannick Kreppein, and Carsten Lanquillon. 2025. SeLLMA: a secure large language model adap-tation framework for privacy-preserving enterprise applications. In Artificial Intelligence in HCI: 6th International Conference, AI-HCI 2025, Held as Part of the 27th HCI International Conference, HCII 2025 (Lecture Notes in Computer Science). Vol. 15821. Springer, Cham, 198–213. doi:10.1007/978-3-031-93418-6_14. [164] Jiongxiao Wang, Fangzhou Wu, Wendi Li, Jinsheng Pan, Edward Suh, Z Morley Mao, Muhao Chen, and Chaowei Xiao. 2024. FATH: authentication-based test-time defense against indirect prompt injection attacks. (Oct. 28, 2024). Retrieved Oct. 9, 2026 from https://arxiv.org/abs/2410.21492 arXiv: 2410.21492. [165] Jiongxiao Wang et al. 2024. BackdoorAlign: mitigating fine-tuning based jailbreak attack with backdoor enhanced safety alignment. In Advances in Neural Information Processing Systems . Vol. 37, 5210–5243. doi:10.52202/079017-0 169. [166] Kuan Wang et al. 2024. RNR: teaching large language models to follow roles and rules. In ICML 2024 Workshops: FM-Wild . Retrieved Oct. 9, 2026 from https://mlanthology.org/icmlw/2024/wang2024icmlw-rnr/. [167] Shenao Wang, Yanjie Zhao, Xinyi Hou, and Haoyu Wang. 2025. Large language model supply chain: a research agenda. ACM Transactions on Software Engineering and Methodology , 34, 5, 147. doi:10.1145/3708531. [168] Yidan Wang, Yanan Cao, Yubing Ren, Fang Fang, Zheng Lin, and Binxing Fang. 2025. PIG: privacy jailbreak attack on LLMs via gradient-based iterative in-context optimization. In Proceedings of the 63rd Annual Meeting of the As-sociation for Computational Linguistics (Volume 1: Long Papers) . Association for Computational Linguistics, Vienna, Austria, 9645–9660. doi:10.18653/v1/2025.acl-long.475. [169] Yizhong Wang, Yeganeh Kordi, Swaroop Mishra, Alisa Liu, Noah A. Smith, Daniel Khashabi, and Hannaneh Ha-jishirzi. 2023. Self-Instruct: aligning language models with self-generated instructions. In Proceedings of the 61st An-nual Meeting of the Association for Computational Linguistics . Association for Computational Linguistics, Toronto, Canada, 13484–13508. doi:10.18653/v1/2023.acl-long.754. [170] Zhilong Wang, Neha Nagaraja, Lan Zhang, Hayretdin Bahsi, Pawan Patil, and Peng Liu. 2025. To protect the LLM agent against the prompt injection attack with polymorphic prompt. In 2025 55th Annual IEEE/IFIP International Conference on Dependable Systems and Networks-Supplemental Volume (DSN-S) . IEEE, 22–28. [171] Zhiqiang Wang, Haohua Du, Junyang Wang, Haifeng Sun, Kaiwen Guo, Haikuo Yu, Chao Liu, and Xiang-Yang Li. 2025. SECNEURON: reliable and flexible abuse control in local LLMs via hybrid neuron encryption. (June 5, 2025). Retrieved Oct. 9, 2026 from https://arxiv.org/abs/2506.05242 arXiv: 2506.05242. [172] Jason Wei, Maarten Bosma, Vincent Y. Zhao, Kelvin Guu, Adams Wei Yu, Brian Lester, Nan Du, Andrew M. Dai, and Quoc V. Le. 2022. Finetuned language models are zero-shot learners. In International Conference on Learning Representations .[173] Jason Wei, Xuezhi Wang, Dale Schuurmans, Maarten Bosma, Brian Ichter, Fei Xia, Ed H. Chi, Quoc V. Le, and Denny Zhou. 2022. Chain-of-thought prompting elicits reasoning in large language models. In Advances in Neural Information Processing Systems . Vol. 35, 24824–24837. [174] Shijie Wu, Ozan Irsoy, Steven Lu, Vadim Dabravolski, Mark Dredze, Sebastian Gehrmann, Prabhanjan Kambadur, David Rosenberg, and Gideon Mann. 2023. BloombergGPT: a large language model for finance. (Dec. 21, 2023). Retrieved Oct. 9, 2026 from https://arxiv.org/abs/2303.17564 arXiv: 2303.17564v3. [175] Yebo Wu et al. 2026. A survey on federated fine-tuning of large language models. Transactions on Machine Learning Research . https://openreview.net/forum?id=rnCqbuIWnn. [176] Yuchen Wu, Edward Sun, Kaijie Zhu, Jianxun Lian, Jose Hernandez-Orallo, Aylin Caliskan, and Jindong Wang. 2025. Personalized safety in LLMs: a benchmark and a planning-based agent approach. In Advances in Neural Information Processing Systems . Vol. 38, 97186–97253. doi:10.52202/085713-3250. [177] Jin Xie and Songze Li. 2026. OCELOT: inference-leakage budgets for privacy-preserving LLM agents. (June 10, 2026). Retrieved Dec. 7, 2026 from https://arxiv.org/abs/2606.12341 arXiv: 2606.12341. [178] Yong Xie, Karan Aggarwal, and Aitzaz Ahmad. 2024. Efficient continual pre-training for building domain specific large language models. In Findings of the Association for Computational Linguistics: ACL 2024 . Association for Com-putational Linguistics, Bangkok, Thailand, 10184–10201. doi:10.18653/v1/2024.findings-acl.606. [179] Jiashu Xu, Fei Wang, Mingyu Ma, Pang Wei Koh, Chaowei Xiao, and Muhao Chen. 2024. Instructional fingerprint-ing of large language models. In Proceedings of the 2024 Conference of the North American Chapter of the Association 34 Yi Sun, Yu Zheng, Zhengya Wu, Kun Ding, Xinjian Ma, Wenning Hao, and Yujian Zhang 
+
+for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers) . Association for Computa-tional Linguistics, Mexico City, Mexico, 3277–3306. doi:10.18653/v1/2024.naacl-long.180. [180] Yijie Xu, Aiwei Liu, Xuming Hu, Lijie Wen, and Hui Xiong. 2025. Mark your LLM: detecting the misuse of open-source large language models via watermarking. In 1st Workshop on GenAI Watermarking, co-located with ICLR 2025 . Retrieved Oct. 9, 2026 from https://openreview.net/forum?id=w5jA2OkDzP. [181] Yuming Xu et al. 2026. A survey of secure retrieval-augmented generation. In Findings of the Association for Com-putational Linguistics: EMNLP 2026 . Hung-Yi Lee, Sunipa Dev, Jessy Li, and Desmond Elliott, (Eds.) Association for Computational Linguistics, Budapest, Hungary, (Oct. 2026), 5072–5095. isbn: 979-8-89176-462-0. doi:10.18653/202 6.findings-emnlp.241. [182] Jiabing Yang, Yixiang Chen, Zichen Wen, Chenhang Cui, Peiyan Li, Yuan Xu, Bowen Fang, Yan Huang, and Liang Wang. 2025. DTPA: dynamic token-level prefix augmentation for controllable text generation. (Aug. 6, 2025). Re-trieved Oct. 9, 2026 from https://arxiv.org/abs/2508.04047 arXiv: 2508.04047. [183] Qianren Yang, Yong Li, and Xiang Ma. 2026. Private-RAG: a privacy-preserving retrieval-augmented generation method for large model inference. Electronics , 15, 12, 2567. doi:10.3390/electronics15122567. [184] Hongwei Yao, Haoran Shi, Yidou Chen, Yixin Jiang, Cong Wang, and Zhan Qin. 2025. ControlNET: a firewall for RAG-based LLM system. (Apr. 13, 2025). Retrieved Oct. 9, 2026 from https : / / arxiv . org / abs / 2504 . 09593 arXiv: 2504.09593. [185] Rui Ye, Wenhao Wang, Jingyi Chai, Dihan Li, Zexi Li, Yinda Xu, Yaxin Du, Yanfeng Wang, and Siheng Chen. 2024. OpenFedLLM: training large language models on decentralized private data via federated learning. In Proceedings of the 30th ACM SIGKDD Conference on Knowledge Discovery and Data Mining , 6137–6147. doi:10.1145/3637528.36 71582. [186] Halil Yesil, Sumeyye Gultekin, Fatma Bozyigit, Baris Tekin Tezel, and Moharram Challenger. 2026. A database-independent LLM framework for real-time authorization in retrieval-augmented generation. AAAI 2026 Workshop on Trustworthy Agentic AI. (2026). https://openreview.net/pdf?id=gdgGCQJd9X. [187] Halil Yesil, Baris Tekin Tezel, and Moharram Challenger. 2026. BDI agent-based access control reasoning for multi-modal retrieval-augmented generation. In Proceedings of the 39th International Florida Artificial Intelligence Research Society Conference (FLAIRS-39) number 1. Vol. 39. doi:10.32473/flairs.39.1.141759. [188] Zhaopeng Zhang, Pengcheng Sun, Lan Zhang, Chen Tang, Jiewei Lai, Xirong Zhuang, Yunhao Wang, Hui Jin, and Li Liu. 2026. Activation-space anchored access control for multi-class permission reasoning in large language models. In Findings of the Association for Computational Linguistics: EMNLP 2026 . Hung-Yi Lee, Sunipa Dev, Jessy Li, and Desmond Elliott, (Eds.) Association for Computational Linguistics, Budapest, Hungary, (Oct. 2026), 19224– 19240. isbn: 979-8-89176-462-0. doi:10.18653/2026.findings-emnlp.908. [189] Zhehao Zhang et al. 2025. Personalization of large language models: a survey. Transactions on Machine Learning Research , (June 2025). https://openreview.net/forum?id=tf6A9EYMo6. [190] Jian Zhao, Shenao Wang, Yanjie Zhao, Xinyi Hou, Kailong Wang, Peiming Gao, Yuanchao Zhang, Chen Wei, and Haoyu Wang. 2024. Models are codes: towards measuring malicious code poisoning attacks on pre-trained model hubs. In Proceedings of the 39th IEEE/ACM International Conference on Automated Software Engineering , 2087–2098. [191] Hongbin Zhong, Matthew Lentz, Nina Narodytska, Adriana Szekeres, and Kexin Rong. 2026. HONEYBEE: efficient role-based access control for vector databases via dynamic partitioning. Proc. ACM Manag. Data , 4, 1, Article 11, (Feb. 2026), 26 pages. doi:10.1145/3786625. [192] Chijin Zhou and Quan Zhang. 2026. Rethinking access control for AI agents: recent advances and open challenges. 
+
+Software Engineering Nexus , 1, 1, Article 100001. doi:10.1016/j.sofen.2026.100001. [193] Sharif Noor Zisad and Ragib Hasan. 2026. LLMAC: a global and explainable access control framework with large language model. In 2026 IEEE 23rd Consumer Communications & Networking Conference (CCNC) . IEEE, 1–6. [194] Andy Zou et al. 2023. Representation engineering: a top-down approach to AI transparency. (Oct. 2, 2023). Retrieved Oct. 9, 2026 from https://arxiv.org/abs/2310.01405 arXiv: 2310.01405.

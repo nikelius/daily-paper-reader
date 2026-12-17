@@ -1,0 +1,911 @@
+Title: Weighted Copula-Veto for Robust and Efficient Layer Pruning of Large Language Models
+
+URL Source: https://arxiv.org/pdf/2612.17189v1
+
+Published Time: Fri, 11 Dec 2026 03:50:33 GMT
+
+Number of Pages: 19
+
+Markdown Content:
+# Weighted Copula-Veto for Robust and Efficient Layer Pruning of Large Language Models 
+
+Miyeon Kim 1 Yoonseo Chung 1 Richeng Xuan 2
+
+Soo Kyung Kim 1 Hyunsoo Cho 11Ewha Womans University 
+
+> 2
+
+Tencent 
+
+Abstract 
+
+Layer pruning provides direct wall-clock accel-eration for Large Language Models (LLMs), but existing methods typically rely on a sin-gle evaluation metric—such as loss sensitivity, cosine similarity, or perplexity—to select prun-ing layers. Our preliminary analysis reveals that these metrics capture complementary struc-tural properties, and their integration is most effective under a conservative veto strategy, which safeguards a layer if even a single metric strongly opposes its removal. Building on this foundation, we propose C OVER ( Co pula-Ve to based Restoration), a framework grounded in the copula function to conservatively safe-guard essential representations. Furthermore, COVER reconstructs the excised layer dynam-ics by training an adaptive low-rank module, integrating residual learning and non-linear ac-tivations to ease optimization and ensure ex-pressive power. Validated on LLaMA2 and Qwen3 across 20–60% sparsity, C OVER con-sistently achieves state-of-the-art or competi-tive accuracy with ∼ 4× reduction in trainable parameters compared to standard baselines. 
+
+1 Introduction 
+
+Real-world deployment of state-of-the-art LLMs (Touvron et al., 2023; Yang et al., 2025) is strictly bottlenecked by their colossal parameter scale. To mitigate this, pruning has emerged as a prominent compression strategy to remove redundant parame-ters, generally falling into unstructured (Han et al., 2015; Frantar and Alistarh, 2023; Sun et al., 2024) and structured (Michel et al., 2019; Ma et al., 2023; Ashkboos et al., 2024) categories. Among the latter, 
+
+layer pruning is highly advantageous; removing en-tire transformer blocks provides direct wall-clock acceleration during inference without further modi-fications, unlike other methods that often require ar-chitectural changes or specialized kernels (van der Ouderaa et al., 2024; Frantar and Alistarh, 2023; Zhang et al., 2024). Cosine Taylor PPL Magnitude 
+
+> 1816 24 32
+> PRIORITY RANK
+> L0 L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12 L13 L14 L15 L16 L17 L18 L19 L20 L21 L22 L23 L24 L25 L26 L27 L28 L29 L30 L31 L0 L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12 L13 L14 L15 L16 L17 L18 L19 L20 L21 L22 L23 L24 L25 L26 L27 L28 L29 L30 L31
+
+Figure 1: Layer selection rankings across four metrics in LLaMA2-7B. Lines connect the same layers across metrics, illustrating how their pruning priority ranks (y-axis) vary across different metrics (x-axis). See Ap-pendix A.3 for further details. 
+
+To identify safely removable layers, various im-portance metrics have been proposed to evaluate layer contributions from diverse perspectives: co-sine similarity (Chen et al., 2025, 2026) between adjacent hidden states measures representational redundancy, Taylor-based block importance (Kim et al., 2024a) estimates gradient-weighted loss sen-sitivity, and perplexity (Song et al., 2024; Kim et al., 2024a) evaluation assesses the impact on language modeling performance. Because these metrics eval-uate fundamentally complementary dimensions of the model’s capacity, they yield highly divergent layer selection results as illustrated in Figure 1. This observation motivates a natural question: can we systematically integrate multiple metrics for more robust layer selection? Our preliminary inves-tigation confirms that multi-metric aggregation in-deed yields superior outcomes, but simultaneously reveals that how we aggregate matters. Specifically, we find that a conservative veto approach—which safeguards a layer if even one metric strongly op-poses its removal (Roy, 1991)—yields better aggre-gation results than a majority-based strategy that arXiv:2612.17189v1 [cs.CL] 10 Dec 2026 relies on collective agreement for pruning (Mug-naini et al., 2025). Despite its protective benefits, the strict veto principle is fundamentally limited by its rigidity: it treats all objections equally regardless of metric reliability and discards all information beyond the minimum score. This ignores informational over-lap, allowing a redundant, highly correlated veto to hold the same power as a genuinely independent signal. To resolve this, the veto mechanism must be evidence-weighted (Kahn, 2012)—dynamically discounting redundant objections from correlated metrics while preserving the protective power of independent veto signals. Building on this, we propose C OVER ( Co pula-
+
+Ve to based Restoration), which systematically real-izes this evidence-weighted veto through the cop-ula framework. The key intuition is to formulate integration as a safely constrained process: the strongest individual metric drives the pruning pri-ority, strictly bounded by a copula-based veto that filters out correlated objections to preserve only true, independent warnings. Grounded in Sklar’s theorem (Sklar, 1959; Nelsen, 2006), the copula ex-plicitly models the mutual dependence among these auxiliary metrics to automatically discount redun-dant, highly correlated objections. Specifically, the layer evaluation component, C OVER-Score, estab-lishes the most reliable metric as a primary anchor and dynamically calibrates it using a copula-based veto score derived from the remaining auxiliary metrics. COVER further leverages these dependence-aware scores to enable parameter-efficient yet ef-fective restoration (Hu et al., 2022; Houlsby et al., 2019). We introduce a lightweight low-rank mod-ule that combines residual learning (He et al., 2016) and non-linear activations to facilitate op-timization and preserve expressive power under a constrained parameter budget. Furthermore, the module adaptively allocates its rank based on recon-struction difficulty estimated from COVER-Score, efficiently utilizing the limited capacity. Together, these designs enable effective restoration with sub-stantially fewer trainable parameters. We validate C OVER on LLaMA2-7B, LLaMA2-13B, and Qwen3-8B across pruning ratios of 20– 60%. Across these configurations, C OVER con-sistently achieves state-of-the-art or competitive accuracy. Its advantage becomes particularly pro-nounced under aggressive pruning regimes, where avoiding a single critical misstep in layer selec-tion is paramount. Notably, these robust gains are achieved with only 4–5M trainable parameters—up to ∼ 4× reduction on average compared to stan-dard baselines. 
+
+2 Preliminary Analysis 
+
+We conduct a controlled comparison of existing layer importance metrics under identical conditions to examine their agreements, disagreements, and the potential for multi-metric integration. 
+
+2.1 Experimental Setup 
+
+Experiments are conducted on Qwen3-8B (Yang et al., 2025) using 128 sequences (2,048 tokens, seed 0) from the WikiText-2 training split for met-ric computation. Models are evaluated at 20%, 40%, and 60% pruning ratios, reporting average accuracy via lm-evaluation-harness (Gao et al., 2021). 
+
+2.2 Layer Importance Metrics 
+
+We compare three metrics from prior layer prun-ing methods alongside a newly introduced one (de-tailed formulations in Appendix A.2): • Cosine Similarity (Chen et al., 2025, 2026): 
+
+Measures directional similarity between a layer’s input and output hidden states. Higher values indicate greater representational redundancy. • Taylor-based Block Importance (Kim et al., 2024a): Approximates calibration loss sensitivity upon layer removal via weight-gradient products. • Iterative Perplexity (Song et al., 2024): Eval-uates calibration loss after iteratively removing candidate layers, conditioned on the current prun-ing state. • Magnitude Ratio: Quantifies the relative scale of the residual update a layer adds to its input. Smaller values imply a safer removal candidate. 
+
+2.3 Single-Metric Analysis 
+
+As Figure 1 illustrates, the four metrics assign sub-stantially different pruning priorities—layers such as 0 and 18 shift from highly redundant under one metric to near-critical under another. This diver-gence directly impacts performance (Table 1, top rows): while the Magnitude Ratio achieves the highest accuracy overall, other metrics remain com-petitive in specific regimes (e.g., Iterative Perplex-ity at 20%, Cosine Similarity at 40% and 60%). Such partial overlap and disagreement suggests that each metric captures a genuinely informative perspective not fully subsumed by others, raising Metric Acc. Avg. Ratio (Lp/Lt)                          
+
+> 20% (7 /36) 40% (14 /36) 60% (22 /36)
+> Individual  Taylor 37.51 37.49 38.24 PPL 58.26 44.36 37.16 Cos. 55.15 45.29 39.66 Mag. 58.95 45.70 40.05
+> Aggregated
+> Majority (Eq. 2) 56.78 40.81 38.67 Veto (Eq. 3) 58.26 47.42 38.82 Heuristic (Eq. 4) 60.60 45.92 40.11
+
+Table 1: Accuracy comparison of individual and ag-gregated layer-selection metrics on Qwen3-8B. Lp and 
+
+Lt denote the numbers of pruned and total layers, re-spectively. Detailed task-wise results are provided in Table 11. 
+
+the possibility that principled integration could sur-pass any individual metric (Kahn, 2012). 
+
+2.4 Aggregating Multiple Metrics 
+
+Motivated by this complementarity, we explore whether combining all four metrics into a single score can outperform the best individual metric. Since each metric operates on a different scale, we first convert raw scores into rank percentiles: 
+
+pm(ℓ) = rank m(ℓ) − 1
+
+N − 1 ∈ [0 , 1] , (1) where N is the total number of layers, pm(ℓ) = 1 .0
+
+denotes the highest suitability for removal under metric m, and pm(ℓ) = 0 .0 signifies critical preser-vation necessity. We evaluate two aggregation strategies embody-ing opposing philosophies. Majority-based aggre-gation follows collective agreement via the arith-metic mean: 
+
+smaj (ℓ) = 1
+
+M
+
+> M
+
+∑︂ 
+
+> m=1
+
+pm(ℓ), (2) while veto-based aggregation conservatively pre-serves any layer flagged as critical by even a single metric: 
+
+sveto (ℓ) = min  
+
+> m
+
+pm(ℓ). (3) As shown in Table 1, the veto strategy con-sistently outperforms majority-based aggregation, confirming that conservative preservation is more effective than collective agreement. However, nei-ther strategy surpasses the Magnitude Ratio used alone, indicating that naive aggregation is insuffi-cient to fully exploit the complementarity among metrics. 
+
+2.5 Why Does Naive Aggregation Fall Short? 
+
+Despite incorporating the strongest metric (Mag-nitude Ratio), the basic veto underperforms. This failure stems from two structural flaws of the min 
+
+operator: 
+
+1. Vulnerability to false veto. The min operator gives every metric equal veto power, regardless of its accuracy. If three highly reliable metrics agree that a layer is redundant, but one weak metric pro-duces a noisy, low score, the min operator strictly preserves the layer. 
+
+2. Lack of aggregation synergy. Basic veto fun-damentally fails to leverage the multi-metric advan-tage. The min operator merely reduces the entire set of metric scores to a single lowest value, discard-ing all remaining useful information. This makes basic veto structurally incapable of accumulating evidence from multiple independent sources. 
+
+Proof of Concept. We hypothesize that robust in-tegration should anchor on the most reliable metric as a primary signal and calibrate it with a worst-case penalty from the remaining auxiliary metrics. To validate this, we formulate a heuristic score that takes a convex combination of the primary metric (Magnitude Ratio) and a min-pooling veto over the rest: 
+
+sens (ℓ) = β · pmag (ℓ) + (1 − β) · min  
+
+> m̸=mag
+
+pm(ℓ) (4) where we set β = 0 .7. As Table 1 shows, this primary-calibration score surpasses all individual metrics across every pruning ratio and achieves the highest overall accuracy, confirming that in-tegration must explicitly account for the varying predictive power of each source. While effective, this heuristic remains ad-hoc: the mixing weight 
+
+β requires manual tuning per model and pruning ratio, and the min operator over the remaining met-rics still fails to model inter-metric dependencies, leaving the lack of aggregation synergy unresolved. 
+
+3 COVER
+
+To overcome the structural limitations of naive aggregation, we propose C OVER (Co pula-Ve to based Restoration), a unified framework that evalu-ates multi-metric layer importance. 
+
+3.1 Generalizing Aggregation via the p-norm 
+
+The majority-based and veto-based aggregations from Section 2.4 are special cases of the power (A) CoVeR-Score Calculation  (B) Adaptive Allocation  (C) Restorative Block 
+
+𝐿 0
+
+𝐿 ℓ−1 
+
+> ...
+
+𝑃 𝑚 1
+
+𝑃 𝑚 2
+
+𝑃 𝑚 3
+
+𝑃 𝑚 4
+
+𝑃 𝑚 2
+
+𝑃 𝑚 3
+
+𝑃 𝑚 4
+
+> Clayton copula
+> Auxiliary indicators
+> 1 − 𝑤 pri
+
+𝑃 𝑚 1
+
+> Copula-based
+> Veto Signal
+
+𝑃 𝑚 1
+
+> Individual Layer Score
+
+sCoVeR (ℓ)  
+
+> Group-wise Score
+
+rj  
+
+> A : Hadamard Initialization
+> B : B = 0 Initialization
+> Rank
+> Allocation
+> Function
+> 𝑠 𝐶𝑜𝑉𝑒𝑅 (ℓ + 1)
+
+𝐿 n
+
+> . . .
+> ℎℓ−1
+> ℎℓ+1
+
+σ
+
+> 𝑠 𝐶𝑜𝑉𝑒𝑅 (ℓ)
+> 𝑠 𝐶𝑜𝑉𝑒𝑅 (n-1)
+> 𝑠 𝐶𝑜𝑉𝑒𝑅 (n)
+
+Figure 2: Overview of C OVER. (A) C OVER Score computes a dependence-aware layer importance score by calibrating the primary metric with a copula-based veto signal derived from auxiliary metrics. (B) The resulting scores are aggregated into group-level reconstruction difficulty, which determines the rank allocated to each restoration module. (C) Each module learns a non-linear low-rank residual to recover the dynamics of the pruned transformer blocks. 
+
+mean family. For rank percentiles p(ℓ):
+
+vq(ℓ) = (︄ 1
+
+M
+
+> M
+
+∑︂ 
+
+> m=1
+
+pm(ℓ)−q)︄ 
+
+> −1/q
+
+, q̸ = 0 (5) Setting q = −1 recovers the arithmetic mean from Eq. 2, while q → ∞ converges to the hard veto Eq. 3. The parameter q thus controls the degree of conservatism: smaller values follow collective agreement, while larger values increasingly priori-tize the single most critical objection. Intermediate values (e.g., q = 1 , the harmonic mean) introduce a 
+
+soft veto that penalizes low scores heavily enough to preserve the protective nature, yet prevents a sin-gle noisy outlier from overriding consensus. How-ever, regardless of q, the p-norm treats all metrics identically and cannot model inter-metric depen-dencies, leaving reliability asymmetry and aggre-gation synergy unresolved. 
+
+3.2 Copula-based Aggregation 
+
+Copulas (Sklar, 1959; Nelsen, 2006) model the dependence structure among metrics, directly re-solving the p-norm’s inability to distinguish inde-pendent signals from correlated echoes. Formally, a copula captures the joint behavior of random vari-ables independently of their marginal distributions. Since our rank percentiles pm(ℓ) are already uni-formly distributed on [0 , 1] , they can serve directly as copula inputs. Among the copula family, the Clayton copula is particularly suited for our set-ting due to its sensitivity to lower-tail dependence, the tendency for metrics to simultaneously flag a layer as critical. With Archimedean generator 
+
+ϕ(t) = t−θ − 1, it yields: 
+
+Cθ(p(ℓ)) = (︄ 
+
+> M
+
+∑︂ 
+
+> m=1
+
+pm(ℓ)−θ − M + 1 )︄ 
+
+> −1/θ
+
+(6) Notably, this shares the functional form of the negative p-norm (Eq. 5), but with a crucial distinc-tion: θ is estimated from the observed rank cor-relation (Kendall’s τ ) among metrics, making the aggregation behavior data-driven rather than man-ually specified. For independent metrics ( θ → 0), the copula treats each signal as a separate piece of evidence; for correlated metrics ( θ → ∞ ), it converges to the min operator, automatically dis-counting redundant signals (see Appendix B.2) . 
+
+3.3 COVER Score 
+
+We adopt a primary-calibration strategy: designate the most reliable metric as the base signal and cali-brate it with a copula-based veto correction from the remaining metrics, following our preliminary findings (Section 2.5). We first evaluate the standalone reliability wm
+
+of each metric ( ∑︁ Mm=1 wm = 1 ). The highest-performing metric is explicitly designated as the primary metric: 
+
+m∗ = arg max  
+
+> m
+
+wm, wpri = wm∗ . (7) To construct the veto-based correction, we aggre-gate the M −1 auxiliary metrics through the Clay-ton copula, producing a collective veto signal that accounts for their mutual dependence: 
+
+cveto (ℓ) = 
+
+⎛⎝∑︂ 
+
+> m̸=m∗
+
+pm(ℓ)−θ − (M − 2) 
+
+⎞⎠
+
+> −1/θ
+
+(8) The final score calibrates the primary ranking with this veto signal: 
+
+sCOVER(ℓ) = pm∗ (ℓ)+(1 −wpri ) [ cveto (ℓ) − pm∗ (ℓ)] 
+
+(9) When auxiliary metrics agree with the primary (cveto ≈ pm∗ ), the calibration vanishes; when they collectively flag a layer as critical, the score is shifted accordingly. The weight wm is obtained via temperature-scaled softmax over each metric’s standalone pruning accuracy (See Appendix B.1). COVER score decouples reliability weighting from the dependence parameter θ, preserving both the primary metric’s accuracy and the auxiliary met-rics’ protective role. 
+
+3.4 COVER Module 
+
+After pruning, we insert a lightweight adaptive low-rank residual module (C OVER module) into each pruned layer group. During recovery, only these inserted modules are fine-tuned. To maximize ef-ficiency, the modules are designed based on two principles: (1) residual learning to ease optimiza-tion, and (2) adaptive low-rank decomposition to reduce parameter count. Let Gj denote the j-th pruned layer group, rep-resenting n consecutive layers starting from layer 
+
+ℓ. Instead of approximating the full mapping (Xℓ ↦ → Xℓ+n), C OVER module learns only the residual update ( ∆Xℓ = Xℓ+n − Xℓ) via a low-rank structure: 
+
+∆Xℓ = Xℓ+n − Xℓ ≈ αj
+
+rj
+
+σ(XℓAj )Bj (10) where σ is a non-linear activation function, Aj ∈
+
+Rd×rj and Bj ∈ Rrj ×d are trainable projection matrices for a bottleneck rank rj ≪ d, and αj is a scaling factor that controls the magnitude of the residual update, with normalization by rj keeping the scale stable across different ranks. COVER module replaces entire transformer blocks, unlike standard LoRA, which acts as an additive update to an existing layer. Therefore, we introduce the non-linear activation σ to provide suf-ficient expressive power for modeling the missing non-linear dynamics. Rather than assigning uniform capacity, we re-purpose our C OVER score to adaptively allocate the rank budget rj based on reconstruction diffi-culty. Since a larger sCOVER(ℓ) indicates a safer layer to prune, we define the layer-wise restora-tion importance as q(ℓ) = 1 − sCOVER(ℓ). The group-level importance is computed as: 
+
+Q(Gj ) = λ mean ℓ∈Gj q(ℓ) + (1 − λ) max 
+
+> ℓ∈Gj
+
+q(ℓ)
+
+(11) The mean term captures overall difficulty, while the maximum term prevents the critical loss of highly important individual layers from being diluted. Given a total rank budget Rtotal , we allocate the rank for each C OVER module as: 
+
+rj = rmin +Ra(︄ (Rtotal − N r min ) Q(Gj )∑︁  
+
+> Nk=1
+
+Q(Gk))︄ 
+
+(12) where N is the number of pruned groups, rmin 
+
+guarantees a baseline capacity, and Ra(·) rounds to a hardware-friendly multiple of a.Finally, to ensure stability at the onset of recov-ery, C OVER module is initialized as an identity mapping ( Bj = 0 ). The input projection Aj is actively initialized using Hadamard directions cor-responding to the largest channel-wise magnitude mismatches observed on the calibration set (see Appendix B.3). 
+
+4 Experiments 
+
+4.1 Setup Models and Pruning Ratios. We evaluate 20%, 40%, and 60% layer pruning on LLaMA-2-7B, LLaMA-2-13B (Touvron et al., 2023), and Qwen3-8B (Yang et al., 2025). The number of removed layers for each model is reported in the correspond-ing result tables. 
+
+Data. To compute layer selection metrics, we use 128 sequences sampled from the WikiText-2 training split. Each sequence contains 2,048 to-kens, and the sampling seed is fixed to 0 for the Model Ratio                                                                                                                                                                             
+
+> (Lp/Lt)Method #Params PIQA WG HeSw RACE WSC OBQA MMLU CoPA Avg.
+> Qwen3-8B 0% Dense –77.69 67.72 74.92 41.15 83.15 41.40 72.96 85.00 68.00 20% (7/36) SLEB ×4 (18M) 66.38 55.80 49.97 30.53 64.47 32.20 23.36 71.00 49.21 Shortened LLaMA ×4 (18M) 69.59 65.59 62.78 36.84 77.66 34.00 67.28 77.00 61.34 LLM-Streamline ×39 (193M) 64.64 65.90 56.60 36.46 79.12 33.60 72.74 74.00 60.38 Linear Patch ×3 (17M) 68.77 65.04 62.41 36.65 78.39 31.80 72.71 78.00 61.72
+> COVER×1 (5M) 71.76 67.80 66.48 38.56 77.29 37.00 71.34 80.00 63.78
+> 40% (14/36) SLEB ×2 (13M) 60.50 50.51 37.41 27.18 55.31 28.80 24.75 65.00 43.68 Shortened LLaMA ×2 (13M) 63.28 58.33 42.63 31.00 65.93 29.00 23.27 70.00 47.93 LLM-Streamline ×48 (193M) 60.61 51.93 35.48 25.17 63.00 26.40 22.94 57.00 42.82 Linear Patch ×4 (17M) 66.92 50.59 47.66 31.58 62.27 32.60 24.11 69.00 48.09
+> COVER×1 (4M) 64.80 57.30 52.89 33.11 72.53 31.80 55.75 72.00 55.02
+> 60% (22/36) SLEB ×2 (8M) 56.64 51.46 28.69 21.91 50.55 27.40 26.16 60.00 40.35 Shortened LLaMA ×2 (8M) 57.67 49.33 31.35 26.41 53.48 25.20 23.90 62.00 41.17 LLM-Streamline ×39 (193M) 56.96 50.75 30.28 24.21 55.31 26.20 22.87 61.00 40.95 Linear Patch ×3 (17M) 57.45 48.38 31.36 25.93 55.68 27.60 23.10 57.00 40.81
+> COVER×1 (5M) 56.47 51.85 34.88 24.98 60.44 28.80 23.05 59.00 42.43
+
+Table 2: Post-recovery accuracy comparison on Qwen3-8B. Lp and Lt denote the numbers of pruned and total layers, respectively. 
+
+main experiments (see Appendix C.2 for additional random-seed analysis). For recovery training, we use a separate set of 5,000 sequences sampled from the same WikiText-2 training split, unless other-wise specified. The sequence length is set to 2,048, and the sampling seed is fixed to 2. 
+
+Baselines. We compare C OVER with other base-lines including SLEB (Song et al., 2024), Short-ened LLaMA (Kim et al., 2024a), LLM-Streamline (Chen et al., 2025), and LinearPatch (Chen et al., 2026). For each baseline, layer selection follows the calibration data setting used in the original pa-per; detailed baseline settings are provided in Ap-pendix B.4. 
+
+Benchmarks. We evaluate downstream perfor-mance with lm-evaluation-harness (Gao et al., 2021) on 8 tasks: PIQA (Bisk et al., 2020), WinoGrande (Sakaguchi et al., 2021), Hel-laSwag (Zellers et al., 2019), RACE (Lai et al., 2017), WSC273 (Morgenstern and Ortiz, 2015), OpenBookQA (Mihaylov et al., 2018), MMLU (Hendrycks et al., 2020), and CoPA (Roem-mele et al., 2011). We report the average accuracy across these tasks as Acc Avg. 
+
+Implementation Details. The training objective is defined as the sum of teacher-student output-logit KL divergence (Kullback and Leibler, 1951) and hidden-state cosine embedding loss: 
+
+L = LKL + LCOS .
+
+For C OVER module, we fix the total rank budget to R = 512 and set the score mixing coefficient for adaptive rank allocation to λ = 0 .7 (see Ap-pendix D for mixing coefficient sensitivity analy-sis). 
+
+4.2 Main Results 
+
+Table 2 and 3 presents the post-recovery accuracy across various model architectures and pruning ra-tios. Overall, C OVER demonstrates consistent state-of-the-art performance, achieving the high-est average accuracy in 7 out of the 9 experimental settings. Notably, C OVER accomplishes these re-sults with extreme parameter efficiency, requiring only 4–5M additional trainable parameters, repre-senting a ∼ 4× reduction compared to standard baselines like Linear Patch and SLEB, and up to a 60 × reduction against LLM-Streamline. The architectural advantage of C OVER becomes partic-ularly pronounced under aggressive pruning ratios. At 40% pruning on Qwen3-8B, C OVER achieves best average accuracy, outperforming the strongest baseline (Linear Patch) by large margin. This trend persists at the 60% ratio, where C OVER attains the best accuracy across all three backbones. As the pruning ratio grows, the tolerance for incor-rectly discarding essential layers effectively van-ishes. Our copula-based veto directly addresses this extreme sensitivity: it automatically safeguards any representation supported by independent metric ev-idence, significantly reducing the risk of critical network dynamics. Model Ratio 
+
+(Lp/Lt) Method #Params PIQA WG HeSw RACE WSC OBQA MMLU CoPA Avg. 
+
+> LLaMA2-7B
+
+0% Dense – 79.05 69.06 75.97 39.62 80.22 44.20 41.90 87.00 64.63 20% (7/32) SLEB ×4 (16M) 74.16 58.33 64.88 34.07 74.73 38.20 25.92 80.00 56.29 Shortened LLaMA ×4 (16M) 71.71 66.14 68.60 37.32 75.09 38.60 24.38 85.00 58.36 LLM-Streamline ×50 (202M) 71.49 67.72 66.57 38.95 82.42 38.60 34.70 84.00 60.56 Linear Patch ×4 (16M) 72.63 66.93 69.73 38.18 82.05 38.20 33.38 84.00 60.64 COVER ×1 (4M) 73.50 67.56 69.57 37.80 81.32 36.60 30.97 86.00 60.42 40% (13/32) SLEB ×3 (12M) 67.52 54.30 48.62 32.15 60.81 35.00 24.74 76.00 49.89 Shortened LLaMA ×3 (12M) 63.17 63.69 51.03 34.07 73.26 31.00 33.81 76.00 53.25 LLM-Streamline ×50 (202M) 61.92 62.43 49.04 34.16 75.09 32.80 31.44 72.00 52.36 Linear Patch ×4 (16M) 63.55 65.75 58.82 33.21 78.39 30.60 33.86 79.00 55.40 
+
+COVER ×1 (5M) 64.85 64.64 56.82 34.64 79.12 33.00 38.29 76.00 55.92 
+
+60% (19/32) SLEB ×2 (8M) 60.94 52.33 35.89 27.75 54.21 29.20 25.94 65.00 43.91 Shortened LLaMA ×2 (8M) 57.24 52.25 33.53 25.93 53.48 26.80 23.37 70.00 42.83 LLM-Streamline ×50 (202M) 58.49 51.78 31.96 26.41 53.85 26.40 23.06 62.00 41.74 Linear Patch ×4 (16M) 57.34 54.14 38.65 26.22 61.90 27.00 23.00 67.00 44.41 
+
+COVER ×1 (4M) 55.82 54.30 40.03 25.74 63.74 27.40 23.13 71.00 45.15 
+
+> LLaMA2-13B
+
+0% Dense – 80.52 72.30 79.38 40.48 86.81 45.40 52.09 91.00 68.50 20% (8/40) SLEB ×5 (25M) 76.99 64.80 72.68 37.99 81.32 41.00 31.06 86.00 61.48 Shortened LLaMA ×5 (25M) 76.55 71.59 75.22 39.33 84.98 44.20 50.14 87.00 66.13 LLM-Streamline ×63 (317M) 74.54 71.19 72.47 38.85 84.62 42.20 51.91 92.00 65.97 Linear Patch ×5 (26M) 76.61 70.48 74.87 39.23 85.35 41.00 51.73 88.00 65.91 
+
+COVER ×1 (5M) 76.66 72.38 74.76 40.67 86.45 41.60 51.94 86.00 66.31 
+
+40% (16/40) SLEB ×4 (19M) 72.14 61.72 60.43 34.55 73.99 37.00 24.62 80.00 55.56 Shortened LLaMA ×4 (19M) 69.42 67.72 63.24 35.69 74.73 37.00 51.01 85.00 60.48 
+
+LLM-Streamline ×63 (317M) 65.29 68.67 55.78 35.50 78.75 34.40 50.72 79.00 58.51 Linear Patch ×5 (26M) 68.50 67.01 66.32 35.02 78.75 33.80 50.60 82.00 60.25 
+
+COVER ×1 (5M) 67.95 67.72 64.70 36.27 76.56 34.20 51.18 82.00 60.07 60% (24/40) SLEB ×3 (16M) 63.44 52.72 39.94 28.61 57.51 31.20 22.96 72.00 46.05 Shortened LLaMA ×3 (13M) 59.68 56.59 42.08 29.67 60.44 30.00 23.30 71.00 46.60 LLM-Streamline ×63 (317M) 53.86 52.41 28.90 24.88 59.34 26.80 23.14 60.00 41.17 Linear Patch ×5 (26M) 60.45 62.59 47.55 30.43 68.86 28.00 23.00 71.00 48.99 
+
+COVER ×1 (6M) 61.21 60.85 49.69 30.33 64.84 30.40 23.44 72.00 49.10 
+
+Table 3: Post-recovery accuracy comparison on LLaMA2-7B and LLaMA2-13B. Lp and Lt denote the numbers of pruned and total layers, respectively. 
+
+Method LLaMA2-7B LLaMA2-13B Qwen3-8B 40% 60% 40% 60% 40% 60% 
+
+SLEB 45.99 38.45 53.19 42.44 38.70 38.38 Shortened LLaMA 46.83 40.77 55.32 43.17 43.95 37.76 LLM-Streamline 46.83 38.45 54.63 40.51 41.95 38.44 Linear Patch 49.00 38.45 54.32 43.51 42.04 38.68 Magnitude (Ours) 49.00 40.40 51.76 43.51 46.53 39.79 COVER 49.00 41.41 55.32 43.96 45.48 39.33 
+
+Table 4: Post-pruning average accuracy comparison across layer selection methods. Detailed results are provided in Appendix C.3. 
+
+5 Analysis 
+
+5.1 Layer Selection and Recoverability 
+
+Table 4 reports the post-pruning accuracy before any recovery module is applied. COVER Score achieves the best or tied-best accuracy across all configurations, confirming that multi-metric inte-gration generally yields superior layer selection even without recovery. Although Magnitude Ra-tio slightly outperforms C OVER Score on Qwen3-8B at 40% and 60% pruning, COVER Score maintains relatively small accuracy gaps to the best-performing method on individual benchmarks, even when it does not achieve the highest average accuracy. As shown in Table 5, C OVER Score achieves the lowest or second-lowest mean gap across all evaluated configurations. For instance, on LLaMA2-13B, the mean gap of Magnitude Ra-tio ranges from 0.78 to 6.17 percentage points across pruning ratios, whereas that of C OVERScore ranges from 0.45 to 2.61. These results sug-gest that C OVER Score is more robust to variations in the relative performance of individual methods (see Appendix C.3 for complete results). Notably, in these two Qwen3-8B configurations (40% and 60% pruning), where C OVER Score achieves lower post-pruning accuracy than Magni-tude Ratio, as Table 2 demonstrates, the layers se-lected by C OVER Score ultimately achieve the best final accuracy after restoration, with a larger per-formance margin over the next-best baseline than before restoration. This suggests that the layers chosen by C OVER Score exhibit higher recover-Method LLaMA2-7B LLaMA2-13B Qwen3-8B 40% 60% 40% 60% 40% 60%                                                                                                             
+
+> SLEB 4.03 ±4.11 3.81 ±4.01 4.74 ±6.87 1.98 ±2.08 9.04 ±5.38 2.10 ±1.80
+> Shortened LLaMA 3.19 ±3.34 1.49 ±1.32 2.61 ±1.93 1.25 ±0.90 3.79 ±3.75 2.72 ±2.46
+> LLM-Streamline 3.19 ±3.34 3.81 ±4.01 3.30 ±2.64 3.91 ±1.63 5.79 ±4.00 2.04 ±0.86
+> Linear Patch 1.02 ±1.70 3.81 ±4.01 2.61 ±1.93 0.90 ±0.82 5.70 ±4.10 2.68 ±2.54
+> Magnitude (Ours) 1.02 ±1.70 1.86 ±2.55 6.17 ±3.15 0.90 ±0.82 1.21 ±1.20 0.69 ±0.76
+> COVER1.02 ±1.70 0.84 ±0.99 2.61 ±1.93 0.45 ±0.46 2.25 ±3.88 1.15 ±0.99
+
+Table 5: Benchmark-wise accuracy gaps to the best-performing layer selection method. Results are reported as mean ± standard deviation across eight downstream benchmarks in percentage points (lower is better). Detailed results are provided in Appendix C.3. 
+
+ability, as further supported by the cross-ablation study (Appendix C.6). 
+
+5.2 Parameter-Efficient Restoration 
+
+Table 6 compares recovery modules applied to the same set of layers selected by C OVER Score on Qwen3-8B. Without any recovery module, the pruned model drops substantially; inserting COVER module recovers a significant portion of this loss, yielding gains of 9.54 pp at 40% prun-ing and 3.10 pp at 60%. While C OVER module sacrifices a small amount of accuracy compared to Linear Patch, the parameter reduction is dis-proportionately large: 17 × fewer at 40% and 7×
+
+fewer at 60%. In other words, a marginal accu-racy trade-off translates into an order-of-magnitude saving in trainable parameters, demonstrating that the combination of residual learning, non-linear activation, and score-driven rank allocation enables highly efficient restoration (see Appendix C.5 for component-wise ablation results). Comparing the adaptive and uniform rank vari-ants further confirms the value of score-driven al-location: adaptive ranking consistently improves accuracy with no additional parameters (+0.61 pp at 40%, +0.16 pp at 60%). This zero-cost gain demonstrates that aligning recovery capacity with each layer group’s reconstruction difficulty is in-herently more efficient than distributing capacity uniformly. 
+
+6 Related Work 
+
+Layer Pruning for LLMs. While unstructured sparsity pruning (Han et al., 2015; Frantar and Alistarh, 2023; Sun et al., 2024) and width-wise structured pruning such as LLM-Pruner (Ma et al., 2023) and SliceGPT (Ashkboos et al., 2024) effec-tively reduce parameter counts, realizing actual in-ference speedups often involves specialized sparse kernels (Frantar and Alistarh, 2023; van der Oud-                   
+
+> Ratio
+> (Lp/Lt)Recovery Module #Params Avg.
+> 40% (14/36) No Module 045.48 Linear Patch ×17 (67M) 55.28
+> COVER (uniform rank) ×1 (4M) 54.41
+> COVER (adaptive rank) ×1 (4M) 55.02 60% (22/36) No Module 039.33 Linear Patch ×7 (34M) 43.19
+> COVER (uniform rank) ×1 (5M) 42.27
+> COVER (adaptive rank) ×1 (5M) 42.43
+
+Table 6: Ablation study of recovery modules on Qwen3-8B using the layers selected by C OVER under the same pruning setting. C OVER (uniform) applies the same rank to each module. Lp and Lt denote the numbers of pruned and total layers, respectively. Avg. denotes the average accuracy. Detailed task-wise results are provided in Appendix C.4. 
+
+eraa et al., 2024; Zhang et al., 2024). Layer prun-ing, by removing entire transformer blocks, offers a complementary approach that directly reduces model depth for immediate wall-clock accelera-tion. Our work focuses on advancing this highly practical paradigm. 
+
+Layer Selection and Metric Aggregation. Ex-isting layer pruning methods predominantly rely on single selection metrics. For instance, SLEB (Song et al., 2024) uses iterative perplexity degradation, while Shortened LLaMA (Kim et al., 2024a) relies on Taylor-based importance. LinearPatch (Chen et al., 2026) and LLM-Streamline (Chen et al., 2025) select layers using cosine similarity. While broader compression literature has explored com-bining metrics via linear weighting (Mugnaini et al., 2025), our method differentiates itself by introduc-ing a copula-veto framework. 
+
+Parameter-Efficient Recovery. To restore per-formance after layer removal, recent methods typically introduce full-rank restoration modules to compensate for the transformations lost by excised layers (Chen et al., 2026, 2025). In the broader context of parameter-efficient fine-tuning, methods like LoRA (Hu et al., 2022), Adapters (Houlsby et al., 2019), and BitFit (Za-ken et al., 2022) reduce adaptation cost by train-ing only a small set of parameters. For low-rank adaptation, AdaLoRA (Zhang et al., 2023b), Dy-LoRA (Valipour et al., 2023), RankAdaptor (Zhou et al., 2025), RA-LoRA (Kim et al., 2024b), SoRA (Ding et al., 2023), IncreLoRA (Zhang et al., 2023a), PRILoRA (Benedek and Wolf, 2024), ARD-LoRA (Shinwari and Usama, 2025), and E2LoRA (Zhu et al., 2026) explore adaptive or dy-namic allocation of low-rank budgets across mod-ules or layers. Extending this concept to layer prun-ing, we simply repurpose our selection scores to adaptively allocate rank capacity across the recov-ery modules. 
+
+7 Conclusion 
+
+We propose C OVER, a layer pruning framework that integrates multiple importance metrics through a copula-based veto score for robust layer se-lection. For parameter-efficient yet effective re-covery, C OVER combines low-rank decomposi-tion, residual learning, and non-linear activations in a lightweight restoration module, while adap-tively allocating rank based on the resulting layer scores. Experiments on LLaMA2 and Qwen3 demonstrate state-of-the-art or competitive accu-racy across pruning ratios, while requiring approxi-mately 4 × fewer trainable parameters. 
+
+8 Limitations 
+
+Although C OVER achieves effective layer prun-ing and recovery, it still introduces additional com-putational overhead. First, the recovery stage re-quires extra training after pruning, which increases the overall compression time. Second, comput-ing multiple layer-importance metrics can be time-consuming, especially for iterative metrics that re-quire repeated forward evaluations over candidate layers. Although C OVER substantially reduces the number of trainable restoration parameters, this pa-rameter efficiency does not necessarily translate into lower end-to-end computational cost. As a result, the proposed framework is more suitable for offline model compression than for scenarios that require rapid, on-the-fly pruning. Reducing the cost of metric computation and recovery training remains an important direction for future work. 
+
+Acknowledgments 
+
+This work was supported by the National Research Foundation of Korea (NRF) grant funded by the Korea government (MSIT and MOE: RS-2025-16063688, MSIT: RS-2025-02215813, RS-2026-25491306). 
+
+References              
+
+> Saleh Ashkboos, Maximilian Croci, Marcelo Gennari do Nascimento, Torsten Hoefler, and James Hensman. 2024. Slicegpt: Compress large language models by deleting rows and columns. In International Con-ference on Learning Representations , volume 2024, pages 11682–11701. Nadav Benedek and Lior Wolf. 2024. Prilora: Pruned and rank-increasing low-rank adaptation. In Find-ings of the Association for Computational Linguis-tics: EACL 2024 , pages 252–263. Yonatan Bisk, Rowan Zellers, Jianfeng Gao, Yejin Choi, and 1 others. 2020. Piqa: Reasoning about physical commonsense in natural language. In Proceedings of the AAAI conference on artificial intelligence , vol-ume 34, pages 7432–7439. Xiaodong Chen, Yuxuan Hu, Jing Zhang, Yanling Wang, Cuiping Li, and Hong Chen. 2025. Streamlining re-dundant layers to compress large language models. In International Conference on Learning Representa-tions , volume 2025, pages 30362–30383. Xinrui Chen, Haoli Bai, Tao Yuan, Kang Zhao, Xianzhi Yu, Lu Hou, Tian Guan, Yonghong He, Chun Yuan, and 1 others. 2026. A simple linear patch revives layer-pruned large language models. Advances in Neural Information Processing Systems , 38:154484– 154509. Ning Ding, Xingtai Lv, Qiaosen Wang, Yulin Chen, Bowen Zhou, Zhiyuan Liu, and Maosong Sun. 2023. Sparse low-rank adaptation of pre-trained language models. In Proceedings of the 2023 conference on empirical methods in natural language processing ,pages 4133–4145. Elias Frantar and Dan Alistarh. 2023. Sparsegpt: Mas-sive language models can be accurately pruned in one-shot. In International conference on machine learning , pages 10323–10337. PMLR. Leo Gao, Jonathan Tow, Stella Biderman, Sid Black, Anthony DiPofi, Charles Foster, Laurence Golding, Jeffrey Hsu, Kyle McDonell, Niklas Muennighoff, and 1 others. 2021. A framework for few-shot lan-guage model evaluation. Zenodo .Song Han, Jeff Pool, John Tran, and William Dally. 2015. Learning both weights and connections for efficient neural network. Advances in neural infor-mation processing systems , 28.
+
+Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian Sun. 2016. Deep residual learning for image recog-nition. In Proceedings of the IEEE conference on computer vision and pattern recognition , pages 770– 778. Dan Hendrycks, Collin Burns, Steven Basart, Andy Zou, Mantas Mazeika, Dawn Song, and Jacob Steinhardt. 2020. Measuring massive multitask language under-standing. arXiv preprint arXiv:2009.03300 .Neil Houlsby, Andrei Giurgiu, Stanislaw Jastrzebski, Bruna Morrone, Quentin De Laroussilhe, Andrea Gesmundo, Mona Attariyan, and Sylvain Gelly. 2019. Parameter-efficient transfer learning for nlp. In In-ternational conference on machine learning , pages 2790–2799. PMLR. Edward J Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, Liang Wang, Weizhu Chen, and 1 others. 2022. Lora: Low-rank adaptation of large language models. Iclr , 1(2):3. Joseph Kahn. 2012. A generative bayesian model for aggregating experts’ probabilities. arXiv preprint arXiv:1207.4144 .Shogo Kato, Toshinao Yoshiba, and Shinto Eguchi. 2022. Copula-based measures of asymmetry between the lower and upper tail probabilities: S. kato et al. 
+
+Statistical Papers , 63(6):1907–1929. Bo-Kyeong Kim, Geonmin Kim, Tae-Ho Kim, Thibault Castells, Shinkook Choi, Junho Shin, and Hyoung-Kyu Song. 2024a. Shortened llama: Depth pruning for large language models with comparison of retrain-ing methods. arXiv preprint arXiv:2402.02834 .Minsoo Kim, Sihwa Lee, Wonyong Sung, and Jung-wook Choi. 2024b. Ra-lora: Rank-adaptive parameter-efficient fine-tuning for accurate 2-bit quantized large language models. In Findings of the Association for Computational Linguistics: ACL 2024 , pages 15773–15786. Solomon Kullback and Richard A Leibler. 1951. On information and sufficiency. The annals of mathe-matical statistics , 22(1):79–86. Guokun Lai, Qizhe Xie, Hanxiao Liu, Yiming Yang, and Eduard Hovy. 2017. Race: Large-scale reading com-prehension dataset from examinations. In Proceed-ings of the 2017 conference on empirical methods in natural language processing , pages 785–794. Dongdong Li, X Joan Hu, Mary L McBride, and John J Spinelli. 2020. Multiple event times in the presence of informative censoring: modeling and analysis by copulas: D. li et al. Lifetime data analysis , 26(3):573– 602. Xinyin Ma, Gongfan Fang, and Xinchao Wang. 2023. Llm-pruner: On the structural pruning of large lan-guage models. Advances in neural information pro-cessing systems , 36:21702–21720. Paul Michel, Omer Levy, and Graham Neubig. 2019. Are sixteen heads really better than one? Advances in neural information processing systems , 32. Todor Mihaylov, Peter Clark, Tushar Khot, and Ashish Sabharwal. 2018. Can a suit of armor conduct elec-tricity? a new dataset for open book question an-swering. In Proceedings of the 2018 conference on empirical methods in natural language processing ,pages 2381–2391. Leora Morgenstern and Charles Ortiz. 2015. The wino-grad schema challenge: Evaluating progress in com-monsense reasoning. In Proceedings of the AAAI Conference on Artificial Intelligence , volume 29, pages 4024–4025. Leandro Giusti Mugnaini, Carolina Tavares Duarte, Anna Helena Reali Costa, and Artur Jordao. 2025. Layer pruning with consensus: A triple-win solution. 
+
+IEEE Access .Roger B Nelsen. 2006. An introduction to copulas .Springer. Melissa Roemmele, Cosmin Adrian Bejan, and An-drew S Gordon. 2011. Choice of plausible alter-natives: An evaluation of commonsense causal rea-soning. In AAAI spring symposium: logical formal-izations of commonsense reasoning , pages 90–95. Bernard Roy. 1991. The outranking approach and the foundations of electre methods. Theory and decision ,31(1):49–73. Keisuke Sakaguchi, Ronan Le Bras, Chandra Bhagavat-ula, and Yejin Choi. 2021. Winogrande: An adver-sarial winograd schema challenge at scale. Commu-nications of the ACM , 64(9):99–106. Haseeb Ullah Khan Shinwari and Muhammad Us-ama. 2025. Ard-lora: Dynamic rank allocation for parameter-efficient fine-tuning of foundation models with heterogeneous adaptation needs. IEEE Transac-tions on Artificial Intelligence .M Sklar. 1959. Fonctions de répartition à n dimensions et leurs marges. In Annales de l’ISUP , volume 8, pages 229–231. Jiwon Song, Kyungseok Oh, Taesu Kim, Hyungjun Kim, Yulhwa Kim, and Jae-Joon Kim. 2024. Sleb: Streamlining llms through redundancy verification and elimination of transformer blocks. arXiv preprint arXiv:2402.09025 .Mingjie Sun, Zhuang Liu, Anna Bair, and Zico Kolter. 2024. A simple and effective pruning approach for large language models. In International Conference on Learning Representations , volume 2024, pages 4942–4964. Hugo Touvron, Louis Martin, Kevin Stone, Peter Al-bert, Amjad Almahairi, Yasmine Babaei, Nikolay Bashlykov, Soumya Batra, Prajjwal Bhargava, Shruti Bhosale, and 1 others. 2023. Llama 2: Open foun-dation and fine-tuned chat models. arXiv preprint arXiv:2307.09288 .Mojtaba Valipour, Mehdi Rezagholizadeh, Ivan Kobyzev, and Ali Ghodsi. 2023. Dylora: Parameter-efficient tuning of pre-trained models using dynamic search-free low-rank adaptation. In Proceedings of the 17th Conference of the European Chapter of the Association for Computational Linguistics , pages 3274–3287. Tycho van der Ouderaa, Markus Nagel, Mart Van Baalen, and Tijmen Blankevoort. 2024. The llm surgeon. In International Conference on Learning Representations , volume 2024, pages 13245–13255. An Yang, Anfeng Li, Baosong Yang, Beichen Zhang, Binyuan Hui, Bo Zheng, Bowen Yu, Chang Gao, Chengen Huang, Chenxu Lv, and 1 others. 2025. Qwen3 technical report. arXiv preprint arXiv:2505.09388 .Elad Ben Zaken, Yoav Goldberg, and Shauli Ravfogel. 2022. Bitfit: Simple parameter-efficient fine-tuning for transformer-based masked language-models. In 
+
+Proceedings of the 60th Annual Meeting of the As-sociation for Computational Linguistics (Volume 2: Short Papers) , pages 1–9. Rowan Zellers, Ari Holtzman, Yonatan Bisk, Ali Farhadi, and Yejin Choi. 2019. Hellaswag: Can a machine really finish your sentence? In Proceed-ings of the 57th annual meeting of the association for computational linguistics , pages 4791–4800. Feiyu Zhang, Liangzhi Li, Junhao Chen, Zhouqiang Jiang, Bowen Wang, and Yiming Qian. 2023a. In-crelora: Incremental parameter allocation method for parameter-efficient fine-tuning. arXiv preprint arXiv:2308.12043 .Qingru Zhang, Minshuo Chen, Alexander Bukharin, Nikos Karampatziakis, Pengcheng He, Yu Cheng, Weizhu Chen, and Tuo Zhao. 2023b. Adalora: Adap-tive budget allocation for parameter-efficient fine-tuning. arXiv preprint arXiv:2303.10512 .Yingtao Zhang, Haoli Bai, Haokun Lin, Jialin Zhao, Lu Hou, and Carlo Vittorio Cannistraci. 2024. Plug-and-play: An efficient post-training pruning method for large language models. In The Twelfth Interna-tional Conference on Learning Representations .Changhai Zhou, Shijie Han, Lining Yang, Yuhua Zhou, Xu Cheng, Yibin Wang, and Hongguang Li. 2025. Rankadaptor: Hierarchical rank allocation for effi-cient fine-tuning pruned llms via performance model. In Findings of the Association for Computational Linguistics: NAACL 2025 , pages 5781–5795. Shengkun Zhu, Jinshan Zeng, Yiming Wang, Sheng Wang, Yuan Sun, Shangfeng Chen, Yuan Yao, and Qiang Yang. 2026. Lora-e2: Effective and efficient low-rank adaptation. In Proceedings of the ACM Web Conference 2026 , pages 7342–7353. 
+
+# Appendices 
+
+A Details of Pruning 
+
+A.1 Details of Pruning Settings 
+
+Table 7 reports the pruned layer indices for each method. 
+
+A.2 Detailed Formulation of Importance Metrics 
+
+This section provides the formal definitions and intuitions for the four importance metrics used in our layer selection framework. Let M denote the base language model, and let hl, hl+1 ∈ RD de-note the input and output hidden states of the l-th transformer block, where D is the hidden dimen-sion. 
+
+Cosine Similarity. Cosine Similarity is based on the intuition that a transformer block close to an identity mapping contributes only marginally to the representation. We compute the expected cosine similarity over a calibration dataset D:
+
+Scos (l) = Ex∼D [︃ hl · hl+1 
+
+∥hl∥2∥hl+1 ∥2]︃ .
+
+A layer with Scos (l) close to 1 is regarded as highly redundant and is assigned a higher pruning priority. 
+
+Taylor-based Block Importance. Taylor-based block importance estimates the contribution of each transformer block to the calibration loss using a first-order Taylor approximation. Directly measur-ing the loss change after removing each block is computationally expensive; therefore, we approx-imate loss sensitivity using the product between each weight parameter and its gradient. Let k index the linear projections inside the l-th transformer block, such as the query, key, value, and output projections in attention, or the up, gate, and down projections in the FFN. Let W k,l i,j denote the (i, j )-th element of the weight matrix W k,l in the k-th linear projection of the l-th block. For a calibration dataset D, the first-order contribution of this weight to the calibration loss is approximated as ⃓⃓⃓⃓⃓ 
+
+∂L(D)
+
+∂W k,l i,j 
+
+W k,l i,j ⃓⃓⃓⃓⃓ .
+
+The block-level Taylor importance score is ob-tained by summing this quantity over all linear Model Lp/Lt Method Pruned layer index 
+
+> LLaMA2-7B
+
+7/32 SLEB [10 , 11 , 14 , 15 , 23 , 24 , 27] 
+
+Shortened LLaMA [23 , 30) 
+
+LLM-Streamline [22 , 29) 
+
+Linear Patch [23 , 30) 
+
+Magnitude (Ours) [23 , 30) 
+
+COVER [23 , 30) 
+
+13/32 SLEB [17 , 30) 
+
+Shortened LLaMA [17 , 30) 
+
+LLM-Streamline [18 , 31) 
+
+Linear Patch [18 , 31) 
+
+Magnitude (Ours) [18 , 31) 
+
+COVER [18 , 31) 
+
+19/32 SLEB [11 , 30) 
+
+Shortened LLaMA [6 , 25) 
+
+LLM-Streamline [11 , 30) 
+
+Linear Patch [11 , 30) 
+
+Magnitude (Ours) [11 , 12 , 13 , 14 , 15 , 17 , 18 , 19 , 20 , 21 , 22 , 23 , 24 , 25 , 26 , 27 , 28 , 29 , 30] 
+
+COVER [12 , 31) 
+
+> LLaMA2-13B
+
+8/40 SLEB [12 , 13 , 14 , 26 , 27 , 29 , 31 , 33] 
+
+Shortened LLaMA [30 , 38) 
+
+LLM-Streamline [28 , 36) 
+
+Linear Patch [28 , 36) 
+
+Magnitude (Ours) [27 , 29 , 30 , 31 , 32 , 33 , 34 , 35] 
+
+COVER [27 , 28 , 29 , 31 , 32 , 33 , 34 , 35] 
+
+16/40 SLEB [10 , 11 , 12 , 13 , 14 , 19 , 22 , 25 , 26 , 27 , 29 , 30 , 31 , 32 , 33 , 35] 
+
+Shortened LLaMA [22 , 38) 
+
+LLM-Streamline [21 , 37) 
+
+Linear Patch [22 , 38) 
+
+Magnitude (Ours) [23 , 39) 
+
+COVER [22 , 38) 
+
+24/40 SLEB [7 , 8, 9, 10 , 11 , 12 , 13 , 14 , 15 , 18 , 19 , 22 , 23 , 24 , 25 , 26 , 27 , 29 , 30 , 31 , 32 , 33 , 35 , 37] 
+
+Shortened LLaMA [13 , 15 , 16 , 17 , 18 , 19 , 20 , 21 , 22 , 23 , 24 , 25 , 26 , 27 , 28 , 29 , 30 , 31 , 32 , 33 , 34 , 35 , 36 , 37] 
+
+LLM-Streamline [10 , 34) 
+
+Linear Patch [15 , 39) 
+
+Magnitude (Ours) [15 , 39) 
+
+COVER [13 , 15 , 17 , 18 , 19 , 20 , 21 , 22 , 23 , 24 , 25 , 26 , 27 , 28 , 29 , 30 , 31 , 32 , 33 , 34 , 35 , 36 , 37 , 38] 
+
+> Qwen3-8B
+
+7/36 SLEB [1 , 8) 
+
+Shortened LLaMA [4 , 25 , 26 , 27 , 29 , 30 , 31] 
+
+LLM-Streamline [27 , 34) 
+
+Linear Patch [26 , 33) 
+
+Magnitude (Ours) [20 , 21 , 26 , 27 , 28 , 31 , 32] 
+
+COVER [2 , 20 , 25 , 26 , 27 , 31 , 32] 
+
+14/36 SLEB [1 , 15) 
+
+Shortened LLaMA [4 , 20 , 21 , 23 , 33] 
+
+LLM-Streamline [14 , 28) 
+
+Linear Patch [13 , 27) 
+
+Magnitude (Ours) [2 , 15 , 17 , 18 , 20 , 21 , 25 , 26 , 27 , 28 , 29 , 31 , 32 , 33] 
+
+COVER [2 , 17 , 18 , 20 , 21 , 25 , 26 , 27 , 28 , 29 , 30 , 31 , 32 , 33] 
+
+22/36 SLEB [1 , 23) 
+
+Shortened LLaMA [4 , 5, 7, 13 , 16 , 17 , 18 , 19 , 20 , 21 , 22 , 23 , 24 , 25 , 26 , 27 , 28 , 29 , 30 , 31 , 32 , 33] 
+
+LLM-Streamline [8 , 30) 
+
+Linear Patch [11 , 33) 
+
+Magnitude (Ours) [2 , 7, 11 , 12 , 13 , 14 , 15 , 16 , 17 , 18 , 19 , 20 , 21 , 25 , 26 , 27 , 28 , 29 , 30 , 31 , 32 , 33] 
+
+COVER [2 , 14 , 15 , 16 , 17 , 18 , 19 , 20 , 21 , 22 , 23 , 24 , 25 , 26 , 27 , 28 , 29 , 30 , 31 , 32 , 33 , 34] 
+
+Table 7: Details of pruning settings. The table reports pruned layer indices for each model, pruning ratio, and method. Lp and Lt denote the numbers of pruned and total layers, respectively. 
+
+projections and weight elements in the block: 
+
+Staylor (l) = ∑︂ 
+
+> k
+
+∑︂ i∑︂ j⃓⃓⃓⃓⃓ 
+
+∂L(D)
+
+∂W k,l i,j 
+
+W k,l i,j ⃓⃓⃓⃓⃓ .
+
+A smaller Staylor (l) indicates that removing the block is expected to have a smaller first-order ef-fect on the calibration loss, and thus the block is assigned a higher pruning priority. 
+
+Iterative Perplexity. Iterative Perplexity directly evaluates the calibration language modeling loss L0 L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12 L13 L14 L15 L16 L17 L18 L19 L20 L21 L22 L23 L24 L25 L26 L27 L28 L29 L30 L31                                                                                                                             
+
+> Cosine Taylor PPL Magnitude
+> 32 30 29 26 28 27 25 24 23 22 21 20 19 18 15 17 16 14 13 11 12 98736214510 31 1227 31 30 29 28 25 26 24 23 22 21 20 15 19 18 16 32 14 13 812 11 10 95643717 32 30 29 28 26 23 22 12 10 743120 21 27 25 14 916 24 815 5211 19 613 18 17 31 32 31 28 29 27 26 25 24 23 22 21 17 16 19 15 18 20 14 13 11 12 89652413710 30
+> 1816 24 32
+> PRIORITY RANK
+
+Figure 3: Layer removal priority heatmap for LLaMA2-7B. Each row corresponds to a pruning metric, and each column corresponds to a transformer layer from L0 to L31. The cell values and colors indicate the priority rank, where rank 1 denotes the layer selected for earliest removal and rank 32 denotes the layer selected for latest removal. 
+
+of the model after removing each candidate trans-former block. A lower perplexity indicates that the model better preserves its next-token prediction capability after removing the candidate block. Let Pk−1 = {l1, . . . , l k−1} denote the set of blocks pruned before the k-th pruning step. For a candidate block l / ∈ P k−1, we compute the cali-bration loss of the model after removing both the previously pruned blocks and the candidate block: 
+
+Sppl (l) = − 1
+
+K
+
+> K
+
+∑︂ 
+
+> t=1
+
+log pM\ (Pk−1∪{ l})(wt | w<t ).
+
+Here, w1, . . . , w K denotes the tokenized calibra-tion sequence, and M \ (Pk−1 ∪ { l}) denotes the model with both the previously pruned blocks and the candidate block removed. Because this score is recomputed at each pruning step using the currently pruned model, it reflects the relative importance of each candidate block conditioned on the blocks already removed. A smaller Sppl (l) therefore indi-cates a higher pruning priority. 
+
+Magnitude Ratio. Magnitude Ratio measures the relative size of the residual update added by each transformer block compared to its input hid-den state. LinearPatch shows that layer pruning can introduce activation magnitude mismatch, which may propagate through subsequent layers and de-grade performance. Motivated by this observation, we quantify how much each block changes the in-put representation using a normalized magnitude ratio. Let hl and hl+1 denote the input and output hid-den states of the l-th transformer block. Since trans-former blocks follow a residual structure, hl+1 −hl
+
+corresponds to the residual update added by the block. We define Magnitude Ratio over the calibra-tion dataset D as 
+
+Smag (l) = Ex∼D [︃ ∥hl+1 (x) − hl(x)∥2
+
+∥hl(x)∥2]︃ .
+
+In practice, we compute this ratio for each sample and token, and then average it over all tokens. A smaller Smag (l) indicates that the block adds only a small residual update relative to the input hidden state. Such a block is considered to induce limited representational change and is therefore assigned a higher pruning priority. 
+
+A.3 Layer Rankings by Individual Metrics 
+
+Figure 3 visualizes the layer removal priorities pro-duced by the four pruning metrics on LLaMA2-7B. Darker colors indicate lower ranks, corresponding to higher pruning priority. The figure shows that different metrics induce distinct layer-ranking pat-terns. 
+
+B Additional Method Details 
+
+B.1 Metric Reliability Estimation 
+
+We estimate the reliability weight wm of each prun-ing metric from individual pruning performance. For each metric, we perform layer selection using only that metric while disabling all other metrics. The metric set consists of cosine similarity, magni-tude, Taylor, and iterative PPL. We remove the selected layers under a calibra-tion pruning ratio of 0.6, assuming that metrics pre-serving performance under aggressive pruning pro-vide more reliable removal signals. The resulting pruned model is evaluated on COPA in a zero-shot setting, selected for its small evaluation set and low computational cost, enabling efficient estimation of metric-wise pruning quality (see Appendix D for proxy-task sensitivity analysis). This yields 
+
+acc m = Acc COPA (︂ f (m)pruned )︂ , (13) where f (m)pruned denotes the model pruned according to metric m.We convert the metric-wise accuracies into nor-malized reliability weights using a temperature-scaled softmax: 
+
+wm = exp(acc m/T )∑︁  
+
+> Mk=1
+
+exp(acc k/T ) ,
+
+> M
+
+∑︂ 
+
+> m=1
+
+wm = 1 .
+
+(14) We set T = 3 for LLaMA2-7B and T = 4 for LLaMA2-13B and Qwen3-8B (see Appendix D for temperature sensitivity analysis). The metric with the largest weight is selected as the primary pruning metric: 
+
+m∗ = arg max  
+
+> m
+
+wm. (15) The remaining metrics are then aggregated with the Clayton copula, as described in the main text. 
+
+B.2 Estimating Copula-based Veto Strength 
+
+This section describes how we interpret and esti-mate the veto strength in Copula-Veto using the Clayton copula. The Clayton copula explicitly models lower-tail dependence, making it suitable for capturing cases where multiple pruning metrics simultaneously assign low percentile scores to the same layer. In C OVER, after selecting the primary metric m∗, the Clayton copula is applied to the remaining metrics m̸ = m∗.For two pruning metrics with percentile scores 
+
+U1 and U2, the lower-tail dependence coefficient is defined as (Kato et al., 2022): 
+
+λL = lim  
+
+> u→0+
+
+Pr( U2 ≤ u | U1 ≤ u) = 2 −1/θ .
+
+Here, θ is the copula parameter controlling the strength of lower-tail dependence. A smaller θ indi-cates weaker lower-tail dependence, and as θ → 0,the copula approaches independence. Conversely, a larger θ assigns greater importance to events in which low percentile scores occur simultaneously, making the aggregation behavior closer to a hard veto. We do not treat θ as a fixed hyperparameter. In-stead, we estimate it from the ranking dependence among the remaining pruning metrics. Specifically, after excluding the primary metric m∗, we compute Kendall’s τ for every pair of remaining metrics and define their average as ¯τ . We then estimate θ us-ing the method-of-moments relationship for the Clayton copula (Li et al., 2020): 
+
+ˆθ = 2¯ τ
+
+1 − ¯τ .
+
+This estimation procedure adaptively controls the veto strength according to the dependency struc-ture among metrics. When the remaining metrics are weakly correlated, a small ˆθ is obtained, pro-ducing a score closer to consensus-based aggre-gation. When multiple remaining metrics exhibit similar ranking structures, a larger ˆθ is obtained, strengthening the lower-tail veto effect. Thus, COVER computes layer importance scores in a data-adaptive manner based on the metric ranking structure, without relying on a manually specified veto threshold. 
+
+B.3 Initialization of the Low-Rank Restoration Module 
+
+This section describes the initialization strategy for the low-rank restoration module. Since the proposed module is inserted in a residual form, it is desirable for the module to initially behave as an identity mapping and avoid perturbing hidden states. At the same time, the learnable low-rank subspace should be aligned with directions that are likely to require correction after pruning. Inspired by LinearPatch (Chen et al., 2026), which corrects activation magnitude mismatch using Hadamard transformation and channel-wise scaling, we ini-tialize the low-rank subspace toward Hadamard directions where large channel-wise mismatch is observed. To this end, we estimate a channel-wise scaling vector dj for the j-th removed layer group using the calibration set. The deviation from identity scaling is defined as: 
+
+δj = dj − 1.
+
+We then select the top-rj Hadamard directions with the largest values of |δj |:
+
+Ij = TopK ( |δj |, r j ) .
+
+Let H denote the Hadamard matrix. The first pro-jection matrix Aj is initialized as 
+
+A(0)  
+
+> j
+
+= H[: , Ij ] diag (︃√︂ |δj [Ij ]|)︃ .
+
+This initialization aligns Aj with Hadamard sub-spaces in which large magnitude mismatch is ob-served, allowing the module to allocate greater rep-resentational capacity to directions that are more likely to require correction. The second projection matrix Bj is initialized as a zero matrix: 
+
+B(0)  
+
+> j
+
+= 0.Model Ratio                                                                    
+
+> (Lp/L t)Magnitude COVER∆(pp)
+> LLaMA2-7B 20% (7/32) 56.67 ±0.00 56.87 ±0.46 +0.20
+> 40% (13/32) 49.00 ±0.00 48.67 ±0.73 −0.33 60% (19/32) 40.40 ±0.00 41.31 ±0.22 +0.91
+> LLaMA2-13B 20% (8/40) 65.32 ±0.00 65.21 ±0.06 −0.11 40% (16/40) 51.76 ±0.00 54.40 ±1.33 +2.64
+> 60% (24/40) 43.51 ±0.00 44.56 ±0.87 +1.05
+> Qwen3-8B 20% (7/36) 59.13 ±0.34 59.74 ±0.78 +0.61
+> 40% (14/36) 45.30 ±1.68 45.48 ±0.00 +0.18
+> 60% (22/36) 39.70 ±0.20 39.27 ±0.14 −0.43
+
+Table 8: Random-seed sensitivity analysis of post-pruning accuracy on LLaMA2-7B, LLaMA2-13B, and Qwen3-8B. Each value is the average accuracy over eight benchmarks (PIQA, WinoGrande, HellaSwag, RACE, WSC, OpenBookQA, MMLU, and CoPA), re-ported as mean ± standard deviation across five seeds (0–4). Lp and Lt denote the numbers of pruned and total layers, respectively. ∆ denotes the difference in mean average accuracy of C OVER over Magnitude Ra-tio in percentage points. 
+
+As a result, the initial residual branch satisfies 
+
+ϕ(Xj A(0)  
+
+> j
+
+)B(0)  
+
+> j
+
+= 0,
+
+and the entire restoration module behaves as an identity mapping immediately after insertion. This prevents abrupt perturbations to hidden states after pruning. During training, the residual branch grad-ually learns only the correction needed for the re-moved layer group, enabling stable and parameter-efficient restoration. 
+
+B.4 Baseline Layer Selection Data 
+
+For baseline layer selection, we follow the cali-bration data settings used in the original baseline papers. Specifically, Shortened LLaMA uses 10 samples from BookCorpus with a sequence length of 128 and seed 1234. SLEB uses 128 samples from WikiText-2 with a sequence length of 2,048 and seed 0. LinearPatch uses 128 samples from WikiText-2 with a sequence length of 2,048 and seed 2. For LLM-Streamline, we follow the original calibration setup except for the dataset, which we replace with WikiText-2. Accordingly, LLM-Streamline uses 500 samples from WikiText-2 with a sequence length of 2,048 and seed 2. 
+
+C Detailed Experimental Results 
+
+C.1 Metric Aggregation Analysis 
+
+Detailed task-wise results for individual and ag-gregated layer-selection metrics are provided in Table 11. The table compares individual metrics, including cosine similarity, Taylor importance, per-plexity, and magnitude, with aggregated metrics: Majority (Eq. 2), Veto (Eq. 3), and Heuristic (Eq. 4). All results are reported on Qwen3-8B under 20%, 40% and 60% pruning ratios. 
+
+C.2 Random-Seed Sensitivity Analysis 
+
+We evaluate the robustness of layer selection across five random seeds (0–4) on LLaMA2-7B, LLaMA2-13B, and Qwen3-8B at 20%, 40%, and 60% pruning ratios. Table 8 reports the mean and standard deviation of accuracy across the five seeds. Overall, the results exhibit trends similar to those observed with the default seed (0), with C OVERScore maintaining superior or competitive perfor-mance across the evaluated configurations. 
+
+C.3 Post-Pruning Performance 
+
+Detailed task-wise results for post-pruning per-formance are provided in Table 9. The table reports post-pruning performance on LLaMA2-7B, LLaMA2-13B, and Qwen3-8B under 20%, 40% and 60% pruning ratios. We report the av-erage accuracy across 8 downstream tasks: PIQA, WinoGrande, HellaSwag, RACE, WSC273, Open-BookQA, MMLU, and CoPA. To further assess robustness, we measure the ac-curacy gap between each layer selection method and the best-performing method on each bench-mark. Table 10 reports the mean and standard de-viation of these gaps across the eight benchmarks under 20%, 40%, and 60% pruning ratios. The results show that C OVER Score achieves the low-est or second-lowest mean gap across all evaluated configurations, indicating relatively stable perfor-mance even when it does not achieve the highest accuracy. 
+
+C.4 Recovery Module Ablation 
+
+Detailed task-wise results for the recovery mod-ule ablation are provided in Table 12. The table compares different recovery strategies on Qwen3-8B under 40% and 60% pruning ratios. All meth-ods use the same pruned layer groups selected by COVER, and only the recovery module is changed. We compare four settings: no recovery mod-ule, Linear Patch, C OVER (uniform), and C OVER. The no-module setting evaluates the pruned model without any additional restoration. Linear Patch uses the recovery module proposed in the origi-nal LinearPatch paper at each pruning interface. COVER (uniform) uses the proposed recovery mod-ule but assigns the same rank to every module. In contrast, C OVER adaptively allocates the rank bud-get across pruning locations according to the layer importance score. We further evaluate adaptive rank allocation on LLaMA2-13B at 20% pruning. As shown in Ta-ble 14, adaptive allocation slightly outperforms uniform allocation, improving average accuracy by 0.34 percentage points. At 40% pruning, the se-lected layers form a single contiguous group, mak-ing adaptive and uniform rank allocation equiva-lent. 
+
+C.5 Component-wise Ablation Study 
+
+We conduct component-wise ablation experiments on Qwen3-8B at a 40% pruning ratio to evaluate the contributions of non-linearity, adaptive rank alloca-tion, and residual learning. We use 500 recovery-training sequences and evaluate on three bench-marks. As shown in Table 15, the results confirm that each component contributes to the overall restora-tion performance of C OVER. 
+
+C.6 Layer Selection-Restoration Cross-Ablation 
+
+We conduct a cross-ablation study to evaluate the contributions of layer selection and restora-tion. We compare layers selected by Linear Patch and C OVER Score, with and without the C OVERrestoration module, across four benchmarks: Wino-Grande, HellaSwag, RACE, and WSC273. As shown in Table 16, C OVER Score achieves higher accuracy than Linear Patch both before and after restoration, with a larger performance gap after restoration. 
+
+D Sensitivity and Robustness Analysis 
+
+Proxy Task Selection. To examine sensitivity to the proxy task used for metric reliability estimation, we additionally evaluate WSC273 instead of CoPA on Qwen3-8B. As shown in Table 17, both proxy tasks yield identical selected layers across 20%, 40%, and 60% pruning ratios. 
+
+Softmax Temperature. We analyze the sensitiv-ity of layer selection to the softmax temperature 
+
+T in Eq. (14). As shown in Table 18, varying T
+
+generally results in identical or neighboring layers being selected. Table 13 further shows limited vari-ation in post-pruning accuracy across the evaluated temperature settings. 
+
+Mixing Coefficient. We evaluate the sensitivity to the mixing coefficient λ using values of 0.3, 0.5, and 0.7 on Qwen3-8B at 40% pruning. The restora-tion modules are trained using 500 sequences. As shown in Table 19, the average accuracy remains relatively stable across the evaluated values of λ.Model Ratio 
+
+(Lp/Lt) Method PIQA WG HeSw RACE WSC OBQA MMLU CoPA Avg. 
+
+> LLaMA2-7B
+
+0% Dense 79.05 69.06 75.97 39.62 80.22 44.20 41.90 87.00 64.63 20% (7/32) SLEB 73.07 59.04 62.52 32.06 69.60 36.80 24.89 84.00 55.25 Shortened LLaMA 70.40 66.30 62.64 33.78 77.66 37.20 24.36 81.00 56.67 
+
+LLM-Streamline 69.97 65.67 63.54 32.54 72.89 37.80 31.04 78.00 56.43 Linear Patch 70.40 66.30 62.64 33.78 77.66 37.20 24.36 81.00 56.67 
+
+Magnitude (Ours) 70.40 66.30 62.64 33.78 77.66 37.20 24.36 81.00 56.67 COVER 70.40 66.30 62.64 33.78 77.66 37.20 24.36 81.00 56.67 
+
+40% (13/32) SLEB 62.89 52.25 42.70 29.09 57.88 30.00 25.07 68.00 45.99 Shortened LLaMA 57.56 59.51 41.38 27.94 58.61 26.40 33.24 70.00 46.83 LLM-Streamline 57.56 59.51 41.38 27.94 58.61 26.40 33.24 70.00 46.83 Linear Patch 57.56 58.56 41.27 29.57 69.23 31.00 32.77 72.00 49.00 
+
+Magnitude (Ours) 57.56 58.56 41.27 29.57 69.23 31.00 32.77 72.00 49.00 COVER 57.56 58.56 41.27 29.57 69.23 31.00 32.77 72.00 49.00 
+
+60% (19/32) SLEB 51.63 49.57 26.77 25.17 49.82 25.40 24.24 55.00 38.45 Shortened LLaMA 53.26 49.88 30.27 25.07 49.82 27.60 25.25 65.00 40.77 LLM-Streamline 51.63 49.57 26.77 25.17 49.82 25.40 24.24 55.00 38.45 Linear Patch 51.63 49.57 26.77 25.17 49.82 25.40 24.24 55.00 38.45 Magnitude (Ours) 50.38 52.25 28.41 24.98 52.01 29.40 24.24 65.00 40.40 
+
+COVER 52.88 49.96 29.14 25.17 51.65 26.80 26.71 69.00 41.41 
+
+> LLaMA2-13B
+
+0% Dense 80.52 72.30 79.38 40.48 86.81 45.40 52.09 91.00 68.50 20% (8/40) SLEB 76.66 65.11 70.54 36.17 76.92 39.40 30.30 84.00 59.89 Shortened LLaMA 74.65 70.24 65.33 34.45 79.49 43.20 47.96 83.00 62.29 LLM-Streamline 75.30 69.53 72.40 38.28 79.85 41.00 52.31 89.00 64.71 Linear Patch 75.30 69.53 72.40 38.28 79.85 41.00 52.31 89.00 64.71 Magnitude (Ours) 75.19 71.27 72.07 38.28 82.42 41.80 51.54 90.00 65.32 COVER 74.76 70.24 72.98 38.95 81.68 40.40 51.94 91.00 65.24 40% (16/40) SLEB 71.06 59.75 55.57 32.54 67.40 34.00 25.23 80.00 53.19 Shortened LLaMA 65.02 66.61 51.62 30.43 73.26 33.40 44.23 78.00 55.32 
+
+LLM-Streamline 65.18 62.12 55.30 34.45 66.30 31.80 46.90 75.00 54.63 Linear Patch 65.02 66.61 51.62 30.43 73.26 33.40 44.23 78.00 55.32 
+
+Magnitude (Ours) 61.92 62.67 47.14 27.85 66.30 35.60 36.63 76.00 51.76 
+
+COVER 65.02 66.61 51.62 30.43 73.26 33.40 44.23 78.00 55.32 
+
+60% (24/40) SLEB 55.22 51.46 32.04 25.17 56.04 28.20 25.40 66.00 42.44 Shortened LLaMA 54.62 55.01 32.88 25.45 56.78 28.00 24.63 68.00 43.17 LLM-Streamline 50.65 52.09 29.39 24.69 50.55 26.00 24.67 66.00 40.51 Linear Patch 55.01 56.91 33.08 27.46 54.58 27.40 23.66 70.00 43.51 Magnitude (Ours) 55.01 56.91 33.08 27.46 54.58 27.40 23.66 70.00 43.51 
+
+COVER 54.46 57.77 34.07 26.70 55.68 27.20 25.83 70.00 43.96 
+
+> Qwen3-8B
+
+0% Dense 77.69 67.72 74.92 41.15 83.15 41.40 72.96 85.00 68.00 20% (7/36) SLEB 51.14 49.64 26.36 21.05 48.72 27.80 24.36 59.00 38.51 Shortened LLaMA 63.82 57.77 55.81 35.60 64.84 29.40 66.93 73.00 55.90 LLM-Streamline 66.21 60.06 55.20 31.87 66.30 33.40 46.19 60.00 52.41 Linear Patch 61.92 59.98 51.04 31.96 68.13 30.80 71.82 69.00 55.58 Magnitude (Ours) 68.66 59.43 55.34 37.03 70.70 34.40 69.57 73.00 58.52 
+
+COVER 68.39 61.40 61.21 37.42 73.99 33.60 70.06 74.00 60.01 
+
+40% (14/36) SLEB 50.71 49.01 26.49 21.91 52.01 28.40 24.05 57.00 38.70 Shortened LLaMA 59.36 55.09 46.40 23.83 56.41 28.00 23.49 59.00 43.95 LLM-Streamline 56.91 50.43 34.93 24.21 54.95 30.60 23.55 60.00 41.95 Linear Patch 60.39 48.46 36.09 26.12 54.58 29.40 24.26 57.00 42.04 Magnitude (Ours) 62.62 54.30 43.98 26.12 54.95 28.40 34.83 67.00 46.53 COVER 62.51 53.28 47.27 27.46 52.75 31.20 34.38 55.00 45.48 60% (22/36) SLEB 51.58 50.20 25.85 21.91 49.82 27.80 25.84 54.00 38.38 Shortened LLaMA 50.27 50.28 24.21 21.82 53.11 25.80 24.58 52.00 37.76 LLM-Streamline 50.11 50.67 26.96 20.48 51.65 27.60 24.03 56.00 38.44 Linear Patch 49.95 51.62 27.78 22.20 48.35 26.20 24.32 52.00 38.68 Magnitude (Ours) 52.45 50.28 28.65 21.82 50.92 29.60 24.60 60.00 39.79 COVER 52.72 50.04 27.66 22.30 49.82 28.00 25.10 59.00 39.33 
+
+Table 9: Post-pruning performance. Lp and Lt denote the numbers of pruned and total layers, respectively. Method LLaMA2-7B LLaMA2-13B Qwen3-8B 20% 40% 60% 20% 40% 60% 20% 40% 60%                                                                                                                                                                 
+
+> SLEB 3.15 ±3.18 4.03 ±4.11 3.81 ±4.01 6.21 ±6.34 4.74 ±6.87 1.98 ±2.08 21 .85 ±12 .58 9.04 ±5.38 2.11 ±1.80
+> Shortened LLaMA 1.73 ±2.18 3.19 ±3.34 1.49 ±1.32 3.81 ±2.72 2.61 ±1.93 1.25 ±0.90 4.47 ±2.32 3.79 ±3.75 2.72 ±2.46
+> LLM-Streamline 1.97 ±2.22 3.19 ±3.34 3.81 ±4.01 1.39 ±0.84 3.30 ±2.64 3.91 ±1.63 7.95 ±7.76 5.79 ±4.00 2.04 ±0.86
+> Linear Patch 1.73 ±2.18 1.02 ±1.70 3.81 ±4.01 1.39 ±0.84 2.61 ±1.93 0.90 ±0.82 4.78 ±2.96 5.70 ±4.10 1.80 ±1.58
+> Magnitude (Ours) 1.73 ±2.18 1.02 ±1.70 1.86 ±2.55 0.78 ±0.52 6.17 ±3.15 0.90 ±0.82 1.85 ±1.88 1.21 ±1.20 0.69 ±0.76
+> COVER1.73 ±2.18 1.02 ±1.70 0.84 ±0.99 0.86 ±0.96 2.61 ±1.93 0.45 ±0.46 0.35 ±0.59 2.25 ±3.88 1.15 ±0.99
+
+Table 10: Benchmark-wise accuracy gaps to the best-performing layer selection method across 20%, 40%, and 60% pruning ratios. Results are reported as mean ± standard deviation across eight downstream benchmarks in percentage points (lower is better). 
+
+Model Ratio 
+
+(Lp/Lt) Metric PIQA WG HeSw ARC-e ARC-c RACE WSC BoolQ RTE OBQA MMLU CoPA Avg. 
+
+> Qwen3-8B
+
+0% Dense 77.69 67.72 74.92 80.89 56.40 41.15 83.15 86.54 78.34 41.40 72.96 85.00 70.51 20% (7/36) Taylor 50.92 49.17 26.22 25.97 25.85 21.72 45.42 37.95 54.87 28.60 24.40 59.00 37.51 PPL 74.05 59.75 58.97 68.56 41.47 36.27 76.19 57.80 64.26 36.00 48.85 77.00 58.26 Cos. 61.92 59.98 51.04 48.70 33.62 31.96 68.13 73.46 61.37 30.80 71.82 69.00 55.15 Mag. 68.66 59.43 55.33 59.97 38.74 37.03 70.70 60.37 80.14 34.40 69.57 73.00 58.95 Majority (Eq. 2) 63.49 60.54 53.16 50.13 37.20 33.68 66.67 65.87 79.42 29.80 72.38 69.00 56.78 Veto (Eq. 3) 74.05 59.75 58.97 68.56 41.47 36.27 76.19 57.80 64.26 36.00 48.85 77.00 58.26 
+
+Heuristic (Eq. 4) 69.31 62.51 58.77 63.80 38.65 36.46 72.16 76.27 75.81 32.40 69.09 72.00 60.60 
+
+40% (14/36) Taylor 51.96 47.67 26.27 26.85 26.11 21.15 49.45 39.85 51.62 29.20 24.78 55.00 37.49 PPL 63.82 51.70 40.32 46.72 29.18 27.85 59.71 41.04 52.71 29.80 26.47 63.00 44.36 Cos. 61.15 53.67 44.13 38.72 29.10 27.46 53.48 63.67 59.57 28.60 29.87 54.00 45.29 Mag. 62.62 54.30 43.98 40.66 31.48 26.12 54.95 46.70 57.40 28.40 34.83 67.00 45.70 Majority (Eq. 2) 58.16 49.49 34.79 40.32 25.51 25.26 54.95 43.70 48.01 26.60 23.98 59.00 40.81 Veto (Eq. 3) 62.35 55.25 51.82 38.97 30.38 28.13 57.14 61.71 53.07 30.20 29.03 71.00 47.42 Heuristic (Eq. 4) 63.11 53.75 44.68 42.63 29.61 29.09 55.31 39.30 58.84 32.40 39.26 63.00 45.92 60% (22/36) Taylor 52.07 51.46 25.71 25.34 27.30 20.67 50.55 53.52 46.21 26.80 24.23 55.00 38.24 PPL 51.47 50.43 27.25 30.05 24.06 22.20 48.72 38.26 50.54 26.80 25.12 51.00 37.16 Cos. 52.72 50.04 27.66 24.45 27.39 22.30 49.82 62.11 47.29 28.00 25.10 59.00 39.66 Mag. 52.45 50.28 28.65 27.99 25.77 21.82 50.92 51.44 57.04 29.60 24.60 60.00 40.05 Majority (Eq. 2) 51.74 48.62 27.02 24.45 25.60 20.96 49.45 47.68 54.87 27.80 24.88 61.00 38.67 Veto (Eq. 3) 51.41 49.09 27.59 24.79 26.02 21.53 48.72 57.52 54.87 26.80 25.49 52.00 38.82 
+
+Heuristic (Eq. 4) 56.20 48.54 30.32 28.62 27.73 23.54 50.92 54.95 55.23 28.40 23.91 53.00 40.11 
+
+Table 11: Task-wise post-pruning accuracy comparison of individual and aggregated layer-selection metrics on Qwen3-8B. Avg. denotes the average accuracy across all reported downstream tasks. Lp and Lt denote the numbers of pruned and total layers, respectively. 
+
+Ratio 
+
+(Lp/Lt) Recovery Module #Params PIQA WG HeSw RACE WSC OBQA MMLU CoPA Avg. 
+
+40% (14/36) No Module 0 62.51 53.28 47.27 27.46 52.75 31.20 34.38 55.00 45.48 Linear Patch ×17 (67M) 67.08 58.80 55.18 32.92 71.43 32.00 49.81 75.00 55.28 
+
+COVER (uniform) ×1 (4M) 64.53 58.72 52.53 33.01 71.43 31.00 56.02 68.00 54.41 
+
+COVER ×1 (4M) 64.80 57.30 52.89 33.11 72.53 31.80 55.75 72.00 55.02 60% (22/36) No Module 0 52.72 50.04 27.60 22.30 49.82 28.00 25.10 59.00 39.33 Linear Patch ×7 (34M) 56.37 51.78 37.69 25.55 58.24 32.40 23.50 60.00 43.19 
+
+COVER (uniform) ×1 (5M) 57.89 50.28 34.05 24.50 57.88 30.60 22.92 60.00 42.27 
+
+COVER ×1 (5M) 56.47 51.85 34.88 24.98 60.44 28.80 23.05 59.00 42.43 
+
+Table 12: Ablation study of recovery modules on Qwen3-8B. C OVER (uniform) applies the same rank to each module. Lp and Lt denote the numbers of pruned and total layers, respectively. 
+
+Model Ratio PIQA WG RACE WSC OBQA Avg. 
+
+LLaMA2-7B 40% 57 .78 ± 0.19 59 .88 ± 1.14 29 .19 ± 0.33 68 .98 ± 0.21 31 .67 ± 0.58 49 .50 ± 0.27 
+
+60% 52 .83 ± 0.09 49 .85 ± 0.18 25 .30 ± 0.22 51 .65 ± 0.00 27 .13 ± 0.58 41 .35 ± 0.10 
+
+Qwen3-8B 40% 61 .35 ± 2.01 52 .54 ± 1.28 27 .11 ± 0.61 52 .99 ± 0.42 30 .60 ± 1.04 44 .92 ± 0.90 
+
+60% 52 .72 ± 0.00 50 .04 ± 0.00 22 .30 ± 0.00 49 .82 ± 0.00 28 .00 ± 0.00 40 .58 ± 0.00 
+
+Table 13: Sensitivity of post-pruning accuracy to softmax temperature T on LLaMA2-7B and Qwen3-8B. Results are reported as mean ± standard deviation across the evaluated temperature settings. Avg. denotes the average accuracy across the five benchmarks. Rank Allocation WG HeSw RACE WSC Avg. 
+
+Uniform 71.90 74.36 40.10 83.88 67.56 Adaptive 72.45 74.41 40.48 84.25 67.90 
+
+Table 14: Comparison of uniform and adaptive rank allocation on LLaMA2-13B at 20% pruning. Avg. de-notes the average accuracy across the four benchmarks. 
+
+Method WG HeSw WSC Avg. 
+
+w/o All Components 49.96 26.31 50.92 42.40 w/o Non-linearity 59.35 51.45 69.96 60.25 w/o Adaptive 59.51 50.18 71.79 60.49 w/o Residual 50.43 26.30 53.11 43.28 
+
+COVER 59.04 51.45 72.53 61.01 
+
+Table 15: Component-wise ablation study of the COVER restoration module on Qwen3-8B at 40% pruning, using 500 recovery-training sequences. WG, HeSw, and WSC denote WinoGrande, HellaSwag, and WSC273, respectively. 
+
+Layer Selection No Restoration COVER Restoration 
+
+Linear Patch 41.31 46.88 
+
+COVER Score 45.19 53.46 
+
+Table 16: Cross-ablation of layer selection and restora-tion. Results report average accuracy across Wino-Grande, HellaSwag, RACE, and WSC273. 
+
+Ratio Proxy Task Selected Layers 
+
+20% CoPA [2 , 3) , [20 , 21) , [25 , 28) , [31 , 33) 
+
+WSC273 [2 , 3) , [20 , 21) , [25 , 28) , [31 , 33) 
+
+40% CoPA [2 , 3) , [17 , 19) , [20 , 22) , [25 , 34) 
+
+WSC273 [2 , 3) , [17 , 19) , [20 , 22) , [25 , 34) 
+
+60% CoPA [2 , 3) , [14 , 35) 
+
+WSC273 [2 , 3) , [14 , 35) 
+
+Table 17: Proxy-task sensitivity analysis of C OVERScore on Qwen3-8B. Both CoPA and WSC273 yield identical selected layers across pruning ratios. Layer intervals are represented as [a, b ).                                        
+
+> Model Ratio TSelected Layers
+> LLaMA2-7B 40% 2[18 ,31)
+> 4–6 [17 ,20) ,[21 ,31)
+> 60% 2–4 [12 ,31)
+> 6[11 ,15) ,[16 ,31)
+> Qwen3-8B 40% 2–4 [2 ,3) ,[17 ,19) ,[20 ,22) ,[25 ,34)
+> 6[2 ,3) ,[16 ,19) ,[20 ,22) ,[25 ,33)
+> 60% 2–6 [2 ,3) ,[14 ,35)
+
+Table 18: Sensitivity of layer selection to softmax tem-perature T on LLaMA2-7B and Qwen3-8B. Selected layer intervals are represented as [a, b ).                  
+
+> WG HeSw RACE WSC Avg.
+> 58 .70 ±0.32 50 .79 ±0.57 31 .32 ±0.45 73 .38 ±0.76 53 .55 ±0.08
+
+Table 19: Sensitivity to mixing coefficient λ on Qwen3-8B at 40% pruning. Results are reported as mean ±
+
+standard deviation across λ ∈ { 0.3, 0.5, 0.7}, using 500 recovery-training sequences.

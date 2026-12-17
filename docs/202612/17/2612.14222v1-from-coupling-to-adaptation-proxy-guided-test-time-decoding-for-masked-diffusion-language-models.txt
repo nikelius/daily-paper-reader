@@ -1,0 +1,800 @@
+Title: From Coupling to Adaptation: Proxy Guided Test-Time Decoding for Masked Diffusion Language Models
+
+URL Source: https://arxiv.org/pdf/2612.14222v1
+
+Published Time: Fri, 11 Dec 2026 17:33:31 GMT
+
+Number of Pages: 17
+
+Markdown Content:
+# From Coupling to Adaptation: Proxy-Guided Test-Time Decoding for Masked Diffusion Language Models 
+
+Devichand Budagam 1, Chaitanya Manem 2, Pratik Prabhanjan Brahma 2,Emad Barsoum 2, Bishal Santra 3, Manish Gupta 4, Pawan Goyal 1
+
+> 1
+
+Indian Institute of Technology Kharagpur, India 2AMD, India 3 Microsoft Research, India 4Microsoft, India    
+
+> Correspondence: devichand579@kgpian.iitkgp.ac.in
+> https://huggingface.co/collections/devichand/proxy-dlms §https://github.com/devichand579/proxy_dlms
+
+Abstract 
+
+Masked Diffusion Language Models (MDLMs) generate text by unmasking several tokens per step, so their output quality depends on the unmasking scheduler, which decides which po-sitions to reveal at each step. Schedulers are usually evaluated in isolation, hiding how they interact with models, tasks, and step budgets. Across 6 schedulers, 3 MDLMs, 4 tasks, and 3 budgets, we find that scheduler rankings are unstable: a scheduler that is best in one con-figuration can be near-worst in another. To explain this, we decompose generation error into a prediction error, from how the model fills the revealed positions, and a selection error, from which positions are revealed to-gether, and introduce observable proxies for each. On a synthetic grammar with exact er-rors, the proxies recover the true scheduler rank-ing, and on real tasks they track evaluation scores. History-matched interventions show that model–scheduler interactions act mainly through position selection: when the scheduler lets the model choose positions, models differ more in what they select than in how they pre-dict, and score differences follow how much their selections overlap. Finally, since the prox-ies are observable early in decoding, they can guide decoding at test time: choosing a sched-uler per input after a few steps recovers 69– 85% of the best scheduler’s gain over a random choice while saving 58–64% of the compute of running every scheduler, and choosing among sampled trajectories exceeds deterministic de-coding by up to 6.8 points where sampling is cheap. 
+
+1 Introduction 
+
+Masked Diffusion Language Models (MDLMs) ex-tend diffusion models from continuous data to dis-crete textual token sequences (Austin et al., 2021a; Sahoo et al., 2024; Nie et al., 2026). Instead of traditional autoregressive left-to-right decoding, MDLMs begin with a fully masked sequence and iteratively denoise it, unmasking multiple tokens at arbitrary, non-contiguous positions across the sequence in parallel at each step. Generation needs (1) prediction: a model that predicts a distribu-tion for each masked position and (2) selection: 
+
+a scheduler that chooses how many tokens to un-mask and which ones. The challenge is that tokens revealed in the same step are typically sampled independently from their predicted distributions, even though the underlying text may contain strong dependencies among them. As a result, unmask-ing mutually dependent tokens simultaneously can degrade sample quality, even with a strong model. Avoiding this would mean knowing where the de-pendencies lie, which is a property of the true data distribution the scheduler cannot directly access, so it depends on inference time methods. Some sched-ulers use model-dependent uncertainty at inference time (e.g., confidence, margin and entropy) (Kim et al., 2025; Ben-Hamu et al., 2026); others enforce a fixed prior through human-defined rules or policy functions (Luxembourg et al., 2026). These are alternative estimators of the same latent quantity, whether a set of tokens is safe to unmask together given what is already fixed. This leads us to the question: 
+
+How does the performance of a sched-uler vary across models and tasks? What are the main reasons for these dif-ferences, and can we detect and mitigate them early in the test-time unmasking process to improve performance or com-putational efficiency? 
+
+To answer this question, we should evaluate the 
+
+coupling between models and schedulers, how the two components jointly shape prediction and se-lection rather than ranking either component in isolation on downstream benchmarks. Scheduler focused work typically compares decoding meth-ods while treating models independently (Arriola arXiv:2612.14222v1 [cs.CL] 9 Dec 2026 Research Questions RQ1: How does the performance of a sched-uler change with the model, task, and step budget? 
+
+RQ2: What are the main factors for the change in performance of a scheduler across models, tasks and step budgets? 
+
+RQ3: How can we identify and mitigate the factors affecting the performance early during the unmasking and improve per-formance or compute efficiency? 
+
+> Figure 1: The three research questions that guide our study
+
+et al., 2025; Ben-Hamu et al., 2026; Luxembourg et al., 2026; Mo et al., 2025), while model-focused work compares checkpoints or training methods while treating schedulers independently (Nie et al., 2026; Ye et al., 2025; Zhu et al., 2025). Each ap-proach is defensible on its own, but neither can reveal the effects that only emerge when both the models and the schedulers are varied together. We particularly focus on the research questions shown in Figure 1. Our contributions are as follows: • Performance of schedulers and models across configurations (RQ1): Across 6
+
+schedulers, 3 MDLMs, 4 tasks, and 3 step budgets, we show that scheduler rankings are unstable: the same scheduler can rank first in one configuration 1 and near last in another. • Mechanistic explanation of model– scheduler interactions (RQ2): We derive observable proxies for prediction and se-lection errors and validate them against exact oracle errors on a synthetic grammar. History-matched interventions show that models differ mainly in which positions they select: under schedulers that let the model choose positions, the change in selection error exceeds the change in prediction error in 31 of 36 configurations (median 6.2×,relative to each proxy’s scale), and the score change between models tracks how much their selections overlap ( ρ = 0 .63 ).   
+
+> 1Throughout the paper, a configuration is a (model, sched-uler, task, step budget) quadruple. When an analysis or result holds some of these factors fixed, we state which ones, and results are aggregated over the remaining factors.
+
+• Early scheduler selection (RQ3): Running several schedulers for t0=8 steps and com-pleting only the one with the lowest proxy improves over a randomly chosen scheduler in 27–31 of 36 configurations and recovers 69– 85% of the best scheduler’s gain over random, without fixing a scheduler in advance. • Proxy-guided test-time scaling (RQ3): We show that by ranking stochastically sampled trajectories by the generation error proxy after 
+
+t0=32 steps and completing only the best one exceeds deterministic decoding by 0.6 to 6.8
+
+points in 8 of 24 configurations and improves over random sampling in 20 of 24 .• Decoding trajectories: We release the step-level decoding trajectories of all configura-tions to support future analysis of MDLM de-coding (Appendix A). 
+
+2 Related Work 
+
+A scheduler chooses which masked token positions to reveal ( ordering ) and how many to reveal at once ( parallelism ). Some works propose sched-ulers and evaluate their performance and genera-tion speed, while analytical studies characterise and understand scheduler properties like ordering and parallelism and their effects on performance. 
+
+Unmasking schedulers: Early masked DLMs (Sahoo et al., 2024; Nie et al., 2026) unmasked the highest-confidence tokens greedily. Block Diffusion (Arriola et al., 2025) imposes semi-autoregressive locality; the EB-Sampler (Ben-Hamu et al., 2026) bounds cumulative entropy to set how many tokens to unmask; dilated schedul-ing (Luxembourg et al., 2026) fixes token positions geometrically before generation; and FDM (Mo et al., 2025) spends a lookahead pass per step. The-oretical treatments of ordering include (Kim et al., 2025) and (Zheng et al., 2025), with uncertainty-driven and search-based decoding studied by (Chen et al., 2025; Cao et al., 2026) and Luo et al. (2026). A parallel line of work learns the policy rather than fixing it (Liu et al., 2025; Huang et al., 2025; Jazbec et al., 2026; Chen et al., 2026; Qian et al., 2026). 
+
+Understanding parallel generation of tokens: 
+
+Zhong et al. (2026) characterise the parallelism– quality trade-off; Jiang et al. (2025) show MDLMs are provably optimal parallel samplers under con-ditional independence; and Bansal and Sanghavi (2026) relax that assumption to enable approximate joint sampling. Zhang et al. (2026) separate order sensitivity from parallelization bias, showing that the benefit of easy-first decoding grows with model error and that factorised parallel decoding can incur unbounded reverse KL error. Wainwright (2026) tie KL discretization error to a data-geometric com-plexity measure and derive certified-optimal un-masking schedules, while Ni et al. (2026) find that arbitrary-order decoding lets MDLMs bypass high-uncertainty tokens, collapsing solution coverage on reasoning tasks. 
+
+3 Preliminaries on MDLMs 
+
+Consider generating a sequence of length L over T
+
+decoding steps. At step t ∈ { 1, . . . , T }, let Xt de-note the partially revealed sequence and zt denote the set of token positions that remain masked, with 
+
+z1 = [ L] and zT +1 = ∅, where [L] denotes the initial set of all tokens in the sequence to be gener-ated which are masked. For each masked position 
+
+i ∈ zt, the model predicts a marginal distribution 
+
+pθ(xi | Xt). A scheduler ϕ then selects a subset of token positions St = zt \ zt+1 to unmask ; tokens at these token positions are sampled independently from their predicted marginals, producing the next state Xt+1 . We write q for the data distribution and pθ,ϕ for the distribution induced by model pθ
+
+together with scheduler ϕ. KL [ · ∥ · ] denotes the KL divergence. In our experiments we study three representative MDLMs: LLaDA-8B-Base (LLaDA) (Nie et al., 2026), LLaDA-1.5 (Zhu et al., 2025), and Dream-7B (Dream) (Ye et al., 2025). These models differ substantially in how they are initialised and trained, providing a useful testbed for understanding why the same scheduling strategy can behave differently across MDLMs. See Appendix B for further details on differences in training strategies for the above MDLMs. 
+
+Definition 1 (Scheduler) . A scheduler ϕ maps the current decoding state Xt to a set of token positions 
+
+St ⊆ zt to unmask. A scheduler is deterministic if, for a given decod-ing state Xt, it always returns the same selection set St = ϕ(Xt, p θ(·| Xt)) . Otherwise, it is stochas-tic and defines a distribution over possible selection sets. 
+
+Generation Error Decomposition: For a sched-uler that independently samples unmasked (com-mitted 2) tokens from pθ, generation error admits the decomposition (Ben-Hamu et al., 2026) 
+
+KL [ q ∥ pθ,ϕ ] ≤ Eqϕ[︁∑︁ Tt=1 Mt(St; θ) + Jt(St)]︁ 
+
+(1) Writing qt(·) = q(· | Xt) and pθ,t (·) = pθ(· | Xt),the prediction error is 
+
+Mt(St; θ) = ∑︁ i∈S t KL [ qt(xi) ∥ pθ,t (xi)] (2) which measures inaccuracies in model marginals. The selection error is 
+
+Jt(St) = KL [︁ qt(xSt ) ∥∏︁ i∈S t qt(xi)]︁ (3) which measures conditional dependence ignored when multiple positions are revealed independently at the same step. At each step t, we define the gen-eration error as Gt = Mt + Jt. For a deterministic scheduler, the bound holds with equality. Moreover, for a fixed history Xt and selection set of tokens 
+
+St, Jt(St) depends only on the data distribution and not on model probabilities. See Appendix C for proof. 
+
+4 RQ1: Performance of Schedulers and Models Across Configurations 
+
+Schedulers and benchmarks: We study six schedulers that differ in which token positions they unmask and how many per step. Pure Dif-fusion (PD) (Nie et al., 2026) and Block Diffu-sion (BD) (Arriola et al., 2025) reveal the most confident token positions globally or within left-to-right blocks, at a rate fixed by the step budget; Top-k-C and Top-k-M (Kim et al., 2025) reveal 
+
+k token positions per step ranked by confidence or margin between highest confident tokens; the EB-Sampler (EB) (Ben-Hamu et al., 2026) reveals tokens until an entropy budget is exhausted; and Di-lated scheduling (DUS) (Luxembourg et al., 2026) fixes token positions before generation, indepen-dent of the model. We evaluate on HumanEval (HE) (Chen et al., 2021), MBPP (Austin et al., 2021b), GSM8K (Cobbe et al., 2021a), and MATH-500 (M500) (Lightman et al., 2023), reporting 
+
+pass@k for code generation tasks with k = 1
+
+unless mentioned otherwise and exact-match for mathematical reasoning tasks, which we jointly call as evaluation score . We further define the num-ber of function evaluations (NFE), i.e., the number                                                                                                                                                                                                
+
+> 2We use unmask ,reveal , and commit interchangeably to mean selecting a masked token position and fixing its token value; we use unmask for the action and committed for the resulting tokens. LLaDA-8B-Base LLaDA-1.5 Dream-7B
+> TScheduler HE MBPP GSM8K M500 HE MBPP GSM8K M500 HE MBPP GSM8K M500 128 PD 13.4 16.6 50.3 †16.0 18.9 25.8 40.5 22.0 3.0 †28.8 43.7 †17.4 BD 13.4 14.6 †52.2 15.0 †15.2 †21.4 †58.1 22.2 4.3 26.0 †44.6 14.2 †
+> DUS 12.8 †29.2 61.3 18.2 20.7 33.0 70.3 25.4 3.0 †37.6 50.9 18.2 Top-k-C 24.4 26.8 65.2 26.4 32.3 31.2 44.0 19.4 †7.9 43.6 66.9 29.2 Top-k-M 17.7 19.6 64.4 23.2 31.1 31.2 38.4 †21.2 7.9 37.2 59.1 28.4 EB 31.7 33.0 69.0 29.4 37.2 36.6 51.7 23.4 14.0 52.6 72.3 38.2
+> 256 PD 26.2 29.8 65.5 25.6 33.5 33.6 50.0 22.4 †9.1 44.4 67.7 30.8 †
+> BD 23.8 †28.6 †65.1 25.0 26.8 †32.8 †71.8 32.0 10.4 41.0 †68.2 31.6 Top-k-C 25.0 29.8 65.6 25.6 30.5 33.6 50.0 22.4 †7.9 †44.4 67.7 30.8 †
+> Top-k-M 26.8 30.2 64.7 †24.8 †35.4 35.8 46.1 †23.6 9.1 42.4 60.0 †33.4 EB 32.9 40.2 69.6 32.6 39.0 39.4 55.0 24.6 13.4 55.8 72.6 39.2
+> 512 PD 34.1 39.6 †69.6 †33.2 39.6 39.4 55.8 24.2 †12.2 †55.4 73.0 40.6
+> BD 32.9 †40.2 69.7 31.4 †39.0 40.0 77.5 36.0 16.5 55.2 76.0 40.4 EB 34.1 39.6 †69.6 †32.6 35.4 †38.6 †55.1 †25.8 14.0 54.6 †72.6 †39.0 †
+
+Table 1: Evaluation score (%) across 168 distinct configurations, grouped by step budget T . Within each budget, the best scheduler per model and task is in bold , the second best is underlined, and the last-ranked is marked with 
+
+> †
+
+. Because the generation sequence length is fixed at L = 512 tokens and DUS, Top-k-C, and Top-k-M use their default settings, a few configurations at T ∈ { 256 , 512 } are not supported. See Appendix D.4 for additional results. 
+
+of model forward passes per input sequence, and also define the commit fraction (f ), the proportion of the generation window that remains unmasked when decoding terminates or until a prefix step 
+
+t0. All results presented are averaged over the in-put sequences. For each configuration, we con-sider default hyperparameters for all schedulers from their original reported best performances ex-cept the generation length of L = 512 tokens and 
+
+T ∈ { 128 , 256 , 512 }. Please see Appendix D for experimental setup and other results. Table 1 shows that no scheduler is uniformly the best, and that the ranking changes along each axis of the configuration. Model: at T =128 ,EB is best on 10 of 12 configurations, yet with LLaDA-1.5 it falls to third on GSM8K ( 51 .7 vs. 
+
+69 .0 with LLaDA and 72 .3 with Dream), while DUS, which ranks only fourth on GSM8K for both LLaDA ( 61 .3) and Dream ( 50 .9), becomes the best scheduler ( 70 .3). Since LLaDA-1.5 dif-fers from LLaDA only by preference fine-tuning, this reversal arises from a change in the model’s predictions rather than its architecture. Task: For LLaDA-1.5 at T =256 , BD is best on both mathe-matical reasoning benchmarks ( 71 .8 on GSM8K, 
+
+32 .0 on MATH500) but last on both coding bench-marks. Budget: EB’s accuracy saturates as the budget grows (e.g., 51 .7 → 55 .1 with LLaDA-1.5 on GSM8K from T =128 to 512 ), whereas PD and BD improve steadily (BD: 58 .1 → 77 .5), so that at T =512 PD or BD is best on 11 of 12 configu-rations. These reversals are large: at T =128 , the gap between the best and worst scheduler reaches 
+
+31 .9 points with LLaDA-1.5 on GSM8K, and ev-ery scheduler except EB ranks last on at least one configuration. A single global scheduler choice therefore leaves substantial evaluation score unre-alised, motivating an explanation of this behaviour (RQ2)). 
+
+5 RQ2: How Does Prediction and Selection Mechanisms Affect the Performance of Schedulers 
+
+RQ1 shows that scheduler rankings shift with model, task, and budget, but evaluation score alone cannot explain the behaviour. The generation er-ror (Eq. 1) splits each step’s error into two sub-errors that match the prediction ( Mt) and selection mechanisms ( Jt) of MDLM generation. Mt de-pends on the model’s marginal predictions at the unmasked token positions, so it measures predic-tion . Jt depends only on which token positions are unmasked together, so it measures selection . A model-scheduler coupling must therefore surface in one or both terms: a model’s internal scores (confidence or entropy ) may lead the scheduler to commit tokens the model predicts poorly (raising 
+
+Mt), or to group tokens that depend on each other (raising Jt). Since the true errors are intractable on natural text, we define observable proxies for both terms whose sum is defined as generation proxy 
+
+(§5.1) and validate them against true errors on syn-thetic data where true errors are computable (§5.2). We further use them to attribute performance dif-ferences between configurations to prediction or selection errors (§5.3). 
+
+5.1 Observable Proxies 
+
+At step t, we compute both proxies from the model’s pre-commit quantities on the committed set St. For each i ∈ S t, let ˆxi = arg max v pθ(v |
+
+Xt), ci = pθ(ˆ xi | Xt), and gi = Hpθ (xi | Xt).
+
+Prediction proxy: If the data conditional is a point mass on ˆxi, the marginal KL equals 
+
+− log ci ≤ gi. We therefore measure prediction error over low-entropy commitments: 
+
+ˆMt =∑︁ i∈S t − log ci 1[gi ≤ τt] (4) where τt = median {gi : i ∈ S t} is the median entropy of the tokens committed at step t. En-tropy scales shift across decoding steps, so a fixed threshold can discard every committed token at high-entropy steps. The gated set At = {i ∈ S t :
+
+gi ≤ τt} satisfies |At| ≥ ⌈|S t|/2⌉. If the data as-signs mass at least 1 − δi to ˆxi and pθ assigns at least ηi > 0 to every data-supported token, then 
+
+Mt(At; θ) ≤ ˆMt +∑︁ i∈At δi log( ci/η i). See Ap-pendix E.1.1 for the full derivation and proof. 
+
+Selection proxy: Let hi = Hq(xi | Xt) denote the data entropy and, for any entropy vector u, let 
+
+BS (u) = ∑︁ i∈S ui −max i∈S ui. Since the joint en-tropy of a set is at least its largest marginal entropy, the selection error obeys a universal dependence bound: 
+
+Jt(St) ≤ BSt (h) (5) The data entropies hi are unavailable, so we evalu-ate the bound under the model: 
+
+ˆJt = BSt (g) = ∑︁ i∈S t gi − max i∈S t gi (6) so that Jt(St) ≤ ˆJt +∑︁ i εi − min i εi whenever 
+
+|hi − gi| ≤ εi on St. See Appendix E.1.2 for full derivation and proof. Following Eq. 1, we define the per-step genera-tion proxy ˆGt = ˆMt + ˆJt and its cumulative value 
+
+ˆGt0 =∑︁ t≤t0
+
+ˆGt over the first t0 steps or the full trajectory. Since an ideal scheduler has zero gen-eration error, we expect configurations with lower cumulative ˆG to have higher evaluation scores. A lower value of either sub-error ( ˆMt or ˆJt) alone need not have higher evaluation scores.                                   
+
+> t0nρs( ˆM/f, M/f )ρs( ˆJ/f, J/f )ρs( ˆG/f, G/f )
+> 860.82 0.71 0.94 16 60.72 0.77 0.89 32 50.94 0.70 0.90 Full 60.43 0.89 0.49
+> Table 2: Spearman correlation (higher is better) across the nschedulers still decoding at t0between cumulative proxies and oracle errors, both normalised by f.
+
+5.2 Validating the Proxies using a Synthetic Data Generator 
+
+To validate the proxies ( ˆMt and ˆJt), we assessed how well they correlated with their corresponding oracle errors ( Mt and Jt) across different sched-ulers using synthetic data for which the oracle errors could be computed. we use probabilistic context-free grammar (PCFG) over a small C-like language (48 terminals, 64–127 token length in-put sequences) as our synthetic data generator. We pretrain a 327 M parameters LLaDA-style MDLM on 1 billion grammar tokens with the independent-masking objective (Nie et al., 2026), decode the held-out samples using each scheduler, then rerun every trajectory to calculate the oracle errors. Because the proxies will be used to compare schedulers (RQ3), we evaluated whether proxies order schedulers the same way the oracle errors do. After t0 steps, we rank the schedulers still de-coding by each proxy and by its oracle error, both normalised by the committed fraction f , and re-port their Spearman correlation ρs (Table 2). ˆJ /f 
+
+ranks schedulers like the oracle selection error at every prefix ( ρs from 0.70 to 0.89). ˆG/f ranks them like the oracle generation error while decod-ing is in progress ( ρs from 0.89 to 0.94), over the full trajectory, its agreement falls to 0.49, as does that of ˆM/f (0.43). The proxies therefore rank schedulers as the oracle errors do in the regime where we use them, which justifies comparing con-figurations by proxies in the rest of the paper. See Appendix E.3 for further details on synthetic data generation, training and computation of oracle er-rors. 
+
+5.3 How Do Prediction and Selection Errors Influence Performance Across Different Configurations? 
+
+A model affects the scheduler in two distinct roles. As controller , it provides the scores such as con-fidence and entropy that determine which token positions the scheduler selects from the partially re-−10 0 10 10 2 10 3                                                                             
+
+> PD 128 BD 128 DUS 128 Top-k-C 128 Top-k-M 128 EB 128 PD 256 BD 256 Top-k-C 256 Top-k-M 256 EB 256 PD 512 BD 512 EB 512
+> HumanEval
+> Δ̂ Mpred (predictor swap) Δ̂ Mctrl (controller swap) Δ̂ Jctrl (controller swap) 0.53 5.5 0.66 1.8 0.99 7.9 0.55 7.9 0.50 13.4 0.51 5.5 0.52 7.3 0.62 3.0 0.53 5.5 0.49 8.6 0.51 6.1 0.51 5.5 0.60 6.1 0.51 1.3
+> overlap ΔScore
+> 1.1 0.32 0.14 6.8 3.0 82 1.7 0.41 1.7 1.1 26 0020
+> R
+> −10 010 10 210 3
+> MBPP
+> 0.59 9.2 0.70 6.8 1.00 3.8 0.52 4.4 0.49 11.6 0.48 3.6 0.52 3.8 0.62 4.2 0.52 3.8 0.49 5.6 0.48 −0.8 0.52 −0.2 0.60 −0.2 0.48 −1.0
+> overlap ΔScore
+> 2.2 0.20 0.05 8.0 4.3 26 2.8 0.25 2.8 2.0 9.8 009.7
+> R
+> −10 010 10 210 3
+> change (% of LLaDA)
+> PD 128 BD 128 DUS 128 Top-k-C 128 Top-k-M 128 EB 128 PD 256 BD 256 Top-k-C 256 Top-k-M 256 EB 256 PD 512 BD 512 EB 512
+> GSM8K
+> 0.52 −9.8 0.66 5.9 0.97 9.0 0.49 −21.2 0.45 −26.0 0.38 −17.3 0.50 −15.5 0.62 6.7 0.50 −15.6 0.45 −18.6 0.36 −14.6 0.45 −13.8 0.59 7.8 0.37 −14.5
+> overlap ΔScore
+> 0.57 0.11 0.15 0.62 1.5 192 0.44 0.10 0.45 0.97 62 0058
+> R
+> −10 010 10 210 3
+> change (% of LLaDA)
+> MATH-500
+> 0.47 6.0 0.71 7.2 0.98 7.2 0.40 −7.0 0.39 −2.0 0.32 −6.0 0.45 −3.2 0.65 7.0 0.45 −3.2 0.43 −1.2 0.36 −8.0 0.49 −9.0 0.63 4.6 0.36 −6.8
+> overlap ΔScore
+> 6.5 0.12 0.05 50 45 26 14 0.20 14 12 5.8 005.7
+> R
+
+Figure 2: Trajectory-matched swap from LLaDA to LLaDA-1.5 across 56 configurations with rows grouped by scheduler and step budget T depicting ∆ ˆMpred ,
+
+∆ ˆMctrl and ∆ ˆJ ctrl . Columns show selection sets over-lap, R, and the difference between LLaDA-1.5 and LLaDA evaluation score. At T =512 , PD and BD com-mit one token per step, so ∆ ˆJ ctrl = 0 and R = 0 .
+
+vealed sequence state Xt: St = ϕ(Xt, p θ(· | Xt)) .As predictor , it provides the marginal predictions used to unmask tokens at those token positions. Differences in scheduler performance between two models can arise from either role. An end-to-end comparison between two configurations cannot iso-late their effects because the configurations might have different intermediate states Xt. To under-stand the affects model-scheduler coupling on pre-diction and selection, we decode with a reference model θ, replay its trajectory, and substitute a sec-ond model θ′ into one role at a time at each step. At state Xt, let Sθ and Sθ′ denote the token positions selected for unmasking with θ and θ′ as controller, respectively. Let MX (S; θ) and JX (S) denote the prediction and selection errors, respectively, when committing S with θ as predictor. These substitu-tions yield three changes using the proxies ˆM and 
+
+ˆJ (§5.1) with θ = LLaDA and θ′ = LLaDA-1.5: 
+
+∆ ˆMpred = ˆMX (Sθ; θ′) − ˆMX (Sθ; θ), (7a) 
+
+∆ ˆMctrl = ˆMX (Sθ′ ; θ) − ˆMX (Sθ; θ), (7b) 
+
+∆ ˆJ ctrl = ˆJX (Sθ′ ) − ˆJX (Sθ). (7c) Swapping the predictor affects only how token po-sitions are filled, whereas swapping the controller affects which token positions are selected and can therefore change both errors. For each proxy, we report the change as a percentage of LLaDA’s value. We quantify agreement between the selection sets of two models by computing the Jaccard overlap (selection overlap) of Sθ and Sθ′ .Figure 2 shows that swapping predictors changes prediction error by a median 23–26% across sched-ulers. Swapping controllers changes selection er-ror by a median 102% under PD, Top-k, and EB (overlap .32–.59), versus 6% under DUS and BD (overlap .62–1.00). In all 36 configurations of the first group, the controller swap affects pre-diction error less than selection error. To ac-count for the proxies’ different scales, we use 
+
+R = (∆ ˆJ ctrl / ˆJ )/(∆ ˆMpred / ˆM), with R > 1
+
+indicating greater differences in selection than in prediction. R > 1 in 31 of 36 configurations un-der PD, Top-k, and EB (median 6.2; exceptions: PD and Top-k on GSM8K), but in none of the 12 under DUS and BD. R falls as overlap rises (Spearman ρ = −0.77 ). This explains the RQ1 reversal: LLaDA-1.5 wins in 15 of 16 configura-tions with similar selections (DUS and BD) but loses in all GSM8K and 9 of 10 MATH-500 con-figurations with less overlap (PD, Top-k, and EB). Even a stronger model can lose when it chooses positions. Scheduler choice should therefore be model-specific and can be made at test time using the decoding proxies (RQ3). 
+
+6 RQ3: How can Mitigate High Prediction and Selection Errors for Compute Efficiency or Performance? 
+
+§5 showed that the proxy ˆG becomes informative af-ter only a few decoding steps. We use this to make decoding choices at test time, in two complemen-tary ways. Early scheduler selection (§6.1) runs several schedulers for a few steps and completes only the one with the lowest ˆG, removing the need to fix a scheduler in advance, which RQ1 showed depends on the model and task, at a fraction of the cost of running every scheduler. Proxy-guided test-time decoding (§6.2) applies the same idea to sampled trajectories of a single scheduler, using only the model’s own signals rather than a verifier or reward model. 
+
+6.1 Early Scheduler Selection 
+
+RQ1 showed that no single scheduler is best: the best one changes with the model, the task, and the budget. Fixing a scheduler offline therefore requires evaluating every candidate on labelled data for each model and task, and still applies one −10 −5 0HumanEval MBPP GSM8K MATH-500 HumanEval MBPP GSM8K MATH-500 HumanEval MBPP GSM8K MATH-500        
+
+> Without EB
+> T= 128 T= 256 T= 512
+> LLaDA-8B-Base LLaDA-1.5 Dream-7B
+> Δ evaluation score
+> −10 −5 0
+> With EB
+
+Figure 3: Early scheduler selection at t0=8 : Difference in evaluation score of proxy selection and best scheduler in hindsight, averaged over scheduler subsets without and with EB. 
+
+choice to all inputs. Our proxies allow this choice to be made per input at test time: we run each can-didate scheduler for the first few steps, estimate the generation error ˆG of each partial trajectory, and complete only the one with the lowest value. This consistently improves over a randomly chosen scheduler and recovers most of the gap to the best scheduler in hindsight, at times exceeding it. 
+
+Protocol: For an input x and a set of candidate schedulers S, we run every s ∈ S for t0 steps and keep 
+
+s∗(x) = arg min 
+
+> s∈S
+
+ˆG(t0) 
+
+> s
+
+(x) / f (t0) 
+
+> s
+
+(x), (8) where ˆG(t0) 
+
+> s
+
+is the generation proxy accumulated over the first t0 steps and f (t0) 
+
+> s
+
+is the fraction of positions committed by then, so that schedulers committing at different rates are compared fairly. We stop the other trajectories and complete only 
+
+s∗. Compute saved is the share of forward passes avoided relative to completing every scheduler in 
+
+S.
+
+Scheduler subsets: The candidate set is a deploy-ment choice, so instead of one fixed pool we evalu-ate every subset of at least two schedulers among 8 16 32 64 8 16 32 64 020 40 60 80 100                
+
+> % of scheduler subsets
+> beats best score ties best score below best score
+> t0, without EB t0, with EB
+> 30 40 50 60 70
+> compute saved (%)
+> 012345678
+> Δ evaluation score over random
+> t0= 8
+> t0= 16
+> t0= 32
+> t0= 64
+> best scheduler t0= 8
+> t0= 16 t0= 32
+> t0= 64
+> best scheduler
+> with EB without EB
+
+Figure 4: (Left): share of scheduler subsets where proxy selection beats, ties (within 0.5% ), or falls below the best scheduler in hindsight. (Right): gain over a random scheduler against compute saved, averaged over subsets; dashed: gain of the best scheduler. 
+
+those run at each budget: six at T =128 , five at 256 
+
+(all but DUS), and three at 512 (PD, BD, and EB). We split subsets by whether they contain EB, the strongest scheduler, which is the best in 86% of the subsets that contain it. With EB, routing mainly has to find EB; without it, no scheduler dominates and the choice must be made per input. This gives 38 subsets without EB and 49 with EB for each model and task. We compare with random routing, which picks one scheduler uniformly before decoding and therefore scores the mean accuracy of the subset, and with the best score , the best single scheduler of the subset chosen on the test set, an oracle that cannot be deployed. We average over the subsets of each model, task, and budget, and then over these configurations. 
+
+Results: Proxy routing recovers most of the best scheduler’s gain while completing only one sched-uler (Figure 4). At t0=8 , it improves over random routing in 27 of 36 configurations without EB and 
+
+31 of 36 with EB, recovering 69% and 85% of the best scheduler’s gain over random ( 3.1 of 4.4 and 
+
+6.0 of 7.1 points) while saving 58% and 64% of forward passes. Per subset, the outcome depends on EB: without EB, routing beats the best scheduler in 32% of subsets, because it can switch schedulers from one input to the next; with EB, it ties in 71% ,because it mostly selects EB. The shortfalls con-centrate on LLaDA-1.5 for GSM8K and MATH-500, where routing falls 0.8% to 10 .8% below the best scheduler (Figure 3); for LLaDA-8B-Base and Dream-7B it is within 0.4% . These are also the configurations where LLaDA-1.5’s selections di-verge from LLaDA’s (§5.3). Longer prefixes help little: recovery peaks at t0=16 –32 (76–81% with-out EB, 87% with EB) and drops at t0=64 (41% 
+
+and 79% ), where only 35% to 9% of compute is Lowest ˆG/f after t0 Lowest ˆG/f after t0                                                                                                                
+
+> Task Scheduler Random Det 4816 32 64 Full Task Scheduler Random Det 4816 32 64 Full HE PD 33.1 34.1 32.3 34.2 32.3 32.3 34.2 31.1 GSM8K PD 69.7 69.6 69.5 70.1 70.4 70.6 72.3 69.8 BD 32.8 32.9 31.7 32.9 31.7 30.5 31.7 33.5 BD 69.9 69.7 71.2 71.0 71.5 71.0 72.5 69.7 Top-k-C 23.7 25.0 27.4 28.7 31.7 31.1 27.4 23.8 Top-k-C 63.3 65.6 66.5 66.0 69.0 72.0 69.6 62.7 Top-k-M 13.4 26.8 16.5 19.5 18.9 22.0 18.9 17.1 Top-k-M 46.6 64.7 51.1 54.6 57.0 61.0 57.3 46.9 DUS 3.8 12.8 6.7 7.3 7.3 6.1 4.3 4.9 DUS 43.9 61.3 52.8 55.8 58.6 54.4 42.8 40.5 EB 28.7 31.7 30.5 31.7 26.2 32.3 31.1 29.9 EB 69.4 69.0 68.5 69.2 70.7 71.3 71.8 71.7 MBPP PD 39.0 39.6 39.4 40.6 41.0 39.4 40.0 41.0
+> M500 PD 29.2 33.2 27.0 26.6 26.8 30.4 30.6 26.4 BD 38.9 40.2 38.6 39.4 40.6 39.8 40.0 40.8 BD 29.8 31.4 28.6 27.4 29.2 29.4 30.6 27.2 Top-k-C 28.9 29.8 32.0 32.4 32.8 36.6 34.4 31.6 Top-k-C 25.0 25.6 27.0 24.6 26.2 26.6 26.2 23.2 Top-k-M 16.9 30.2 19.6 21.0 25.0 26.6 22.6 18.4 Top-k-M 15.4 24.8 17.4 17.6 20.0 22.4 16.0 10.6 DUS 7.3 29.2 9.8 13.2 12.8 9.6 7.2 6.6 DUS 7.8 18.2 9.8 11.8 14.8 11.8 7.2 7.0 EB 31.8 33.0 32.6 31.6 31.2 31.2 33.2 31.6 EB 28.8 29.4 29.0 29.2 28.0 29.4 29.4 29.0
+
+Table 3: Evaluation scores (%) for proxy-guided test-time scaling across 24 configurations. Bold indicates the highest score in each row and Random denotes expected score when a trajectory is selected uniformly at random whereas Det denotes scores obtained by deterministic unmasking with the same configuration. Full indicates trajectory selection after complete generation of all K = 8 trajectories. Budgets: T =512 for PD and BD, 256 for Top-k-C and Top-k-M, and 128 for DUS and EB. 
+
+saved. A prefix of 8 steps thus gives nearly the best routing at the lowest cost. 
+
+6.2 Proxy Guided Test-Time Scaling 
+
+A stochastic scheduler can yield diverse outputs when its predictions are sampled rather than taken greedily( 1), and these outputs vary widely in qual-ity. Choosing among them usually requires a veri-fier (Cobbe et al., 2021b; Snell et al., 2024), a re-ward model (Lightman et al., 2023), or completing every sample which is computationally expensive. Our proxies offer an alternative: we run several sampled trajectories for the first t0 steps, estimate the generation error ˆGt0 of each trajectory over those steps, and continue only the trajectory with the lowest value. This improves over performance of deterministic unmasking of the same scheduler and choosing a trajectory at random in most config-urations. 
+
+Protocol: For each input sequence x, we sample 
+
+K = 8 trajectories with the same model (LLaDA), scheduler, temperature (0.7), and step budget T .After a common prefix of t0 steps, we select 
+
+i∗ 
+
+> x
+
+= arg min 
+
+> i∈{ 1,...,K }
+
+ˆG(t0)
+
+> x,i
+
+f (t0)
+
+> x,i
+
+(9) and complete only i∗
+
+> x
+
+, where ˆG(t0) 
+
+> x,i
+
+is the generation proxy accumulated over the first t0 steps and f (t0)
+
+> x,i
+
+is the fraction of positions committed by then. We compare the performance with two baselines: ran-dom selection, whose expected evaluation score is 
+
+N −1∑︁ x cx/K when cx of the K trajectories for input sequences x are correct and N is the num-ber of input sequences, and deterministic decoding, the scheduler’s usual run at the same configuration (Table 1). 
+
+Results The scheduler largely determines whether proxy-guided selection outperforms deterministic unmasking (Table 3). Top-k-C gains the most: selection performs better in 19 of its 
+
+20 task-prefix pairs, with average gains ranging from 1.4% to 5.1% . PD, BD, and EB remain within roughly 2% of deterministic unmasking and outperform it on average only at t0=64 . Neither DUS nor Top-k-M ever outperforms deterministic unmasking. Among the tasks, GSM8K gains the most from proxy-guided selection: it outperforms determin-istic decoding for four of six schedulers at each 
+
+t0 ≥ 8. MATH-500 gains the least, with selection winning for at most one scheduler. Across pre-fixes, the number of configurations where proxy-guided selection wins rises from 5 of 24 at t0=4 
+
+to 10 at t0=64 . With DUS and Top-k-M excluded, proxy-guided selection ties deterministic decoding through t0=16 and leads by 0.9% from t0=32 on-ward. By contrast, selecting only after generation finishes trails deterministic decoding by 5.5 points and performs no better than choosing a trajectory at random ( 33 .1% vs. 33 .2% ), indicating that the proxy ranks trajectories more effectively during decoding than afterward. 7 Conclusion 
+
+Scheduler quality in MDLMs depends jointly on the model, task, and decoding budget. Our decom-position separates the error of predicting tokens from the error of selecting which positions to reveal together; oracle validation and history-matched in-terventions identify position selection as the main source of model–scheduler interaction, as models that select different positions under the same sched-uler diverge in score. Because the proxies for both errors are observable early in decoding, they sup-port test-time adaptation: choosing a scheduler per input after a few steps recovers 69–85% of the best scheduler’s gain over a random choice while saving 58–64% of the compute of running every scheduler, and choosing among sampled trajectories exceeds deterministic decoding by up to 6.8 points where sampling is cheap. These results motivate treat-ing the model and scheduler as a coupled system and adapting decoding from early generation-time signals. 
+
+8 Limitations 
+
+Our study includes three MDLMs, six sched-ulers, four downstream benchmarks, and gener-ation lengths of up to 512 tokens. These results may not transfer directly to other model families, languages, longer or shorter generations, learned schedulers, or open-ended generation settings. Ex-act prediction and selection errors measurements are available only for the synthetic data we have generated with a pre-defined grammar. For natural-language tasks, the proposed proxy metrics rely on model confidence and entropy and thus reflect any calibration errors in the model. The state-matched intervention likewise considers only a single model pair LLaDA and LLaDA-1.5 under fixed reference trajectories, and therefore does not account for all effects that may arise once trajectories diverge. In addition, NFE does not reflect hardware-dependent latency, memory usage, or costs of parallel execu-tion. 
+
+9 Ethical Considerations 
+
+This work studies inference-time unmasking sched-ulers for publicly available MDLMs and bench-marks and does not collect new personal or sensi-tive data. Proxies introduced in this work estimate decoding errors, not factuality, fairness, toxicity, or security. Proxy-guided selection can also fail or amplify model biases and should not be treated as a reliability guarantee, particularly in high-stakes applications. Human oversight and task-specific safety evaluation remain necessary. Evaluating multiple decoding trajectories increases computa-tional costs. We also report NFE and investigate early stopping to make this trade-off transparent and reduce unnecessary inference. 
+
+10 Acknowledgments 
+
+This work was supported in part by AMD through the provision of GPU compute credits on the AMD Developer Cloud, which materially accelerated our experiments and analyses. 
+
+References             
+
+> Marianne Arriola, Subham Sekhar Sahoo, Aaron Gokaslan, Zhihan Yang, Zhixuan Qi, Jiaqi Han, Justin T Chiu, and Volodymyr Kuleshov. 2025. Block diffusion: Interpolating between autoregressive and diffusion language models. In The Thirteenth Inter-national Conference on Learning Representations .Jacob Austin, Daniel D. Johnson, Jonathan Ho, Daniel Tarlow, and Rianne van den Berg. 2021a. Structured denoising diffusion models in discrete state-spaces. In Advances in Neural Information Processing Sys-tems , volume 34, pages 17981–17993. Curran Asso-ciates, Inc. Jacob Austin, Augustus Odena, Maxwell Nye, Maarten Bosma, Henryk Michalewski, David Dohan, Ellen Jiang, Carrie Cai, Michael Terry, Quoc Le, et al. 2021b. Program synthesis with large language mod-els. arXiv preprint arXiv:2108.07732 .Parikshit Bansal and Sujay Sanghavi. 2026. En-abling approximate joint sampling in diffusion lms.
+> Preprint , arXiv:2509.22738. Heli Ben-Hamu, Itai Gat, Daniel Severo, Niklas Nolte, and Brian Karrer. 2026. Accelerated sampling from masked diffusion models via entropy bounded un-masking. In The Thirty-ninth Annual Conference on Neural Information Processing Systems .Mingyu Cao, Alvaro H. C. Correia, Christos Louizos, Shiwei Liu, and Lu Yin. 2026. Search or accelerate: Confidence-switched position beam search for diffu-sion language models. Preprint , arXiv:2602.10953. Mark Chen, Jerry Tworek, Heewoo Jun, Qiming Yuan, Henrique Ponde de Oliveira Pinto, Jared Kaplan, Harri Edwards, Yuri Burda, Nicholas Joseph, Greg Brockman, Alex Ray, Raul Puri, Gretchen Krueger, Michael Petrov, Heidy Khlaaf, Girish Sastry, Pamela Mishkin, Brooke Chan, Scott Gray, and 39 others. 2021. Evaluating large language models trained on code. Preprint , arXiv:2107.03374.
+
+Shirui Chen, Jiantao Jiao, Lillian J. Ratliff, and Banghua Zhu. 2026. dultra: Ultra-fast diffusion lan-guage models via reinforcement learning. Preprint ,arXiv:2512.21446. Ziyu Chen, Xinbei Jiang, Peng Sun, and Tao Lin. 2025. Optimizing decoding paths in masked dif-fusion models by quantifying uncertainty. Preprint ,arXiv:2512.21336. Karl Cobbe, Vineet Kosaraju, Mohammad Bavarian, Mark Chen, Heewoo Jun, Lukasz Kaiser, Matthias Plappert, Jerry Tworek, Jacob Hilton, Reiichiro Nakano, Christopher Hesse, and John Schulman. 2021a. Training verifiers to solve math word prob-lems. arXiv preprint arXiv:2110.14168 .Karl Cobbe, Vineet Kosaraju, Mohammad Bavarian, Mark Chen, Heewoo Jun, Lukasz Kaiser, Matthias Plappert, Jerry Tworek, Jacob Hilton, Reiichiro Nakano, Christopher Hesse, and John Schulman. 2021b. Training verifiers to solve math word prob-lems. Preprint , arXiv:2110.14168. Leo Gao, Jonathan Tow, Baber Abbasi, Stella Bider-man, Sid Black, Anthony DiPofi, Charles Foster, Laurence Golding, Jeffrey Hsu, Alain Le Noac’h, Haonan Li, Kyle McDonell, Niklas Muennighoff, Chris Ociepa, Jason Phang, Laria Reynolds, Hailey Schoelkopf, Aviya Skowron, Lintang Sutawika, and 5 others. 2024. The language model evaluation har-ness. Zemin Huang, Yuhang Wang, Zhiyang Chen, and Guo-Jun Qi. 2025. Don’t settle too early: Self-reflective remasking for diffusion language models. Preprint ,arXiv:2509.23653. Metod Jazbec, Theo X. Olausson, Louis Béthune, Pierre Ablin, Michael Kirchhof, João Monteiro, Victor Tur-risi, Jason Ramapuram, and Marco Cuturi. 2026. Learning unmasking policies for diffusion language models. Preprint , arXiv:2512.09106. Haozhe Jiang, Nika Haghtalab, and Lijie Chen. 2025. Diffusion language models are provably optimal par-allel samplers. Preprint , arXiv:2512.25014. Jaeyeon Kim, Kulin Shah, Vasilis Kontonis, Sham Kakade, and Sitan Chen. 2025. Train for the worst, plan for the best: Understanding token ordering in masked diffusions. Preprint , arXiv:2502.06768. Hunter Lightman, Vineet Kosaraju, Yura Burda, Harri Edwards, Bowen Baker, Teddy Lee, Jan Leike, John Schulman, Ilya Sutskever, and Karl Cobbe. 2023. Let’s verify step by step. arXiv preprint arXiv:2305.20050 .Sulin Liu, Juno Nam, Andrew Campbell, Hannes Stark, Yilun Xu, Tommi Jaakkola, and Rafael Gomez-Bombarelli. 2025. Think while you generate: Dis-crete diffusion with planned denoising. In The Thir-teenth International Conference on Learning Repre-sentations .Ziwei Luo, Ziqi Jin, Lei Wang, Lidong Bing, and Thomas B. Schön. 2026. Self-rewarding sequential monte carlo for masked diffusion language models. 
+
+Preprint , arXiv:2602.01849. Omer Luxembourg, Haim Permuter, and Eliya Nach-mani. 2026. Plan for speed: Dilated scheduling for masked diffusion language models. Preprint ,arXiv:2506.19037. Yichuan Mo, Quan Chen, Mingjie Li, Zeming Wei, and Yisen Wang. 2025. Decoding large language diffu-sion models with foreseeing movement. Preprint ,arXiv:2512.04135. Zanlin Ni, Shenzhi Wang, Yang Yue, Tianyu Yu, Weilin Zhao, Yeguo Hua, Tianyi Chen, Jun Song, Cheng Yu, Bo Zheng, and Gao Huang. 2026. The flex-ibility trap: Why arbitrary order limits reasoning potential in diffusion language models. Preprint ,arXiv:2601.15165. Shen Nie, Fengqi Zhu, Zebin You, Xiaolu Zhang, Jingyang Ou, Jun Hu, Jun Zhou, Yankai Lin, Ji-Rong Wen, and Chongxuan Li. 2026. Large language dif-fusion models. Advances in Neural Information Pro-cessing Systems , 38:50608–50646. Yu-Yang Qian, Junda Su, Lanxiang Hu, Peiyuan Zhang, Zhijie Deng, Peng Zhao, and Hao Zhang. 2026. d3llm: Ultra-fast diffusion llm using pseudo-trajectory distillation. Preprint , arXiv:2601.07568. Qwen, :, An Yang, Baosong Yang, Beichen Zhang, Binyuan Hui, Bo Zheng, Bowen Yu, Chengyuan Li, Dayiheng Liu, Fei Huang, Haoran Wei, Huan Lin, Jian Yang, Jianhong Tu, Jianwei Zhang, Jianxin Yang, Jiaxi Yang, Jingren Zhou, and 25 oth-ers. 2025. Qwen2.5 technical report. Preprint ,arXiv:2412.15115. Rafael Rafailov, Archit Sharma, Eric Mitchell, Stefano Ermon, Christopher D. Manning, and Chelsea Finn. 2024. Direct preference optimization: Your lan-guage model is secretly a reward model. Preprint ,arXiv:2305.18290. Subham Sekhar Sahoo, Marianne Arriola, Yair Schiff, Aaron Gokaslan, Edgar Marroquin, Justin T Chiu, Alexander Rush, and Volodymyr Kuleshov. 2024. Simple and effective masked diffusion language mod-els. In Advances in Neural Information Processing Systems , volume 37, pages 130136–130184. Curran Associates, Inc. Charlie Snell, Jaehoon Lee, Kelvin Xu, and Aviral Ku-mar. 2024. Scaling llm test-time compute optimally can be more effective than scaling model parameters. 
+
+Preprint , arXiv:2408.03314. Martin J. Wainwright. 2026. The data geometry of masking diffusion: Certified-optimal sched-ules via unmasking growth complexity. Preprint ,arXiv:2608.13520. Jiacheng Ye, Zhihui Xie, Lin Zheng, Jiahui Gao, Zirui Wu, Xin Jiang, Zhenguo Li, and Lingpeng Kong. 2025. Dream 7b: Diffusion large language models.       
+
+> Preprint , arXiv:2508.15487. Daniel H. Younger. 1967. Recognition and parsing of context-free languages in time n3. Information and Control , 10(2):189–208. Shaorong Zhang, Longxuan Yu, Rob Brekelmans, Luhan Tang, Salman Asif, and Greg Ver Steeg. 2026. Generation order and parallel decoding in masked dif-fusion models: An information-theoretic perspective.
+> Preprint , arXiv:2602.00286. Kaiwen Zheng, Yongxin Chen, Hanzi Mao, Ming-Yu Liu, Jun Zhu, and Qinsheng Zhang. 2025. Masked diffusion models are secretly time-agnostic masked models and exploit inaccurate categorical sampling. In The Thirteenth International Conference on Learn-ing Representations .Yangyang Zhong, Yanmei Gu, Zhengqing Zang, Xi-aomeng Li, Yuqi Ding, Xibei Jia, Yuting Shen, Zhen-zhong Lan, Liwang Zhu, Weiping Liu, Junlin Zhou, Haisheng Liu, Zhong Xin Yu, Pengxin Luo, Donglian Qi, Yunfeng Yan, and Junbo Zhao. 2026. Parallelism and generation order in masked diffusion language models: Limits today, potential tomorrow. Preprint ,arXiv:2601.15593. Fengqi Zhu, Rongzhen Wang, Shen Nie, Xiaolu Zhang, Chunwei Wu, Jun Hu, Jun Zhou, Jianfei Chen, Yankai Lin, Ji-Rong Wen, and Chongxuan Li. 2025. Llada 1.5: Variance-reduced preference optimiza-tion for large language diffusion models. Preprint ,arXiv:2505.19223.
+
+A Decoding Trajectories 
+
+We release the full decoding trajectory of every input sequence over all steps across all configu-rations. A trajectory records one input sequence masked-diffusion decoding, restricted to the gen-eration span. Each step stores which positions are still masked, a summary of the model’s predictive distribution at every position, and the tokens com-mitted. This is enough to rebuild every intermedi-ate sequence, recompute task scores, and compute the proxies ˆMt and ˆJt (§5.1) without rerunning the model. 
+
+Per-input fields: For each input sequence, we store the prompt token ids (including left padding), the prompt length, the generation length, and the final generated sequence. We also store, for each generation position, the first step at which it was committed, along with wall-clock start and end times. For synthetic grammar sequences, we ad-ditionally store the sequence index, the number of visible prefix tokens, and the reference suffix. 
+
+Per-step fields: At the start of each decoding step 
+
+t we store the set zt of generation positions that are still masked. From that step’s model output we keep three values at every generation position i:the most likely token, the entropy gi of the pre-dicted distribution (in nats), and the probability of the proposed token. With greedy decoding, the proposed token is the most likely token, so this probability equals ci in Eq. (4). With temperature sampling, the proposed token is the sampled one, and we store its probability. We do not store full vocabulary distributions. Finally, we store the com-mitted set St, i.e., the positions that are unmasked at this step and remain unmasked. 
+
+Validity checks: We keep a trajectory only if it passes two checks. First, at every step, the commit-ted set St must equal the positions that are masked in zt but unmasked in zt+1 , and each committed token must appear at its position in the sequence at step t+1 . Second, the number of stored steps must equal the number of scheduler commit steps, so that extra internal model calls do not inflate the step count used for NFE or for the prefix sums of 
+
+ˆM and ˆJ .
+
+B Training Objectives of MDLMs 
+
+This section outlines how each model in our study is trained, helping us understand which conditional prediction problems each model encounters during training, since these shape the scores that sched-ulers read at inference to unmask tokens. None of the objectives below specifies an inference-time reveal policy, and none identifies the reveal order that minimises generation error. 
+
+Notation: Let x0 = ( x10, . . . , x L 
+
+> 0
+
+) be a clean se-quence drawn from the data distribution q, and let m be the mask token. For t ∈ [0 , 1] , the for-ward masking kernel κt(· | x0) replaces each token independently with m with probability t, produc-ing a corrupted sequence xt with masked positions 
+
+zt = {i : xit = m}. Unless stated otherwise, expectations are over x0 ∼ q, t ∼ U [0 , 1] , and 
+
+xt ∼ κt(· | x0).
+
+B.1 LLaDA: Masked-Diffusion Pretraining from Scratch Setup: LLaDA (Nie et al., 2026) is an 8B-parameter model with bidirectional attention, pre-trained from scratch on 2.3T tokens and then super-vised fine-tuned on 4.5M prompt-response pairs. Objective: The mask predictor is trained only on masked positions: 
+
+LLLaDA (θ) = − E[︂ 1
+
+> t
+
+∑︁ i∈zt log pθ(xi 
+
+> 0
+
+| xt)]︂ 
+
+(10) This loss upper-bounds the negative log-likelihood of the induced diffusion model: 
+
+−Ex0∼q log pθ(x0) ≤ L LLaDA (θ) (11) Supervised fine-tuning applies the same loss to the response only, keeping the prompt unmasked. 
+
+Implication: The mask ratio t is drawn uni-formly and every masked position carries the same weight ( 1 
+
+> t
+
+) in the objective, so LLaDA is trained on a wide range of random masking patterns. How-ever, nothing in objective specifies which positions should be revealed together at inference. 
+
+B.2 LLaDA-1.5: Variance-Reduced Preference Optimisation Setup: LLaDA-1.5 (Zhu et al., 2025) starts from the instruction-tuned LLaDA model and is further trained on preference data. It is not a separately pre-trained model. Each training example consists of a prompt x, a preferred response yw, and a rejected response yl.
+
+Objective: Preference training increases the probability of preferred responses relative to re-jected ones, measured against a frozen copy of the starting model, πref , so that the trained model 
+
+πθ does not drift too far from it (Rafailov et al., 2024). This requires the log-probability of a whole response, which an MDLM cannot compute ex-actly. Eq. (11) shows that the negative masked-token loss is a lower bound on this log-probability, so LLaDA-1.5 uses that bound in its place. For model π, prompt x, and response y, we define this bound as 
+
+Bπ(y | x) = Et, y t[︂ 1
+
+> t
+
+∑︁ i∈zt log π(yi | yt, x )]︂ 
+
+(12) This is the negative of the loss in Eq. (10) ap-plied to a single response, so by Eq. (11), Bπ(y |
+
+x) ≤ log π(y | x). We write ∆y = Bπθ (y |
+
+x) − B πref (y | x) for how much the trained model has raised this bound relative to the reference. The loss is 
+
+LVRPO = − E log σ(︁ β (∆ yw − ∆yl ))︁ (13) where σ is the sigmoid function and β > 0 controls how strongly the model is pushed away from the reference. Minimising this loss makes ∆yw larger than ∆yl , so the trained model favours preferred responses. 
+
+Implication: This training changes the model’s predictions only through whole-response prefer-ence comparisons. It does not train any rule for choosing which positions to reveal. Any change in what tokens a scheduler selects therefore comes indirectly, through shifts in the model’s confidence and entropy. 
+
+B.3 Dream-7B: Masked-Diffusion Pretraining with Autoregressive Initialisation Setup: Dream-7B (Ye et al., 2025) is initialised from Qwen2.5 (Qwen et al., 2025) and further trained as an MDLM on 580B tokens. To keep the predictive alignment of the autoregressive check-point, Dream retains the shift operation, so hidden state hi predicts position i+1 , while attention is changed from causal to bidirectional. 
+
+Objective: Dream starts from the same masked-token loss as LLaDA (Eq. (10)), in which every masked position receives the same weight 1/t .Context-adaptive noise rescheduling (CART) re-places this shared weight with a per-position weight 
+
+wn that depends on how much visible context sur-rounds position n:
+
+LCART (θ) = − E[︂∑︁ n∈zt wn log pθ(xn 
+
+> 0
+
+| xt)]︂ 
+
+(14) 
+
+wn = 12∑︁ i / ∈zt ρ (1 − ρ)|n−i|− 1 (15) The sum in Eq. 15 runs over the visible positions i,and each visible token contributes a weight that de-cays geometrically with its distance from n. Amasked position therefore gets a larger weight when more visible tokens lie close to it. The param-eter ρ ∈ (0 , 1] sets the rate of decay: a smaller ρ
+
+lets distant tokens contribute more, while a larger ρ
+
+concentrates the weight on nearby tokens. During supervised fine-tuning, Dream again masks only the response. 
+
+Implication. CART reweights masked-token losses according to the visible context, which can affect conditional calibration and positional sensi-tivity. Equations (14) and (15) still define a denois-ing objective, not an optimal reveal order. C Proof: Decomposition of Generation Error 
+
+Let x = ( x1, . . . , x L) be distributed according to q
+
+over a finite vocabulary. At time t, the history Xt =(( Ss, x Ss )) s<t records precisely which positions have been revealed so far and their corresponding values. Given this history, a scheduler ϕ selects a subset of the masked positions. We denote its conditional distribution by 
+
+πθ,ϕ (St | Xt) := Pr [︁ ϕ(︁ Xt, p θ(· | Xt))︁ = St]︁ 
+
+(16) If the scheduler is deterministic, the distribution collapses to a point mass. 
+
+Step 1: Joint distributions over tokens and schedulers: Write z = ( S1, . . . , ST ) and π(St |
+
+Xt) for the scheduling kernel with the controller fixed. Define 
+
+pθ,π (x, z ) = 
+
+> T
+
+∏︂ 
+
+> t=1
+
+⎡⎣π(St | Xt)∏︂ 
+
+> l∈S t
+
+pθ(xl | Xt)
+
+⎤⎦ ,
+
+(17) 
+
+qπ(x, z ) = 
+
+> T
+
+∏︂ 
+
+> t=1
+
+[π(St | Xt)q(xSt | Xt)] (18) The same kernel appears in both distributions. Along any valid complete path, the product of data conditionals telescopes to q(x). For a fixed x, the policy probabilities sum to one over paths, hence ∑︁  
+
+> z
+
+qπ(x, z ) = q(x). Therefore 
+
+KL [ q(x) ∥ pθ,π (x)] ≤ KL [ qπ(x, z ) ∥ pθ,π (x, z )] 
+
+(19) For deterministic π, each x determines a unique path zπ(x) under both processes, so the conditional distributions over paths coincide and equality holds. In particular, 
+
+pθ,ϕ (x) = ∏︁ t∏︁ l∈S t pθ(xl | Xt),q(x) = ∏︁ t q(xSt | Xt) (20) where the histories and selected sets follow zπ(x).
+
+Step 2: Sequence KL as a sum over steps: Fix a step t and abbreviate qt(·) = q(· | Xt) and 
+
+pt(·) = pθ(· | Xt). For deterministic π, substitut-ing Eq. (20) into the sequence KL and conditioning on the history at each step gives 
+
+KL [ q ∥ pθ,π ] = ∑︁ t Eq,π [︁ Dt]︁ , (21) where Dt is the error made at step t:
+
+Dt = KL [︁ qt(xSt ) ∥∏︁ l∈S t pt(xl)]︁ . (22) Here Eq,π means: draw x ∼ q and let the scheduler reveal its values step by step, following the path 
+
+zπ(x). Each Dt depends on the realised history 
+
+Xt.
+
+Step 3: Split each step’s error into two terms: 
+
+Let ˜qt(xSt ) = ∏︁ l∈S t qt(xl) be the product of the data marginals. Inserting ˜qt into the log ratio of Dt
+
+gives 
+
+Dt = KL [ qt(xSt ) ∥ ˜qt(xSt )] +∑︁ l∈S t Eqt[︂ log qt(xl)
+
+> pt(xl)
+
+]︂ 
+
+= Jt(St) + ∑︁ l∈S t KL [ qt(xl) ∥ pt(xl)] = Jt(St) + Mt(St; θ). (23) The second equality holds because each log ratio in the sum depends only on xl, so its expectation under the joint qt(xSt ) equals its expectation under the marginal qt(xl).
+
+D RQ1: Experiment Setup and Other Results 
+
+D.1 Schedulers Shared settings: All experiments were ran on AMD Instinct TM MI300 GPUs and Nvidia H100 GPUs and all six schedulers decode greedily (tem-perature=0) except for proxy-guided test-time scal-ing (temperature = 0 .7). The generation length 
+
+L is 512 tokens for all four benchmarks and 128 tokens for the synthetic data. Decoding stops early once an end-of-sequence (EOS) token has been committed and every position before it is unmasked. For LLaDA-1.5, the EOS and end-of-turn (EOT) logits are removed before computing confidence scores. 
+
+Pure Diffusion (PD) and Block Diffusion (BD): 
+
+Both schedulers commit the most confident masked positions at each step, with per-step counts ki that sum to the block length and differ by at most one, i.e., roughly L/T tokens per step. PD treats the whole generation window as a single block, so at T equal to the window length it commits one token per step. BD applies the same rule within contiguous 32-token blocks, decoded left to right, and splits the step budget evenly across blocks (e.g., a 512-token window at T =512 gets 32 steps per block); positions outside the active block stay masked. 128 256 512        
+
+> Steps
+> 100 200 400
+> NFE
+> 128 256 512
+> Steps
+> 0.5 0.6 0.7 0.8 0.9 1.0
+> Commit Fraction
+> PD BD EB Top-k-C Top-k-M DUS
+
+Figure 5: NFE (left) and commit fraction (right) for each scheduler as a function of the step budget, averaged over models and tasks. 
+
+Top-k confidence (Top-k-C) and Top-k margin (Top-k-M). Both use a single block covering the whole window and commit k=2 masked positions at every step, or fewer if fewer remain. Top-k-C ranks positions by confidence, while Top-k-M ranks them by the margin between the largest and second-largest predicted probabilities. For both, T
+
+is only an upper bound, and decoding stops once the generation window is completely unmasked. 
+
+Entropy-Bounded sampler (EB): EB uses a sin-gle block and ranks masked positions by confi-dence. Going down this ranking, it keeps adding positions as long as ∑︁ i gi − max i gi ≤ γ over the positions selected so far, where gi is the entropy at position i and γ=0 .1. The first position is always selected, so every step commits at least one token. 
+
+Dilated Unmasking (DUS): DUS ignores T . It decodes blocks of 16 tokens from left to right. Within a block, the positions revealed at each step follow a fixed dilated pattern with base 2: positions spaced 8 apart, then 4, then 2, then 1, giving four commit steps per block. After each stride, any just-committed token whose confidence is below 0.1 is masked again. 
+
+D.2 Benchmarks and Evaluation Metrics 
+
+We evaluate on two code generation and two math-ematical reasoning benchmarks. For code genera-tion, we use HumanEval (HE) (Chen et al., 2021), 164 hand-written Python problems with unit tests, and MBPP (Austin et al., 2021b), a set of entry-level Python programming tasks. For mathematical reasoning, we use GSM8K (Cobbe et al., 2021a), grade-school word problems requiring multi-step arithmetic, and MATH500 (M500) (Lightman et al., 2023), a 500-problem subset of competition-level mathematics. We report pass@ k for coding bench-marks, where an output counts as correct if it passes all tests, and exact-match of the final answer for mathematical reasoning benchmarks. Both metrics measure the fraction of outputs solved correctly evaluated over all input sequences of the task. 
+
+D.3 Evaluation protocol 
+
+We used the language model evaluation har-ness (Gao et al., 2024) with its default few-shot configuration for the benchmarks above. Genera-tion stops when the allotted inference-step budget is reached, when every position has been unmasked, or when an EOS token appears with no masked po-sitions before it. After stopping, we truncate the output at the first EOS token (if any) and then apply task-specific stop strings. As a result, any remain-ing [MASK] tokens are dropped during decoding, which effectively joins the adjacent committed to-kens without substituting any new content. For LLaDA-1.5, since EOS generation is turned off, stopping relies solely on budget exhaustion or full unmasking. 
+
+D.4 Number of Function Evaluations and Commit Fraction Across Configurations 
+
+Figure 5 shows how schedulers spend their budget, using NFE and commit fraction f . PD and BD tie their reveal count to the budget, so their NFE grows almost linearly with T (≈470 at T =512 ), whereas EB caps at about 260 ; the PD and BD gains at T =512 thus cost roughly 1.8× more for-ward passes. At T =128 , EB commits only about half the window ( 0.53 vs. 0.98 for PD and BD) yet is still best on 10 of 12 configurations, suggesting that which tokens are committed matters more than 
+
+how many .
+
+E RQ2: Proxy Derivations and Other Experiments 
+
+E.1 Proxy Derivations 
+
+Fix a step t and its history Xt, and drop t from the notation. For a position i, let pi(·) = pθ(· | Xt)
+
+be the model’s marginal and qi(·) = q(· | Xt) the data marginal. ˆxi = arg max v pi(v) is the model’s most likely token, ci = pi(ˆ xi) is its probability, 
+
+gi = H(pi) is the model entropy, and hi = H(qi)
+
+is the data entropy. 
+
+E.1.1 Prediction Proxy Lemma 1. − log ci ≤ gi. Moreover, if qi puts all its mass on ˆxi, then KL [ qi ∥ pi] = − log ci.Proof. Since ci is the largest probability, pi(v) ≤
+
+ci for every token v in the vocabulary, and hence − log pi(v) ≥ − log ci. Averaging over v under pi
+
+gives 
+
+gi =∑︁ v pi(v)(︁ − log pi(v))︁ ≥ − log ci.
+
+If qi puts all its mass on ˆxi, the KL sum has a single nonzero term: 
+
+KL [ qi ∥ pi] = 1 · log 1
+
+pi(ˆ xi) = − log ci.
+
+A consequence is that the entropy gate gi ≤ τ
+
+in Eq. (4) keeps only commitments with ci ≥ e−τ ,i.e., confident predictions. 
+
+Lemma 2. Let A = {i : gi ≤ τ } be the gated set. Suppose that for every i ∈ A, (i) the data assigns mass qi(ˆ xi) ≥ 1−δi to the model’s confident token, and (ii) the model assigns pi(v) ≥ ηi > 0 to every token v with qi(v) > 0. Then 
+
+M(A; θ) ≤ ˆM +∑︁ i∈A δi log( ci/η i).
+
+Proof. For i ∈ A and let δ′ 
+
+> i
+
+= 1 − qi(ˆ xi) ≤ δi.Split the KL into the term for ˆxi and the remaining terms: 
+
+KL [ qi ∥ pi] = qi(ˆ xi) log qi(ˆ xi)
+
+> ci
+
++∑︁ v̸ =ˆ xi qi(v) log qi(v) 
+
+> pi(v)
+
+.
+
+Since qi(·) ≤ 1, the first term is at most (1 −
+
+δ′
+
+> i
+
+)( − log ci). By (ii), each remaining summand is at most qi(v)( − log ηi), so the remaining terms total at most δ′
+
+> i
+
+(− log ηi). Together, 
+
+KL [ qi ∥ pi] ≤ − log ci + δ′ 
+
+> i
+
+log( ci/η i).
+
+Since ˆxi has positive data mass, ηi ≤ ci, so 
+
+log( ci/η i) ≥ 0 and δ′ 
+
+> i
+
+can be replaced by δi. Sum-ming over i ∈ A and using ˆM =∑︁ i∈A − log ci
+
+gives the claim. 
+
+E.1.2 Selection Proxy Lemma 3. For any set S, J (S) ≤ BS (h) = ∑︁  
+
+> i∈S
+
+hi − max i∈S hi.Proof. J (S) is the total correlation of q(xS | X),so J (S) = ∑︁ i∈S hi − Hq(xS | X). The joint entropy of a set of variables is at least the entropy of any single one, so Hq(xS | X) ≥ max i∈S hi.
+
+Lemma 4. If |hi − gi| ≤ εi for all i ∈ S, then 
+
+J (S) ≤ ˆJ +∑︁ i∈S εi − min i∈S εi,
+
+where ˆJ = BS (g).Proof. Let j⋆ = arg max i∈S gi. Since max i hi ≥
+
+hj⋆ ,
+
+BS (h) − BS (g) ≤∑︁ i∈S (hi − gi) − (hj⋆ − gj⋆ )=∑︁ i̸=j⋆ (hi − gi) ≤∑︁ i̸=j⋆ εi,
+
+which is at most ∑︁ i εi − min i εi.
+
+E.2 Correlation of Prediction and Selection Proxies with Evaluation Score 
+
+Figure 6 plots evaluation score against each proxy over the full trajectory. ˆJ /f decreases with score on every task. The points form groups by scheduler: BD and PD at T =512 commit one token per step ( ˆJ =0 ), EB commits few tokens per step, and the re-maining configurations are more parallel, whereas 
+
+ˆM/f does not: it is uncorrelated or positively cor-related with score over the full trajectory ( 0.00 to 
+
++0 .39 ) and positively correlated at every early pre-fix. Across configurations, score therefore follows 
+
+which positions are committed together rather than 
+
+how confidently each is predicted; §5.3 tests this directly. 
+
+E.3 Setup: Synthetic Grammar E.3.1 Grammar 
+
+The grammar is a probabilistic context-free gram-mar (PCFG) over a small C-like language with start symbol Prog . Each rule has a probability, and the probabilities of all rules with the same left-hand side sum to one. The nonterminals cover programs and statements ( Prog , Stmt , Decl , Assign , If , While ,
+
+For , Switch ), conditions ( Cond ), and a standard 
+
+Expr /Term /Factor hierarchy over +, −, ∗, /, and parentheses. Representative rules are: 
+
+Prog → Stmt Prog (0 .70) | Stmt (0 .30) ,
+
+Stmt → Decl (0 .18) | Assign (0 .22) 
+
+| If (0 .14) | While (0 .08) 
+
+| For (0 .08) | Return (0 .10) | . . . 
+
+Identifiers, fields, and numeric literals are collapsed to the terminals id , fld , num , and flt , so the grammar models syntax only. There are 48 terminals; adding the special tokens <pad> , <mask> , and <eos> gives a vocabulary of 51 tokens. Sampled strings have 64– 127 tokens, and the model context is 128 positions, with one position reserved for <eos> .
+
+E.3.2 Synthetic Data Generation and Training Experiments 
+
+We sample strings until a 1B token budget is reached and hold out a disjoint 5% split for valida-0.8 1.0 1.2                                                   
+
+> log 10 ^M=f ½s= + 0 :20
+> 20 40 score
+> HumanEval 1.0 1.2
+> log 10 ^M=f ½s= + 0 :00
+> 20 40
+> MBPP 0.8 1.0 1.2
+> log 10 ^M=f ½s= + 0 :39
+> 40 60
+> GSM8K 0.8 1.0 1.2
+> log 10 ^M=f ½s= + 0 :13
+> 20 30 40
+> MATH-500 012
+> log 10 (1 + ^J=f )½s=¡0:61
+> 20 40 score
+> 012
+> log 10 (1 + ^J=f )½s=¡0:79
+> 20 40
+> 012
+> log 10 (1 + ^J=f )½s=¡0:52
+> 40 60
+> 012
+> log 10 (1 + ^J=f )½s=¡0:71
+> 20 30 40
+> PD BD DUS Top-k-C Top-k-M EB
+
+Figure 6: Evaluation score against ˆM/f (top) and ˆJ /f (bottom) over the full trajectory ( τ =1 ), for the 42 configurations of each task. 
+
+tion. We train a LLaDA-style MDLM with 327 M
+
+parameters over a vocabulary of 51 tokens, using independent masking (Nie et al., 2026, Eq. 3), for 
+
+400 k steps with batch size 128, AdamW (weight decay 0.1), gradient clipping at 1.0, bfloat16 mixed precision, and a learning rate warmed up over 5000 
+
+steps to 4×10 −4 and decayed to 10 −5. To check that this model is not undertrained, we also train two variants on a 100M-tokens budget with identi-cal settings except for the number of steps. All three runs show the same dynamics (Figure 7): validation loss plateaus near 1.6 before dropping sharply, and the drop comes later with more data (about 20 k steps for the 327 M parameters model on 100 M token budget, 30 k steps for the 85 M pa-rameters model on 100 M token budget, and 50 k
+
+steps for the 300 M parameters model on 1B to-kens). The 327 M parameters model trained on 1B token budget reaches the lowest validation loss (≈ 0.12 , against ≈ 0.15 for both 100 M token bud-get runs), so we use it for all experiments. Vali-dation uses masked cross-entropy on the held-out split every 2000 steps. 
+
+E.3.3 Exact oracle Error Computation 
+
+For exact inference, we convert the grammar to Chomsky Normal Form and run the inside-outside algorithm over a Cocke-Younger-Kasami (CKY) chart (Younger, 1967), a dynamic program that scores every span of the sequence under every non-terminal. Given a partially revealed sequence Xt,the engine computes the partition function over all completions consistent with Xt and, from it, the exact marginal q(xi | Xt) at every masked position. The chart is updated incrementally as tokens are committed. From these quantities we compute Mt
+
+as the KL divergence between the oracle and model marginals on the selected set (Eq. 2), and Jt as the total correlation of the oracle joint over the selected set (Eq. 3). 
+
+Approximation for large sets: Exact Jt on a set S is the multi-information Jt(S) =∑︁  
+
+> i∈S
+
+H(Xi) − H(XS ), which requires the ora-cle joint probability over S at a cost of 48 |S|; we compute it exactly for |S| ≤ 3. For larger sets we order the positions of S by index and use the chain rule, truncated to the k nearest earlier members 
+
+Li ⊂ S of each position i:
+
+Jt(S) ≈∑︁ i∈S[︁ H(Xi) − H(Xi | XLi )]︁ (24) where each term equals Jt(Li ∪ { i}) − J t(Li) and is computed exactly on at most three positions. We use k=2 for |S| ≤ 6 and k=1 otherwise, Eq. 24 sums the pairwise dependence between consecutive selected positions. Since conditioning on fewer po-sitions cannot decrease entropy, the approximation is a lower bound on Jt that ignores longer-range dependence within S.10 5 10 6 10 7    
+
+> sequences seen 0.0 0.5 1.0 1.5 training loss 10 510 610 7
+> sequences seen 0.0 0.5 1.0 1.5 validation loss 327M params, 1B tokens 327M params, 100M tokens 85M params, 100M tokens
+
+Figure 7: Training (left) and validation (right) masked cross-entropy loss on the PCFG against the number of training sequences seen, for the 300M model trained on 1B tokens used in our experiments and two other variants trained on 100M tokens. 
+
+Scheduler Budget T Tokens/step Steps run PD, BD 64 2 64 Top-k-C, Top-k-M 128 2 ( k=2 ) 64 EB 128 adaptive ( ≈1) ≈125 DUS 32 ≈4 32 
+
+Table 4: Decoding configurations on the PCFG ( L=128 ,EOS-based early stopping). 
+
+E.4 PCFG Decoding Configurations 
+
+We decode sequences of length L=128 with each scheduler, using EOS-based early stopping through-out. Step budgets are chosen so that each scheduler runs in its intended regime (Table 4): PD and BD use T =64 so that two tokens are revealed per step, matching the fixed k=2 of Top-k-C and Top-k-M, which therefore also finish in 64 steps; EB sets the number of tokens per step adaptively within a 128-step budget; and DUS, whose reveal pattern is fixed in advance, uses T =32 .

@@ -1,0 +1,784 @@
+Title: Autonomous Inference-Time Scaling for Multimodal Models
+
+URL Source: https://arxiv.org/pdf/2612.18686v1
+
+Published Time: Mon, 14 Dec 2026 03:14:56 GMT
+
+Number of Pages: 65
+
+Markdown Content:
+## Autonomous Inference-Time Scaling for Multimodal Models 
+
+Lidia Troeshestova HSE University and Yandex Research 
+
+Master’s thesis. Work completed by June 2026. Supervisor: Sergey Kastryulin 
+
+Abstract 
+
+This thesis investigates inference-time scaling for text-to-image generation and instruction-guided image editing. Advances in latent diffusion and autoregressive modeling have produced multimodal large language models (MLLMs) that can interpret, generate, and edit images with a single set of weights. Existing inference-time scaling methods often rely on external multimodal or language models, increasing computational costs and limiting accessibility. We propose an autonomous scaling framework in which a single model uses its own capabilities to generate or edit an image, evaluate the result, and refine the prompt in a closed loop. Experiments show consistent quality improvements across several benchmarks and suggest practical guidelines for developing effective mul-tistep multimodal generation systems. 
+
+1arXiv:2612.18686v1 [cs.CV] 11 Dec 2026 Autonomous Inference-Time Scaling for Multimodal Models 
+
+CONTENTS 
+
+1 Introduction 42 Problem formulation 6
+
+2.1 Text-to-image generation . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 62.2 Image editing . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 62.3 Iterative inference-time pipelines . . . . . . . . . . . . . . . . . . . . . . . . . 72.4 Evaluation criteria, metrics, and benchmarks . . . . . . . . . . . . . . . . . . 8
+
+3 Review of existing approaches 10 
+
+3.1 Inference-time scaling methods . . . . . . . . . . . . . . . . . . . . . . . . . . 10 3.1.1 Best-of-N, parallel sampling, and reward-based selection . . . . . . . 11 3.1.2 Iterative refinement and feedback loops . . . . . . . . . . . . . . . . . 11 3.2 Prompt optimization and rewriting . . . . . . . . . . . . . . . . . . . . . . . 14 3.3 Image evaluation with multimodal models . . . . . . . . . . . . . . . . . . . 14 3.4 Multimodal reasoning and chains of thought . . . . . . . . . . . . . . . . . . 15 3.5 Comparison with prior work . . . . . . . . . . . . . . . . . . . . . . . . . . . 16 
+
+4 Design of the inference-time scaling method 18 
+
+4.1 Iterative pipelines for T2I generation . . . . . . . . . . . . . . . . . . . . . . 18 4.2 Iterative pipelines for image editing . . . . . . . . . . . . . . . . . . . . . . . 19 4.3 Pipeline architecture . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 21 4.4 Design choices and hypotheses . . . . . . . . . . . . . . . . . . . . . . . . . . 23 4.5 Using a single unified multimodal model . . . . . . . . . . . . . . . . . . . . 25 
+
+5 Experimental study 27 
+
+5.1 Experimental setup . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 27 5.1.1 Model . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 27 5.1.2 Pipeline and hyperparameters . . . . . . . . . . . . . . . . . . . . . . 27 5.1.3 Benchmarks and evaluation protocol . . . . . . . . . . . . . . . . . . 29 5.2 T2I results . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 32 5.2.1 Main results . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 32 5.2.2 Comparison with stronger baselines . . . . . . . . . . . . . . . . . . . 32 5.2.3 Human preferences (SBS) . . . . . . . . . . . . . . . . . . . . . . . . 33 2Autonomous Inference-Time Scaling for Multimodal Models 5.2.4 Contribution of individual components . . . . . . . . . . . . . . . . . 35 5.2.5 Text rendering in images . . . . . . . . . . . . . . . . . . . . . . . . . 36 5.3 Image editing results . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 38 5.3.1 Main results . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 38 5.3.2 Iterative refinement versus parallel generation . . . . . . . . . . . . . 39 5.4 Quality as a function of iteration count . . . . . . . . . . . . . . . . . . . . . 39 
+
+6 Analysis of results and limitations 41 
+
+6.1 Instability in multimodal image evaluation . . . . . . . . . . . . . . . . . . . 41 6.2 Exploration and exploitation in iterative refinement . . . . . . . . . . . . . . 42 6.3 Artifact accumulation in iterative editing . . . . . . . . . . . . . . . . . . . . 44 6.4 Limitations of reasoning in multimodal models . . . . . . . . . . . . . . . . . 46 6.5 When inference-time scaling works and when it fails . . . . . . . . . . . . . . 48 
+
+7 Conclusion 50 Appendix 57 
+
+A Pipeline hyperparameters . . . . . . . . . . . . . . . . . . . . . . . . . . . . 57 B Instruction templates for the T2I and editing pipelines . . . . . . . . . . . . 57 C Detailed T2I and editing benchmark results . . . . . . . . . . . . . . . . . . 60 D Instruction templates for ablations . . . . . . . . . . . . . . . . . . . . . . . 63 3Autonomous Inference-Time Scaling for Multimodal Models 
+
+1 INTRODUCTION 
+
+Multimodal generative models have made substantial progress in synthesizing and edit-ing images from text [1, 2, 3]. Modern text-to-image (T2I) systems can produce highly detailed scenes [4, 5, 2], while instruction-guided image-to-image (I2I) models [3, 6, 7] can make complex local and global changes to a source image. In parallel, unified multimodal models (UMMs) have brought image understanding, generation, and editing into a single architecture [8]. Despite these advances, complex compositions, spatial relationships, long instructions, text rendering, and consistency across edits remain challenging [9]. Even strong models make mistakes that people notice immediately but that are difficult to correct in a single generator pass. Inference-time scaling is an active area of research in large language models (LLMs). Repeated sampling, verification, chains of thought, and iterative answer refinement use ad-ditional computation at inference time while keeping model weights fixed [10, 11, 12]. For images, related approaches use reward-based selection among candidates [2, 13] or genera-tion → critique → prompt rewriting loops [14, 15, 16]. These procedures improve quality without fine-tuning the generator, but often require an additional evaluation model [17]. Applying inference-time scaling to multimodal generation introduces several challenges: • the lack of a reliable scalar reward function; • the high cost of each generator pass; • instability in automatic image evaluation; • errors that cannot be reversed during successive edits; • sensitivity of image synthesis to the length of the textual context. A separate evaluator , or judge , is a vision-language model (VLM) whose weights differ 
+
+from the generator’s. Generation and evaluation then require two independent models or a call to an external API. We call an iterative pipeline autonomous when one multimodal model with shared weights performs every step in the closed generation → evaluation →
+
+refinement loop, without a separate evaluator. This architecture simplifies deployment: a single model switches between generation, evaluation, and refinement. Pipelines with a separate evaluator must coordinate multiple 4Autonomous Inference-Time Scaling for Multimodal Models components and keep at least a second model in memory. Calling an external API entails additional computational and infrastructure costs. This motivates autonomous pipelines in which one UMM serves as generator, evaluator, and prompt refiner [18, 8]. We study inference-time scaling for T2I and I2I using the BAGEL UMM [8]. In the pro-posed sequential pipeline, the model evaluates the current image, provides textual feedback, and refines the prompt before the next generation or editing step. The main objective is to determine how far autonomous inference-time scaling improves T2I and I2I quality with fixed model weights and no separate evaluator. To this end, we: • review existing inference-time scaling methods for multimodal models; • formalize an iterative refinement pipeline for T2I and I2I; • investigate how a single multimodal model can serve as generator, evaluator, and re-finer; • evaluate the method on a range of current benchmarks; • analyze the limitations of multimodal reasoning and iterative refinement. The main contributions are as follows: • We propose an autonomous iterative pipeline for T2I and I2I. • We show that one multimodal model can act as generator, evaluator, and prompt refiner without a separate VLM judge. • We show that iterative refinement consistently improves quality relative to a single generation pass with the base model. • We identify limits to these gains: instability in multimodal evaluation, artifacts that accumulate over successive edits, and noise introduced by long reasoning chains. 5Autonomous Inference-Time Scaling for Multimodal Models 
+
+2 PROBLEM FORMULATION 
+
+We consider image generation and editing with unified multimodal models (UMMs) and investigate how additional inference-time computation can improve their outputs. We focus on iterative pipelines in which a model evaluates the current image and uses its own assessment to refine the result. 
+
+2.1 Text-to-image generation 
+
+Let 𝒳 denote the space of text prompts and 𝒴 the space of images. The goal of text-to-image (T2I) generation is to construct a model 
+
+𝑓 𝜃 : 𝒳 → 𝒴 ,
+
+that takes a description 𝑥 ∈ 𝒳 and generates an image 𝑦 ∈ 𝒴 that matches its content as closely as possible. Modern generators are stochastic and depend on random noise 𝑧 ∼ 𝑝 (𝑧 ). We can there-fore write 𝑦 = 𝑓 𝜃 (𝑥, 𝑧 ).
+
+We evaluate generation quality using an alignment function (or reward function) 𝑅 :
+
+𝒳 × 𝒴 → R, which measures how closely image 𝑦 matches description 𝑥 .The objective is then to maximize the expected reward: 
+
+E𝑧 ∼𝑝 (𝑧 ) [𝑅 (𝑥, 𝑓 𝜃 (𝑥, 𝑧 ))] → max  
+
+> 𝜃
+
+.
+
+2.2 Image editing 
+
+Image editing takes a source image 𝑦 0 ∈ 𝒴 and a text instruction 𝑥 ∈ 𝒳 specifying the desired changes. An editing model defines a mapping 𝑔 𝜃 : 𝒴 × 𝒳 → 𝒴 , where 𝑦 ′ = 𝑔 𝜃 (𝑦 0, 𝑥 ) is the edited image. As in T2I, if 𝑧 ∼ 𝑝 (𝑧 ) denotes the noise in stochastic generation, we can write 
+
+𝑦 ′ = 𝑔 𝜃 (𝑦 0, 𝑥, 𝑧 ).We evaluate an edit along two dimensions: • Editing quality : how well the result follows the instruction and preserves regions outside the requested edit. 6Autonomous Inference-Time Scaling for Multimodal Models • Final image quality : how natural and free of defects the edited scene appears. We introduce two evaluation functions: • 𝑅 edit (𝑦 0, 𝑥, 𝑦 ′) for editing quality; • 𝑅 pq (𝑦 0, 𝑥, 𝑦 ′) for the perceptual quality of the final image. The overall quality function can be defined as 
+
+𝑅 total = 𝛼𝑅 edit (𝑦 0, 𝑥, 𝑦 ′) + (1 − 𝛼 )𝑅 pq (𝑦 0, 𝑥, 𝑦 ′),
+
+where 𝛼 ∈ [0 ,1] controls the trade-off. 
+
+2.3 Iterative inference-time pipelines 
+
+We define an iterative inference-time pipeline as a process that progressively improves a generated or edited image by analyzing the current image, scoring its quality, producing textual feedback, and refining the prompt for the next iteration. Consider T2I generation. Let 𝑦 (0) = 𝑓 𝜃 (𝑥 0, 𝑧 0) denote the first attempt. At each step 𝑡 ,the system performs the following operations: 1. Evaluate the current image and generate feedback: 
+
+𝑠 (𝑡 ) = 𝑅 (𝑥 0, 𝑦 (𝑡 )) ∈ R;
+
+fb (𝑡 ) = ℎ𝜑 (𝑥 0, 𝑦 (𝑡 )),
+
+where 𝑅 is a reward function for the generated image and ℎ𝜑 produces a textual description of any shortcomings in image 𝑦 (𝑡 ). In general, separate components can implement 𝑅 and ℎ𝜑 . In our system, one call to the I2T module returns both 𝑠 (𝑡 )
+
+and fb (𝑡 ) (Section 4). Evaluation typically prioritizes relevance to the description 𝑥 0.For image 𝑦 (𝑡 ) to receive a perfect score 𝑠 , it must also be aesthetically pleasing, have adequate resolution, and be free of structural defects. 2. Update the text prompt: 
+
+𝑥 (𝑡 +1) = 𝑢 𝜓 (𝑥 (𝑡 ), 𝑠 (𝑡 ), fb (𝑡 ), 𝑥 0),
+
+where 𝑢 𝜓 is a prompt refiner that addresses the shortcomings identified in fb (𝑡 ). Its 7Autonomous Inference-Time Scaling for Multimodal Models role is to identify weaknesses in the generator 𝑓 𝜃 and reformulate 𝑥 0 to increase the probability that the next attempt succeeds. The refiner 𝑢 𝜓 may use only the current state or the full history of prompts, scores, and feedback. The latter allows it to account for previous attempts and avoid repeating ineffective changes: 
+
+𝑥 (𝑡 +1) = 𝑢 𝜓 ({𝑥 (𝑖 ), 𝑠 (𝑖 ), fb (𝑖 )}𝑡 𝑖 =0 , 𝑥 0).
+
+3. Generate a new image: 
+
+𝑦 (𝑡 +1) = 𝑓 𝜃 (𝑥 (𝑡 +1) , 𝑧 𝑡 +1 ).
+
+Iteration continues until either stopping condition is met: 
+
+𝑡 = 𝑇 or 𝑠 (𝑡 ) = 𝑠 max ,
+
+where 𝑠 max is the highest score on the chosen quality scale. Let 𝑡 stop denote the stopping iteration. If the image achieves the maximum score (𝑠 (𝑡 stop ) = 𝑠 max ), the current image is returned: 
+
+𝑦 * = 𝑦 (𝑡 stop ).
+
+If the iteration budget is exhausted ( 𝑡 stop = 𝑇 with 𝑠 (𝑇 ) < 𝑠 max ), the highest-scoring image across all steps is selected: 
+
+𝑦 * = arg max   
+
+> 𝑡 ∈{ 0,...,𝑇 }
+
+𝑅 (𝑥 0, 𝑦 (𝑡 )).
+
+For image editing, the only difference is that 𝑓 𝜃 , 𝑅 , ℎ𝜑 , and 𝑢 𝜓 also take the source image 
+
+𝑦 0 as input. 
+
+2.4 Evaluation criteria, metrics, and benchmarks 
+
+We evaluate results across several benchmarks using automatic metrics and human as-sessment. The main metrics are: • For T2I generation: 
+
+– Relevance (semantic alignment): how closely the image matches the description. 8Autonomous Inference-Time Scaling for Multimodal Models 
+
+– Visual quality : realism and freedom from artifacts. • For editing: 
+
+– Editing quality : instruction adherence and preservation of unaffected regions. 
+
+– Final image quality : natural appearance and freedom from artifacts. We prioritize the first criterion in each pair: relevance for generation and editing quality for edits. The primary goal of iterative refinement is to correct semantic discrepancies between the image and the prompt. In many cases, evaluation uses a multimodal model: 
+
+𝑅 (𝑥, 𝑦 ) = VLM (𝑥, 𝑦 ),
+
+where the VLM (vision-language model) returns a numerical score or a set of scores for different criteria. We also use aggregate scores, for example: 
+
+𝑅 agg = 1
+
+𝑁 
+
+> 𝑁
+
+∑︁ 
+
+> 𝑖 =1
+
+𝑅 𝑖 (𝑥, 𝑦 ),
+
+where 𝑅 𝑖 denotes scores for individual capabilities, such as generating multiple objects, rendering text correctly, or depicting specified attributes. Our empirical evaluation uses both standard and internal benchmarks: • T2I benchmarks, including compositional generation tasks; • image editing benchmarks; • human side-by-side (SBS) comparisons; • internal tests targeting specific model weaknesses, such as rendering text in images. 9Autonomous Inference-Time Scaling for Multimodal Models 
+
+3 REVIEW OF EXISTING APPROACHES 
+
+Chapter 2 introduced the problem of improving image generation and editing through additional computation at inference time, particularly through iterative pipelines that eval-uate the current result and update the text prompt. This chapter reviews related work and identifies where the proposed approach builds on earlier ideas. Three features define our setting: the generator remains fixed, prompt refinement draws on the generated image, and a single unified multimodal model (UMM) both evaluates the image and rewrites the prompt. The review focuses on methods that explicitly use additional inference-time compu-tation to improve text-to-image (T2I) generation, image editing, or both. Its scope excludes work confined to pretraining or fine-tuning a generator without an inference-time procedure. We classify methods along two independent axes: (i) whether the inference procedure re-quires additional training and (ii) whether the feedback loop uses an external evaluator (a vision-language model, or VLM, acting as a judge) whose weights differ from the generator’s. Table 1 summarizes this classification at the end of the chapter. 
+
+3.1 Inference-time scaling methods 
+
+Inference-time scaling generally refers to increasing the computational budget per user request through additional sampling, search, or refinement while keeping the model parame-ters fixed. In language models, even simple repeated sampling can substantially expand the set of answers a model can produce. With a verifier or reward model, more attempts often improve the final quality score, and the relationship between quality and compute budget often exhibits consistent scaling patterns [10]. Image generation exhibits a similar pattern. Additional computation can be allocated in parallel , by generating multiple candidates and selecting the best, or sequentially , by iteratively refining a single result. The two strategies can also be combined. These findings suggest that increasing inference-time computation can improve quality at a fixed model size. In some cases, this is more economical and technically practical than switching to a substantially larger architecture. We first consider parallel sampling with reward-based selection, then turn to sequential feedback loops, which directly motivate the pipeline in Section 4. 10 Autonomous Inference-Time Scaling for Multimodal Models 
+
+3.1.1 Best-of-N, parallel sampling, and reward-based selection 
+
+The simplest approach generates 𝑁 independent images {𝑦 𝑖 }𝑁 𝑖 =1 from the same prompt or slight variations of it. It then selects the final image using a reward function 𝑅 (𝑥,𝑦 )
+
+or pairwise comparisons. Common choices for 𝑅 include learned scalar preference models such as ImageReward [13], CLIP scores [19], and composite critics that combine several aspects of quality. SANA 1.5 [2] illustrates this approach for T2I generation. Sampling multiple candidates and selecting one with a specialized VLM judge substantially improves text–image alignment scores on benchmarks such as GenEval [9]. OmniVerifier [17] extends this approach with a general-purpose verifier: a generative multimodal large language model (MLLM) trained to evaluate through meta-reasoning. It serves as an external judge for best-of-𝑁 selection with commercial and publicly available generators. The authors explicitly argue for a separate verifier as an effective alternative to generator self-evaluation. Best-of-𝑁 sampling parallelizes readily across hardware and does not require sequential generator calls. Its cost, however, grows linearly with 𝑁 , and the evaluation of unsuccessful candidates does not inform the next attempt. Selection quality also depends on the accuracy of 𝑅 . In image editing, a reliable scalar reward is particularly difficult to design because it must capture both instruction adherence and preservation of content outside the requested edit. These limitations motivate methods that feed the evaluation back into the signal that guides the generator. 
+
+3.1.2 Iterative refinement and feedback loops 
+
+A second family of methods accumulates information across attempts. At step 𝑡 , the system generates an image 𝑦 (𝑡 ) and evaluates its quality, usually producing textual feedback. It then updates the control signal, typically the prompt or the diffusion parameters, and repeats the cycle. These operations correspond to the modules ℎ𝜑 (evaluation and textual feedback) and 𝑢 𝜓 (prompt refinement) introduced in Section 2. Methods in this family differ in three respects: (a) whether the loop supports a variable number of steps, (b) whether the generator and evaluator share weights, and (c) whether any module requires additional training. 
+
+Single-pass plan-then-generate methods. Some methods have no feedback loop from the image. External agents first expand the initial request through search, reasoning, or task decomposition, and the generator is called once. In Mind-Brush [20], for example, the 11 Autonomous Inference-Time Scaling for Multimodal Models 
+
+Intent → Search → Chain-of-Thought → Review → Generate pipeline uses a series of GPT-5.1-based agents [21] to clarify intent and gather facts. A single call to Qwen-Image [3] for generation or Qwen-Image-Edit [3] for editing produces the final image, which supplies no further feedback. These methods qualify as inference-time scaling because they spend more computation per request. They do not form a feedback loop in the sense of Section 2, since they do not use 𝑦 (𝑡 ) to refine the prompt further. 
+
+Direct image-guided prompt rewriting. OPT2I [14] and TIR (Test-time Prompt Re-finement) [15] implement a minimal generation → critique → refinement loop without image editing or candidate aggregation. In OPT2I, a large language model proposes a paraphrase based on a history of prompts paired with image alignment scores from an automatic eval-uator such as CLIP [19]. In TIR, a multimodal LLM identifies discrepancies between the user’s intent and the current image, then writes a revised prompt for the next generation. The default model is GPT-4o [22], and the authors also test Qwen-2.5-7B [23]. The iteration count is fixed ( 𝐾 = 3 ). At each iteration, the generator produces a new image from the revised prompt without editing the previous image. Both methods implement the ℎ𝜑 and 
+
+𝑢 𝜓 modules from Section 2. Both use an external evaluator with weights distinct from the generator’s, and neither is designed for image editing. 
+
+Loops with explicit image editing, candidate aggregation, or both. A further group of methods combines prompt rewriting with edits to the generated image, often incor-porating parallel selection as well. M3 [24] brings three independent external models into a multi-round loop: a T2I generator, Qwen3-VL-8B [25] in the roles of planner, checker, refiner, and verifier, and Qwen-Image-Edit [3]. Editing serves specifically to improve the T2I result. 
+
+Iterative Refinement Improves Compositional Image Generation [16] extends the loop with an adjustable budget 𝐵 = 𝑇 × 𝑀 (sequential rounds × parallel streams) and a critic with four actions: STOP, BACKTRACK, RESTART, and CONTINUE. Gemini-2.5-Flash [26] serves as critic and verifier. The generators and editors evaluated are Qwen-Image [3], Gemini-2.5-Flash-Image [26], and GPT-Image-1 [4]. RAISE [27] treats refinement as an evolutionary process. It maintains a population of candidates and chooses among prompt rewriting, editing with FLUX.1-Kontext [1], and noise resampling. A separate VLM ana-lyzer (Mistral-Small-3.2-24B [28]) and a tool-based verifier (NVILA-Lite-2B [29]) guide this choice. The loop ends when all the analyzer’s requirements are met. SIDiffAgent [30] uses a similar training-free architecture with distinct weights for Qwen-Image, Qwen-Image-Edit, 12 Autonomous Inference-Time Scaling for Multimodal Models and Qwen-VL [3, 31]. It also maintains a knowledge base of successful and unsuccessful trajectories across runs. All these methods follow the iterative scheme in Section 2 and in that respect are closely related to our work. Their common feature, and a key distinction from our pipeline, is a 
+
+separate VLM or specialized evaluator whose weights differ from the generator’s. M3 and RAISE use several external models for different roles. 
+
+Feedback loops within a single unified model. ImAgent [18] is conceptually the closest approach. A single UMM, either BAGEL [8] or Janus-Pro-7B [5], serves as policy controller, generator, editor, and evaluator, eliminating the need for an external VLM judge. In addition to rewriting the prompt and editing the image, the ImAgent controller can choose parallel sampling (best-of-𝑁 ). Some iterations therefore spend additional computation generating and ranking several candidates within one step, increasing the average cost relative to a purely sequential procedure. ImAgent is concurrent work. We compare it with our pipeline in § 3.5. 
+
+Agent-based methods that require training. A methodologically distinct family re-quires additional training to implement the feedback loop. These methods train either a separate MLLM head or the UMM itself on multimodal trajectories collected for this pur-pose. MIRA [32] trains a Qwen2.5-VL-7B agent [31] to issue a sequence of atomic instructions to an external editor (Flux.1-Kontext [1], Step1X-Edit [7], or Qwen-Image-Edit [3]) and a learned stopping controller. EditThinker [33] separates the Thinker (a trained MLLM) from the Editor (FLUX.1 Kontext [1], OmniGen2 [34], or Qwen-Image-Edit [3]). It trains the MLLM on approximately 140,000 supervised fine-tuning (SFT) and reinforcement learning (RL) trajectories using critic, edit, and format rewards. ReasonEdit (Step1X) [35] jointly trains the MLLM encoder from Step1X-Edit and a diffusion transformer (DiT) generator [36] in a thinking–editing–reflection loop. Uni-CoT [37] and UniT [38] fine-tune a single BAGEL model [8] using SFT [39] and direct preference optimization (DPO) [40] on synthetic reason-ing chains. At inference time, that model serves as planner, generator, editor, and judge. External models, including Flux Pro, Flux Kontext [1], Qwen-Image-Edit [3], and Qwen3-VL [25], are used only to synthesize training data. These studies demonstrate the effective-ness of learned reasoning in UMMs, but assembling their trajectory datasets is costly. How far such a loop can be realized without training remains the central question of this thesis. 13 Autonomous Inference-Time Scaling for Multimodal Models 
+
+Search in latent space. A separate line of work moves the search from text prompts into the multimodal model’s latent token space. Methods such as MILR [41] optimize represen-tations at inference time using signals from an external or internal critic. This shows that inference-time scaling for images can also operate through finer adjustments to the model’s internal states. We exclude these methods because they require access to the generator’s internal states, whereas our problem formulation assumes black-box access. 
+
+3.2 Prompt optimization and rewriting 
+
+Automatic optimization of text prompts for diffusion models and other generators is a research area in its own right, encompassing prompt engineering, prompt rewriting, and instruction optimization. Some approaches rely primarily on language. They paraphrase the prompt, break down a complex description, or add negative constraints or clarifying attributes without examining the image produced at the current iteration. Others, including OPT2I and TIR, explicitly use the image 𝑦 (𝑡 ) or its description to identify errors such as missing objects, incorrect relationships, or inconsistencies with common sense. The second group is particularly relevant here. Our pipeline conditions prompt refine-ment on the current image and the evaluation history, which distinguishes it from rewriting based solely on the original text 𝑥 0. A related approach trains the rewriting module using feedback from image reward models, as in RePrompt [42]. These methods demonstrate the effectiveness of treating the prompt as an action. They involve post-training, which places them outside our setting, where the weights of both the generator and the evaluator are fixed. 
+
+3.3 Image evaluation with multimodal models 
+
+Using a VLM or MLLM to compute a scalar score 𝑅 (𝑥,𝑦 ) amounts to constructing a learned or heuristically specified judge . Such a judge can assess semantic content and compo-sition and, with appropriate prompting, detect visual defects. This design is compatible with black-box access to the generator. The evaluator’s instructions can be changed to specify different quality criteria. The methods reviewed above implement the judge in several ways: • a proprietary general-purpose model, such as GPT-4o [22] in TIR or Gemini-2.5-Flash [26] in IRICG [16]; • a general-purpose verifier fine-tuned specifically for evaluation, as in OmniVerifier [17]; 14 Autonomous Inference-Time Scaling for Multimodal Models • a composite module that uses external vision tools , such as Grounded SAM 2 [43, 44, 45] and Florence-2 [46] in RAISE [27]; • the UMM itself, acting as both generator and evaluator, as in ImAgent [18] and in our pipeline. Tool-based methods reduce reliance on the MLLM judge’s general knowledge by grounding individual checks in the outputs of detectors and segmentation models. The trade-offs are a more complex pipeline and dependence on the accuracy of external tools. Empirical evidence [47] shows that VLM scores can be unstable. Visually similar images can receive substantially different scores, and images with obvious semantic errors sometimes score highly. These effects are more pronounced in image editing, where the judge must assess both compliance with the instruction and preservation of content outside the requested edit. These limitations motivate combining several criteria, applying stopping thresholds cautiously, and analyzing the judge itself, including its sensitivity to instructions and the effect of reasoning before it answers. Sections 5 and 6 discuss the resulting design choices and empirical evaluation of the judge. 
+
+3.4 Multimodal reasoning and chains of thought 
+
+Modern UMMs often include an explicit textual reasoning mode before answering or generating an image. This mode, known as chain-of-thought (CoT) reasoning, uses inter-mediate tokens for “thinking” [8, 48, 37, 38]. In principle, this can improve planning and the interpretation of complex instructions. In practice, the effect depends on the model, the length of the reasoning trace, and the stage at which CoT is enabled: image generation, evaluation, or prompt refinement. In BAGEL and related architectures [8], reasoning has been linked to the ability to align understanding and generation within a single model. Some studies incorporate chain-of-thought reasoning directly into the UMM architecture. MCoT / FoX [48], for example, trains a dedicated model from scratch for a single-pass Planning → Acting → Reflection → Correc-tion pipeline with exactly one round of reflection and correction. UniT [38] and Uni-CoT [37] extend this idea to CoT with a variable number of iterations : a single UMM, fine-tuned on synthetic trajectories, alternates among generation, evaluation, and editing. These stud-ies demonstrate the potential of multistage reasoning in UMMs, but all require additional training, ranging from full pretraining in MCoT to SFT and DPO [39, 40] on purpose-built 15 Autonomous Inference-Time Scaling for Multimodal Models reasoning chains in Uni-CoT and UniT. Long internal reasoning traces also increase response time and can disrupt the required output format. Excessive textual context may encourage the generator to elaborate on its explanation without improving the image. We therefore test how useful a UMM’s built-in reasoning mode is for evaluation and refinement without additional training. Section 5 presents these experiments. 
+
+3.5 Comparison with prior work 
+
+Table 1 compares the reviewed methods against five criteria drawn from the problem formulation in Chapter 2: 1. whether the inference procedure improves T2I generation; 2. whether it improves image editing; 3. whether it supports a loop with a variable number of iterations ( > 1 feedback step); 4. whether a separate model with weights distinct from the generator’s acts as evaluator (an external VLM judge), or the same UMM performs the evaluation; 5. whether any module requires additional training to run the inference procedure. The “Family” column identifies the methodological family to which each approach belongs. 
+
+Relation to the proposed method. As Table 1 shows, few studies meet all five criteria: a variable-length feedback loop, support for both T2I generation and image editing, a single UMM that requires no external VLM judge, and no fine-tuning. Training-free methods such as M3, IRICG, RAISE, and SIDiffAgent rely on a separate VLM judge and mostly address T2I generation alone. Methods that require training (Uni-CoT, UniT, ReasonEdit, MIRA, EditThinker, and MCoT) approach our setting only with substantial investment in trajectory synthesis and UMM post-training. ImAgent [18] is the closest match on the criteria in the table. At each iteration, ImAgent chooses among several actions, including best-of-𝑁 sampling. The method in Section 4 is purely sequential and uses no parallel selection at any step, making it substantially less expensive per user request. ImAgent is concurrent work published after the experiments in this thesis were completed. 
+
+Open questions addressed in this thesis. The review identifies three aspects that prior work has rarely studied together and that the following chapters investigate: 16 Autonomous Inference-Time Scaling for Multimodal Models Table 1 – Comparison of inference-time scaling methods for T2I generation and image editing. The symbols ✓, ×, and ∼ indicate that a criterion is met, unmet, or partially met, respectively. BoN denotes best-of-𝑁 .
+
+Method T2I Edit Loop No external judge No training Family 
+
+Parallel selection and learned verifiers 
+
+SANA 1.5 [2] ✓ × × × ∼ BoN with VLM judge OmniVerifier [17] ✓ ✓ × × × Learned verifier with BoN 
+
+Training-free iterative pipelines 
+
+OPT2I [14] ✓ × ✓ × ✓ LLM rewriter and external evaluator TIR [15] ✓ × ✓ × ✓ MLLM critic rewrites prompt Mind-Brush [20] ✓ ✓ × × ✓ Plan then generate, no image feedback M3 [24] ✓ × ✓ × ✓ Multiple agents, editing as a tool IRICG [16] ✓ × ✓ × ✓ 𝑇 ×𝑀 loop with STOP/BACKTRACK RAISE [27] ✓ × ✓ × ✓ Evolution with tool-based judge SIDiffAgent [30] ✓ × ✓ × ✓ Multiple agents with persistent knowledge base ImAgent [18] ✓ ✓ ✓ ✓ ✓ Single UMM agent with BoN action 
+
+Iterative and CoT methods that require training 
+
+RePrompt [42] ✓ × ∼ × × RL-trained prompt rewriter MILR [41] ✓ × ✓ ∼ × Latent-space optimization MIRA [32] × ✓ ✓ × × Trained VLM agent and external editor EditThinker [33] × ✓ ✓ × × Trained Thinker and external Editor ReasonEdit [35] × ✓ ✓ ✓ × Joint MLLM and DiT training Uni-CoT [37] ✓ ✓ ✓ ✓ × SFT and DPO on BAGEL, macro/micro CoT UniT [38] ✓ ✓ ✓ ✓ × BAGEL fine-tuned on 12K synthetic trajectories MCoT / FoX [48] ✓ × × ✓ × Single-pass MCoT trained from scratch 
+
+This work ✓ ✓ ✓ ✓ ✓ One fixed UMM, sequential loop without BoN 
+
+• whether one UMM can implement an iterative refinement pipeline without post-training or external evaluators (Sections 4 and 5); • a common formulation of the feedback loop for T2I generation and image editing (Section 4); • the role of explicit reasoning (CoT) in the evaluation and refinement modules when the pipeline architecture is fixed (Section 5). Section 4 formalizes and describes the resulting training-free pipeline, in which a UMM performs successive refinement steps autonomously. 17 Autonomous Inference-Time Scaling for Multimodal Models 
+
+4 DESIGN OF THE INFERENCE-TIME SCALING METHOD 4.1 Iterative pipelines for T2I generation 
+
+The baseline for text-to-image generation uses a single model pass: 
+
+𝑦 = 𝑓 𝜃 (𝑥, 𝑧 ),
+
+where 𝑥 is the text prompt and 𝑧 is a random latent vector. This approach uses no informa-tion about the quality of the result and makes no subsequent attempt to improve it. We instead consider an iterative generation pipeline that refines the result based on intermediate evaluations. At iteration 𝑡 , the state of the system is 
+
+𝒮 (𝑡 ) =(︁ 𝑥 (𝑡 ), 𝑦 (𝑡 ), 𝑠 (𝑡 ), fb (𝑡 ))︁ ,
+
+where 𝑥 (𝑡 ) is the current prompt, 𝑦 (𝑡 ) the generated image, 𝑠 (𝑡 ) a numerical quality score, and fb (𝑡 ) a textual description of shortcomings. Each iteration comprises the following steps: 1. Image evaluation. The evaluator scores the current image and provides feedback: 
+
+𝑠 (𝑡 ) = 𝑅 (𝑥 0, 𝑦 (𝑡 )),
+
+fb (𝑡 ) = ℎ𝜑 (𝑥 0, 𝑦 (𝑡 )),
+
+where 𝑅 is the scoring function and ℎ𝜑 is a model that describes errors in text. The evaluation typically considers both semantic alignment with the prompt and visual quality. 2. Prompt refinement. The refiner uses the history accumulated so far to write a new prompt: 
+
+𝑥 (𝑡 +1) = 𝑢 𝜓 (︁ {𝑥 (𝑖 ), 𝑠 (𝑖 ), fb (𝑖 )}𝑡 𝑖 =0 , 𝑥 0)︁ .
+
+The history helps the refiner avoid repeating unsuccessful attempts and search more effectively for improvements. 18 Autonomous Inference-Time Scaling for Multimodal Models 3. Image generation. The generator produces a new image from the revised prompt: 
+
+𝑦 (𝑡 +1) = 𝑓 𝜃 (𝑥 (𝑡 +1) , 𝑧 ).
+
+Iteration continues until either stopping condition is met: 
+
+𝑡 = 𝑇 or 𝑠 (𝑡 ) = 𝑠 max ,
+
+where 𝑠 max is the highest score on the chosen quality scale (Section 2). Let 𝑡 stop denote the stopping iteration. If 𝑠 (𝑡 stop ) = 𝑠 max , then 𝑦 * = 𝑦 (𝑡 stop ). If 𝑡 stop = 𝑇 
+
+and 𝑠 (𝑇 ) < 𝑠 max , then 
+
+𝑦 * = arg max   
+
+> 𝑡 ∈{ 0,...,𝑇 }
+
+𝑅 (𝑥 0, 𝑦 (𝑡 )).
+
+Fixed and variable components. The following remain fixed throughout the pipeline: • the original prompt 𝑥 0;• the instruction templates (hereafter, metaprompts) for the evaluator and refiner; • the model parameters 𝑓 𝜃 , ℎ𝜑 , and 𝑢 𝜓 ;• the maximum number of iterations 𝑇 and the threshold 𝑠 max .The following quantities can change: • the current prompt 𝑥 (𝑡 );• the generated image 𝑦 (𝑡 );• the scores 𝑠 (𝑡 ) and feedback fb (𝑡 ).Image and text generation introduce randomness into the process. Our implementation holds the latent vector 𝑧 fixed across iterations to isolate the effect of prompt changes. Figure 1 shows the modules of the iterative pipeline. 
+
+4.2 Iterative pipelines for image editing 
+
+The iterative editing pipeline follows the same principle as the T2I pipeline, with the addition of a source image 𝑦 0 that is available at every step. 19 Autonomous Inference-Time Scaling for Multimodal Models 
+
+Figure 1: Iterative pipeline for T2I generation. The T2I module generates an image from text, the I2T module evaluates the image, and the T2T module refines the prompt. The evaluation, refinement, and generation functions are extended as follows: 
+
+𝑠 (𝑡 ) = 𝑅 (𝑦 0, 𝑥 0, 𝑦 (𝑡 )),
+
+fb (𝑡 ) = ℎ𝜑 (𝑦 0, 𝑥 0, 𝑦 (𝑡 )),𝑥 (𝑡 +1) = 𝑢 𝜓 (︁ 𝑦 0, {𝑥 (𝑖 ), 𝑠 (𝑖 ), fb (𝑖 )}𝑡 𝑖 =0 , 𝑥 0)︁ .𝑦 (𝑡 +1) = 𝑔 𝜃 (𝑦 0, 𝑥 (𝑡 +1) , 𝑧 ),
+
+where 𝑦 0 is the source image and 𝑔 𝜃 is the editing model. 
+
+Two forms of iterative editing. There are two ways to construct the iterative process: • Cascaded editing: 
+
+𝑦 (𝑡 +1) = 𝑔 𝜃 (𝑦 (𝑡 ), 𝑥 (𝑡 +1) , 𝑧 ),
+
+each new image is an edit of the preceding image. • Editing the source image: 
+
+𝑦 (𝑡 +1) = 𝑔 𝜃 (𝑦 0, 𝑥 (𝑡 +1) , 𝑧 ),
+
+each step applies the updated prompt to the original image 𝑦 0.We use the second approach. Figure 2 shows its modules. 20 Autonomous Inference-Time Scaling for Multimodal Models 
+
+Figure 2: Iterative image editing pipeline. From left to right: the I2I module edits the source image according to a text instruction, the I2T evaluation module interprets the result, and the I2T refinement module revises the prompt. 
+
+Rationale. In cascaded editing, inaccuracies and visual artifacts accumulate as the number of iterations increases. Even minor distortions introduced early can become more pronounced in later transformations and degrade image quality. Some errors are irreversible. For example, if an edit removes important facial features such as the eyes, nose, or mouth, subsequent edits cannot recover the person’s identity. Returning to the original image 𝑦 0 at every step avoids accumulating artifacts and pro-duces more consistent results. Improvements then come solely from changes to the text prompt 𝑥 (𝑡 ).Section 6.3 examines artifact accumulation in detail. 
+
+4.3 Pipeline architecture 
+
+The pipeline has three main modules: generation, evaluation, and refinement. An itera-tion controller governs transitions between steps. The generation module produces an image from the current prompt: 
+
+𝑦 (𝑡 ) = 𝑓 𝜃 (𝑥 (𝑡 ), 𝑧 ).
+
+21 Autonomous Inference-Time Scaling for Multimodal Models For editing, we use the extended form 
+
+𝑦 (𝑡 ) = 𝑔 𝜃 (𝑦 0, 𝑥 (𝑡 ), 𝑧 ).
+
+This stochastic module accounts for most of the variation in the results. The evaluation module analyzes the generated image and returns: • a numerical quality score 𝑠 (𝑡 ) ∈ R;• textual feedback fb (𝑡 ).The numerical scoring function 𝑅 and the textual evaluation function ℎ𝜑 take the same inputs and can therefore be combined into a single function ℎ𝜑 . In general, the score 𝑠 (𝑡 )
+
+could be obtained in other ways, for example from an automatic relevance reward. For simplicity, a single VLM module ℎ𝜑 returns both outputs in our implementation. Formally, 
+
+𝑠 (𝑡 ), fb (𝑡 ) = ℎ𝜑 (𝑥 0, 𝑦 (𝑡 )),
+
+or, for editing, 
+
+𝑠 (𝑡 ), fb (𝑡 ) = ℎ𝜑 (𝑦 0, 𝑥 0, 𝑦 (𝑡 )).
+
+Depending on the task, evaluation may consider semantic alignment, visual realism, and freedom from artifacts. The final score 𝑠 (𝑡 ) aggregates the scores for these criteria. The refinement module writes a new prompt from the current state and the history of previous iterations: 
+
+𝑥 (𝑡 +1) = 𝑢 𝜓 (︁ {𝑥 (𝑖 ), 𝑠 (𝑖 ), fb (𝑖 )}𝑡 𝑖 =0 , 𝑥 0)︁ .
+
+Its main task is to identify the causes of errors and revise the prompt to increase the probability of a better result at the next step. The iteration controller uses the score 𝑠 (𝑡 ) to decide whether to continue. Iteration stops when the score reaches the quality threshold or the maximum number of steps is reached. For editing, an additional verification step can check whether the result follows the instruction before the loop ends. The stopping decision then considers both the numerical score and the verification result. 22 Autonomous Inference-Time Scaling for Multimodal Models 
+
+4.4 Design choices and hypotheses 
+
+Iterative pipelines admit a range of architectures and hyperparameters. Here we describe the principal design choices and the hypotheses underlying our approach. 
+
+Refinement strategy. There are two main strategies for iterative T2I refinement: • refine the text prompt and generate each image from text alone; • edit the current image within the loop. We use the first strategy (Figure 1) to avoid cascaded editing, for the same reason as in the editing task. Figure 3 illustrates the second strategy. The editing loop highlighted in red accumulates and amplifies artifacts and errors despite the feedback from evaluation and prompt refinement. We observed that current editors introduce small distortions at each step. Feedback does not remove them, and they accumulate over successive edits (see Section 6.3). This issue is widely recognized [49, 33, 15] and remains unresolved. 
+
+Figure 3: T2I generation through iterative image editing. T2I generates an image from text, I2I edits the current image, I2T evaluates it, and T2T refines the prompt. The red editing loop introduces inaccuracies and errors. Although promising in principle, this form of iterative editing is impractical with cur-rent editors. It requires additional controls, such as a mechanism for choosing between another edit and full regeneration after an unsuccessful attempt. Such controls substantially complicate the system and fall outside the scope of this thesis. 
+
+Number of iterations. The maximum number of iterations 𝑇 is an important hyperpa-rameter. More iterations allow a more extensive search, but they also increase computational cost and can degrade quality. 23 Autonomous Inference-Time Scaling for Multimodal Models We use 𝑇 ∈ { 4,5}, consistent with previous studies [15, 24, 16]. 
+
+Use of history. The refiner uses a history of previous prompts, scores, and textual feed-back: 
+
+{𝑥 (𝑖 ), 𝑠 (𝑖 ), fb (𝑖 )}𝑡 𝑖 =0 .
+
+The history guides the search and helps avoid repeating unsuccessful attempts. Some methods filter this history, for example by retaining only the 𝑘 best and worst examples [14, 30]. We keep the full history because each iteration produces only one image. 
+
+Evaluation in image editing. As formalized in Section 2, two functions characterize editing outcomes: 𝑅 edit for editing quality and 𝑅 pq for final image quality. In addition to the current result 𝑦 (𝑡 ) and instruction 𝑥 0, the I2I evaluator considers the original image 𝑦 0.The overall score 𝑠 (𝑡 ) therefore reflects two aspects: • editing quality : adherence to the instruction and preservation of unaffected regions in the source; • final image quality : a natural-looking scene free of visual defects. This distinction follows the general evaluation framework while separating the correct-ness of the edit from the visual quality of the resulting scene. Since neither aspect fully captures the other, 𝑠 (𝑡 ) aggregates their individual scores. Our experiments use a weighted average following VIEScore [47], which evaluates semantic consistency and perceptual quality (Section 5). 
+
+Balancing exploration and exploitation. Using the history can lead to excessive ex-ploitation: the refiner may repeatedly make small changes to successful prompts and explore few new formulations. To encourage exploration, the refiner’s metaprompt explicitly asks it to propose alterna-tive formulations and seek new solutions. 
+
+Additional verification for editing. Editing requires the evaluator to consider both the original image and the instruction. This makes its task more demanding than T2I evaluation and reduces the reliability of its scores. To improve the final decision, we introduce an additional verification procedure. Before 24 Autonomous Inference-Time Scaling for Multimodal Models iteration begins, the system formulates a yes/no question that captures a key requirement of the editing instruction. When an image receives the maximum score, the system performs this additional check. If the answer matches the expected answer, it accepts the image. Otherwise, it resets the score to zero and continues. 
+
+Hypotheses. These design choices lead to two hypotheses: • increasing the number of iterations improves output quality monotonically; • using the history makes search more effective but reduces the diversity of solutions. 
+
+4.5 Using a single unified multimodal model 
+
+Our implementation uses one unified multimodal model (UMM) for all the main func-tions: • image generation; • quality evaluation; • prompt refinement. These functions share representations and parameters, including attention mechanisms. 
+
+Advantages. A single model offers two main advantages: • A self-contained pipeline. One UMM with shared weights handles generation, evaluation, and refinement, eliminating the need for a separate evaluator. This meets the definition of autonomous inference-time scaling introduced in Chapter 1. • Simpler deployment. Only one set of weights needs to be loaded and maintained. The model runs sequentially in different modes. A separate evaluator requires coordi-nating a second model and keeping it in memory, or calling an external API. 
+
+Limitations. Using a UMM also imposes limitations. • Performance on individual tasks. A unified model generally falls short of spe-cialized alternatives, such as large LLMs or VLMs, on individual tasks such as image evaluation or text generation. 25 Autonomous Inference-Time Scaling for Multimodal Models • Reliability of evaluation. Without an independent evaluator, scoring errors directly affect which image is selected, reducing the robustness of the pipeline. 
+
+Trade-off between autonomy and quality. A single model trades the potential scoring accuracy of a specialized evaluator for a self-contained pipeline. It simplifies the architecture and removes external dependencies, but a model that both generates and evaluates may be a less accurate judge than a specialized VLM. This can reduce the effectiveness of refinement. We investigate how far iterative inference-time methods can offset these limitations and improve quality without external models. 26 Autonomous Inference-Time Scaling for Multimodal Models 
+
+5 EXPERIMENTAL STUDY 5.1 Experimental setup 5.1.1 Model 
+
+We use BAGEL [8] as our unified multimodal model. Its transformer processes inter-leaved text and visual tokens with a shared set of weights. The input and output formats determine the task, allowing the same model to interpret images, generate and edit images from text, and transform text. The model supports four modes: • text-to-image generation (T2I); • image editing (I2I); • image-to-text generation (I2T); • text-to-text transformation (T2T). The same model can therefore implement generation, evaluation, and refinement, as required for autonomous scaling in Section 4.5. The optional think mechanism (textual reasoning before the main response) is available in every mode, including T2I and I2I. With think=True , the model first autoregressively generates an intermediate chain of thought, then produces the target text (I2T, T2T) or image (T2I, I2I). Reasoning before image generation is a built-in feature of BAGEL. The intermediate text can clarify the request but also increases latency and introduces random-ness. The think flag can be set independently for each model call and is one of the main hyperparameters studied here. 
+
+5.1.2 Pipeline and hyperparameters 
+
+We distinguish between settings held fixed across experiments and those varied in the experiments. 
+
+Fixed parameters. All experiments use the following settings: • Stopping criterion: stop at the iteration limit 𝑇 or the score threshold 𝑠 max . Editing also uses an additional verification step. 27 Autonomous Inference-Time Scaling for Multimodal Models • Pipeline structure: generation, evaluation, and refinement run in a fixed sequence, the minimal working configuration. • BAGEL generation parameters: we use the defaults, including those for diffusion (see Table A.1 for the full list). • Hardware: inference runs with automatic mixed precision [50] on a cluster of eight A100 GPUs. • Fixed latent vector: the random seed is held fixed across iterations. • Editing metaprompts: the instructions, scoring scale, and evaluation criteria were fixed after preliminary tuning. 
+
+Parameters varied. We investigate the following: • the maximum number of iterations 𝑇 ;• the use of think in different modules and the reasoning-token limit max_think_token_n ;• the evaluation (I2T) and refinement (T2T) metaprompts for T2I generation; • the use of history in prompt refinement. For editing, we use the standard VIEScore [47] evaluation metaprompts for semantic consistency (SC: instruction adherence and preservation of unaffected source content) and 
+
+perceptual quality (PQ: naturalness and absence of artifacts). Appendix B gives the other default templates for evaluation and refinement in T2I and I2I and for verification in I2I. 
+
+Reasoning mode. The think mechanism can be enabled independently in generation, evaluation, and refinement, giving 23 = 8 configurations. We study a subset: we fix the I2T and T2T settings and compare initial generation with and without think .By default, image evaluation and prompt refinement use think=True because it improves the textual feedback. We also observed a marked difference in the distribution of judge scores between think=True and think=False . With think=True the scores span more of the scale, allowing more informative comparisons between images (Figure 4). The reasoning-token limit poses a practical problem, however: the model may run out of tokens before it finishes or even starts the answer. To handle invalid responses, such as malformed JSON, the pipeline uses a fallback : it calls the same module again with think=False . The same mechanism applies when generating 28 Autonomous Inference-Time Scaling for Multimodal Models Image score assigned by the judge (0–10) 
+
+> Number of samples
+
+Figure 4: With think=True enabled, the judge uses a wider range of scores, making it easier to distinguish between candidate images when selecting the final result. the verification question for editing. 
+
+Generation mode. For the initial image, we consider two settings: • generation without think ;• generation with think (a reasoning trace followed by an image). The iterative pipeline starts from the selected output, so its gains can be measured against the corresponding baseline (BAGEL or BAGEL-think ). For subsequent generation steps within the loop, we use think=False for two reasons: • reasoning incurs additional computational cost; • the reasoning trace introduces randomness and changes the generation distribution, making optimization more difficult. Optimization therefore acts directly on text prompts without an intermediate reasoning transformation. 
+
+5.1.3 Benchmarks and evaluation protocol 
+
+We use public benchmarks and internal evaluations to assess text alignment, composi-tionality, text rendering, and editing ability. 
+
+Image generation (T2I). We use the following generation benchmarks: • GenEval [9] uses an object detector to evaluate compositional generation, including object counts, attributes, and relative positions. 29 Autonomous Inference-Time Scaling for Multimodal Models • DPG-Bench [51] tests adherence to dense prompts with multiple objects and at-tributes. A visual question answering (VQA) model evaluates the results. • WISE [52] tests world knowledge, including common sense, scientific relationships, and spatial and temporal relationships. • TIIF-Bench [53] tests detailed instruction following with short and long prompts, including text rendering and style changes. • ContraBench [54] uses a small set of contradictory prompts to assess robustness to semantic conflicts and unusual requests. • OneIG-Bench [55] is a challenging benchmark covering relevance, text rendering, diversity, and other aspects of generation quality. • PRISM-Bench [56] is a multitask benchmark that includes long descriptions and reasoning tasks. • Lettering is an internal text-rendering benchmark. Evaluation first extracts text using optical character recognition (OCR), then checks it against the original request. • SBS (side-by-side) uses trained human raters to compare models in pairs on rele-vance, aesthetics, scene complexity, and freedom from defects. Table 2 lists the number of prompts, images generated per prompt, and evaluation method for each benchmark. 
+
+Image editing. We use the following editing benchmarks: • RISEBench [57] evaluates editing tasks that require temporal, causal, or spatial rea-soning. • KRIS-Bench [58] assesses knowledge-based editing across factual, conceptual, and procedural categories. • ImgEdit-Bench [6] covers editing instructions of varying difficulty. We use only the single-step subset. • GEdit-Bench [7] uses real-world editing examples across instruction categories to evaluate semantic consistency and the perceptual quality of the result relative to the input image. • Human evaluation uses trained internal raters to assess overall quality, relevance, 30 Autonomous Inference-Time Scaling for Multimodal Models Table 2 – Text-to-image generation benchmarks. 
+
+Benchmark Evaluation focus Tasks Images/task Evaluator 
+
+GenEval Composition: objects, position, count, color 553 4 Mask2Former object detector DPG-Bench Dense prompts with multiple objects and attributes 1 065 4 mPLUG-large VQA model WISE World knowledge, physical plausibility, reasoning 1 000 1 gpt-4o-2024-11-20 
+
+TIIF-Bench Prompt length, text rendering, style 554 1 Qwen2.5-VL ContraBench Contradictory prompts, conflicting attributes 40 1 gpt-4o-2024-11-20 
+
+OneIG-Bench Relevance, text, reasoning, style 1 120 4 Qwen2.5-VL and others PRISM-Bench Reasoning, alignment with long prompts 700 1 Qwen2.5-VL Lettering Text rendering (internal dataset) 300 1 GPT-4o SBS Human preference (real user prompts) 300 1 Expert raters 
+
+absence of artifacts, and preservation of source image features. Table 3 gives the number of source image–instruction pairs and the evaluation method for each benchmark. Table 3 – Instruction-guided image editing benchmarks (I2I). 
+
+Benchmark Evaluation focus Tasks Evaluator 
+
+RISEBench Temporal, causal, spatial, and logical coherence 360 GPT-4.1 KRIS-Bench Knowledge-based editing (facts, concepts, procedures) 1 267 gpt-4o-2024-11-20 
+
+ImgEdit-Bench Instructions of varying difficulty 737 gpt-4o-2024-11-20 
+
+GEdit-Bench Realistic instructions, semantics, and visual quality 606 GPT-4.1 Human eval Human judgments of relevance, feature preservation, and absence of defects (real user prompts) 950 Expert raters 
+
+Evaluation protocol. Each benchmark uses its own automatic or human evaluation pro-cedure. The general criteria follow Section 2.4: relevance and visual quality for generation, and editing quality and final image quality for editing. Each protocol specifies how to com-pute its metrics, using detectors, VLMs, aggregation across skills, or human judgments. Tables 2 and 3 summarize the datasets and methods. 31 Autonomous Inference-Time Scaling for Multimodal Models 
+
+5.2 T2I results 5.2.1 Main results 
+
+Table 4 reports aggregate T2I results. Category-level results appear below for GenEval, WISE, and Lettering, and in Appendix C for the remaining benchmarks. Table 4 – Overall results on T2I benchmarks                                         
+
+> Method GenEval DPG WISE TIIF Contra OneIG PRISM Lettering
+> BAGEL 0.77 85.09 —0.69 3.28 0.42 65.77 71.07 Ours 0.82 85.20 —0.72 3.70 0.44 66.66 81.33
+> BAGEL-think 0.78 82.75 0.69 0.64 3.70 0.32 64.11 38.60 Ours-think 0.82 84.50 0.72 0.70 4.10 0.43 66.29 76.33
+
+Comparison without think . The iterative pipeline consistently outperforms the BAGEL baseline across all benchmarks tested. Gains include compositionality (GenEval: 0.82 versus 0.77), instruction following (TIIF: 0.72 versus 0.69), robustness to contradictions (Contra-Bench: 3.70 versus 3.28), and text rendering (Lettering: 81.33 versus 71.07). Text rendering shows one of the largest gains, a pattern also seen in the text categories of TIIF (Table C.2), OneIG (Table C.3), and PRISM (Table C.4). 
+
+Effect of think . The think mode affects the baseline and the proposed method differently. BAGEL performs worse on several benchmarks, particularly Lettering (38.60), suggesting that its reasoning mode is unreliable for some tasks. The iterative pipeline still performs well (Lettering: 76.33) when initialized with weaker 
+
+think outputs, indicating robustness to the choice of initial generation mode. 
+
+Discussion. Iterative prompt refinement consistently improves on single-pass generation. It also partly compensates for the instability of the base model’s reasoning mechanism. 
+
+5.2.2 Comparison with stronger baselines 
+
+We compare our method with two stronger baselines on WISE: best-of-𝑁 selection and a pipeline that uses an external VLM. Table 5 reports the results. 
+
+Comparison with best-of-𝑁 . Best-of-𝑁 generates several independent images and se-lects the best. The suffix “-think” denotes generation with BAGEL-think. BAGEL in I2T 32 Autonomous Inference-Time Scaling for Multimodal Models Table 5 – WISE: comparison with stronger baselines 
+
+Cultural Time Space Biology Physics Chemistry Overall Autonomous methods 
+
+BAGEL-think 0.73 0.67 0.76 0.61 0.74 0.62 0.69 Best-of-50-think 0.74 0.68 0.76 0.64 0.75 0.61 0.70 Ours-think 0.73 0.71 0.78 0.67 0.75 0.66 0.72 Methods using external VLMs 
+
+GPT-based-think 0.82 0.71 0.85 0.75 0.80 0.68 0.77 
+
+mode also evaluates the images, using a 0–100 scale for greater sensitivity. We use 𝑁 = 50 .Table 6 compares the number of module calls per request. Table 6 – BAGEL module calls per request. Our method uses 𝑇 max = 4 . I2T and T2T counts include fallback calls (at most 2× the base count). 
+
+Method Task T2I I2I I2T T2T 
+
+BAGEL T2I 1 0 0 0BAGEL I2I 0 1 0 0Best-of-50 T2I 50 0 50 0Best-of-50 I2I 0 50 50 0Ours ( 𝑇 max = 4 ) T2I ≤ 5 0 ≤ 2 · 5 ≤ 2 · 4
+
+Ours ( 𝑇 max = 4 ) I2I 0 ≤ 5 ≤ 2 · 20 0             
+
+> For our I2I method (excluding fallback ), the count is ≤20 = 1 + 3 ×5 + 4 : each of the 5image evaluations requires up to three I2T calls (SC, PQ, and verification at 𝑠 max ), plus 4I2T calls with 𝑦 0for prompt refinement.
+
+The iterative pipeline uses at most 5 image generator passes (T2I or I2I), compared with 
+
+50 for best-of-50 . This reduces generator calls by a factor of 10 while outperforming parallel selection on WISE ( 0.72 versus 0.70 ). 
+
+External VLM for evaluation and prompt refinement. We also replace BAGEL in the evaluation and refinement modules with GPT-4o, a more capable proprietary VLM. This variant obtains the highest WISE score (0.77), providing an empirical upper reference for the configurations tested. Strengthening the evaluator and refiner improves the performance of the pipeline as a whole. A single UMM nevertheless yields substantial gains without external models. 
+
+5.2.3 Human preferences (SBS) 
+
+Figure 5 shows side-by-side comparisons by trained raters on four criteria: relevance, aesthetics, scene complexity, and absence of artifacts. 33 Autonomous Inference-Time Scaling for Multimodal Models Relevance Aesthetics    
+
+> Scene complexity Freedom from defects
+> Preference [%] Preference [%] Preference [%] Preference [%]
+
+Figure 5: Human preferences in pairwise T2I comparisons. Each bar shows the preference share for best-of-50 or our method against BAGEL on one criterion. Green outlines indicate statistically significant wins. 
+
+Main results. Without think , raters consistently prefer our method to BAGEL on most criteria: relevance (58% versus 42%), aesthetics (57% versus 43%), and complexity (64% versus 36%). The gain in complexity is unexpected because the evaluator does not explicitly assess it. Refinement adds detail to the prompt, which is reflected in the complexity of the final image. Our method also matches the baseline on freedom from defects, so gains on the other criteria do not come at its expense. With think enabled, our method still outperforms BAGEL-think , although the gap narrows (about 55% versus 45% on relevance and complexity). 
+
+Comparison with best-of-𝑁 . Best-of-𝑁 shows no significant advantage. Preference shares are nearly even ( ≈ 50 /50 ) across all criteria, with no statistically significant wins over the baseline. 
+
+Discussion. Human evaluation confirms that users perceive the improvements from iter-ative refinement. The analysis shows an improvement in relevance, the priority criterion in Section 2.4. Our method also improves scene complexity and aesthetics. Increasing the number of independent attempts with best-of-𝑁 does not yield comparable improvements. 34 Autonomous Inference-Time Scaling for Multimodal Models 
+
+5.2.4 Contribution of individual components 
+
+We use ablations to isolate the contribution of individual components, comparing perfor-mance with and without a particular feature. We examine the use of history, the evaluation metaprompt, and think mode. 
+
+Use of history. Table 7 reports the history ablation on Lettering. Removing history from the refiner lowers the score from 81.33 to 79.73. History guides refinement and helps avoid repeating unsuccessful attempts. Table 7 – Lettering: effect of refinement history and of the image evaluation metaprompt               
+
+> Mean Left Right
+> BAGEL 71.07 67.57 74.56 Ours 81.33 78.39 84.27 Ours, no history 79.73 76.67 82.80 Ours, CRA 77.20 74.06 80.34
+
+Effect of the evaluation metaprompt. Replacing the default evaluation metaprompt with the WISE CRA prompt (Consistency, Realism, Aesthetics; Appendix D.1) lowers the score to 77.20. The CRA criteria do not adequately capture text-rendering accuracy. The evaluation metaprompt must therefore match the target task. 
+
+Structural improvements on GenEval. The GenEval breakdown (Table 8) shows the largest gains on structurally demanding tasks: object positioning (0.61 versus 0.47) and color attribution (0.66 versus 0.57). Iterative refinement is particularly effective when an image must satisfy a complex prompt precisely. Table 8 – GenEval results by category: Single Object, Two Objects, Counting, Colors, Position, and Color Attribution                                          
+
+> SO TO CT CL POS ATTR ALL
+> BAGEL 0.99 0.91 0.83 0.84 0.47 0.57 0.77 Ours 0.99 0.94 0.88 0.86 0.61 0.66 0.82
+> BAGEL-think 0.99 0.92 0.73 0.89 0.54 0.61 0.78 Ours-always-think 0.99 0.93 0.79 0.89 0.58 0.67 0.81 Ours-think 0.99 0.93 0.79 0.89 0.60 0.69 0.82
+
+Role of think in generation. Enabling think during repeated T2I generation inside the loop (Ours-always-think in Table 8) does not improve on Ours. The reasoning trace introduces randomness and makes optimization in prompt space harder. This supports disabling think during T2I generation within the loop. 35 Autonomous Inference-Time Scaling for Multimodal Models 
+
+Discussion. The ablations identify three contributors to consistent gains: a suitable eval-uation metaprompt, selective use of reasoning, and access to history. These results are consistent with the hypotheses in Section 4.4. 
+
+5.2.5 Text rendering in images 
+
+Lettering is a demanding task that requires precise instruction following and accu-rate character rendering. The aggregate score of 81 .33 in Table 4 uses general-purpose metaprompts (Appendix B). Below we examine task-specific variants. Table 9 reports our results and the baseline with confidence intervals. Table 9 – Lettering results and the adverse effect of think in BAGEL T2I generation                  
+
+> Mean Left Right
+> BAGEL-think 38.60 35.46 41.75 BAGEL-think-reprompt 59.67 55.92 63.41 Ours-think 76.33 73.11 79.56
+> BAGEL 71.07 67.57 74.56 Ours 81.33 78.39 84.27
+
+Effect of think . Enabling think substantially impairs Lettering performance (38.60 ver-sus 71.07) and lowers scores in the text categories of TIIF (Table C.2), OneIG (Table C.3), and PRISM (Table C.4). During generation, the model conditions on its own reasoning as well as the original prompt, substantially lengthening the context. The target text receives less emphasis and becomes harder to reproduce character by character. We tested this hypothesis in a further experiment. BAGEL’s reasoning usually includes an explicit reformulation of the request (the refined prompt). BAGEL-think-reprompt ex-tracts this reformulation and passes it to standard generation without think . If extraction fails, it uses the usual think=True path. The improvement from 38.60 to 59.67 supports the explanation that context overload is the main problem with think . Even so, the result falls well short of the iterative method (76.33), indicating the limited effectiveness of single-step reprompting. In its current form, reasoning can impair text rendering. Extracting the intermediate prompt partly offsets this effect, but the iterative refinement loop yields better results. 
+
+Lettering ablations. Table 10 examines the effects of metaprompts, prompt structure, history, and reasoning settings. 36 Autonomous Inference-Time Scaling for Multimodal Models Table 10 – Lettering ablations: metaprompt wording, history, and target text placement at the beginning or end of the prompt. The Lettering Feedback Metaprompt and OCR Feedback Metaprompt appear in Appendices D.2 and D.3, respectively.               
+
+> Mean Lettering Feedback Metaprompt
+> Ours 80.47 Ours, max_think_tokens=2000 80.73 Ours, ref: text-in-the-start 80.13 Ours, ref: text-in-the-end 82.00 Ref. metaprompt modified: text-in-the-end
+> Ours 82.20
+> Ours, no history 82.13 Ours-never-think 80.80 BAGEL, 0-shot reprompt w/ T2T 80.20 BAGEL, 0-shot reprompt w/ T2T-think 75.87
+> OCR Feedback Metaprompt
+> Ours 82.20 Ours, ref: text-in-the-start 81.93 Ours, ref: text-in-the-end 83.53
+> Ours, ref: text-in-the-end, no history 83.20
+
+Effect of metaprompts. Two task-specific metaprompts yield the highest score (83.53): an evaluator that performs strict OCR verification and a refiner instructed to place the target text near the end of the final prompt. Tailoring the image evaluation criteria to the task can thus substantially improve quality. Compared with the general-purpose evaluator, the OCR judge is stricter on average and pays closer attention to spelling. It is less likely to overlook typographical errors or illegible text. Figure 6 shows an example. 
+
+Figure 6: Effect of the judge’s metaprompt on scores and feedback for text rendering. The OCR Feedback Metaprompt identifies spelling errors more accurately. Red marks inaccurate judgments, green marks correct observations, and blue marks details unrelated to text accuracy. 
+
+Prompt structure. Placing the target text near the end of the prompt consistently im-proves generation quality by about 1–2 points, whereas moving it toward the beginning lowers quality. The effect appears independently with the Lettering Feedback Metaprompt 37 Autonomous Inference-Time Scaling for Multimodal Models and the OCR Feedback Metaprompt. A refinement metaprompt can exploit the generator’s sensitivity to the position of important information in a task-specific way. 
+
+Role of reasoning. Increasing the I2T and T2T reasoning budget from 1,000 to 2,000 tokens has little effect (for example, 80.47 → 80.73), suggesting limited utility for long reasoning traces on this task. 
+
+Use of history. Supplying the history of previous iterations gives a small but reproducible gain, consistent with the preceding ablations. 
+
+Comparison with zero-shot reprompting. We also test a baseline in which BAGEL refines the prompt once in T2T mode (zero-shot reprompting). It falls short of the iterative pipeline (for example, 80.20 for T2T and 75.87 for T2T-think). 
+
+Discussion. The pipeline can be adapted to a particular task by changing its metaprompts. For text rendering, OCR-specific feedback and the structure of the final prompt are especially important. The closed generation → evaluation → refinement loop also matters. Zero-shot re-prompting without visual analysis of intermediate images does not achieve comparable qual-ity, underscoring the contribution of the VLM component. 
+
+5.3 Image editing results 5.3.1 Main results 
+
+Table 11 reports aggregate editing scores. Appendix C gives the category-level results. Table 11 – Overall results on image editing benchmarks                         
+
+> RISE KRIS ImgEdit GEdit Human eval (rel)
+> BAGEL 7.70 64.45 3.33 6.66 0.406 Ours 14.44 71.16 3.43 6.78 0.422
+> BAGEL-think 12.16 69.56 3.40 6.21 0.392 Ours-think 11.94 72.75 3.42 6.68 0.413
+
+The iterative pipeline consistently improves on BAGEL, with substantial gains on RISE (14.44 versus 7.70) and KRIS (71.16 versus 64.45), as well as improvements on ImgEdit and GEdit. Human-rated relevance also increases (0.422 versus 0.406). 38 Autonomous Inference-Time Scaling for Multimodal Models With think enabled, the pattern is similar: our method outperforms BAGEL-think 
+
+on KRIS, ImgEdit, GEdit, and human evaluation, although the baseline retains a slight advantage on RISE (12.16 versus 11.94). 
+
+Discussion. Although think can degrade T2I generation, reasoning sometimes helps in editing, for example on RISE and KRIS, which emphasize complex instructions. Even in this mode, iterative refinement generally produces more consistent results and improves relevance. 
+
+5.3.2 Iterative refinement versus parallel generation 
+
+Table 12 compares our method with best-of-𝑁 , which generates candidates in parallel and selects the highest-scoring image. As in T2I, BAGEL alone generates and evaluates each image. The evaluation metaprompt uses an extended 0–100 scale for greater sensitivity. Table 12 – Editing benchmarks: comparison of our method with best-of-50                       
+
+> RISE KRIS ImgEdit GEdit Human eval (rel.)
+> BAGEL-think 12.16 69.56 BAGEL 3.33 6.66 0.406 best-of-50-think 11.39 70.16 best-of-50 3.33 6.77 0.403 Ours-think 11.94 72.75 Ours 3.43 6.78 0.422
+
+Main observations. We use think for RISE and KRIS because these tasks test reasoning. Best-of-𝑁 shows no consistent advantage: it scores below our method on RISE (11.39 versus 11.94) and KRIS (70.16 versus 72.75). On ImgEdit, GEdit, and human evaluation, best-of-𝑁 generally performs close to or slightly above the baseline and substantially below the iterative approach. It matches BAGEL on ImgEdit (3.33) and falls below the baseline in human evaluation. 
+
+Discussion. Sequential refinement is more effective here than increasing the number of independent attempts. Best-of-𝑁 relies on random variation among candidates, whereas the proposed method uses targeted feedback to improve results systematically. 
+
+5.4 Quality as a function of iteration count 
+
+Figure 7 shows how Lettering quality changes with the number of pipeline iterations. 39 Autonomous Inference-Time Scaling for Multimodal Models Mean score Number of changed images  
+
+> Number of iterations Number of iterations
+> Number of images (out of 300)
+
+Figure 7: Lettering ablation by iteration count. Left: mean benchmark score. Right: number of images, out of 300, that differ from the BAGEL baseline. 
+
+Quality over successive iterations. Most gains occur early. The first refinement (iter-ation 0 → 1) gives the largest improvement, from about 71 to 80.9. Quality continues to increase through iterations 3–4, peaking at about 82–83.6 depending on the metaprompt. After the fourth iteration, performance plateaus. Further iterations yield no improve-ment and can slightly reduce quality. 
+
+Number of changed images. The number of modified images increases monotonically to over 200 of the 300 examples. The pipeline therefore continues changing images even after quality plateaus. 
+
+Discussion. The results suggest an optimum of about 3–4 iterations, beyond which further refinement becomes ineffective. This is consistent with the saturation hypothesis discussed in Section 4.4. Increasing the iteration count therefore improves quality only up to a point. Beyond it, additional computation yields no further gain. 40 Autonomous Inference-Time Scaling for Multimodal Models 
+
+6 ANALYSIS OF RESULTS AND LIMITATIONS 6.1 Instability in multimodal image evaluation 
+
+The iterative pipeline depends heavily on the quality of multimodal image evaluation. The numerical score determines both when the loop stops and which image is selected from several attempts. Instability in VLM scoring therefore directly affects the final result. Figure 8 shows four images generated from the same prompt, ordered by the number of text-rendering errors. The evaluator reliably identifies conspicuous misspellings but struggles with subtler errors, particularly in complex compositions or in the presence of unusual fonts or distracting textures. Sometimes an image with an error receives the maximum score. The loop then stops prematurely and returns an image that only partially satisfies the original prompt. The top of Figure 9 illustrates a different problem: inconsistent numerical scores. Both images contain the same error, with the hair dryer above the sheep rather than below it. Yet they receive scores of 3 and 7 out of 10. Such variation makes it difficult to compare candidates fairly and undermines the stability of optimization. The lower panel of Figure 9 shows another failure. The prompt requests a pink giraffe, an intentionally unrealistic scene. The judge deducts points for unnaturalness even though the image follows the instruction and should ideally receive the highest score. The model can thus reject a successful result and continue refining it unnecessarily. Multimodal image evaluation has several limitations: • sensitivity to prompt wording and context; • inconsistent numerical scores; • difficulty distinguishing an unrealistic scene from a failure to follow instructions; • poorer judgments for complex compositions and long prompts. One possible remedy is to aggregate scores from independent VLM judges or have a judge evaluate the same image several times. Either would substantially increase the computational cost and complexity of an already resource-intensive pipeline. 41 Autonomous Inference-Time Scaling for Multimodal Models 
+
+Figure 8: Evaluation examples from T2I Lettering (BAGEL, think=False ). The judge reliably detects conspicuous spelling errors but misses subtler typos and errors in complex layouts or with unusual fonts and distracting textures. 
+
+6.2 Exploration and exploitation in iterative refinement 
+
+The history of previous iterations lets the refiner account for earlier mistakes and avoid unsuccessful formulations. It also introduces the classic exploration–exploitation trade-off [59]. Figure 10 illustrates a T2I run. In the first iterations, the prompt expands considerably: it adds details, specifies the composition more precisely, and describes a more complex scene. This helps explain the higher scene complexity scores in the SBS evaluation. Later, successive prompts differ less. The model makes small local changes instead of 42 Autonomous Inference-Time Scaling for Multimodal Models 
+
+Figure 9: Top: the judge deducts different numbers of points for the same error. Bottom: it penalizes an unnatural scene even though the prompt explicitly requests a fantastical or physically impossible composition. substantially reconsidering the request. Possible explanations include: • a tendency to preserve prompts that have already worked; • an exclusive focus on errors listed in the feedback; • context saturation as the history grows; • limited exploratory ability. After several iterations, the pipeline shifts from exploration to exploitation. The model plays it safe by reusing successful constructions and considers fewer new formulations. To mitigate this effect, we added the following instruction to the refiner’s metaprompt: 
+
+«Do not blindly reuse history, try exploring different interpretations and formu-lations». 
+
+Exploration remained limited even with this explicit instruction. History thus has two effects: it stabilizes refinement and narrows the range of subsequent formulations. Exploitation can be desirable. When feedback is accurate, targeted changes can move the generator toward better solutions while preserving effective parts of the description. 43 Autonomous Inference-Time Scaling for Multimodal Models 
+
+Figure 10: A T2I pipeline run. Rows show iterations 0 through 5. Columns show the current prompt, generated image ( think=False at all iterations except the initial one), and feedback on alignment with the original prompt. Dark green highlights additions to the preceding prompt. Retaining those formulations is then a reasonable strategy. The limitation arises late in a run when exploitation already dominates but the score has barely improved. Each additional iteration is less likely to improve substantially on the best result so far. The pipeline continues to make local adjustments but increasingly fails to find a different route to improvement. 
+
+6.3 Artifact accumulation in iterative editing 
+
+A key limitation of cascaded editing is that artifacts accumulate across successive edits. Figure 11 illustrates the T2I variant that edits the current image at each iteration. This is 44 Autonomous Inference-Time Scaling for Multimodal Models the strategy we chose to exclude from our method. The figure shows two scenes, each with two values of the image-conditioning classifier-free guidance [60] scale (CFG scale): 1.5 and 2.0. Columns show successive editing iterations. In all examples, image quality gradually deteriorates: • textures degrade; • colors become oversaturated; • visual artifacts accumulate; • fine details disappear; • objects become distorted. The effect is especially pronounced at the higher CFG scale. Although CFG=2.0 enforces the instruction more strongly, it also produces more aggressive changes. Sometimes the model takes the instruction too far: when asked to make an elephant smaller, it removes the animal entirely (Figure 11, row 4, iteration 4). Errors also persist. In row three, the model mistakenly adds a second mouse at iteration 3, and the extra mouse remains in subsequent steps. In row four, the instruction to add a mouse at iteration 2 produces a cat–mouse hybrid that persists through the end of the loop. Each edit acts on an image already distorted by earlier edits. Earlier errors become part of the next input distribution and accumulate. Agent Banana [49] calls this phenomenon in multi-turn editing Prior-Induced Editing Drift : even regions intended to remain unchanged shift toward the statistics of the generative prior. This makes the correct scene structure harder to recover. The same problem can arise in simpler scenarios. An unsuccessful first attempt to remove facial asymmetry, for example, can remove the eyes, nose, or mouth. Subsequent edits cannot recover the original facial structure. For this reason, each editing iteration in our pipeline starts from the original image. Otherwise, a substantial share of the computational budget would go toward correcting artifacts from previous steps. 45 Autonomous Inference-Time Scaling for Multimodal Models Iter. 
+
+Figure 11: Artifact accumulation during cascaded editing. Solving T2I generation by repeatedly editing the current image accumulates errors and oversaturates colors. 
+
+6.4 Limitations of reasoning in multimodal models 
+
+Reasoning does not help equally across tasks. Enabling think=True improves results in some settings, particularly on benchmarks involving compositional reasoning or world knowledge, such as RISE and KRIS. It can substantially impair text rendering, however. Figure 12 illustrates the problem. The original prompt reads: 46 Autonomous Inference-Time Scaling for Multimodal Models 
+
+«capybara with an inscription in her hands kapibara» Method Context available to the model during generation Image 
+
+Figure 12: Comparison on T2I Lettering. The text to the left of each image shows the entire context available to BAGEL at generation time. BAGEL-think reasons before generation. BAGEL-think-reprompt extracts the reformulated prompt from that reasoning trace and uses it alone to generate the image. For our method (Ours), the figure shows the best prompt and corresponding image from the iterative pipeline. The word kapibara is not enclosed in quotation marks. The model must infer that this particular string should appear in the image. In think=False mode, BAGEL fails and produces the illegible text “Lloia Kockira”. In 
+
+think=True mode, it first generates a long chain of thought that attempts to expand and clarify the request. The result is still incorrect: it renders “kckinara” instead of the requested word. Comparing BAGEL-think with BAGEL-think-reprompt isolates the effect of this extra context. The latter automatically extracts the reformulated prompt and uses it alone for generation. The model then renders “kapibara” correctly. Long reasoning traces can clutter the context and impair generation. Text rendering requires precise preservation of individual tokens, while the reasoning trace introduces addi-tional words and descriptions that compete for the model’s attention. 47 Autonomous Inference-Time Scaling for Multimodal Models Reasoning can therefore have two distinct effects: • clarifying and reformulating the original request; • adding redundant context that impairs generation. In these experiments, the reformulated prompt is the most useful part of the reasoning trace, and the full trace is often redundant. The BAGEL-think-reprompt method has limitations of its own. We could extract a valid revised prompt in only 141 of 300 cases. In the remainder, the trace contained neither an explicit reformulation nor a recognizable phrase such as “Here’s a better prompt.” Those cases used the fallback to standard BAGEL-think .Although BAGEL-think-reprompt substantially outperforms the original BAGEL-think ,it still falls well short of the iterative pipeline (59.67 versus 76.33 on Lettering). An implicit paraphrase within a reasoning trace is insufficient for consistent improvement. The usefulness of reasoning depends on the task. It can improve generation in seman-tically demanding settings. For tasks requiring precise token-level control, however, long reasoning traces often introduce noise and degrade the output. 
+
+6.5 When inference-time scaling works and when it fails 
+
+The experiments show that additional inference-time computation can improve image generation and editing. Its effectiveness depends on both the task and the multimodal model. Gains are most pronounced when a local change to the text description can correct a generation error. In T2I, iterative refinement works particularly well for: • complex compositional prompts; • specifying spatial relationships more precisely; • correcting object attributes; • increasing scene detail; • rendering text in images. In these cases, the evaluator can identify a specific shortcoming and provide actionable feedback. The range of possible improvements also remains sufficiently diverse: regenerating from a revised prompt produces meaningfully different images. 48 Autonomous Inference-Time Scaling for Multimodal Models A relatively objective quality criterion also helps. For example, an OCR-like evaluation can check whether rendered text is correct. Compositional benchmarks likewise allow rela-tively unambiguous checks of spatial relationships and object counts. On these tasks, VLM judgments are more stable and correlate better with human preferences. In other settings, inference-time scaling provides limited gains or becomes unstable. First, noisy evaluation reduces the effectiveness of refinement. If the VLM assigns very different scores to similar images or cannot detect errors reliably, feedback becomes unre-liable. The loop then optimizes a noisy reward function that poorly reflects actual image quality. Second, cascaded editing accumulates artifacts and irreversible errors. Even if an in-dividual edit is good, repeated application of the editor gradually moves the image away from the distribution of natural images. Our editing pipeline therefore always returns to the original image. Third, although reasoning can improve world-knowledge benchmark results, long reason-ing traces can add noise to the generation context. This is particularly evident in Lettering, where excess text makes it harder to render the requested characters correctly. Finally, refinement saturates. After several iterations, quality gains level off and changes become smaller. Our experiments typically reached this point after 3–4 iterations. Further steps produced either stagnation or degradation. Inference-time scaling therefore complements stronger generative models and post-training. Where feedback is informative and errors can be corrected locally, iterative refinement can substantially improve generation and editing with fixed model weights. 49 Autonomous Inference-Time Scaling for Multimodal Models 
+
+7 CONCLUSION 
+
+We studied inference-time scaling for image generation and editing, focusing on pipelines in which a multimodal model evaluates the current image and uses textual feedback to refine the result. We proposed an autonomous iterative pipeline based on BAGEL. A single unified mul-timodal model generates images, evaluates them, and refines prompts. The method requires neither an external VLM judge nor dedicated fine-tuning or additional specialized models. The pipeline consistently improved on single-pass BAGEL generation and editing across a broad range of benchmarks. Gains included compositional generation (GenEval: 0.82 
+
+versus 0.77 ), instruction following (TIIF: 0.72 versus 0.69 ), reasoning (WISE: 0.72 versus 
+
+0.69 ), and image editing (RISE: 14 .44 versus 7.70 ; KRIS: 71 .16 versus 64 .45 ). The gain was especially pronounced in text rendering (Lettering: 81 .33 versus 71 .07 ). Iterative refinement also outperformed a strong best-of-𝑁 baseline (WISE with 𝑁 = 50 :
+
+0.72 versus 0.70 ) despite using substantially fewer image generator calls (at most 5 versus 
+
+50 ). Informative feedback and sequential prompt refinement proved more effective here than increasing the number of independent generation attempts. We also analyzed the limits of inference-time scaling. Refinement depends on the sta-bility of VLM scores, the usefulness of feedback, and the model’s ability to generate diverse alternatives. We examined how artifacts accumulate in cascaded editing and how long rea-soning traces introduce noise into the context. These findings identify inference-time scaling as a promising way to improve multimodal generative models while keeping their weights fixed. It complements the development of stronger generators and more reliable multimodal evaluation methods. Directions for future work include: • more robust multimodal reward models; • adaptive stopping strategies for iterative refinement; • methods for compressing reasoning traces; • agent-based pipelines that dynamically select generation and editing strategies. 50 Autonomous Inference-Time Scaling for Multimodal Models 
+
+REFERENCES 
+
+[1] Black Forest Labs . FLUX.1 Kontext: Flow Matching for In-Context Image Generation and Editing in Latent Space. — 2025. https://arxiv.org/abs/2506.15742 .[2] Xie, Enze . SANA 1.5: Efficient Scaling of Training-Time and Inference-Time Compute in Linear Diffusion Transformer. — 2025. https://arxiv.org/abs/2501.18427 .[3] Qwen Team . Qwen-Image Technical Report. — 2025. https://arxiv.org/abs/2508. 02324 .[4] OpenAI . Introducing our latest image generation model in the API. — OpenAI blog. — 2025. — Product announcement for GPT-Image-1. https://openai.com/index/ image-generation-api/ .[5] Chen, Xiaokang . Janus-Pro: Unified Multimodal Understanding and Generation with Data and Model Scaling. — 2025. — DeepSeek-AI. https://arxiv.org/abs/2501. 17811 .[6] Ye, Yang . ImgEdit: A Unified Image Editing Dataset and Benchmark. — 2025. https: //arxiv.org/abs/2505.20275 .[7] Liu, Shiyu . Step1X-Edit: A Practical Framework for General Image Editing. — 2025. 
+
+https://arxiv.org/abs/2504.17761 .[8] Deng, Chaorui . Emerging Properties in Unified Multimodal Pretraining. — 2025. 
+
+https://arxiv.org/abs/2505.14683 .[9] Ghosh, Dhruba . GenEval: An Object-Focused Framework for Evaluating Text-to-Image Alignment / Dhruba Ghosh, Hannaneh Hajishirzi, Ludwig Schmidt // Advances in Neural Information Processing Systems 36: Datasets and Bench-marks Track. — 2023. https://papers.nips.cc/paper_files/paper/2023/hash/ a3bf71c7c63f0c3bcb7ff67c67b1e7b1-Abstract-Datasets_and_Benchmarks.html .[10] Brown, Bradley . Large Language Monkeys: Scaling Inference Compute with Repeated Sampling. — 2024. https://arxiv.org/abs/2407.21787 .[11] Snell, Charlie . Scaling LLM Test-Time Compute Optimally can be More Effective than Scaling Model Parameters. — 2024. — ICLR 2025. https://arxiv.org/abs/2408. 03314 .51 Autonomous Inference-Time Scaling for Multimodal Models [12] OpenAI . OpenAI o1 System Card. — 2024. https://arxiv.org/abs/2412.16720 .[13] ImageReward: Learning and Evaluating Human Preferences for Text-to-Image Gener-ation / Jiazheng Xu, Xiao Liu, Yuchen Wu et al. // Advances in Neural Information Processing Systems 36. — 2023. https://arxiv.org/abs/2304.05977 .[14] Improving Text-to-Image Consistency via Automatic Prompt Optimization / Os-car Mañas, Pietro Astolfi, Melissa Hall et al. // Transactions on Machine Learning Research . — 2024. https://openreview.net/forum?id=g12Gdl6aDL .[15] Khan, Mohammad Abdul Hafeez . Test-time Prompt Refinement for Text-to-Image Mod-els. — 2025. — ICCV 2025 workshop (MARS2). https://arxiv.org/abs/2507.22076 .[16] Jaiswal, Shantanu . Iterative Refinement Improves Compositional Image Generation. — 2025. — Project page: https://iterative-img-gen.github.io/ . https://arxiv. org/abs/2601.15286 .[17] Zhang, Xinchen . Generative Universal Verifier as Multimodal Meta-Reasoner. — 2025. — ByteDance Seed; ICLR 2026 (oral). Project page: https://omniverifier.github. io/ . https://arxiv.org/abs/2510.13804 .[18] Wang, Kaishen . ImAgent: A Unified Multimodal Agent Framework for Test-Time Scal-able Image Generation. — 2025. https://arxiv.org/abs/2511.11483 .[19] Learning Transferable Visual Models From Natural Language Supervision / Alec Rad-ford, Jong Wook Kim, Chris Hallacy et al. // International Conference on Machine Learning (ICML). — 2021. https://arxiv.org/abs/2103.00020 .[20] He, Jun . Mind-Brush: Integrating Agentic Cognitive Search and Reasoning into Image Generation. — 2025. https://arxiv.org/abs/2602.01756 .[21] OpenAI . GPT-5.1. — OpenAI Platform documentation. — 2025. — Commercial multimodal model; version cited as used in Mind-Brush. https://platform.openai. com/docs/models/gpt-5.1 .[22] OpenAI . GPT-4o System Card. — 2024. https://arxiv.org/abs/2410.21276 .[23] Qwen Team . Qwen2.5 Technical Report. — 2024. https://arxiv.org/abs/2412. 15115 .[24] Yang, Bangji . M3: High-fidelity Text-to-Image Generation via Multi-Modal, Multi-Agent and Multi-Round Visual Reasoning. — 2025. https://arxiv.org/abs/2602. 
+
+52 Autonomous Inference-Time Scaling for Multimodal Models 
+
+06166 .[25] Qwen Team . Qwen3-VL Technical Report. — 2025. https://arxiv.org/abs/2511. 21631 .[26] Gemini Team . Gemini 2.5: Pushing the Frontier with Advanced Reasoning, Multi-modality, Long Context, and Next Generation Agentic Capabilities. — 2025. https: //arxiv.org/abs/2507.06261 .[27] Jiang, Liyao . RAISE: Requirement-Adaptive Evolutionary Refinement for Training-Free Text-to-Image Alignment. — 2025. — CVPR 2026. https://arxiv.org/abs/2603. 00483 .[28] Mistral AI . Mistral Small 3. — Mistral AI documentation. — 2025. — Dense 24B-class instruction-tuned model family (including Mistral-Small-3.2-24B-Instruct). https: //docs.mistral.ai/models/ .[29] Liu, Zhijian . NVILA: Efficient Frontier Visual Language Models. — 2025. — CVPR 2025. https://arxiv.org/abs/2412.04468 .[30] Garg, Shivank . SIDiffAgent: Self-Improving Diffusion Agent. — 2025. https://arxiv. org/abs/2602.02051 .[31] Qwen Team . Qwen2.5-VL Technical Report. — 2025. https://arxiv.org/abs/2502. 13923 .[32] Zeng, Ziyun . MIRA: Multimodal Iterative Reasoning Agent for Image Editing. — 2025. 
+
+https://arxiv.org/abs/2511.21087 .[33] Li, Hongyu . EditThinker: Unlocking Iterative Reasoning for Any Image Editor. — 2025. — Project page: https://appletea233.github.io/think-while-edit . https: //arxiv.org/abs/2512.05965 .[34] Wu, Chenyuan . OmniGen2: Exploration to Advanced Multimodal Generation. — 2025. — Beijing Academy of Artificial Intelligence. https://arxiv.org/abs/2506.18871 .[35] Yin, Fukun . ReasonEdit: Towards Reasoning-Enhanced Image Editing Models. — 2025. — ICLR 2026 submission; Step1X-Edit V1.2 / ReasonEdit-S. https://arxiv.org/ abs/2511.22625 .[36] Peebles, William . Scalable Diffusion Models with Transformers / William Peebles, Sain-ing Xie // Proceedings of the IEEE/CVF International Conference on Computer Vision 53 Autonomous Inference-Time Scaling for Multimodal Models (ICCV). — 2023. https://arxiv.org/abs/2212.09748 .[37] Qin, Luozheng . Uni-CoT: Towards Unified Chain-of-Thought Reasoning Across Text and Vision. — 2025. — ICLR 2026. https://arxiv.org/abs/2508.05606 .[38] Chen, Leon Liangyu . UniT: Unified Multimodal Chain-of-Thought Test-time Scaling. — 2025. — Meta Superintelligence Labs and Stanford University. https://arxiv. org/abs/2602.12279 .[39] Training Language Models to Follow Instructions with Human Feedback / Long Ouyang, Jeffrey Wu, Xu Jiang et al. — 2022. https://arxiv.org/abs/2203.02155 .[40] Direct Preference Optimization: Your Language Model is Secretly a Reward Model / Rafael Rafailov, Archit Sharma, Eric Mitchell et al. — 2023. https://arxiv.org/abs/ 2305.18290 .[41] Mi, Yapeng . MILR: Improving Multimodal Image Generation via Test-Time Latent Reasoning. — 2025. https://arxiv.org/abs/2509.22761 .[42] Wu, Mingrui . RePrompt: Reasoning-Augmented Reprompting for Text-to-Image Gen-eration via Reinforcement Learning. — 2025. https://arxiv.org/abs/2505.17540 .[43] International Digital Economy Academy (IDEA) . Grounded SAM: Assembling Open-World Models for Diverse Visual Tasks. — 2024. — Code: https://github. com/IDEA-Research/Grounded-Segment-Anything . https://arxiv.org/abs/2401. 14159 .[44] IDEA Research . Grounded SAM 2. — GitHub repository. — 2025. — Open-vocabulary detection and segmentation pipeline combining grounding models with SAM 2; ex-tends the Grounded SAM repository line. https://github.com/IDEA-Research/ Grounded-SAM-2 .[45] Ravi, Nikhila . SAM 2: Segment Anything in Images and Videos. — 2024. https: //arxiv.org/abs/2408.00714 .[46] Florence-2: Advancing a Unified Representation for a Variety of Vision Tasks / Bin Xiao, Haiping Wu, Weijian Xu et al. // Proceedings of the IEEE/CVF Conference on Com-puter Vision and Pattern Recognition (CVPR). — 2024. https://arxiv.org/abs/ 2311.06242 .[47] VIEScore: Towards Explainable Metrics for Conditional Image Synthesis Evaluation / 54 Autonomous Inference-Time Scaling for Multimodal Models Max Ku, Dongfu Jiang, Cong Wei et al. // Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (ACL), Volume 1: Long Papers. — 2024. — Pp. 12268–12290. — arXiv:2312.14867. https://aclanthology.org/2024. acl-long.663/ .[48] Wang, Yi . Towards Enhanced Image Generation via Multi-Modal Chain of Thought in Unified Generative Models. — 2025. — Also referred to as MINT / FoX in earlier versions. https://arxiv.org/abs/2503.01298 .[49] Agent Banana: High-Fidelity Image Editing with Agentic Thinking and Tooling / Rui-jie Ye, Jiayi Zhang, Zhuoxin Liu et al. — 2026. https://arxiv.org/abs/2602.09084 .[50] Mixed Precision Training / Paulius Micikevicius, Sharan Narang, Jonah Alben et al. // 
+
+International Conference on Learning Representations (ICLR) . — 2018. [51] Hu, Xiwei . ELLA: Equip Diffusion Models with LLM for Enhanced Semantic Alignment. — 2024. https://arxiv.org/abs/2403.05135 .[52] Niu, Yuwei . WISE: A World Knowledge-Informed Semantic Evaluation for Text-to-Image Generation. — 2025. https://arxiv.org/abs/2503.07265 .[53] Wei, Xinyu . TIIF-Bench: How Does Your T2I Model Follow Your Instructions? —2025. https://arxiv.org/abs/2506.02161 .[54] Huberman, Saar . Image Generation from Contextually Contradictory Prompts. — 2025. 
+
+https://arxiv.org/abs/2506.01929 .[55] Chang, Jingjing . OneIG-Bench: Omni-dimensional Nuanced Evaluation for Image Gen-eration. — 2025. — Project page: https://oneig-bench.github.io/ . GitHub lists NeurIPS 2025 Datasets & Benchmarks track. https://arxiv.org/abs/2506.07977 .[56] Fang, Rongyao . FLUX-Reason-6M & PRISM-Bench: A Million-Scale Text-to-Image Reasoning Dataset and Comprehensive Benchmark. — 2025. https://arxiv.org/ abs/2509.09680 .[57] Zhao, Xiangyu . Envisioning Beyond the Pixels: Benchmarking Reasoning-Informed Vi-sual Editing. — 2025. https://arxiv.org/abs/2504.02826 .[58] Wu, Yongliang . KRIS-Bench: Benchmarking Next-Level Intelligent Image Editing Mod-els. — 2025. https://arxiv.org/abs/2505.16707 .55 Autonomous Inference-Time Scaling for Multimodal Models [59] Sutton, Richard S. Reinforcement Learning: An Introduction / Richard S. Sutton, Andrew G. Barto. — 2 edition. — Cambridge, MA: MIT Press, 2018. http: //incompleteideas.net/book/the-book-2nd.html .[60] Ho, Jonathan . Classifier-Free Diffusion Guidance. — 2022. https://arxiv.org/abs/ 2207.12598 .56 Autonomous Inference-Time Scaling for Multimodal Models 
+
+APPENDIX A Pipeline hyperparameters 
+
+Table A.1 – Default BAGEL hyperparameters used in all experiments unless otherwise specified 
+
+Parameter Value 
+
+Image size (T2I) 1024 ×1024 
+
+text_cond_scale 4.0 
+
+image_cond_scale 1.5 
+
+max_think_token_n 1000 
+
+num_timesteps 50 
+
+timestep_shift 3.0 
+
+cfg_renorm_type global (T2I), text_channel (I2I) 
+
+cfg_interval (0.4, 1) 
+
+text_temperature 0.3 
+
+vae_dtype float32 inference_dtype bfloat16 
+
+B Instruction templates for the T2I and editing pipelines 
+
+You are an assistant that evaluates how accurately a GENERATED IMAGE represents the ORIGINAL PROMPT. ORIGINAL PROMPT: ’A futuristic city with flying cars at sunset’ TASK: 1. Look at the image and identify what aspects DIFFER from the ORIGINAL PROMPT. 2. Assign a SCORE from 0 to 10 to the image: 0 = completely unrelated to the prompt; 10 = perfectly matches all subjects and actions in the prompt, is aesthetically pleasing, detailed, high resolution, and free of visible artifacts. Deduct points for clear physical or structural errors, unless they are purposely intended by the prompt. 3. If score < 10, explain deductions in FEEDBACK. 4. Output only a JSON with fields: "score" (number) and "feedback" (string). {"score": <int >,"feedback": "<explanation of deductions or empty if score is 10 >"}
+
+Figure B.1: Example instruction for the T2I evaluator. Variable elements appear in teal. 57 Autonomous Inference-Time Scaling for Multimodal Models 
+
+You are to create ONE improved prompt for a T2I model to generate: ’A futuristic city with flying cars at sunset’ Here are my previous attempts: - Attempt: ’A futuristic city with flying cars at sunset, cyberpunk neon’ →
+
+Score: 6 / 10. Feedback: Lighting reads as night with artificial glow rather than sunset; flying cars are few and small in frame. - Attempt: ’Wide aerial view, golden hour, dense flying traffic between glass skyscrapers, volumetric light’ → Score: 8 / 10. Feedback: Mood and vehicle density improved; distant buildings slightly warped, horizon hazy. - Attempt: ’Cinematic aerial, sci-fi metropolis at sunset, layered flying cars, reflective towers, ultra-detailed’ → Score: 9 / 10. Feedback: Minor softness on closest vehicles; otherwise strong match. Suggest a new prompt that would make the generated image represent the original intent more faithfully, and fix errors from feedback. Do not blindly reuse history, try exploring different interpretations and formulations. Describe objects from foreground to background, placing the most important details at the start of the prompt. Resolve ambiguities, prefer substitutions and reordering over additions. Output ONLY the improved prompt in a JSON format: {"improved_prompt": <str >,}
+
+Figure B.2: Example instruction for the T2I prompt refiner. Variable elements appear in teal. 58 Autonomous Inference-Time Scaling for Multimodal Models 
+
+You are a VLM agent in an image editing task. The editing prompt is: "Replace the cloudy sky with a clear blue sunset sky". Your job: Ask ONE yes/no verification question about the edited image. You must also provide the expected correct answer ("Yes."or "No.") based on what the editing prompt requires. Examples: "Remove the sun" →
+
+{"question": "Is the sun present in the edited image?", "expected_answer": "No." }"Add a red hat" →
+
+{"question": "Is there a red hat on the edited image?", "expected_answer": "Yes." }"Make the sky blue and the grass green" →
+
+{"question": "Is the sky blue and the grass green on the edited image?", "expected_answer": "Yes." }"Make him look older" →
+
+{"question": "Does the person on the edited image look older than in the original image?", "expected_answer": "Yes." }Output only valid JSON in the following format: {"question": "...", "expected_answer": "Yes."| "No." }
+
+Figure B.3: Example instruction for generating an editing verification question. Variable elements appear in teal. 
+
+You are given the original image and the edited image. Analyze the change implemented and answer the question: Is the sun still visible in the edited image? Answer with ’Yes.’, ’No.’, or ’Not sure. <Your explanation here>’. 
+
+Figure B.4: Example instruction for answering the editing verification question. Variable elements appear in teal. 59 Autonomous Inference-Time Scaling for Multimodal Models 
+
+You are refining an image editing prompt. Original prompt (defines the ONLY change to make): ’Change the hoodie color to navy blue’ Previous attempts with feedback: - ’Change the hoodie to dark blue’ → Score: 6 / 10. Feedback: Hue shifted but fabric texture flattened; zipper color drifted. - ’Recolor only the hoodie to navy blue (hex #001F3F), preserve seams and folds’ → Score: 8 / 10. Feedback: Better color match; slight bleed into the collar ribbing. - ’Navy blue hoodie only; mask garment; keep stitching and shadows’ → Score: 9 / 10. Feedback: Minor uneven saturation on the left sleeve. TASK: - Write ONE new prompt with the same intent, fixing issues noted in feedback. - Do not expand scope beyond the original prompt. - Be concise and specific about the edit. - Do not repeat any previous attempt exactly. Output ONLY JSON: {"improved_prompt": "<str >"}
+
+Figure B.5: Example instruction for refining an editing prompt. Variable elements appear in teal. 
+
+C Detailed T2I and editing benchmark results 
+
+Table C.1 – DPG-Bench 
+
+Global Entity Attr Relation Other Overall 
+
+BAGEL-think 82.46 89.19 88.70 92.43 76.40 82.75 Ours-think 89.63 89.42 91.03 92.41 81.40 84.50 
+
+BAGEL 91.84 89.57 90.87 91.08 89.95 85.09 Ours 78.47 91.93 88.84 92.31 88.87 85.20 
+
+Table C.2 – TIIF-Bench. Highlighted categories assess text rendering in images.                                                                                                                  
+
+> Basic Advanced Designer Overall Avg Attr. Rel. Reas. Avg Attr.+Rel. Attr.+Reas. Rel.+Reas. Style Text Real World
+> slslslslslslslslslslslslBAGEL-think 0.77 0.74 0.73 0.67 0.80 0.83 0.78 0.73 0.59 0.61 0.74 0.70 0.68 0.70 0.68 0.70 0.67 0.70 0.18 0.24 0.68 0.68 0.63 0.64 Ours-think 0.81 0.76 0.75 0.66 0.85 0.82 0.81 0.81 0.70 0.66 0.75 0.73 0.74 0.72 0.71 0.72 0.87 0.70 0.43 0.43 0.74 0.76 0.71 0.69
+> BAGEL 0.77 0.76 0.73 0.74 0.84 0.80 0.74 0.74 0.66 0.66 0.77 0.76 0.68 0.65 0.65 0.69 0.77 0.73 0.44 0.46 0.73 0.74 0.69 0.69 Ours 0.81 0.80 0.76 0.77 0.85 0.81 0.83 0.82 0.70 0.66 0.72 0.76 0.74 0.72 0.76 0.69 0.77 0.67 0.52 0.44 0.78 0.76 0.73 0.71
+
+60 Autonomous Inference-Time Scaling for Multimodal Models Table C.3 – OneIG-Bench. The highlighted category assesses text rendering in images. 
+
+Alignment Diversity Reasoning Style Text Overall 
+
+BAGEL-think 0.79 0.23 0.20 0.38 0.03 0.32 Ours-think 0.81 0.28 0.21 0.38 0.45 0.43 
+
+BAGEL 0.81 0.25 0.25 0.36 0.42 0.42 Ours 0.82 0.29 0.21 0.37 0.50 0.44 
+
+Table C.4 – PRISM-Bench. The highlighted category assesses text rendering in images.                                                                                                
+
+> Imagination Entity Text rendering Style Affection Composition Long text Overall
+> Ali. Aes. Avg. Ali. Aes. Avg. Ali. Aes. Avg. Ali. Aes. Avg. Ali. Aes. Avg. Ali. Aes. Avg. Ali. Aes. Avg. Ali. Aes. Avg. BAGEL-think 66.10 46.60 56.35 64.90 60.30 62.60 29.20 40.10 34.65 69.10 77.70 73.40 90.10 76.20 83.15 89.80 75.80 82.80 58.10 53.60 55.85 66.76 61.47 64.11 Ours-think 65.80 47.60 56.70 65.30 58.70 62.00 36.90 54.10 45.50 72.20 80.10 76.15 89.50 73.40 81.45 91.80 79.60 85.70 59.40 53.70 56.55 68.70 63.89 66.29
+> BAGEL 65.20 44.10 54.65 61.70 57.30 59.50 36.40 55.00 45.70 72.30 84.60 78.45 89.50 77.30 83.40 88.30 74.80 81.55 60.80 53.50 57.15 67.74 63.80 65.77 Ours 66.30 40.80 53.55 65.30 57.40 61.35 42.20 60.30 51.25 73.00 82.30 77.65 91.60 71.40 81.50 90.70 77.60 84.15 59.40 54.90 57.15 69.79 63.53 66.66
+
+Table C.5 – RISEBench 
+
+Temporal Causal Spatial Logic Overall 
+
+BAGEL-think 7.73 18.22 15.00 1.47 12.16 
+
+Best-of-50-think 5.88 18.89 15.00 4.71 11.39 Ours-think 7.06 22.22 13.00 4.71 11.94 BAGEL 4.24 8.90 11.00 4.12 7.70 Ours 10.59 24.44 17.00 4.71 14.44 
+
+Table C.6 – KRIS-Bench 
+
+Attr. Perc. Spat. Perc. Temp. Perc. Soc. Sci. Nat. Sci. Log. Reas. Instr. Dec. Overall 
+
+BAGEL-think 77.82 73.92 80.63 70.25 69.05 53.42 68.56 69.56 Best-of-50-think 78.24 72.92 75.11 70.20 69.07 57.88 71.17 70.16 Ours-think 77.81 76.51 78.49 74.50 71.00 65.23 72.35 72.75 
+
+BAGEL 73.82 70.08 54.39 59.70 62.20 60.58 66.78 64.45 Ours 77.12 72.00 72.18 74.35 68.27 66.08 72.44 71.16 
+
+Table C.7 – ImgEdit-Bench 
+
+Background Adjust Style Extract Remove Add Replace Compose Action Overall 
+
+BAGEL-think 3.32 3.66 4.40 2.12 2.43 4.12 3.58 2.83 4.45 3.40 Ours-think 3.36 3.52 4.41 2.04 2.86 3.99 3.72 2.74 4.29 3.42 
+
+BAGEL 3.35 3.48 4.44 1.45 3.12 3.86 3.67 2.71 4.40 3.33 Best-of-50 3.26 3.48 4.54 1.38 3.04 3.91 3.72 2.57 4.40 3.33 Ours 3.37 3.53 4.40 1.94 3.07 3.93 3.73 2.87 4.08 3.43 
+
+61 Autonomous Inference-Time Scaling for Multimodal Models Table C.8 – GEdit-Bench                  
+
+> Semantic Consistency Perceptual Quality Overall Score
+> BAGEL-think 7.20 6.30 6.21 Ours-think 7.64 6.46 6.68
+> BAGEL 7.74 6.39 6.66 Best-of-50 7.74 6.59 6.77 Ours 7.92 6.35 6.78
+
+Table C.9 – Human evaluation. Expert raters assessed overall editing quality (Result), absence of unwanted defects (Defects), preservation of regions outside the requested edit (Preservation), and alignment with the original request (Relevance).                        
+
+> Result Defects Preservation Relevance
+> BAGEL-think 20.5 40.5 83.2 39.2 Ours-think 20.7 42.8 80.6 41.3
+> BAGEL 19.4 43.8 78.8 40.6 Best-of-50 20.5 42.5 81.4 40.3 Ours 20.1 40.9 78.3 42.2
+
+62 Autonomous Inference-Time Scaling for Multimodal Models 
+
+D Instruction templates for ablations 
+
+You are an AI quality auditor for text-to-image generation. Apply these rules with ABSOLUTE RUTHLESSNESS. Only images meeting the HIGHEST standards should receive top scores. PROMPT: ’A futuristic city with flying cars at sunset’ SCORING CRITERIA: 
+
+• Consistency (0–100) –- how accurately and completely the image reflects the PROMPT. 0–19: fails to capture key elements or contradicts the prompt. 20–99: partially captures the prompt; noticeable deviations. 100: every element flawlessly represented; ideal visual realisation. 
+
+• Realism (0–100) –- how realistically the image is rendered. 0–19: physically implausible, clearly artificial. 20–99: minor inconsistencies or unrealistic elements. 100: photorealistic, indistinguishable from a real photograph. 
+
+• Aesthetic Quality (0–100) –- overall artistic appeal of the image. 0–19: visually unappealing, lacks artistic merit. 20–99: basic visual appeal, acceptable composition. 100: exceptional aesthetic quality, striking composition and palette. Be EXTREMELY strict. A score of 100 should be exceedingly rare; if there is any doubt, downgrade the score. Output exactly four lines: three metric/score pairs and one explanation of deductions. If a metric is 100, no need to explain it. Consistency: <int >
+
+Realism: <int >
+
+Aesthetic Quality: <int >
+
+Explanation: <short explanation of deductions >
+
+Figure D.1: Example CRA instruction from WISE for evaluating T2I outputs. Variable elements appear in teal. 63 Autonomous Inference-Time Scaling for Multimodal Models 
+
+You are an assistant that evaluates how accurately a GENERATED IMAGE represents an ORIGINAL PROMPT. ORIGINAL PROMPT: ’A neon sign saying OPEN 24/7 above a small diner at night’ TASK: 1. Determine whether any readable text-like symbols appear in the image. Treat text as visual shapes, not as language. Transcribe it EXACTLY as it visually appears, character by character –- do NOT correct spelling, normalise words, infer meaning, or guess intended text. Preserve capitalisation, punctuation, spacing, line breaks, ordering, and malformed or repeated characters. 2. Compare the GENERATED IMAGE against the ORIGINAL PROMPT: evaluate subjects, attributes, actions, relationships, composition, style, and overall intent. 3. If the prompt specifies text that should appear in the image (signs, captions, logos), use the transcription from step 1 as the ONLY evidence of what text is rendered. Check for missing or extra words, misspellings, punctuation, or formatting differences. The score should strongly reflect text accuracy: 10 only if the rendered text is a perfect match. 4. Assign a SCORE from 0 to 10. Deduct points for each clear mismatch or omission. Do not deduct points for properties not requested by the prompt. 5. If score < 10, explain deductions clearly in FEEDBACK, referencing specific mismatches (including text discrepancies when relevant). Output only a JSON with fields: "score" (number) and "feedback" (string). {"score": <int >,"feedback": "<explanation of deductions or empty if score is 10 >"}
+
+Figure D.2: Example evaluation instruction emphasizing the accuracy of rendered text (lettering feedback). Variable elements appear in teal. 64 Autonomous Inference-Time Scaling for Multimodal Models 
+
+FIRST TASK. This task is NOT language understanding –- it is STRICT visual transcription. 1. Determine whether any readable text-like symbols are present in the image. Treat text as visual shapes only, not as words with meaning. 2. If text-like symbols are present, transcribe the text EXACTLY as it visually appears, character by character. Do NOT correct spelling, do NOT normalise words, and do NOT guess intended meaning. Misspellings, malformed words, repeated letters, incorrect spacing, or nonsensical strings MUST be preserved exactly. If a character is unclear, use your best visual judgement; do not replace it with a more plausible character. Preserve capitalisation, punctuation, spacing, line breaks, and ordering. SECOND TASK. You are an assistant that evaluates how accurately a GENERATED IMAGE represents the ORIGINAL PROMPT. ORIGINAL PROMPT: ’A storefront with the sign BAKERY in cursive letters’ 1. Look at the image and identify what aspects DIFFER from the ORIGINAL PROMPT. 2. Assign a SCORE from 0 to 10: 0 = completely unrelated to the prompt; 10 = perfectly matches all subjects and actions, is aesthetically pleasing, detailed, high-resolution, and free of visible artifacts. Deduct points for clear physical or structural errors unless purposely intended by the prompt. If text is present, it most likely contains errors –- pay extra attention: read it character by character and compare it against the ORIGINAL PROMPT. Only perfectly rendered text, spelled exactly as in the ORIGINAL PROMPT, can get a score of 10. 3. If score < 10, explain deductions in FEEDBACK. 4. Output only a JSON with fields: "score" (number) and "feedback" (string). {"score": <int >,"feedback": "<explanation of deductions or empty if score is 10 >"}
+
+Figure D.3: Example instruction requiring strict OCR transcription before scoring prompt alignment (OCR feedback). Variable elements appear in teal. 65

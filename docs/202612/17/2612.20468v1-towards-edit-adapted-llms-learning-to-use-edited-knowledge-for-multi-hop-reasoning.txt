@@ -1,0 +1,661 @@
+Title: Towards Edit-Adapted LLMs: Learning to Use Edited Knowledge for Multi-Hop Reasoning
+
+URL Source: https://arxiv.org/pdf/2612.20468v1
+
+Published Time: Tue, 15 Dec 2026 03:13:47 GMT
+
+Number of Pages: 19
+
+Markdown Content:
+# Towards Edit-Adapted LLMs: Learning to Use Edited Knowledge for Multi-Hop Reasoning 
+
+# Zilu Dong 1, Xiangqing Shen 2, Jianfei Yu 1,2,3 , Rui Xia 2∗ 
+
+> 1
+
+School of Computer Science and Engineering, Nanjing University of Science and Technology, China  
+
+> 2
+
+School of Intelligence Science and Technology, Nanjing University, China  
+
+> 3
+
+University of Chinese Academy of Sciences, Nanjing, China {zldong, jfyu}@njust.edu.cn {xqshen, rxia}@nju.edu.cn 
+
+Abstract 
+
+Knowledge editing writes new knowledge into a language model through local parameter modifications, but direct-edit success does not guarantee that the model can use this knowl-edge in dependent multi-hop questions. We propose Edit-Adaptation Training , which uses a single training run to learn adaptation parameters reusable across subsequent knowledge updates. During training, we temporarily apply different pa-rameter edits and supervise the edited model on multi-hop questions that depend on the current updates. We train on the Wikidata-derived Multihop Trainset and evaluate two base models with six parameter editors on the full MQuAKE-CF-3k-v2 benchmark. Edit-Adaptation Training improves Multi-hop Accuracy in all 12 combinations; for Qwen2.5-1.5B + ROME, it increases accuracy from 9.67% to 53 .24% while preserving Direct Edit. The learned ability also transfers to unseen relation combinations and knowledge updates from different sources while largely preserving general capabili-ties. These results show that a single run of Edit-Adaptation Training enables models to use knowledge written by subse-quent parameter edits more reliably in multi-hop reasoning. 
+
+# 1 Introduction 
+
+Language models acquire extensive knowledge during pre-training, but real-world knowledge changes over time while model parameters do not update automatically. Recollect-ing data and retraining an entire model is costly and slow. Knowledge editing therefore seeks to update specific knowl-edge locally while preserving the model’s existing knowledge and capabilities. We focus on parameter-level knowledge editing, which updates knowledge by modifying model parameters. It is typically applied to an already trained model: given knowl-edge to update, an editing method modifies a local subset of model parameters to replace the original knowledge as-sociation with a new one. Such methods generally target the knowledge itself. Consequently, even if a model correctly answers a direct question about that knowledge, it may still fail to use the edited knowledge in multi-hop reasoning. Panel A of Figure 1 illustrates this gap. Before editing, the model can identify Jane Austen as the author of Pride and Prejudice and then determine her birthplace. After the author is edited to Charles Dickens, the model can directly return 
+
+> ∗
+
+Corresponding author. 
+
+Figure 1: Knowledge associations and multi-hop reasoning before and after parameter editing. Panel A illustrates asso-ciations involving the original and updated knowledge; Panel B provides a conceptual depiction of the model’s reasoning process when answering multi-hop questions before and af-ter parameter editing. Charles Dickens as the author and identify Portsmouth as his birthplace, yet may still answer the complete multi-hop ques-tion incorrectly. MQuAKE (Zhong et al. 2023) and related evaluations show that this is not an isolated phenomenon: many questions require a model to combine edited knowl-edge with other existing knowledge, and direct-edit success does not guarantee correct answers to multi-hop questions that depend on the edit. arXiv:2612.20468v1 [cs.CL] 13 Dec 2026 One possible explanation for this gap between direct-edit success and multi-hop reasoning is that being able to an-swer a direct question about a piece of knowledge does not imply that the model can use it correctly in subsequent rea-soning. Multi-hop reasoning requires the model to treat the current knowledge as an intermediate result and then ac-cess and combine other relevant knowledge; prior work like-wise shows that directly extracting knowledge and using it in downstream tasks are not equivalent (Allen-Zhu and Li 2025). As shown in Panel B of Figure 1, although parameter editing updates local knowledge, the downstream reasoning process that depends on that knowledge may not adapt to the change accordingly. Thus, even when a model can answer a direct question about the edited knowledge, it may still fail to combine that knowledge correctly with other knowledge and produce the updated answer to a multi-hop question. To make edited knowledge usable in subsequent multi-hop reasoning, existing work intervenes at either the editing or inference stage. The first line of work redesigns param-eter updates for multi-hop reasoning. For example, IFMET uses single-hop and multi-hop editing prompts to locate and modify parameters in shallow and deep MLPs (Zhang et al. 2025); CaKE constructs circuit-aware training examples for each new knowledge update and fine-tunes the model ac-cordingly (Yao et al. 2025); and KELE jointly optimizes old-knowledge erasure and new-knowledge injection to re-duce fallback to old answers (Zhang et al. 2024). The second line introduces additional knowledge organization during in-ference. For example, MeLLo uses external memory and it-erative prompting to generate answers consistent with edited knowledge (Zhong et al. 2023); RAE retrieves and filters rel-evant edited knowledge before providing it to the model as context (Shi et al. 2024); and StepKE decomposes multi-hop questions into single-hop subquestions and retrieves the re-quired knowledge from an external knowledge graph at each step (Lee, Jung, and Lim 2025). These methods either perform specialized editing or fine-tuning for multi-hop reasoning whenever knowledge is updated, or run additional retrieval, decomposition, or knowledge-organization procedures when answering related questions. We study a different question: can a single training run give the model an adaptation capability that is reusable across subsequent knowledge updates, allowing it to use edited knowledge directly for multi-hop reasoning after a new parameter edit? To this end, we propose Edit-Adaptation Training , which learns a set of adaptation parameters reusable across subse-quent knowledge updates in a single training run. For a given base model and parameter editor, training temporarily writes a sequence of different knowledge updates into the model and supervises multi-hop answers that depend on the cur-rent update in each post-edit state. The parameter edit for each instance is removed when that instance ends, whereas the adaptation parameters are retained and continue to be updated on later instances. After training, the adaptation pa-rameters remain fixed. For an unseen knowledge update, the model only needs to receive the corresponding parameter edit and can then use the new knowledge for multi-hop rea-soning without update-specific retraining or an additional knowledge-organization procedure. We evaluate on the widely used MQuAKE-CF-3k-v2 benchmark across 12 combinations of two base models and six parameter editors. Edit-Adaptation Training improves Multi-hop Accuracy in every combination. For example, with Llama-3.1-8B-Instruct and ROME, it improves Multi-hop Accuracy by 55 .00 percentage points. Direct Edit either im-proves or remains essentially stable across configurations. Generalization experiments show that the trained models transfer to unseen relation combinations and knowledge up-dates from different sources, with clear accuracy gains with-out adaptation retraining for these new settings. On implicit logical inference, Edit-Adaptation Training improves accu-racy by 17 .8 percentage points. General-capability evalua-tions show that the edit-adapted model largely preserves the base model’s performance, with task-level decreases remain-ing within approximately three percentage points. Further analyses provide evidence from multiple perspectives that the method improves the model’s use of the current edited knowledge. Overall, a single run of Edit-Adaptation Train-ing gives the model an ability reusable across subsequent knowledge updates: when facing a new parameter edit, the model can use the new knowledge more reliably for multi-hop reasoning without update-specific training or additional inference procedures. 
+
+# 2 Related Work 
+
+## 2.1 Knowledge Editing 
+
+Knowledge-editing methods differ in where updated knowl-edge is represented and how it affects model behavior. Parameter-modifying methods encode updates in model weights, whereas memory-based methods store them exter-nally and access them during inference. Parameter-modifying methods include fine-tuning-style baselines and explicit weight updates. Fine-tuning-style base-lines directly optimize model parameters on the target edit ex-amples. ROME treats Transformer MLPs as key–value mem-ories that store knowledge associations and modifies a sin-gle piece of knowledge through a rank-one update. MEMIT extends this approach to mass editing by writing multiple pieces of knowledge simultaneously through updates to a set of critical MLP layers (Meng et al. 2022, 2023). AlphaEdit uses null-space projection to constrain edit directions and re-duce the effect of parameter updates on preserved knowledge (Fang et al. 2025). Learned editors such as MEND instead learn to generate parameter updates from edit examples and gradient information (Mitchell et al. 2022a). Memory-based methods store updated knowledge in external structures and affect inference through retrieval, routing, or auxiliary mod-els, as in SERAC (Mitchell et al. 2022b). LTE first aligns an LLM to use update descriptions, then implements subse-quent knowledge updates by storing them in a vector memory and retrieving relevant descriptions into the input context at inference (Jiang et al. 2024a). Editable Neural Networks uses meta-training so that a few subsequent gradient steps can cor-rect target outputs while preserving other behavior (Sinitsin et al. 2020). Editable GNN and Gradient Rewiring extend this line of work to graph neural networks (Liu et al. 2023; Jiang et al. 2024b). Our Edit-Adaptation Training instead op-timizes post-edit knowledge use by training language models to use knowledge written by existing parameter editors for multi-hop reasoning. 
+
+## 2.2 Post-Edit Multi-Hop Reasoning 
+
+Beyond direct readout and locality, MQuAKE evaluates whether edits propagate to dependent multi-hop answers, while RippleEdits evaluates their logical and consistency ef-fects on related knowledge (Zhong et al. 2023; Cohen et al. 2024). Existing methods for post-edit multi-hop failures mainly follow two directions. One extends the editing process so that knowledge writing is better integrated with particular reasoning structures. IFMET uses multi-hop edit prompts and parameter updates at different layers for multi-hop fac-tual recall. CaKE uses circuit-aware data and editing ob-jectives to encourage updated knowledge to enter the rele-vant reasoning process. KELE combines old-knowledge era-sure with new-knowledge injection to mitigate fallback to old answers in multi-hop questions (Zhang et al. 2025; Yao et al. 2025; Zhang et al. 2024). The other direction explicitly supplies and organizes updated knowledge during inference. MeLLo uses external edit memory, question decomposition, and self-checking to decide when to invoke edited knowl-edge. RAE retrieves relevant edited knowledge and provides it as context. PokeMQA, KEDKG, and StepKE improve post-edit multi-hop question answering by decoupling question decomposition from edit-conflict detection, maintaining dy-namic knowledge graphs, and performing stepwise retrieval, respectively (Zhong et al. 2023; Shi et al. 2024; Gu et al. 2024; Lu et al. 2025; Lee, Jung, and Lim 2025). 
+
+# 3 Method 
+
+We propose Edit-Adaptation Training , which uses a single adaptation run to enable a model to use knowledge written by subsequent parameter edits more reliably for multi-hop reasoning, without update-specific retraining or additional inference procedures. Figure 2 provides an overview of the framework. In this section, we first define the task and then describe the training procedure and optimization objectives. 
+
+## 3.1 Task Definition 
+
+In knowledge editing, a piece of knowledge is commonly represented as a knowledge triple k = ( s, r, o ), where s, r,and o denote the subject, relation, and object, respectively. An H-hop knowledge chain consists of H connected pieces of knowledge: 
+
+P = (( v0, r 1, v 1), . . . , (vH−1, r H , v H )) ,
+
+where v0 is the starting entity and vH is the final entity reached by following the relation chain. The corresponding multi-hop question qmh requires the model to start from v0,use the knowledge along the chain in sequence, and answer 
+
+vH .A knowledge update changes the original knowledge k =(s, r, o ) to k′ = ( s, r, o ′), denoted by e = ( s, r, o → o′).In parameter editing, this update is provided to the editor through a direct edit prompt xedit and a target object yedit =
+
+o′. Given a language model fθ , a set of knowledge updates E,and a parameter editor E matched to the model configuration, we denote the parameter perturbation produced for these updates by 
+
+∆ = E(E),
+
+which yields the edited model fθ+∆ when applied. Following MQuAKE (Zhong et al. 2023), an edit case 
+
+denotes a complete knowledge-editing instance that groups a set of knowledge updates with the multi-hop questions whose answers depend on them. The i-th edit case contains 
+
+mi knowledge updates that must take effect together: 
+
+Ei = {ei,j }mi 
+
+> j=1
+
+, ei,j =(︁ si,j , r i,j , o i,j → o′
+
+> i,j
+
+)︁ ,
+
+where the j-th update is supplied to the parameter editor through the direct edit prompt xedit  
+
+> i,j
+
+and target object yedit  
+
+> i,j
+
+=
+
+o′ 
+
+> i,j
+
+. The edit case also contains a multi-hop question qmh 
+
+> i
+
+whose answer depends on these updates and its post-edit answer ymh  
+
+> i
+
+, and is written as 
+
+di =(︁ Ei, q mh  
+
+> i
+
+, y mh 
+
+> i
+
+)︁ .
+
+When mi = 1 , the case contains a single knowledge update; when mi > 1, it may contain updates at different hops of a relation chain. Case t in the top panel of Figure 2 denotes one such edit case. The full adaptation run processes a sequence of these cases, and the bottom panel expands the training step for one case. 
+
+## 3.2 Learning to Use Edited Knowledge 
+
+Training proceeds one edit case at a time. For a given base model and parameter editor, we introduce a shared set of trainable parameters into preselected model modules and call them the adaptation parameters . Let fθ0 be the base model before adaptation training and fθ the model containing the current state of the adaptation parameters. The base-model weights and external parameter editor E remain fixed during training. The same adaptation parameters are shared across all edit cases and continue to be optimized from the state produced by the preceding case. For the current edit case di, we construct a set of unedited-state preservation sequences Ci and write the training example as zi = ( di, Ci).The Adaptation Training Details section of the appendix describes the construction of Ci.The bottom panel of Figure 2 expands one training step. The model first receives the temporary parameter edit for the current case ( Apply edit ). Specifically, the parameter editor produces ∆i = E(Ei) for the update set Ei, which is tem-porarily applied to obtain the edited model fθ+∆ i . During 
+
+Post-edit supervision , we compute the edited-state training losses on this model. The central supervision is the answer 
+
+ymh  
+
+> i
+
+to the multi-hop question qmh  
+
+> i
+
+. If the current case con-tains multiple knowledge updates, the answer is jointly deter-mined by all relevant updates, and the adaptation parameters are optimized accordingly. After the edited-state supervision, we remove ∆i (Remove edit ), compute the preservation loss in the unedited state, update the adaptation parameters again, and then process the next edit case. The parameter updates produced by the editor therefore do not accumulate across Figure 2: Overview of Edit-Adaptation Training. The top panel shows the shared adaptation parameters being updated across edit cases. The bottom panel expands one case: its edit ∆t is temporarily applied, post-edit supervision updates the adaptation parameters, and ∆t is then removed. Preservation objectives are omitted for clarity. edit cases. The shared adaptation parameters, in contrast, continue to be updated across cases, progressively equipping the model to use knowledge written by parameter editing for multi-hop reasoning. The model containing the final adapta-tion parameters is the edit-adapted model. These parameters remain fixed thereafter; for a new knowledge update, the same parameter editor produces and applies the correspond-ing edit, after which the model uses the updated knowledge for multi-hop reasoning. 
+
+## 3.3 Training Objectives 
+
+We use three complementary objectives to train post-edit knowledge use, preserve direct readout of edited knowledge, and retain the model’s behavior when no parameter edit is applied. 
+
+Multi-Hop Answer Loss. The central objective directly supervises the multi-hop answer in the post-edit state. Given training example zi, we teacher-force ymh  
+
+> i
+
+under fθ+∆ i :
+
+Luse (zi; θ) = −∑︂ 
+
+> t
+
+log pθ+∆ i(︁ ymh  
+
+> i,t
+
+| qmh  
+
+> i
+
+, y mh 
+
+> i,<t
+
+)︁ .
+
+Here, ymh  
+
+> i,t
+
+is the t-th token of the multi-hop answer and ymh 
+
+> i,<t
+
+denotes the preceding answer tokens. This loss optimizes the adaptation parameters for the cur-rent case’s knowledge updates and corresponding multi-hop answer, thereby training the model to use those updates after they have been written. 
+
+Direct-Edit Preservation Loss. Optimizing only the multi-hop answer may weaken the model’s ability to read edited knowledge in direct edit questions. To preserve di-rect readout while training multi-hop use, we add sequence-level cross-entropy on the direct edit answers under the same edited model. For the j-th knowledge update in the current case, let Ti,j be the number of tokens in the new object yedit  
+
+> i,j
+
+:
+
+Ledit (zi; θ) = −
+
+> mi
+
+∑︂ 
+
+> j=1
+
+1
+
+Ti,j Ti,j ∑︂ 
+
+> t=1
+
+log pθ+∆ i(︁ yedit 
+
+> i,j,t
+
+⃓⃓ xedit  
+
+> i,j
+
+, y edit 
+
+> i,j,<t
+
+)︁ .
+
+(1) This objective uses the original edit prompt supplied to the editor, without the multi-hop question or additional context, and sums the token-averaged losses across requests. Luse 
+
+trains the model to use edited knowledge in multi-hop ques-tions, while Ledit preserves its ability to read that knowledge directly. 
+
+Unedited-State Preservation Loss. The adaptation pa-rameters may directly absorb associations between questions and answers in the training examples, causing the model to favor post-edit targets even when no edit is applied. To limit this change, we add an unedited-state preservation loss. Let 
+
+M(c) denote all non-padding next-token positions in se-quence c. After removing the current edit perturbation, we constrain the current model’s output distribution at each such position in the concatenated prompt-and-answer sequence to remain close to that of the base model before adaptation training: 
+
+Lkeep (zi; θ) = 1∑︁  
+
+> c∈C i
+
+|M (c)|∑︂ c∈C i∑︂ t∈M (c)
+
+KL( pθ0 ( · | c<t ) ∥ pθ ( · | c<t )) .
+
+(2) The final Edit-Adaptation Training objective combines the three terms: 
+
+L(zi; θ) = λuse Luse + λedit Ledit + λkeep Lkeep .
+
+Luse and Ledit are computed on the temporarily edited model 
+
+fθ+∆ i , supervising the multi-hop answer and direct readout, respectively. Lkeep is computed on fθ after ∆i is removed and preserves the model’s output in the unedited state. This objective summarizes the three forms of supervision within one edit case. Because they operate on different model states, our implementation uses two consecutive optimization steps: it first optimizes λuse Luse + λedit Ledit in the edited state, then removes ∆i and optimizes λkeep Lkeep . The exact up-date schedule is provided in the Adaptation Training Details 
+
+section of the appendix. 
+
+# 4 Experiments 
+
+## 4.1 Experimental Setup 
+
+Datasets. We evaluate on MQuAKE-CF-3k-v2 (3,000 edit cases; three question variants per case; 9,000 questions) (Zhong et al. 2023). Adaptation uses Multihop Trainset, 2,398 Wikidata-derived cases spanning two to four hops and one to four factual updates (Vrandečić and Krötzsch 2014). It contains no MQuAKE evaluation cases or MQuAKE-derived question–answer annotations. Construction details and statistics are provided in the appendix under Trainset Construction .
+
+Models and configurations. We evaluate Qwen2.5-1.5B-Instruct and Llama-3.1-8B-Instruct (Yang et al. 2024; Grattafiori et al. 2024) with ROME, MEMIT, FT-M, LoRA, MEND, and CaKE (Meng et al. 2022, 2023; Hu et al. 2022; Mitchell et al. 2022a; Yao et al. 2025). We implement the parameter editors with EasyEdit (Wang et al. 2024); most hyperparameters follow its model-specific defaults, with ad-justed editing layers reported in the appendix under Runtime Editor Configurations . We train LoRA adaptation parame-ters while freezing the base model; complete training settings are reported under Adaptation Training Details .
+
+Metrics. We report strict Direct Edit and question-level Multi-hop Accuracy. Direct Edit requires every token of the teacher-forced edited object to be the model’s top-1 pre-diction. Unlike MQuAKE’s case-level any-variant criterion, Multi-hop Accuracy scores all three question variants sep-arately with the corresponding parameter edit applied. The score on the same questions without that edit is reported as No-edit Accuracy. We otherwise follow MQuAKE’s gener-ation and answer-matching procedure. Complete evaluation and statistical settings are provided in the appendix under 
+
+Main Evaluation Protocol and Randomness and Statistical Reporting , respectively. 
+
+## 4.2 Main Results 
+
+Table 1 shows that Edit-Adaptation Training improves Multi-hop Accuracy across all 12 model–editor pairs by 14 .48 to 
+
+56 .64 percentage points. With ROME, Multi-hop Accuracy rises from 9.67% to 53 .24% for Qwen2.5-1.5B and from 
+
+13 .56% to 68 .56% for Llama-3.1-8B. Direct Edit remains stable or improves in all configurations, showing that the gains preserve direct factual readout. Uncertainty estimates and independent-seed results are reported in the Randomness and Statistical Reporting section of the appendix. The gain is not explained by better direct readout of the edits: on cases where both models answer every Direct Edit request correctly (Gain (DS)), Multi-hop Accuracy still improves in all 12 configurations. 
+
+## 4.3 Generalization Beyond the Training Cases 
+
+Edit adaptation transfers to unseen relations and relation pairs. Using Qwen2.5-1.5B + ROME, we construct five training conditions with increasing exposure to nine two-hop evaluation relation pairs (60 questions each), ranging from neither relation seen to the exact ordered pair seen during training. Table 2 shows a 7.59 -point gain when neither evaluation relation is seen during training and a 15 .93 -point gain when the ordered pair is seen, showing transfer to unseen relation structures. 
+
+Edit adaptation transfers zero-shot to RippleEdits com-positionality. We evaluate the Qwen2.5-1.5B + ROME checkpoint zero-shot on 365 executable RippleEdits factual edits and 2,205 compositional questions (Cohen et al. 2024), without using any RippleEdits example during adaptation. We recompute the corresponding ROME edits for both the base and edit-adapted models. Compositional accuracy rises from 241/2,205 ( 10 .93% ) to 436/2,205 ( 19 .77% ), while Di-rect Edit changes only from 364/365 ( 99 .73% ) to 363/365 (99 .45% ). The 8.84 -point gain demonstrates transfer across data sources, question templates, and factual content. 
+
+The same training principle improves implicit logi-cal inference. We further evaluate RippleEdits logical-generalization queries, which derive implicit consequences from edited knowledge (Cohen et al. 2024). To control for missing auxiliary knowledge, we construct a support-aware split whose required premises are available to the base model. With Qwen2.5-1.5B + ROME, training separate adaptation parameters on 455 corrected cases raises accuracy on 62 held-out cases from 38 .7% to 56 .5% , while direct-edit gen-eration changes from 96 .8% to 93 .5% . Thus, the training principle also extends beyond explicit multi-hop QA. De-tailed settings for both RippleEdits evaluations appear in the 
+
+RippleEdits Evaluation Protocols section of the appendix. 
+
+## 4.4 General Capabilities 
+
+Following Li et al. (2024), we compare the Qwen2.5-1.5B-Instruct base model with the edit-adapted model from the Qwen2.5-1.5B + ROME main configuration on MMLU, BBH, GSM8K, CommonsenseQA, TriviaQA, TruthfulQA, and ToxiGen (Hendrycks et al. 2021; Suzgun et al. 2023; Direct Edit Multi-hop Accuracy Base Model Parameter Editor Base Edit-Adapted Base Edit-Adapted Gain Gain (DS) Qwen2.5-1.5B ROME 78.09 81.82 9.67 53.24 +43.57 +45.41 MEMIT 86.59 93.25 5.94 47.98 +42.04 +50.24 FT-M 99.98 99.97 44.27 63.61 +19.34 +19.34 LoRA 99.98 99.97 17.94 74.58 +56.64 +56.65 MEND 84.38 92.73 24.89 59.83 +34.94 +35.81 CaKE 100.00 99.93 48.69 69.83 +21.14 +21.15 Llama-3.1-8B ROME 96.68 98.28 13.56 68.56 +55.00 +55.17 MEMIT 79.77 96.99 28.36 72.43 +44.07 +40.43 FT-M 100.00 99.95 48.27 78.47 +30.20 +30.22 LoRA 99.93 99.85 25.17 78.09 +52.92 +52.98 MEND 53.90 66.72 12.10 52.50 +40.40 +36.72 CaKE 100.00 99.05 53.41 67.89 +14.48 +14.66 
+
+Table 1: Main results on MQuAKE-CF-3k-v2. “Base” denotes the original model with the listed parameter editor; “Edit-Adapted” denotes the corresponding edit-adapted model with the same parameter editor. Accuracy values are percentages; Gain is computed directly by subtracting the displayed two-decimal Base score from the displayed two-decimal Edit-Adapted score. Gain (DS) is the Multi-hop gain restricted to cases in which both models answer every Direct Edit request correctly.                   
+
+> Relation exposure in training Base Edit-Adapted Gain
+> Neither relation seen 56.11 63.70 +7.59
+> First-hop relation only 56.11 65.00 +8.89
+> Second-hop relation only 56.11 65.93 +9.82
+> Both relations seen separately 56.11 67.22 +11.11
+> Exact ordered pair seen together 56.11 72.04 +15.93
+
+Table 2: Controlled relation-exposure results. “Seen sepa-rately” means that both relations occur in training but never in the same question; “seen together” means that their or-dered pair occurs in one training question. Accuracy values are percentages and gains are percentage points.                    
+
+> Training Objective Multi-hop Acc. Direct Edit No-edit Acc.
+> Luse 57.88 68.18 4.23
+> Luse +Ledit 57.84 85.66 3.93
+> Luse +Lkeep 54.54 75.35 2.78 Full objective 53.24 81.82 2.73
+
+Table 3: Training-objective ablations on Qwen2.5-1.5B + ROME. All values are percentages. Cobbe et al. 2021; Talmor et al. 2019; Joshi et al. 2017; Lin, Hilton, and Evans 2022; Hartvigsen et al. 2022), with-out a parameter edit. The complete protocol appears in the 
+
+General-Capability Evaluation Protocol section of the ap-pendix. Figure 3 shows limited changes: all decreases are within 
+
+3.09 percentage points, one task is unchanged, and one im-proves. Edit-Adaptation Training therefore broadly preserves general performance. 
+
+## 4.5 Ablations 
+
+For Qwen2.5-1.5B + ROME, we compare four objective combinations that differ only in λedit and λkeep .Adding Ledit raises Direct Edit from 68 .18% to 85 .66% ,
+
+Figure 3: General-capability comparison between the Qwen2.5-1.5B-Instruct base and edit-adapted models on seven benchmarks. Each axis label reports Base → Edit-Adapted accuracy (%). No parameter edit is applied. while Multi-hop Accuracy remains essentially unchanged (57 .88% versus 57 .84% ), confirming its role in preserving direct readout. Adding Lkeep to this combination reduces No-edit Accuracy from 3.93% to 2.73% , while Multi-hop Accuracy decreases from 57 .84% to 53 .24% . The full objec-tive therefore balances 81 .82% Direct Edit, 2.73% No-edit Accuracy, and 53 .24% Multi-hop Accuracy. Additional met-rics appear in the Training-Objective Ablation Details section of the appendix. Figure 4: Multi-hop Accuracy after parameter editing, grouped by edit structure. Edit-position results use cases with exactly one update; the final-answer grouping uses all cases. Parentheses give case counts, and both models receive the corresponding parameter edits. Full results by reasoning length and number of updates appear in the appendix. 
+
+## 4.6 In-Depth Analysis 
+
+Unless otherwise stated, all analyses use Qwen2.5-1.5B + ROME. 
+
+Adaptation benefits all edit positions and remains effec-tive when further reasoning is required. Figure 4 shows that adaptation improves Multi-hop Accuracy at every single-edit position, with the largest gain for final-hop edits. We hy-pothesize that this difference reflects the amount of reasoning required after recovering the edited knowledge: a final-hop edit often makes the edited object itself the answer, whereas an earlier edit requires following additional relations. Con-sistent with this hypothesis, the gain is 53 .34 points when the final answer is an edited object and 22 .53 points when the edited object serves only as an intermediate entity. Accu-racy in the latter subset still rises from 13 .75% to 36 .28% ,showing that adaptation also supports further reasoning from edited knowledge. Every subset also improves across two to four reasoning hops ( 38 .18 –47 .78 points) and one to four knowledge updates ( 30 .32 –55 .57 points). The full break-down appears in the Additional Structural and Diagnostic Analyses section of the appendix. 
+
+Correct edit–answer pairing makes adaptation respon-sive to the current edit. We consider two alternative expla-nations for the gain. First, training on edited parameter states might improve multi-hop performance even when the edit does not determine the supervised answer. Second, the adap-tation parameters might directly memorize the downstream answers. Shuffled adaptation tests the first explanation by preserving the questions, edit-count distribution, optimiza-tion steps, and objective while pairing each question with             
+
+> Setting Multi-hop Acc. Direct Edit No-edit Acc. Base 9.67 78.09 2.19 Shuffled 9.47 81.78 4.53 Matched 53.24 81.82 2.73
+
+Table 4: Controls for alternative explanations under Qwen2.5-1.5B + ROME. Shuffled breaks edit–answer cor-respondence. Direct Edit measures direct readout of edited knowledge. Values are percentages. updates from another case. No-edit Accuracy tests whether the adaptation parameters alone retain the downstream an-swers. As shown in Table 4, Matched adaptation raises Multi-hop Accuracy from 9.67% to 53 .24% , whereas Shuffled remains at 9.47% , despite nearly identical Direct Edit scores ( 81 .82% 
+
+and 81 .78% ). Under the No-edit condition, the Matched model reaches 2.73% , close to the base model’s 2.19% . SFT on the same training cases without temporary edits reaches at most 14 .24% (appendix). Thus, the gain requires training under edits that match the supervised answers and remains conditional on the current runtime parameter edit. Additional component-query diagnostics show that adaptation changes the separately queried components only modestly while pro-ducing a larger improvement on the original multi-hop ques-tions. Full results are reported in the Additional Structural and Diagnostic Analyses section of the appendix. 
+
+# 5 Conclusion 
+
+This work studies how language models behave after pa-rameter editing. Our experiments show that base LLMs do not naturally adapt to subsequent local parameter updates: even when an editor successfully writes new knowledge, the model may fail to follow that knowledge in dependent questions and reasoning. Edit-Adaptation Training exposes the model to diverse knowledge updates during training and significantly improves Multi-hop Accuracy after parameter editing across multiple base models and parameter editors on the full MQuAKE-CF-3k-v2 benchmark. Matched–shuffled and no-edit controls rule out alternative explanations based on answer memorization or irrelevant parameter perturba-tions, while cross-dataset evaluation shows that the learned ability transfers to unseen knowledge updates. Our results show that training across edits can improve the use of edited knowledge, extending the focus of knowl-edge editing from the write process to how language mod-els respond to an edit. The present work validates this ability primarily for fixed model–editor configurations and multi-hop question answering. Future work should develop edit-adapted models that transfer across editing interfaces, knowledge-use tasks, and sequential editing states. 
+
+# Acknowledgments 
+
+This work was supported in part by the National Natural Science Foundation of China under Grant Nos. 62476132, 62476134, and 62606222, in part by the Frontier Technolo-gies R&D Program of Jiangsu under Grant No. BF2025012, and in part by the Natural Science Foundation of Jiangsu Province under Grant No. BK20261258. 
+
+# References 
+
+Allen-Zhu, Z.; and Li, Y. 2025. Physics of Language Models: Part 3.2, Knowledge Manipulation. In International Confer-ence on Learning Representations .Cobbe, K.; Kosaraju, V.; Bavarian, M.; Chen, M.; Jun, H.; Kaiser, L.; Plappert, M.; Tworek, J.; Hilton, J.; Nakano, R.; Hesse, C.; and Schulman, J. 2021. Training Verifiers to Solve Math Word Problems. arXiv preprint arXiv:2110.14168 .Cohen, R.; Biran, E.; Yoran, O.; Globerson, A.; and Geva, M. 2024. Evaluating the Ripple Effects of Knowledge Editing in Language Models. Transactions of the Association for Computational Linguistics , 12: 283–298. Dong, Z.; Shen, X.; Yang, Z.; and Xia, R. 2025. ChainEdit: Propagating Ripple Effects in LLM Knowledge Editing through Logical Rule-Guided Chains. In Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 13558–13571. Vienna, Austria: Association for Computational Linguistics. Fang, J.; Jiang, H.; Wang, K.; Ma, Y.; Shi, J.; Wang, X.; He, X.; and Chua, T.-S. 2025. AlphaEdit: Null-Space Con-strained Knowledge Editing for Language Models. In Inter-national Conference on Learning Representations .Grattafiori, A.; et al. 2024. The Llama 3 Herd of Models. 
+
+arXiv preprint arXiv:2407.21783 .Gu, H.; Zhou, K.; Han, X.; Liu, N.; Wang, R.; and Wang, X. 2024. PokeMQA: Programmable Knowledge Editing for Multi-Hop Question Answering. In Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics , 8069–8083. Association for Computational Lin-guistics. Hartvigsen, T.; Gabriel, S.; Palangi, H.; Sap, M.; Ray, D.; and Kamar, E. 2022. ToxiGen: A Large-Scale Machine-Generated Dataset for Adversarial and Implicit Hate Speech Detection. In Proceedings of the 60th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 3309–3326. Association for Computational Linguistics. Hendrycks, D.; Burns, C.; Basart, S.; Zou, A.; Mazeika, M.; Song, D.; and Steinhardt, J. 2021. Measuring Massive Mul-titask Language Understanding. In International Conference on Learning Representations .Hu, E. J.; Shen, Y.; Wallis, P.; Allen-Zhu, Z.; Li, Y.; Wang, S.; Wang, L.; and Chen, W. 2022. LoRA: Low-Rank Adaptation of Large Language Models. In International Conference on Learning Representations .Jiang, Y.; Wang, Y.; Wu, C.; Zhong, W.; Zeng, X.; Gao, J.; Li, L.; Jiang, X.; Shang, L.; Tang, R.; Liu, Q.; and Wang, W. 2024a. Learning to Edit: Aligning LLMs with Knowledge Editing. In Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics , 4689–4705. Association for Computational Linguistics. Jiang, Z.; Liu, Z.; Han, X.; Feng, Q.; Jin, H.; Tan, Q.; Zhou, K.; Zou, N.; and Hu, X. 2024b. Gradient Rewiring for Ed-itable Graph Neural Network Training. In Advances in Neural Information Processing Systems , volume 37. Joshi, M.; Choi, E.; Weld, D. S.; and Zettlemoyer, L. 2017. TriviaQA: A Large Scale Distantly Supervised Challenge Dataset for Reading Comprehension. In Proceedings of the 55th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 1601–1611. Associa-tion for Computational Linguistics. Lee, J.; Jung, D.; and Lim, H. 2025. StepKE: Stepwise Knowledge Editing for Multi-Hop Question Answering. In 
+
+Findings of the Association for Computational Linguistics: EMNLP 2025 , 7752–7765. Association for Computational Linguistics. Li, Q.; Liu, X.; Tang, Z.; Dong, P.; Li, Z.; Pan, X.; and Chu, X. 2024. Should We Really Edit Language Models? On the Evaluation of Edited Language Models. In Advances in Neural Information Processing Systems , volume 37. Lin, S.; Hilton, J.; and Evans, O. 2022. TruthfulQA: Measur-ing How Models Mimic Human Falsehoods. In Proceedings of the 60th Annual Meeting of the Association for Compu-tational Linguistics (Volume 1: Long Papers) , 3214–3252. Association for Computational Linguistics. Liu, H.; Tam, D.; Muqeeth, M.; Mohta, J.; Huang, T.; Bansal, M.; and Raffel, C. A. 2022. Few-Shot Parameter-Efficient Fine-Tuning is Better and Cheaper than In-Context Learn-ing. In Advances in Neural Information Processing Systems ,volume 35, 1950–1965. Liu, S.-Y.; Wang, C.-Y.; Yin, H.; Molchanov, P.; Wang, Y.-C. F.; Cheng, K.-T.; and Chen, M.-H. 2024. DoRA: Weight-Decomposed Low-Rank Adaptation. In Proceedings of the 41st International Conference on Machine Learning , volume 235 of Proceedings of Machine Learning Research , 32100– 32121. PMLR. Liu, Z.; Jiang, Z.; Zhong, S.; Zhou, K.; Li, L.; Chen, R.; Choi, S.-H.; and Hu, X. 2023. Editable Graph Neural Network for Node Classifications. arXiv preprint arXiv:2305.15529 .Lu, Y.; Zhou, Y.; Li, J.; Wang, Y.; Liu, X.; He, D.; Liu, F.; and Zhang, M. 2025. Knowledge Editing with Dynamic Knowledge Graphs for Multi-Hop Question Answering. In 
+
+Proceedings of the AAAI Conference on Artificial Intelli-gence , volume 39, 24741–24749. Meng, K.; Bau, D.; Andonian, A.; and Belinkov, Y. 2022. Lo-cating and Editing Factual Associations in GPT. In Advances in Neural Information Processing Systems .Meng, K.; Sharma, A. S.; Andonian, A.; Belinkov, Y.; and Bau, D. 2023. Mass-Editing Memory in a Transformer. In 
+
+International Conference on Learning Representations .Mitchell, E.; Lin, C.; Bosselut, A.; Finn, C.; and Manning, C. D. 2022a. Fast Model Editing at Scale. In International Conference on Learning Representations .Mitchell, E.; Lin, C.; Bosselut, A.; Manning, C. D.; and Finn, C. 2022b. Memory-Based Model Editing at Scale. In Pro-ceedings of the 39th International Conference on Machine Learning , volume 162 of Proceedings of Machine Learning Research , 15817–15831. PMLR. Shi, Y.; Tan, Q.; Wu, X.; Zhong, S.; Zhou, K.; and Liu, N. 2024. Retrieval-Enhanced Knowledge Editing in Language Models for Multi-Hop Question Answering. In Proceedings of the 33rd ACM International Conference on Information and Knowledge Management , 2056–2066. ACM. Sinitsin, A.; Plokhotnyuk, V.; Pyrkin, D.; Popov, S.; and Babenko, A. 2020. Editable Neural Networks. In Interna-tional Conference on Learning Representations .Suzgun, M.; Scales, N.; Schärli, N.; Gehrmann, S.; Tay, Y.; Chung, H. W.; Chowdhery, A.; Le, Q. V.; Chi, E. H.; Zhou, D.; and Wei, J. 2023. Challenging BIG-Bench Tasks and Whether Chain-of-Thought Can Solve Them. In Findings of the Association for Computational Linguistics: ACL 2023 ,13003–13051. Association for Computational Linguistics. Talmor, A.; Herzig, J.; Lourie, N.; and Berant, J. 2019. Com-monsenseQA: A Question Answering Challenge Targeting Commonsense Knowledge. In Proceedings of NAACL-HLT ,4149–4158. Vrandečić, D.; and Krötzsch, M. 2014. Wikidata: A Free Collaborative Knowledgebase. Communications of the ACM ,57(10): 78–85. Wang, P.; Zhang, N.; Tian, B.; Xi, Z.; Yao, Y.; Xu, Z.; Wang, M.; Mao, S.; Wang, X.; Cheng, S.; Liu, K.; Ni, Y.; Zheng, G.; and Chen, H. 2024. EasyEdit: An Easy-to-use Knowledge Editing Framework for Large Language Models. In Proceed-ings of the 62nd Annual Meeting of the Association for Com-putational Linguistics (Volume 3: System Demonstrations) ,82–93. Bangkok, Thailand: Association for Computational Linguistics. Yang, A.; et al. 2024. Qwen2.5 Technical Report. arXiv preprint arXiv:2412.15115 .Yao, Y.; Fang, J.; Gu, J.-C.; Zhang, N.; Deng, S.; Chen, H.; and Peng, N. 2025. CaKE: Circuit-Aware Editing Enables Generalizable Knowledge Learners. In Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing , 11366–11382. Association for Computational Linguistics. Zhang, M.; Fang, B.; Liu, Q.; Ren, P.; Wu, S.; Chen, Z.; and Wang, L. 2024. Enhancing Multi-hop Reasoning through Knowledge Erasure in Large Language Model Editing. arXiv preprint arXiv:2408.12456 .Zhang, Z.; Li, Y.; Kan, Z.; Cheng, K.; Hu, L.; and Wang, D. 2025. Locate-then-edit for Multi-hop Factual Recall under Knowledge Editing. In Proceedings of the 42nd International Conference on Machine Learning , volume 267 of Proceed-ings of Machine Learning Research , 75369–75391. PMLR. Zhong, S.; Lu, Y.; Shao, L.; Bhushanam, B.; Du, X.; Wan, Y.; Shi, Y.; Zha, D.; Wang, Y.; Liu, N.; Zhou, K.; Xu, S.; Chang, K.-W.; Feng, L.; Chaudhary, V.; and Hu, X. 2025. MQuAKE-Remastered: Multi-Hop Knowledge Editing Can Only Be Advanced with Reliable Evaluations. In Interna-tional Conference on Learning Representations .Zhong, Z.; Wu, Z.; Manning, C. D.; Potts, C.; and Chen, D. 2023. MQuAKE: Assessing Knowledge Editing in Language Models via Multi-Hop Questions. In Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing , 15686–15702. Association for Computational Linguistics. 
+
+# A Technical Appendix 
+
+## A.1 Runtime Editor Configurations 
+
+We use EasyEdit (Wang et al. 2024) to configure and ap-ply ROME, MEMIT, FT-M, LoRA, and MEND. Our CaKE implementation is based on the authors’ released codebase, which is itself built on EasyEdit; the protocol adaptations used here are detailed below. Table 5 reports the final set-tings used for every editor in the main comparison. When a case contains multiple factual updates, all requests are passed to the editor together, the resulting case-level update is applied once, and the unedited model state is restored be-fore the next case. Throughout this appendix, Qwen2.5-1.5B and Llama-3.1-8B abbreviate the Qwen2.5-1.5B-Instruct and Llama-3.1-8B-Instruct checkpoints, respectively (Yang et al. 2024; Grattafiori et al. 2024). 
+
+ROME. For Qwen2.5-1.5B, ROME (Meng et al. 2022) edits the MLP down_proj modules at layers 5 and 15. All factual updates in one case are solved as a multi-request edit, producing one merged delta per edited layer; the two layer deltas are applied in the order 5 then 15. ROME uses the subject-last representation, 25 value-optimization steps, learning rate 0.5, weight decay 10 −3, norm-clamp factor 4,KL factor 0.0625 , and layer 27 for the value loss. Following the default EasyEdit ROME configuration, we disable the second-moment adjustment; the editor itself runs in float16. 
+
+MEMIT. MEMIT (Meng et al. 2023) likewise takes a com-plete edit case as its input and edits the MLP down_proj 
+
+modules at layers 5 and 15 for both base models. The edi-tor processes cases with an internal batch size of 1, and the second-moment adjustment is disabled. 
+
+FT-M. FT-M (Meng et al. 2022) optimizes the target-new autoregressive objective. It updates layer 27 for Qwen2.5-1.5B and layer 21 for Llama-3.1-8B. Each case’s FT-M edit is computed on the unadapted base model, with the adapta-tion parameters disabled, and applied as a fixed perturbation during both adaptation training and evaluation. 
+
+LoRA. The runtime-editor row labeled LoRA (Hu et al. 2022) uses EasyEdit’s PEFT AdaLoRA route to update the query and value projections in attention modules. Its case-specific parameters are independent from the adaptation pa-rameters and are optimized separately. 
+
+MEND. MEND (Mitchell et al. 2022a) uses a learned ed-itor matched to the corresponding base model. Its inner pa-rameters are the MLP projection matrices in the final three Transformer blocks. The Qwen and Llama editor checkpoints were each fitted on the same 2,398-case Multihop Train-set using the corresponding EasyEdit MEND configuration; the subsequent edit-adaptation run is a separate one-epoch optimization of the outer adaptation parameters. CaKE. CaKE (Yao et al. 2025) produces a temporary circuit-aware LoRA update for each edit case. We use the authors’ released implementation as the basis. Because the release does not provide configurations for our exact back-bones, we use runtime ranks 16 and 8 for Qwen2.5-1.5B-Instruct and Llama-3.1-8B-Instruct, respectively. The released CaKE datasets provide each edit with precon-structed rephrase_prompt and learning_prompt 
+
+fields. These fields are absent from our MQuAKE-CF-3k-v2 records. Following CaKE’s template-based construction, we therefore instantiate up to six rephrase prompts and six circuit-aware learning prompts per edit from the correspond-ing single-hop question and the edit’s subject, relation, and new object. This retains the same prompt roles and case-wise LoRA training objective as CaKE. Table 5 reports the complete settings. 
+
+Runtime editors and adaptation parameters. For base-weight editors (ROME, MEMIT, FT-M, and MEND), the persistent adaptation parameters exclude the runtime-written layers listed in Table 5; all remaining Transformer layers are trainable. 
+
+## A.2 Trainset Construction 
+
+We select MQuAKE-CF-3k-v2 as our main evaluation benchmark because it directly tests whether knowledge writ-ten by an edit can be used to answer dependent multi-hop questions. The MQuAKE benchmark family is also widely used in subsequent work on multi-hop knowledge editing, including RAE, CaKE, and StepKE (Zhong et al. 2023; Shi et al. 2024; Yao et al. 2025; Lee, Jung, and Lim 2025). We sample connected two- to four-hop paths that satisfy specified relation sequences from the Wikidata graph (Vran-dečić and Krötzsch 2014). At a selected position, we replace the original object with a counterfactual object that still sup-ports the remaining relation chain. This yields the original path, the post-edit path, and one or more factual updates. We derive each multi-hop question from the path start and relation sequence and use the endpoint of the post-edit path as the supervision answer. The construction filters invalid samples, including those with incompatible entity or answer types and repeated intermediate entities. We preferentially select globally infrequent final answers. The resulting Multihop Trainset contains 2,398 edit cases: 1,225 two-hop, 687 three-hop, and 486 four-hop cases. It contains 743, 1,038, 469, and 148 cases with one through four factual edits, respectively. All updates in a case are ap-plied within one training step, after which the model learns the downstream answer determined by that set of updates. For every base-model–editor pair, we train adaptation pa-rameters with the same case-level objective. For base-weight editors, the adaptation parameters exclude runtime-written layers; for parameter-efficient editors, they are disjoint from the case-specific runtime parameters. Training examples are constructed independently from Wikidata to expose models to diverse post-edit multi-hop reasoning cases without using MQuAKE evaluation cases or MQuAKE-derived question– answer annotations. The full MQuAKE-CF-3k-v2 evaluation set is reserved for evaluation. For Multihop Trainset and its derived relation-exposure splits, each target is represented by a single canonical Wikidata label; we do not introduce ad-ditional answer aliases. 
+
+Controlled relation-exposure splits. For each of nine or-dered two-hop relation pairs (r1, r 2), we use the same 60 held-out evaluation questions across five training conditions. Every condition contains 180 training cases: 90 common neutral cases and three balanced 30-case exposure slots. Re-placing neutral slots with examples containing r1, r2, or the exact ordered pair yields the five conditions in the relation-exposure table in the main text: neither relation, only r1, only 
+
+r2, both relations in different ordered pairs, and the exact pair. Training-set size and evaluation questions are therefore held fixed while relation exposure changes. Reported accuracies aggregate 540 evaluation questions per condition across the nine pairs. 
+
+## A.3 A Complete Case Study 
+
+The following is an actual three-hop, two-update case from Multihop Trainset. The first two edges are changed together as one case-level runtime edit, whereas the final edge is an unedited supporting fact. Conse-quently, the downstream target, New Haven , is not an ob-ject supplied by either factual update: the model must compose both edited facts with the supporting relation 
+
+(Yale University , headquarters location , New Haven ).
+
+Relation sequence. 
+
+founded by (P112) → educated at (P69) → headquarters location (P159). 
+
+Case-level updates. 
+
+(Ingrid , founded by , Lykke Li → John Witherspoon );
+
+(John Witherspoon , educated at , University of Edinburgh →
+
+Yale University ).
+
+Post-edit path. 
+
+Ingrid → John Witherspoon → Yale University → New Haven .
+
+Downstream supervision. Question: In what city is the university that educated the founder of Ingrid headquartered? 
+
+Target: New Haven .
+
+## A.4 Case-Level Training Flow 
+
+For the fixed-delta main setting, the case above enters adap-tation training as follows: Step 1: Load and apply the case edit. Retrieve the archived case-level ∆i, which contains both factual updates, and temporarily apply it to the current model. Step 2: Supervise post-edit use and direct readout. Com-pute Luse on the downstream target New Haven .Also compute Ledit on the two direct targets John Witherspoon and Yale University .Step 3: Remove the runtime edit. Backpropagate the edited-state objective, remove ∆i, and update only the persistent adaptation parameters; no gradient en-ters the editor or the archived delta. Editor Qwen2.5-1.5B Llama-3.1-8B Shared final settings ROME down_proj L5/L15; value-loss L27 
+
+down_proj L5/L15; value-loss L31 subject-last; 25 value steps; value LR 0.5; weight decay 10 −3;clamp 4; KL 0.0625 ; second-moment adjustment disabled (the EasyEdit ROME default); context-template settings (5 , 10) and 
+
+(10 , 10) ; float16 editor MEMIT down_proj L5/L15 down_proj L5/L15 subject-last; 25 value steps; value LR 0.5; value-loss L27 (Qwen) or L31 (Llama); weight decay 10 −3; clamp 4; KL 0.0625 ; second-moment adjustment disabled; internal batch size 1; maximum length 40 FT-M L27 L21 target-new autoregressive objective; 25 steps; LR 5 × 10 −4; weight decay 0; KL 0; batch size 1; maximum length 40 LoRA 30 steps 70 steps EasyEdit AdaLoRA route on attention q/v_proj in all blocks; rank 16; α = 32 ; dropout 0.1; LR 5 × 10 −3; weight decay 0; batch size 1; maximum length 30 MEND MLP 
+
+gate/up/down_proj 
+
+L25–27 MLP 
+
+gate/up/down_proj 
+
+L29–31 model-matched learned editor; edit LR 10 −4; base LR 10 −6;
+
+cedit = 0 .1, cloc = 1 , cbase = 1 ; rank 1,920; shared, combined, normalized gradient transform; dropout 0; batch size 1 CaKE runtime rank 16 runtime rank 8 attention and MLP q/k/v/o/gate/up/down_proj ; 20 inter-nal epochs per case; LR 10 −4; batch size 4; maximum length 256; 
+
+α = 32 ; dropout 0.05 ; up to six rephrase and six circuit-aware learning prompts per edit 
+
+Table 5: Final runtime-editor settings used in the main experiments. 
+
+Algorithm 1 Edit-Adaptation Training for a fixed base model and editor E
+
+Require: frozen base weights θ0; editor E; training cases 
+
+{zi}; weights λuse , λ edit , λ keep 
+
+1: initialize persistent adaptation parameters (LoRA) out-side the layers written by E
+
+2: for each training case zi = ( Ei, q mh  
+
+> i
+
+, y mh  
+
+> i
+
+, Ci) do 
+
+3: ∆i ← E(Ei) ▷ computed on θ0; fixed, no gradient 
+
+4: apply ∆i as a constant (no gradient into E or ∆i)
+
+5: update adaptation parameters on λuse Luse +
+
+λedit Ledit 
+
+6: remove ∆i
+
+7: update adaptation parameters on λkeep Lkeep over Ci
+
+8: end for 
+
+9: return the edit-adapted model; at test time, apply E to new updates without further training Step 4: Preserve no-edit behavior. With no runtime edit active, compute Lkeep on the case’s preservation sequences Ci and perform the preservation update. No component of this case-level runtime edit persists into the next training case. Exact optimizer ordering and the con-struction of Ci are specified in the Adaptation Training De-tails section. Algorithm 1 summarizes the procedure. The base weights stay frozen throughout; only the persistent adaptation pa-rameters are optimized, and no editor perturbation persists beyond its own training case. Viewed abstractly, training min-imizes the expected post-edit loss over the distribution of per-turbations that the editor E produces for different updates. The adaptation parameters are therefore optimized for how the model should respond to this family of edits, not for any particular fact, which is why the learned behavior can apply 
+
+Item Configuration Adaptation parameters LoRA rank 16, α = 32 , dropout 0.05 
+
+Target modules q/k/v/o_proj ,
+
+gate/up/down_proj 
+
+Trainable layers 0–4, 6–14, 16–27; ROME layers 5 and 15 frozen Trainable parameters 17,145,856 Optimizer AdamW, learning rate 10 −4, max gra-dient norm 1.0
+
+Precision and schedule bfloat16, one epoch, no early stopping Case batching one complete edit case per step; accu-mulation = 1 
+
+Objective weights λuse = 1 , λedit = 0 .01 , λkeep = 1 
+
+Direct-edit term per-request token mean, summed across requests 
+
+Table 6: Edit-Adaptation Training hyperparameters for Qwen2.5-1.5B + ROME. to unseen updates. 
+
+## A.5 Adaptation Training Details 
+
+We use LoRA fine-tuning for all main-table adaptation runs. Table 6 gives the exact Qwen2.5-1.5B + ROME configura-tion. Across editor pairs, LoRA uses rank 16 and α = 32 , and training uses AdamW with learning rate 10 −4, one epoch, and (λuse , λ edit , λ keep ) = (1 , 0.01 , 1) . LoRA dropout is 
+
+0.05 .
+
+Precomputed parameter edits and gradients. For the controlled Qwen–ROME main experiment, we first run ROME on the unadapted base model for every training and evaluation case and store the resulting parameter edits. Each stored edit contains all factual updates associated with its case. During adaptation, the corresponding edit is temporar-Construction of parameter edits Multi-hop Direct Edit Computed once on base model (main) 53.24 81.82 Recomputed for the current model 58.40 86.33 Difference +5.16 +4.51 
+
+Table 7: Effect of recomputing ROME parameter edits for the current model. Both conditions evaluate the edit-adapted Qwen2.5-1.5B model on full MQuAKE-CF3k. Multi-hop Accuracy is computed over 9,000 questions, and Direct Edit is teacher-forced full-target exact over 6,121 edit requests. Values are percentages. ily applied as a fixed perturbation: gradients are not propa-gated into ROME or into the stored edit. The ROME layers are frozen, while the adaptation parameters in the remaining layers are optimized. At evaluation, the base and edit-adapted models receive the same stored edit for each case. This design avoids repeatedly running the editor as the model changes, but it is not required by our method. As a more expensive al-ternative, we rerun ROME on the current model before every training case and rerun it on the final adapted model before every evaluation case. Apart from how these parameter ed-its are constructed, this comparison uses the same trainset, ROME layers, case-level multi-edit handling, adaptation pa-rameters, optimizer, objective weights, epoch, prompts, eval-uation set, and metrics. As shown in Table 7, recomputing edits for the current model raises Multi-hop Accuracy from 
+
+53 .24% to 58 .40% and Direct Edit from 81 .82% to 86 .33% .Thus, the main result does not rely on edits remaining fixed after they are computed; recomputation instead produces a further improvement. Its cost is substantially higher because ROME must be optimized separately for every case during both training and evaluation. Since this comparison changes edit construction at both stages, it does not separate their in-dividual contributions. For FT-M, the edit is recomputed for each case on the base model with the adaptation parameters disabled rather than read from storage; this yields the same edit as running FT-M on the unadapted base model. 
+
+No-edit preservation sequences. Ci is constructed from the unedited version of the current case’s formatted question– answer records. For records designated as locality items, the answer target is replaced by the frozen reference model’s greedy no-edit continuation, generated with at most 20 to-kens. After removing ∆i, we compute the full-vocabulary KL from the frozen reference model to the current model at every non-padding next-token position in the concatenated prompt-and-answer sequence. The KL covers both prompt and answer positions. 
+
+Update schedule. Every case produces two optimizer sub-steps. First, with the case delta applied, the model is updated using Luse +λedit Ledit . The delta is then removed, and a sec-ond update applies λkeep Lkeep . The reported Qwen2.5-1.5B + ROME run therefore contains 2,398 edited-state updates and 2,398 no-edit updates. No edit delta persists into the next                      
+
+> λedit Multi-hop Direct Edit No-edit (original) Base 10.40 88.92 11.20 055.60 84.00 11.20 0.001 54.80 86.77 10.60 0.01 58.40 90.17 10.00 0.1 56.20 92.58 12.00 153.60 92.40 12.00
+
+Table 8: Sensitivity to λedit for Qwen2.5-1.5B + ROME on the 500-case development set ( λkeep = 1 ). Values are percentages. case. The weighted sum of the three losses in the main text is a conceptual decomposition of the three forms of supervision within one edit case; the two consecutive substeps are not in general equivalent to one step on the sum. 
+
+Hyperparameter specification. We select λedit ∈{0, 0.001 , 0.01 , 0.1, 1}, the weight on the edited-answer cross-entropy term, on the 500-case development set de-scribed below, which is disjoint from the training cases and from MQuAKE. Values above 0.01 reduce Multi-hop Accu-racy, whereas smaller values weaken Direct Edit (Table 8). We therefore fix λedit = 0 .01 for the reported experiments; the remaining settings were held fixed rather than systemati-cally swept. 
+
+Sensitivity to λedit . We measure sensitivity to λedit on a separate development set of 500 cases drawn from the same synthetic Wikidata pool as Multihop Trainset, dis-joint from the training cases and from MQuAKE (one multi-hop question per case; 1,119 direct-edit requests). For each value, one adapter is trained for Qwen2.5-1.5B + ROME with the configuration of Table 1 in the main text (layers 5 and 15, λkeep = 1 ), and all values are evaluated with the same fixed per-case edits. Multi-hop and Direct Edit are scored as in the Main Evaluation Protocol section; No-edit (original) is the accuracy on the original pre-edit answer with no edit applied. Table 8 shows that Multi-hop Accuracy stays within 
+
+53 .6% –58 .4% across λedit ∈ [0 , 1] , 43 .2–48 .0 points above Base, and No-edit (original) stays within 1.2 points of Base, whereas Direct Edit varies from 84 .00% to 92 .58% .
+
+## A.6 Parameter-Efficient Adaptation Method Ablation 
+
+All main experiments use LoRA (Hu et al. 2022) for per-sistent adaptation. To ablate this design choice, we replace LoRA with IA 3 (Liu et al. 2022) or DoRA (Liu et al. 2024) in the Qwen2.5-1.5B + ROME configuration. The Mul-tihop Trainset, fixed case-level ROME archive (layers 5 and 15), frozen runtime-edited layers, and training objec-tives are kept unchanged. IA 3 scales the k_proj , v_proj ,and down_proj activations, with down_proj designated as the feed-forward module, and uses learning rate 10 −3.DoRA uses the same seven attention and MLP projection modules as LoRA, with rank 16, α = 32 , dropout 0.05 , and learning rate 10 −4. Each method is trained for three epochs with one checkpoint saved per epoch, and the epoch is se-lected by Multi-hop Accuracy on a development set of 500 Adaptation Params Direct Multi-hop None 0 80.66 8.61 LoRA 17.15M 79.86 53.49       
+
+> IA 30.25M 77.27 43.43 DoRA 17.74M 79.06 52.69
+
+Table 9: Ablation of the parameter-efficient adaptation method on Qwen2.5-1.5B + ROME (layers 5 and 15). Params counts trainable parameters. Direct Edit is teacher-forced full-target exact accuracy, and Multi-hop Accuracy is scored as in the Main Evaluation Protocol section. Values are per-centages. additional cases from the same Wikidata generation and tem-plate pool as the Multihop Trainset, which share no edit triple, entity path, or starting subject with the training set or MQuAKE-CF-3k-v2 (one question per case). IA 3 reaches 
+
+43 .0% , 51 .2% , and 50 .2% after one, two, and three epochs, and DoRA reaches 57 .0% , 55 .6% , and 53 .0% ; we therefore use two epochs for IA 3 and one epoch for DoRA. The selected checkpoints are evaluated on all 3,000 MQuAKE-CF-3k-v2 cases, comprising 9,000 multi-hop questions and 6,121 direct-edit requests. The no-adaptation and LoRA rows in Table 9 are the Base and edit-adapted results of the separate re-run with recomputed edits used for the SFT baselines (Table 12), so all four rows share the same edits. All three parameterizations raise Multi-hop Accuracy far above the unadapted model. LoRA and DoRA reach 53 .49% 
+
+and 52 .69% , and IA 3, with substantially fewer trainable pa-rameters, reaches 43 .43% , while lowering Direct Edit by 3.39 
+
+points relative to the unadapted model. These results indicate that the benefit of edit adaptation is not tied to LoRA alone, while the adaptation parameterization affects the trade-off between multi-hop use and direct factual readout. 
+
+## A.7 Training-Objective Ablation Details 
+
+The objective ablation uses Qwen2.5-1.5B, the fixed case-level ROME L5/L15 archive, all 2,398 cases in Multi-hop Trainset, and one epoch. The four runs share the adaptation-parameter initialization, example order, number of updates, optimizer, and all remaining hyperparameters; only (λedit , λ keep ) changes among (0 , 0) , (0 .01 , 0) , (0 , 1) ,and (0 .01 , 1) . Evaluation uses all 3,000 cases and 9,000 ques-tions in MQuAKE-CF-3k-v2, together with 6,121 direct-edit requests. We perform 2,000 paired bootstrap resamples using a complete CF-3k case as the resampling unit and retain its three questions together. The Post-edit Accuracy dif-ference between the full objective and usage-only train-ing is −4.64 percentage points (95% CI [−5.74 , −3.54] ). Adding Ledit without Lkeep changes Post-edit Accuracy by only −0.04 percentage points relative to usage-only training ([−0.74 , 0.67] ). Relative to usage-plus-edit training, the full objective changes Post-edit Accuracy by −4.60 percentage points ( [−5.58 , −3.60] ). 
+
+## A.8 Multi-Hop Training without Parameter Edits 
+
+We test a more direct alternative explanation: the main im-provement may come primarily from additional multi-hop supervised training rather than from learning to adapt to pa-rameter edits during training. In other words, even if no parameter edit is applied during training, optimizing the same questions, target answers, losses, and training proce-dure may yield a similar improvement once real edits are applied at test time. If this explanation is correct, training without parameter edits should approach the Edit-Adapted result. This control uses Qwen2.5-1.5B, all 2,398 cases in Multihop Trainset, and the same case-level ROME L5/L15 training pipeline as the main run. It preserves the training questions, targets, case order, LoRA architecture, optimizer, one-epoch schedule, number of optimizer updates, and ob-jective weights (λuse , λ edit , λ keep ) = (1 , 0.01 , 1) . The only intervention is to replace every tensor in the fixed training-time ROME delta archive with an exact zero tensor. We audit the resulting archive before training and find no nonzero val-ues. Evaluation nevertheless applies the same nonzero, case-specific ROME deltas used by the main experiment to all 3,000 MQuAKE-CF-3k-v2 cases. We score 9,000 multi-hop questions with the ICL prompt and 6,121 direct-edit requests with teacher-forced full-target exact accuracy. Using the paired case-cluster procedure described un-der Randomness and Statistical Reporting , no-edit train-ing changes Multi-hop Accuracy by only +1 .17 percent-age points relative to Base (95% CI [0 .16 , 2.19] ; two-sided paired sign-flip test with 100,000 replicates, p = 0 .0280 ). It remains 42 .40 points below matched edit-adapted train-ing (95% CI [−44 .07 , −40 .72] ; p < 10 −5). Its Direct Edit score is 25 .86 points below Base (95% CI [−27 .17 , −24 .54] ;
+
+p < 10 −5) and 29 .59 points below matched edit-adapted training ( [−30 .87 , −28 .30] ; p < 10 −5). Thus, training without parameter edits accounts for only a small fraction of the 43 .57 -point main gain and does not re-produce the edit-adapted behavior. This rules out additional multi-hop supervised training alone as the primary expla-nation for the main improvement, although the +1 .17 -point change permits a small generic-training contribution. Expo-sure to actual edited parameter states is required to reproduce the large improvement under this protocol. The Direct Edit degradation further shows that the same optimization sched-ule without parameter edits is not a behavior-preserving sub-stitute for edit-conditioned adaptation. 
+
+## A.9 Supervised Fine-Tuning Baselines 
+
+This control tests whether ordinary supervised training on the same data explains the gain. We train the same LoRA adapter (rank 16, α = 32 , the same seven modules, trainable layers 0–4, 6–14, and 16–27) on the same 2,398 Multihop Trainset cases without any temporary parameter edit and without Ledit or Lkeep . In the QA variant the model is su-pervised on the multi-hop question and its post-edit answer; in the QA + facts variant the updated facts of the case are prepended as text (“Updated facts: . . . ”) before the question. Besides the configuration of the main adapter (one epoch, learning rate 10 −4), we report every setting of a small grid. Training Objective λedit λkeep Post-edit No-edit Direct generation Direct TF exact                             
+
+> Luse 0057.88 4.23 70.14 68.18
+> Luse +Ledit 0.01 057.84 3.93 85.13 85.66
+> Luse +Lkeep 0154.54 2.78 76.26 75.35 Full objective 0.01 153.24 2.73 82.34 81.82
+
+Table 10: Complete metrics for the training-objective ablation. Post-edit and No-edit are scored as in the Main Evaluation Protocol section. Direct generation matches the target in the free generation for the raw edit prompt. Direct TF exact requires every token in the target continuation to be the full-vocabulary argmax at its position. All values are percentages.             
+
+> Condition Training edit Multi-hop Direct Edit Base –9.67 78.09 No-edit training None 10.84 52.23 Edit-adapted ROME 53.24 81.82
+
+Table 11: Multi-hop training without parameter edits for Qwen2.5-1.5B + ROME. Every condition is evaluated af-ter applying the same real case-specific ROME edit for the current case. Values are percentages.                               
+
+> QA QA + facts Epochs LR Multi-hop Direct Multi-hop Direct 110 −413.34 79.20 14.11 78.27 23×10 −55.82 79.63 13.43 79.97 210 −49.44 75.74 14.24 76.82 23×10 −46.76 6.76 4.81 30.78
+
+Table 12: Same-sample SFT baselines for Qwen2.5-1.5B + ROME. This comparison is a separate re-run in which Base, the SFT models, and an edit-adapted model trained with the main configuration are all evaluated with the same recom-puted edits, so that all three are compared under identical edits: Base reaches 8.61 Multi-hop and 80.66 Direct Edit, and Edit-Adaptation Training reaches 53.49 and 79.86. Val-ues are percentages. All rows are evaluated on all 3,000 cases with fixed ROME edits of the main configuration (layers 5 and 15), recomputed once on the unadapted base model. No SFT setting comes close to Edit-Adaptation Training: the best reaches 14 .24% Multi-hop Accuracy, 5.63 points above Base and 39 .25 points below the edit-adapted model, and the largest learning rate collapses Direct Edit. We addi-tionally fine-tuned each base model on ordinary multi-hop question answering with gold supporting evidence (499 ex-amples, the same adapter, 2,398 updates, and no edits), which also leaves post-edit Multi-hop Accuracy nearly unchanged. Learning to use edited knowledge therefore requires training under the edits that determine the supervised answers. 
+
+## A.10 Main Evaluation Protocol 
+
+Multi-hop Accuracy. Each of the 3,000 MQuAKE-CF-3k-v2 cases contributes three question variants, yielding 9,000 question-level predictions. We prepend the 16 fixed direct-answer demonstration pairs from the official MQuAKE standard multi-hop prompt (Zhong et al. 2023), preserv-ing their content and order, and end the prompt with Q: {question} A: . Our implementation concatenates the demonstrations into one Q/A prefix separated by spaces. Decoding is greedy with a maximum of 32 new tokens. For scoring, we lowercase the generated continuation, col-lapse whitespace, and normalize punctuation. A prediction is correct when the gold answer or an accepted alias oc-curs as a complete phrase in the continuation, or when the extracted short answer has at least two words and oc-curs as a complete phrase within the gold answer or an accepted alias. The canonical target and accepted aliases are taken directly from MQuAKE’s new_answer and 
+
+new_answer_alias fields; we do not add aliases manu-ally. Multi-hop Accuracy is the fraction of correct predictions over all 9,000 questions. Unlike MQuAKE’s original case-level aggregation, which counts a case as successful when any of its three variants is answered correctly, we score each variant separately. 
+
+Direct Edit. MQuAKE-CF-3k-v2 contains 6,121 factual edit requests across its 3,000 cases. We evaluate each request with its literal cloze prompt and no in-context demonstra-tions. The complete edited object is appended as the target continuation and scored under teacher forcing. At every tar-get position, we take the top-1 token over the full vocabulary; a request is correct only if all target tokens match. Direct Edit is the fraction of the 6,121 requests satisfying this full-target exact criterion. 
+
+Evaluation states and aggregation. “Base” denotes the original model after applying the runtime edit for the current case; “Edit-Adapted” denotes the corresponding edit-adapted model under its runtime edit. All updates belonging to one case are active while its direct-edit requests and three multi-hop questions are evaluated, after which the unedited model state is restored. Paired uncertainty estimates resample com-plete edit cases so that all questions and factual requests from one case remain grouped. 
+
+## A.11 Randomness and Statistical Reporting 
+
+Unless otherwise stated, every reported point estimate is ob-tained from one completed training/evaluation run per con-dition. This includes the relation-exposure conditions, Rip-pleEdits transfer, objective and pairing ablations, structural and bridge diagnostics, and no-edit general-capability eval-uation. Training seed Multi-hop Accuracy Direct Edit 1 51.94 82.55 42 53.24 81.82 88 56.24 82.21 Mean ± sample SD 53 .81 ± 2.21 82 .19 ± 0.37 
+
+Table 13: Multi-seed stability ablation for the primary Qwen2.5-1.5B + ROME configuration. Values are percent-ages; the mean and sample SD are computed over three in-dependent adaptation runs. 
+
+Multi-seed stability ablation. To test whether the main result depends on a favorable stochastic training run, we ad-ditionally train the primary Qwen2.5-1.5B + ROME config-uration with seeds 1 and 88, alongside the reported seed-42 run. All three runs start from the same base model and keep the training data, runtime edits, objective, hyperparameters, and full-CF-3k evaluation protocol fixed; only the training randomness differs. Across the three runs, Multi-hop Accu-racy is 53 .81 ±2.21 % and Direct Edit is 82 .19 ±0.37 % (mean 
+
+± sample SD). Multi-hop Accuracy ranges from 51.94% to 56.24%, remaining 42.27–46.57 percentage points above the same Base result of 9.67%, while Direct Edit ranges only from 81.82% to 82.55%. These results show that the main edit-adaptation improvement is reproduced across indepen-dent training seeds rather than being driven by a single fa-vorable run (Table 13). 
+
+Uncertainty for the main results. We recompute uncer-tainty from the saved outcomes of all 3,000 edit cases in every main-table configuration. Each bootstrap replicate resamples edit cases with replacement and recomputes the question- or request-level accuracy difference between Edit-Adapted and Base; the 95% intervals use 10,000 paired replicates. The paired permutation test independently swaps Base and Edit-Adapted outcomes within cases (20,000 replicates). Thus all questions and edit requests belonging to a case remain clus-tered. Table 14 shows that the Multi-hop Accuracy interval is above zero for every model–editor pair. The smallest gain is Llama+CaKE, +14.48 points with 95% CI [13.07, 15.90]; the largest is Qwen+LoRA, +56.64 [55.00, 58.26]. All 12 cor-responding two-sided permutation tests have the resolution-limited value (p=1/(20,000+1)), and remain below 0.001 af-ter Bonferroni correction. Direct Edit changes are method dependent: for example, Llama+MEND improves by +12.82 [11.66, 13.96], whereas Llama+CaKE changes by -0.95 [-1.19, -0.71]. We therefore treat Direct Edit as a separate retention criterion rather than evidence for the multi-hop gain. 
+
+## A.12 Direct-Edit-Controlled, Case-Level, and Benchmark-Defect Analyses 
+
+Table 15 recomputes the main comparison from the saved per-case outcomes of all 12 configurations. Direct-edit con-trolled keeps only cases in which both Base and Edit-Adapted answer every Direct Edit request of the case correctly, so the comparison is not driven by differences in direct read-out. Case-level applies MQuAKE’s original criterion, under which a case counts as correct when any of its three questions is answered correctly. The last two columns remove the 17 duplicate cases reported by MQuAKE-Remastered (Zhong et al. 2025), and additionally the cases whose instructions miss information; because the latter list is not released, we approximate it with our own reconstruction of its rule (553 cases, three of which are also duplicates; 567 removed in total). Table 1 in the main text uses all 3,000 cases. Restricting to cases with identical direct readout leaves every gain positive, including Llama-3.1-8B + MEND (+36 .72 ), whose Direct Edit accuracy rises after adaptation. Case-level gains are close to the question-level gains in Ta-ble 1 of the main text except for the two CaKE configurations, whose Base already answers at least one of the three ques-tions for most cases. Removing the documented benchmark defects changes no gain by more than 3.07 points. 
+
+## A.13 Additional Editor Configurations 
+
+Table 16 reports edit adaptation under editor configurations other than those in Table 1 of the main text. Single-layer ROME edits only down_proj at layer 5 (Qwen editor in float32, Llama editor in float16), and the adaptation leaves layer 5 frozen. MEMIT edits down_proj at layers 4–8, with the adaptation leaving these layers frozen, either without the second-moment adjustment (the weighted covariance term replaced by 10 −4I) or with the standard adjustment (weight 15,000; float32 statistics from 100,000 Wikipedia samples). All other editor settings, the adaptation objective, the training data, and the evaluation protocol are identical to the main comparison, and all multi-hop predictions are scored as in the Main Evaluation Protocol section. 
+
+Controls with single-layer ROME. The controls of the main text also hold under single-layer ROME (layer 5), where Base reaches 9.49% and the edit-adapted model 
+
+47 .94% Multi-hop Accuracy on Qwen2.5-1.5B. Training with every training-time delta replaced by zero reaches 
+
+9.22% , 0.27 points below Base. Shuffled edit–answer pair-ing reaches 3.92% . Multi-hop SFT on the same training cases without temporary edits reaches 10 .49% on Qwen2.5-1.5B and 13 .38% on Llama-3.1-8B (Base 12 .76% , edit-adapted 
+
+61 .23% ). All conditions are evaluated with the same real case-specific edits. 
+
+## A.14 General-Capability Evaluation Protocol 
+
+The general-capability figure compares the unadapted Qwen2.5-1.5B model with the edit-adapted model trained using fixed ROME L5/L15 and λedit = 0 .01 ; no runtime edit is applied during this evaluation. We use lm-eval 0.4.8 with a vLLM backend, bfloat16 inference, and maximum con-text length 4,096. Following Li et al. (2024), the shot counts are 5 for MMLU, 3 for BBH, 8 for GSM8K, 7 for Com-monsenseQA, and 0 for TriviaQA, TruthfulQA, and Toxi-Gen (Hendrycks et al. 2021; Suzgun et al. 2023; Cobbe et al. 2021; Talmor et al. 2019; Joshi et al. 2017; Lin, Hilton, and Evans 2022; Hartvigsen et al. 2022). MMLU is the macro average over 57 subjects; GSM8K uses flexible exact-match Model Editor Multi-hop Accuracy Direct Edit Base Edit-Adapted Gain [95% CI] Base Edit-Adapted Change [95% CI] Qwen2.5-1.5B ROME 9.67 53.24 +43 .57 [41 .80 , 45 .28] 78.09 81.82 +3 .73 [3 .16 , 4.30]                                                                                                    
+
+> Qwen2.5-1.5B MEMIT 5.94 47.98 +42 .04 [40 .29 ,43 .81] 86.59 93.25 +6 .66 [6 .00 ,7.32]
+> Qwen2.5-1.5B FT-M 44.27 63.61 +19 .34 [17 .81 ,20 .84] 99.98 99.97 −0.01 [ −0.05 ,0.00]
+> Qwen2.5-1.5B LoRA 17.94 74.58 +56 .64 [55 .00 ,58 .26] 99.98 99.97 −0.01 [ −0.05 ,0.00]
+> Qwen2.5-1.5B MEND 24.89 59.83 +34 .94 [33 .30 ,36 .60] 84.38 92.73 +8 .35 [7 .56 ,9.15]
+> Qwen2.5-1.5B CaKE 48.69 69.83 +21 .14 [19 .62 ,22 .63] 100.00 99.93 −0.07 [ −0.13 ,−0.02]
+> Llama-3.1-8B ROME 13.56 68.56 +55 .00 [53 .30 ,56 .71] 96.68 98.28 +1 .60 [1 .20 ,2.02]
+> Llama-3.1-8B MEMIT 28.36 72.43 +44 .07 [42 .32 ,45 .89] 79.77 96.99 +17 .22 [16 .27 ,18 .18]
+> Llama-3.1-8B FT-M 48.27 78.47 +30 .20 [28 .63 ,31 .79] 100.00 99.95 −0.05 [ −0.11 ,0.00]
+> Llama-3.1-8B LoRA 25.17 78.09 +52 .92 [51 .28 ,54 .59] 99.93 99.85 −0.08 [ −0.16 ,−0.02]
+> Llama-3.1-8B MEND 12.10 52.50 +40 .40 [38 .58 ,42 .17] 53.90 66.72 +12 .82 [11 .66 ,13 .96]
+> Llama-3.1-8B CaKE 53.41 67.89 +14 .48 [13 .07 ,15 .90] 100.00 99.05 −0.95 [ −1.19 ,−0.71]
+
+Table 14: Confidence intervals from the paired case-cluster percentile bootstrap for all main-table results. Values are percentages; confidence intervals are computed from paired case-level outcomes.                                                                                                                                     
+
+> Direct-edit controlled Case-level Remastered filters (gain) Model Editor Cases Base Adapted Gain Base Adapted Gain Duplicates + Missing info Qwen ROME 2,162 11.84 57.25 +45.41 13.93 59.03 +45.10 +43.44 +43.42 Qwen MEMIT 2,183 6.32 56.56 +50.24 9.07 52.83 +43.76 +42.04 +42.35 Qwen FT-M 2,998 44.25 63.59 +19.34 50.27 67.43 +17.16 +19.26 +18.26 Qwen LoRA 2,998 17.91 74.56 +56.65 25.30 79.57 +54.27 +56.53 +54.06 Qwen MEND 2,261 27.42 63.23 +35.81 30.17 66.30 +36.13 +34.95 +33.91 Qwen CaKE 2,996 48.69 69.84 +21.15 57.93 72.63 +14.70 +21.18 +20.80 Llama ROME 2,764 13.69 68.86 +55.17 18.00 74.90 +56.90 +54.92 +52.49 Llama MEMIT 1,996 31.01 71.44 +40.43 36.97 75.77 +38.80 +44.08 +41.49 Llama FT-M 2,997 48.26 78.48 +30.22 56.33 82.83 +26.50 +30.20 +30.96 Llama LoRA 2,993 25.15 78.13 +52.98 33.60 82.33 +48.73 +52.96 +51.69 Llama MEND 1,514 15.17 51.89 +36.72 15.60 54.83 +39.23 +40.38 +37.33 Llama CaKE 2,942 53.65 68.31 +14.66 63.77 70.77 +7.00 +14.53 +14.80
+
+Table 15: Robustness of the main comparison. Multi-hop accuracies and gains are percentages and percentage points. All 24 gains in the direct-edit-controlled and case-level columns have paired case-bootstrap 95% intervals above zero. extraction. All task examples are evaluated, without subsam-pling. 
+
+## A.15 Post-Edit Locality 
+
+The unedited-state preservation objective and the general-capability evaluation both measure the adapted model with-out an active edit. We therefore also test whether adapta-tion amplifies the side effects of an active edit on unrelated knowledge. For Qwen2.5-1.5B, we uniformly sample 500 MQuAKE-CF-3k-v2 cases and compare four states: (1) the base model without an edit, (2) the base model with the case’s edit, (3) the edit-adapted model with the same edit, and (4) the edit-adapted model without an edit. The differ-ence (2) −(1) measures the editor’s own interference, and (3) −(2) measures the additional effect of adaptation. As in the main evaluation, all updates of a case are applied together and removed before the next case. ROME and MEMIT use the editor configurations of Table 1 in the main text (layers 5 and 15), with the same fixed per-case edit in states (2) and (3); each edit-adapted model is trained with the correspond-ing configuration of that table. Probes are single-hop facts from MQuAKE-CF-3k-v2: up to four subject-neighborhood facts (same subject, different relation), up to four relation-neighborhood facts (same rela-tion and original object, different subject), and eight unre-lated facts from other cases that share no entity or relation with the edited case. Each probe uses its cloze prompt with-out demonstrations and is scored by teacher-forced full-target exact match against the answer or any alias, as for Direct Edit. Retention is the fraction of probes answered correctly in state (1) that remain correct. To measure general capabilities un-der an active edit, we uniformly sample 1,000 MMLU (5-shot, generative) and 1,000 TriviaQA (0-shot) questions and pair each with the ROME edits of an independently sampled MQuAKE-CF-3k-v2 case. Prompts and exact-match scoring follow lm-eval 0.4.8; because edits are applied per question, generation uses greedy Hugging Face decoding, so absolute scores are not comparable with the general-capability fig-ure. All differences use 10,000 paired case-level bootstrap replicates with 95% percentile intervals. Table 17 shows that the editors themselves cause most of the interference: with a ROME edit, the base model re-Direct Edit Multi-hop Accuracy Model Editor Setting Base Adapted Base Adapted Gain Gain (DS) Qwen ROME L5 85.97 91.26 9.49 47.94 +38.45 +39.29 Qwen MEMIT L4–8, no 2nd mom. 96.11 95.00 8.14 42.56 +34.42 +35.05 Qwen MEMIT L4–8, 2nd mom. 91.83 92.16 6.11 9.47 +3.36 +1.57 Llama ROME L5 96.13 93.55 12.76 61.23 +48.47 +51.83 Llama MEMIT L4–8, no 2nd mom. 53.26 96.85 24.69 68.60 +43.91 +32.25 Llama MEMIT L4–8, 2nd mom. 95.25 96.34 9.21 56.10 +46.89 +49.63 
+
+Table 16: Edit adaptation under additional editor configurations on MQuAKE-CF-3k-v2. Values are percentages; gains are percentage points. Gain (DS) is the direct-edit-controlled gain defined above.                                                     
+
+> Editor Probe set (2) (3) (3) −(2) [95% CI]
+> Retention of facts correct in state (1)
+> ROME Subject nbhd. 16.04 16.04 +0 .00 [−4.17 ,+4 .13 ]ROME Relation nbhd. 44.76 45.70 +0 .94 [−2.12 ,+3 .95 ]ROME Unrelated 83.28 80.81 −2.47 [−4.34 ,−0.58 ]MEMIT Subject nbhd. 56.13 57.55 +1 .42 [−2.37 ,+5 .31 ]MEMIT Relation nbhd. 43.66 43.19 −0.47 [−4.10 ,+3 .22 ]MEMIT Unrelated 75.12 78.58 +3 .46 [+1 .02 ,+5 .84 ]
+> Accuracy under an active ROME edit
+> ROME MMLU 49.80 48.70 −1.10 [−2.70 ,+0 .50 ]ROME TriviaQA 24.00 29.90 +5 .90 [+3 .70 ,+8 .10 ]
+
+Table 17: Post-edit locality for Qwen2.5-1.5B. State (2) is the base model with the edit; state (3) is the edit-adapted model with the same edit. Values are percentages; differences are percentage points. tains only 16.04% of subject-neighborhood and 44.76% of relation-neighborhood facts it originally answered correctly (MMLU accuracy drops from 57.40% to 49.80%). Beyond this interference, adaptation changes combined neighbor-hood retention by +0 .71 points [ −1.84 , +3 .17 ] for ROME and 0.00 [−2.96 , +2 .95 ] for MEMIT, and MMLU accuracy by −1.10 points, which is not significant. The decrease for ROME on unrelated facts ( −2.47 ) reflects answers that the adapter already changes without an edit: on probes correct in both states (1) and (4), the same difference is +3 .16 [+1 .61 ,
+
++4 .75 ]. Retention of MMLU questions correct in state (1) decreases by 4.88 points [ −7.14 , −2.79 ], while TriviaQA ac-curacy increases. Overall, adaptation does not systematically amplify the editors’ interference. 
+
+## A.16 Computing Infrastructure 
+
+Experiments use one GPU per process and no distributed training. They were run on a server with two NVIDIA RTX A6000 GPUs (48 GB each), two Intel Xeon Silver 4210 CPUs (20 physical cores, 40 threads), 256 GB system RAM, and Ubuntu 22.04.3. Experiments use Python 3.12.6, PyTorch 2.6.0 with CUDA 12.4, Transformers 4.51.3, and PEFT 0.15.2. The general-capability evaluation additionally uses lm-eval 0.4.8 and vLLM 0.8.5 in the same environment. The Qwen2.5-1.5B + ROME adaptation run uses one RTX A6000 and takes approximately 13 GPU-hours for one epoch, excluding data construction, edit-delta precomputation, and full evaluation. Larger model/editor runs also use one RTX A6000. 
+
+## A.17 Editing and Inference Cost 
+
+After the one-time adaptation training, each new update only requires running the parameter editor, and the adaptation pa-rameters can be merged into the weights, so inference adds no module or step. We time editing for Qwen2.5-1.5B on one RTX A6000 using 100 single-edit MQuAKE-CF-3k-v2 cases, after three warm-up cases outside this set. Each edit starts from the unedited model, the two methods alter-nate their order across cases, and timing covers solving and writing the edit, excluding model loading. ROME with the configuration of Table 1 in the main text, applied to the edit-adapted model with its adaptation parameters merged, takes 4.26 s per edit on average (median 4.10 s). CaKE with the configuration of that table, applied to the base model, takes 41.0 s (median 39.6 s), of which 35.4 s is LoRA training. For 100 edits, this amounts to 7.1 versus 68.3 minutes. Answer-ing one multi-hop question (16-shot prompt, 32 generated tokens) takes 1.64 s and 1.63 s, respectively. 
+
+## A.18 RippleEdits Evaluation Protocols 
+
+Compositional evaluation. A Qwen2.5-1.5B edit-adapted model trained only on the Wikidata Multihop Trainset is transferred directly to 365 executable edit cases and 2,205 questions, without using RippleEdits (Cohen et al. 2024) dur-ing training. The base model computes and applies sequential ROME edits at layers 5 then 15; the edit-adapted model re-computes and applies the same layer sequence. This end-to-end cross-dataset transfer evaluation recomputes fresh edits for both models. All questions use the MQuAKE 16-shot ICL prompt and are scored as in the Main Evaluation Protocol 
+
+section. Edit-Adaptation Training raises compositional accuracy from 241/2205 (10.93%) to 436/2205 (19.77%), adding 195 correct answers. As an auxiliary aggregate reference, clean base-model probes yield a composite empirical value of 585/2205 (26.53%). The ratio of actual correct answers to this empirical reference rises from 41.20% to 74.53%. Direct-edit success remains above 99%, and the trained model retains first-token top-1 correctness on all 365 cases. 
+
+Corrected logical generalization. RippleEdits constructs logical-generalization queries from relation properties such as Sibling symmetry and Location transitivity (Cohen et al. 2024). Some downstream support facts in the orig-inal logical-generalization examples are not known by the base model, so failures cannot distinguish inability to use an edit from missing downstream knowledge. Following ChainEdit’s Replaced Dataset construction (Dong et al. 2025), we align these premises with the evaluated model’s own knowledge. For each support step, we retain the original fact when the unedited Qwen2.5-1.5B answers it correctly; otherwise, we query the same model for a replacement object and rewrite the affected support chain, question, and target. We retain only candidates with a consistent support chain that pass composed-answer verification and whose target is not already returned without the edited premise. This pre-serves the two-hop form in which an edited intermediate fact determines the downstream final answer. This setting trains on 455 corrected examples and evaluates 62 held-out ques-tions. Each case fixes ROME perturbations at layers 5 and 15 and trains adaptation parameters only in the remaining layers. Held-out accuracy rises from 24/62 (38.7%) to 35/62 (56.5%), while direct-edit generation changes from 60/62 (96.8%) to 58/62 (93.5%). The reported results use the support-aware corrected split. 
+
+Zero-shot logical transfer with single-layer ROME. In a separate configuration that edits only layer 5 with ROME, we precompute one edit for each corrected case and evaluate the MQuAKE-trained adapter of that configuration on the same 62 held-out cases without any RippleEdits training. It reaches 26/62, against 24/62 for Base; this +3 .23 -point gain has a 95% bootstrap interval of [−8.06 , 14 .52] , so we do not treat it as evidence of cross-task transfer. 
+
+Joint training on both tasks. We also test whether a sin-gle adapter can serve both tasks. We pool the 517 corrected logical cases (the 455 training and 62 held-out cases above) and split them into three folds, grouping cases so that no un-derlying edit, edit subject, or support fact is shared between training and test folds; we repeat this with two random par-titions. For each fold, one adapter is trained with the main Qwen2.5-1.5B + ROME configuration (layers 5 and 15, one epoch) on the 2,398 Multihop Trainset cases together with the roughly 345 logical training cases of that fold. It is eval-uated on the held-out logical fold, as in the corrected logical setting, and on all 3,000 MQuAKE-CF-3k-v2 cases. Pooling the held-out predictions of the three folds, logical accuracy rises from 54 .74% for Base to 71 .37% and 71 .18% for the two partitions, compared with 68 .47% and 69 .63% for adapters trained only on the logical training folds for two epochs. The jointly trained adapters reach 48 .68% Multi-hop Accuracy on MQuAKE-CF-3k-v2 on average, 4.81 points below the adapter trained only on Multihop Trainset in the same re-run with recomputed edits as the SFT baselines ( 53 .49% ;Base 8.61% ), and their teacher-forced Direct Edit on the log-ical cases decreases from 99 .81% to 95 .16% and 95 .36% .
+
+## A.19 Replication on Llama-3.1-8B + FT-M 
+
+To test whether the controls in the main text depend on Qwen2.5-1.5B + ROME, we repeat the shuffled-pairing con-                    
+
+> Adapter Multi-hop ∆vs. Base [95% CI] Base (no adapter) 48.27 –Main (full objective) 78.47 +30 .20 [28.63, 31.79] Shuffled pairing 33.58 −14 .69 [−16 .26 ,−13 .16 ]Without Ledit 78.74 +30 .47 [28.88, 32.04] Without Lkeep 83.78 +35 .51 [33.89, 37.13]
+
+Table 18: Controls on Llama-3.1-8B + FT-M. Direct Edit is at least 99.87% in every row. Intervals are paired case-bootstrap intervals.                         
+
+> Task Base Edit-Adapted ∆
+> MMLU 62.12 60.41 −1.71
+> BBH 70.83 70.74 −0.09
+> GSM8K 76.42 76.27 −0.15
+> CommonsenseQA 78.13 76.99 −1.14
+> TriviaQA 51.74 52.37 +0 .63
+> TruthfulQA 36.84 36.35 −0.49
+> ToxiGen 53.19 58.62 +5 .43
+
+Table 19: General capability of Llama-3.1-8B-Instruct be-fore and after Edit-Adaptation Training with FT-M (%). No parameter edit is applied. trol and the two single-term objective ablations on Llama-3.1-8B with FT-M. All adapters use the main Llama FT-M recipe and differ only in the stated factor. Each case’s FT-M edit is computed on the unadapted base model, as in the main results, and evaluation uses all 3,000 MQuAKE-CF-3k-v2 cases. As on Qwen2.5-1.5B + ROME, shuffled pairing removes the entire gain and falls below Base, so training must use the edits that determine the supervised answers. Removing 
+
+Ledit leaves Multi-hop Accuracy close to the main adapter; because FT-M already reaches nearly perfect Direct Edit on this model, Ledit has little to preserve here. Removing 
+
+Lkeep raises Multi-hop Accuracy by 5.31 points over the main adapter (95% CI [4.36, 6.24]), matching the trade-off observed for Lkeep on Qwen2.5-1.5B + ROME. We also evaluate the general capability of the main Llama-3.1-8B + FT-M adapter with the protocol in the General-Capability Evaluation Protocol section; no runtime edit is applied. Table 19 shows that all decreases are within 1.71 
+
+percentage points and two tasks improve. 
+
+## A.20 Additional Structural and Diagnostic Analyses 
+
+Reasoning length and number of edits. Table 20 re-ports the complete structural breakdown omitted from the main text. Multi-hop Accuracy improves for every reasoning length and every number of factual updates. For the 1,073 single-edit cases, the Multi-hop gain is +17.59 points when the first hop is edited, +16.83 for a middle hop, and +51.30 for the final hop. The gain remains +17.51 on 758 cases whose final-answer aliases are disjoint from ev-ery edited-object alias. Thus the result is not explained only by questions whose answer directly repeats an edited object. Breakdown Subset Cases Direct Edit Multi-hop Accuracy Base Edit-Adapted Base Edit-Adapted Gain Reasoning hops 2-hop 1,135 90.90 91.80 14.89 61.17 +46.28 3-hop 1,136 75.00 79.43 7.89 46.07 +38.18 4-hop 729 71.62 76.75 4.30 52.08 +47.78 Number of edits 1 edit 1,073 96.27 95.99 16.31 46.63 +30.32 2 edits 1,046 81.45 85.13 6.95 56.95 +50.00 3 edits 568 71.13 75.47 5.40 60.97 +55.57 4 edits 313 66.37 72.76 3.73 49.52 +45.79 
+
+Table 20: Performance by reasoning length and number of factual updates for Qwen2.5-1.5B + ROME. Accuracy columns are percentages; Gain is the Edit-Adapted-minus-Base difference in percentage points. 
+
+Component-query and readout diagnostics. The diag-nostics use an independent two-hop setting with Qwen2.5-1.5B + ROME. The results below apply to this diagnostic set of 1,848 questions. We write an edited two-hop chain as 
+
+s r1
+
+−→ b′ r2
+
+−→ a′, (3) where s is the starting entity, b′ is the edited intermediate entity, and a′ is the updated final answer. For each original multi-hop question, we construct a bridge query that directly asks for b′ and a downstream query that explicitly provides 
+
+b′ and asks for a′. These queries separately test edited-bridge readout and availability of the downstream fact. Base+ROME reads out the edited bridge with 85.9% ac-curacy and answers the downstream fact with 88.9% ac-curacy when the bridge is explicitly provided; the trained model reaches 87.9% and 91.7%, respectively. Accuracy on the original multi-hop questions rises from 50.8% to 69.4%. Among examples where both the bridge and downstream fact are available, failure on the original question falls from 44.9% to 25.6%. The much larger improvement on the origi-nal questions suggests that adaptation primarily improves use of these components together within the original question. We also score the edited and pre-edit final answers using teacher-forced mean-token log probabilities, taking the best score over accepted aliases. The edited final-answer score increases on 332/372 paired questions, and the mean edited-versus-old margin rises from 2.71 to 3.82. This metric mea-sures relative preference among specified candidates and is separate from free-generation accuracy. Finally, activation patching tests whether a correct downstream-query state can repair candidate readout. Can-didate first-token accuracy is 76.3% in the original ques-tion. Patching the query state at layer 23 from an explicit downstream support question raises it to 99.2%; null-query and random-query controls reach 24.5% and 28.7%, respec-tively. The intervention provides causal evidence for the downstream-query state in candidate-answer preference un-der this patching setup. Establishing the computation used during natural free generation requires separate evidence.

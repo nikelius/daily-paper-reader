@@ -1,0 +1,623 @@
+Title: MAPP: Cross-Lingual Transfer through Representation Alignment with Performance-Gap Probing
+
+URL Source: https://arxiv.org/pdf/2612.15402v1
+
+Published Time: Fri, 11 Dec 2026 17:36:01 GMT
+
+Number of Pages: 29
+
+Markdown Content:
+# MAPP: C ROSS -L INGUAL TRANSFER THROUGH REP -
+
+# RESENTATION ALIGNMENT WITH PERFORMANCE -G AP 
+
+# PROBING 
+
+## Ruoxi Liu 
+
+## Department of Computer Science Johns Hopkins University 
+
+## rliu79@jh.edu 
+
+## Philipp Koehn 
+
+## Department of Computer Science Johns Hopkins University 
+
+## phi@jhu.edu 
+
+## ABSTRACT 
+
+Cross-lingual representation alignment aims to improve large language model (LLM) performance in low-resource languages by encoding semantically equiv-alent inputs similarly across languages. This approach is motivated by the ob-served correlation between performance gaps relative to English and differences in middle-layer representations. Common alignment objectives, such as distance-based and contrastive losses, reward complete match between the representations of parallel sentences without explicitly distinguishing task-relevant differences from language identity. In a controlled steering experiment where we decompose cross-lingual representation differences into language and performance compo-nents, we find that steering along the full representation difference not only erodes output-language identity, but also yields smaller performance gains compared to steering along the estimated performance component . In practice, obtaining such a language agnostic alignment signal through decomposition is difficult, and often relies on the assumption that language-specific information can be sepa-rated from task-relevant content by a fixed linear transformation . We instead ask if we can learn the alignment signal directly through probing . We propose MAPP (Multilingual Alignment through Performance-gap Probing), which trains nonlinear probes on multilingual parallel middle-layer representations using ma-chine translation performance gaps as supervision, then uses their scores in new domains to guide LLM alignment. Across three tasks, MAPP yields larger per-formance gains than the distance-based and contrastive alignment baselines while preserving output-language identity. 
+
+## 1 INTRODUCTION 
+
+LLMs perform unevenly across languages on the same task. On the MGSM math benchmark, Qwen3-30B-A3B answered 96 .3% of questions correctly in English and 41 .2% in Swahili when prompted to reason in the question’s language (Saji et al., 2026). Similar disparities occur across models and tasks (Kargaran et al., 2025). Task-specific labeled data are also concentrated in a hand-ful of high-resource languages (Grattafiori et al., 2024). Cross-lingual transfer uses capabilities a model already has, or learns from supervision in one language, to improve its performance in others without collecting annotations for every language (Conneau et al., 2020; H¨ ammerl et al., 2024). Earlier cross-lingual transfer methods often use LLM output distributions as the source of cross-lingual supervision (Lai et al., 2023; Zhang et al., 2024; She et al., 2024; Zhang et al., 2025b; Liu et al., 2026), such as translating generated responses in high-resource languages into low-resource languages for supervised fine-tuning (Lai et al., 2023), or on-policy distillation using high-resource-language context as teacher policy (Liu et al., 2026). However, an LLM’s hidden states can contain much denser information, some of which might not be fully verbalized in the decoded output distri-bution (Orgad et al., 2025; Gekhman et al., 2025). Supervision from output distributions would miss such internal information that could potentially be useful to transfer. Comparing responses across languages also requires judging whether different expressions convey the same meaning, which is 1arXiv:2612.15402v1 [cs.CL] 9 Dec 2026 sometimes difficult to perform (He et al., 2026; Ye et al., 2026). On the other hand, prior work found that LLMs’ middle-layer representations are very similar for sentences that express the same meaning in different languages (Wu et al., 2025). Moreover, models achieve higher task accuracy in languages whose representations are more similar to the representations of the corresponding En-glish sentences (Kargaran et al., 2025; Ravisankar et al., 2026). This correlation motivates aligning 
+
+hidden states rather than output distributions to improve low-resource language performance. For example, contrastive methods train the model to place the representations of translation pairs closer together than those of unrelated sentences (Li et al., 2024; Liu & Niehues, 2025). The premise of cross-lingual representation alignment is consistent with the Platonic Representation Hypothe-sis , which proposes that representations learned across different architectures and data modalities converge toward a shared model of the world as models scale (Huh et al., 2024). A central challenge for multilingual representation alignment is that representation differences re-flect both task performance and language identity . Prior work has found that aligning full rep-resentations without separating language and performance signals can cause the model to answer in the wrong language (Zhang et al., 2025a; Bu et al., 2025; Yamamoto et al., 2026). This loss of language identity reveals that full-representation alignment provides a noisy signal for improving task performance that mixes task-relevant differences with language-specific differences. Auxiliary language-preservation losses can reduce wrong-language generation (Bu et al., 2025), but they do not address the concern that representation distance itself is imperfect as a training signal since it contains language-specific differences that ought not to be eliminated. In a controlled steering experiment (§3), we decompose the difference between the LLM’s repre-sentations of parallel sentences into a linear combination of performance and language components. We find that steering along only the estimated performance component not only yields higher per-formance gains, but also makes the LLM respond in the requested language more often, compared to steering along the full representation difference (Fig. 3). These results motivate an alignment signal that targets performance differences while preserving language identity. We propose MAPP: Multilingual Alignment through Performance-gap Probing , which trains a probe using performance differences across languages as supervision and uses its score to guide LLM alignment (§4). Specifically, the probe is trained on general-domain trilingual text using the LLM’s performance difference when translating high- and low-resource inputs into a shared out-put language as supervision. We use this difference as a proxy for downstream task performance differences between the languages (§4.1), motivated by evidence that translation quality predicts multilingual performance across diverse tasks (Issaka et al., 2026). The trained probe then guides LLM updates on bilingual input pairs to reduce the predicted low-resource language performance deficit. In our experiments, we alternate MAPP alignment with next-token prediction on labeled high-resource language task data, to test whether knowledge newly learned in a language could be transferred to another language by MAPP alignment training. We develop two probe architectures for MAPP, one based on cross-attention and the other on sparse autoencoders (§4.2) (Cunningham et al., 2023; Lieberum et al., 2024). MAPP aims to learn a language-agnostic alignment signal by targeting differences in predicted per-formance. In the case of a truly multilingual model that has matched performance across languages, MAPP’s probe would exert little penalty, whereas an objective based on complete representational distance would still minimize the remaining representation differences that carries language iden-tity. MAPP’s nonlinear probes also avoid assuming that language and performance components are linearly decomposable , motivated by prior evidence that a substantial amount of cross-lingual knowledge is not linearly decodable (Gonen et al., 2020). We evaluate MAPP on three tasks: ARC-Challenge (Clark et al., 2018), MASSIVE slot filling (FitzGerald et al., 2023), and HellaSwag (Zellers et al., 2019; Lai et al., 2023), where we align low-resource languages to either English or a combination of multiple high-resource languages. MAPP outperforms the distance-based and contrastive alignment baselines on low-resource language performance across all three tasks, while generally reducing forgetting in the supervised languages. 
+
+## 2 RELATED WORK 
+
+Multilingual representation alignment. LLMs exhibit substantial performance disparities across languages, motivating the transfer of capabilities from high-resource to low-resource languages 2(Kargaran et al., 2025; Sin Jing Xuan et al., 2025). Multilingual representation alignment uses the model’s internal representations in a stronger language, typically English, as targets or reference signals for improving its performance in other languages (Li et al., 2024; Wang et al., 2025; Zhao et al., 2025). This can be done as continued training of the LLM , using contrastive losses on par-allel hidden states or matching sparse feature activations (Li et al., 2024; Liu & Niehues, 2025; Sin Jing Xuan et al., 2025). These alignment objectives can accompany task or instruction supervision (Li et al., 2024; Liu & Niehues, 2025) to transfer a newly learned ability in one language to an-other language. Some also include auxiliary language-matching losses to preserve language identity during training (Bu et al., 2025; Zhao et al., 2025; Yamamoto et al., 2026). There are also work on output-level alignment multilingual alignment that, instead of aligning representations directly, uses model’s English output as supervision. For example, LaCoMSA uses similarity to the model’s English responses to rank low-resource language responses for preference optimization (Tran et al., 2026). Alignment can also happen at inference time , where the model’s stronger language repre-sentations are injected into low-resource language representations to improve task performance in the low-resource language without updating LLM parameters. This is known as activation steering .These interventions use learned cross-lingual linear maps (Wang et al., 2025), additive steering vec-tors (Mahmoud et al., 2025), or token-level alignment of language-agnostic components (Yamamoto et al., 2026). 
+
+Why do we expect representation alignment to improve performance? Prior work found that LLMs encode the same content across languages into very similar representations, particularly in their middle layers (Wu et al., 2025). Some work further show that decoding from middle layers yield primarily English tokens even when processing non-English inputs (Wendler et al., 2024; Wu et al., 2025), which supports the view that English-dominant LLMs use English as an internal pivot language for their core reasoning. Moreover, the degree of representation alignment between English and another language is found to correlate with how well the model performs in that language (Kargaran et al., 2025; Al Ali et al., 2026; Ravisankar et al., 2026). 
+
+Indiscriminate representation alignment. Motivated by these observations, a first and major line of work develops multilingual alignment objectives that encourage complete alignment between representations of parallel inputs (Li et al., 2024; Liu & Niehues, 2025). A common formulation uses contrastive learning to increase the similarity of translation pairs relative to unrelated sentences (Li et al., 2024; Liu & Niehues, 2025). Other methods enforce alignment in other representation spaces, such as sparse autoencoder activations (Sin Jing Xuan et al., 2025) or probability-weighted mixtures of output tokens (He et al., 2026). Across these formulations, the full representational distance between languages serve as the training signal for improving cross-lingual performance. However, these works report that complete alignment can erode language identity and result in answering in English when expected to output in the prompted low-resource language (Zhang et al., 2025a; Bu et al., 2025). Methods such as AlignX address this problem by adding an auxiliary language-preservation loss at the final layer, which reduces but does not fully eliminate the problem of off-language generation (Bu et al., 2025, Table 2). 
+
+Language-aware representation alignment. These findings motivate alignment objectives that explicitly account for language identity. A major line of prior work assumes that semantic content and language-specific information can be separated by a linear or affine transformation , allowing alignment to be restricted to a language-agnostic subspace (Xie et al., 2022; Xu et al., 2023; Zhang et al., 2025a; Zhao et al., 2025; Yamamoto et al., 2026). Zhao et al. (2025) estimate orthogonal subspaces using singular value decomposition, aligning the shared components while maintaining language-specific distinctions. Yamamoto et al. (2026) use linear concept erasure to remove linearly encoded language information, align the remaining token representations through optimal transport, and restore the low-resource language component. These methods oftentimes depend on the assump-tion of a language-agnostic subspace, and may therefore fail to separate the content and language signals when they are entangled nonlinearly in the representation space. 
+
+## 3 MOTIVATING A PERFORMANCE -DRIVEN ALIGNMENT SIGNAL 
+
+We use a controlled steering study to examine how language-specific and task-relevant components of cross-lingual representation differences affect model behavior. We assume for this study that 3these components are linearly decomposable , with performance differences represented in an iden-tifiable subspace. Starting from a model that performs unequally across languages, we fine-tune it on task data until its performance is approximately matched. We use its cross-lingual representation differences before and after fine-tuning to estimate a language component ∆lang and a performance component ∆perf . We describe the procedure and analyze characteristics of the decomposed com-ponents in §3.1, then examine the effects of steering along each component in §3.2. We report that at high steering strengths, steering along the estimated performance component alone improves task performance more than steering along the full representation difference and largely preserves output-language identity. 3.1 DECOMPOSING LANGUAGE AND PERFORMANCE COMPONENTS WITH ORACLE MODELS 
+
+Consider a base model B, fine-tuned in a high-resource language h, that performs better in h than in a low-resource language l. For an utterance and its translation, let hBh , h Bl denote the base model’s high- and low-resource language hidden states at a specific layer of interest when processing equiv-alent content, mean-pooled over tokens. We model the vector from the low-resource representation to the high-resource representation as a sum of language and performance components: 
+
+hBh − hBl = ∆ lang + ∆ perf . (1) This decomposition assumes that language-specific information can be linearly separated from task-relevant information. We continue fine-tuning B on labeled in-domain low-resource language data to obtain an oracle O with comparable task performance in both the high- and low-resource lan-guages. Let hOh , h Ol denote its corresponding hidden states. Treating the performance contribution at this near-parity as negligible, we estimate the language component from the remaining oracle displacement: 
+
+∆lang = hOh − hOl . (2) We further assume that the language component remains approximately stable during fine-tuning. To support this assumption in the geometry and steering experiments, we restrict both fine-tuning stages to LoRA adapters at a single middle layer 1 and freeze all other parameters. The hidden states therefore feed into the same downstream layers before and after fine-tuning, providing a common computational basis for comparing the two models and applying the oracle-derived steering direc-tion to the base model. Subtracting the language component from the base displacement gives the performance component: 
+
+∆perf = ( hBh − hBl ) − ∆lang . (3) We conduct this study on MASSIVE slot filling (FitzGerald et al., 2023); see Appendix E for the complete setup. This is an imperfect setup: it relies on assuming linear separability and on the stability of the lan-guage component across models. Language and performance information may not be linearly sep-arable, which motivates the nonlinear probes in §4. Restricting adaptation to one layer keeps the downstream computation fixed, but fine-tuning may still change language-related representations; comparable aggregate task performance also need not imply parity on every example. It is therefore particularly interesting that even this approximate decomposition yields components with distinct geometric structure and qualities, as we report below. The subsequent steering experiment further demonstrates that steering along the estimated performance component alone improves task perfor-mance more than steering along the full representation difference at high steering strengths (§3.2). We report three observations of the components: 
+
+Representations cluster by language; cross-lingual representation distance is driven mainly by language differences. Figure 1 shows that English and Swahili representations remain clus-tered by language even in the oracle model, despite comparable aggregate task performance. To compare the scale of the two components, we examine their Euclidean norm distributions across utterances. Across the four low-resource languages paired with English, the language component has substantially larger scale than the performance component (Figure 2(a)). The full cross-lingual representation displacement is therefore dominated by language-identity differences, undermining its use as a measure of performance mismatch and, in turn, as a training signal for cross-lingual transfer. 
+
+> 1We use layer 16 of Llama-3.1-8B-Instruct, within its middle-layer range.
+
+4Figure 1: English–Swahili centroids in a common layer-16 PCA plane. Arrows (1) and (2) show how the English and Swahili centroids shift during fine-tuning, in other words hO 
+
+> EN
+
+− hB 
+
+> EN
+
+and 
+
+hO 
+
+> SW
+
+− hB
+
+> SW
+
+. Arrows (3) and (4) show the mean vector from the low-resource representation to the high-resource representation in the base and oracle models, respectively; (5) shows their difference. 
+
+The relative size of the performance component peaks in the middle layers. To examine how the relative scale of the two components varies with depth, we repeat both fine-tuning stages with LoRA restricted to a different layer in each run, then plot the ratio of the component norms against layer in-dex. With English as the high-resource language, the median per-utterance ratio ∥∆perf ∥2/∥∆lang ∥2
+
+peaks near layer 10 at about 0.54 (Figure 2(c)). We hypothesize that this peak reflects more language-agnostic task processing in the middle layers, consistent with evidence of shared semantic representations and preferential decoding to English from non-English inputs in English-dominant models (Wendler et al., 2024; Wu et al., 2025). 
+
+Performance and language components have limited directional overlap. Across the four low-resource languages paired with English, the per-utterance component vectors have a median angle of approximately 104 ◦ in the original layer-16 representation space (Figure 2(b)), corresponding to a cosine similarity of about −0.25 . The performance component is therefore not simply a rescaled language component, motivating alignment that targets performance differences separately. 3.2 STEERING THE PERFORMANCE COMPONENT IMPROVES TRANSFER 
+
+We next steer the base model along the language and performance components, their sum, and a random control vector (Figure 3). For each parallel pair i, we add the chosen vector, scaled by the steering-strength scalar α, to the representation of every low-resource language content token j at layer 16: 
+
+hB, (i) 
+
+> l,j
+
+← hB, (i) 
+
+> l,j
+
++ αd (i), d(i) ∈ { ∆(i)perf , ∆(i)lang , ∆(i)perf + ∆ (i)lang , d (i)rand }. (4) We measure task performance by slot F1 and output-language identity by the percentage of de-coded tokens in the low-resource language. Steering along the performance component improves task performance while largely preserving output-language identity (Figure 3). With English as the high-resource language, it raises macro-averaged slot F1 from about 16 .5 without steering to 28 .1
+
+at α = 1 .5, while retaining 90 .9% low-resource language tokens compared with about 92% without 5(a) (b) (c) 
+
+Figure 2: Language and performance components of representation differences between English and four low-resource languages. At layer 16, (a) shows per-utterance norms of the estimated perfor-mance (purple) and language (gold) components and (b) their cosine distance in the original space (median 1.247 , about 104 ◦). Both pool utterances from models adapted only at layer 16. (c) Median norm ratio ∥∆perf ∥2/∥∆lang ∥2 by layer. steering. Steering along the language component or the full representation difference improves F1 at moderate strengths, but at α = 1 .5 yields 10 .7 and 11 .5 F1 and retains only 33 .3% and 33 .8% low-resource language tokens, respectively. Steering along the performance component already leads at 
+
+α = 1 , when steering along the full representation difference applies the entire displacement from the low-resource language to the high-resource language; at α = 1 .5, steering along the perfor-mance component gives the highest F1 of the three directions derived from the decomposition in all twelve language pairs (Appendix F). At high strengths and the original vector magnitudes, adding the language component therefore reduces task performance and erodes output-language identity, consistent with earlier reports of language drift under cross-lingual interventions (Deng et al., 2025; Ryu et al., 2026). These results motivate a language-agnostic alignment signal that targets task performance while preserving language identity. 
+
+## 4 MAPP: M ULTILINGUAL ALIGNMENT THROUGH PERFORMANCE -GAP 
+
+## PROBING 
+
+The results in Section 3 motivate a metric that derives a signal of content difference from represen-tation pairs, while remaining insensitive to language identity . MAPP learns this signal by training a probe on representation pairs from general-domain parallel text, using differences in the LLM’s performance when translating the paired sentences into a shared third language as supervision (Sec-tion 4.1). Section 4.2 presents two implementations of the probe: a cross-attention probe that pre-dicts these performance gaps directly, and a sparse-encoding probe trained to produce matching encodings when the LLM decodes the same content from both representations, so that the distance between sparse encodings serves as the content-difference signal. Section 4.3 describes how we alternate probe-guided alignment on bilingual text with supervised task fine-tuning in high-resource languages. 4.1 TRAINING THE PROBE WITH TRANSLATION -BASED SUPERVISION 
+
+Training a separate probe to predict performance gaps for each downstream task would require labeled examples in low-resource languages, which are often unavailable. We instead train on repre-sentation pairs from general-domain parallel text , aiming to learn a content-difference signal that can guide alignment across tasks .Specifically, we fit the probe using the LLM’s log-likelihood gap when translating parallel high-and low-resource sentences into a shared third language. This has two benefits. First, translation draws on general language understanding, and prior work finds strong correlations across languages between translation quality and performance on diverse downstream tasks (Issaka et al., 2026). Sec-ond, scoring the same reference translation under both inputs holds the output language and wording fixed, making the two log likelihoods directly comparable. 6Figure 3: During steering, the estimated performance component of the cross-lingual representation difference alone produces the most stable gain in performance and dramatically less effect on lan-guage identity compared to the full representation difference or the language component. Left: slot F1. Right: low-resource language token percentage (nonlinear axis). Steering directions: perfor-mance component (purple), language component (gold), full representation difference (pink), and random control (gray). Plot uses English as the high-resource language. Each training example consists of parallel sentences x(i) 
+
+> h
+
+and x(i) 
+
+> l
+
+in the high- and low-resource languages, together with a shared reference translation y(i) 
+
+> o
+
+in a third language o. Keeping the LLM frozen, we place each input sentence in a prompt asking for a translation into language o. We then compute the log likelihood of the shared reference translation y(i) 
+
+> o
+
+as the completion of each prompt. A model that translates well should assign high likelihood to the reference translation. We define the normalized machine translation performance gap as 
+
+gi(l, h ; o) = log p(y(i) 
+
+> o
+
+| x(i) 
+
+> h
+
+) − log p(y(i) 
+
+> o
+
+| x(i) 
+
+> l
+
+)log p(y(i) 
+
+> o
+
+| x(i) 
+
+> h
+
+) . (5) 
+
+gi is the gap from the low-resource language performance to the high-resource language perfor-mance: it is negative when translation log likelihood is lower for the low-resource input, and zero when the two log likelihoods are equal. Prior evidence that translation quality correlates with down-stream performance across languages (Issaka et al., 2026), together with our results across three tasks (Section 6.1), makes this translation gap a strong candidate for training a probe that general-izes across tasks. We could also use the LLM’s next-token prediction performance on parallel texts to supervise the probe, but this would require comparing perplexities of text in different languages. Translation instead evaluates both inputs against the same reference, holding the output language and wording fixed. We train the probe fϕ on paired hidden-state sequences (H(i) 
+
+> h
+
+, H (i) 
+
+> l
+
+) from a layer of the frozen LLM, using the measured gaps as supervision. For direct gap prediction, a general L2 formulation for fitting the probe’s parameters ϕ is 
+
+Lreg (ϕ) = Ei[︃(︂ fϕ(H(i) 
+
+> h
+
+, H (i) 
+
+> l
+
+) − gi)︂ 
+
+> 2
+
+]︃ . (6) The probe receives only the high- and low-resource hidden-state sequences H(i) 
+
+> h
+
+and H(i) 
+
+> l
+
+as inputs, while the translation gap gi serves as its training label. The third-language reference is used only to compute that label, so trilingual data are needed only to fit the probe. Because the probe is much smaller than the LLM, we can fit it on a relatively small trilingual corpus. Once fitted, the probe guides LLM alignment on bitext, without third-language references or downstream task labels (Section 4.3). 7Translate ... into Chinese:   
+
+> High-resource (EN)
+> The ocean absorbs a quarter of our carbon emissions.
+> Output language (Zh)
+> 我们四分之 ⼀的碳排放量被海洋 吸收
+> Bahari hunyonya robo ya uzalishaji wetu wa kaboni
+> Instruction
+> Translate ... into Chinese:
+> Instruction
+> H1 ... H28 ...
+
+LLM   
+
+> H19
+> log P(Pivot | ref) = -1.4
+> log P(Pivot | tgt) = -1.9
+
+Probe   
+
+> Perf. Gap = 0.5
+> Force Decode
+> Predict
+> This automated machine can read a page in less than one second.
+> Mashine hii otomatiki inaweza kusoma ukurasa kwa chini ya sekunde moja.
+> Instruction
+> Instruction
+> H1 ... H28 ... H19
+
+Probe 
+
+> High-resource (EN)
+> What is the molarity of a solution made by dissolving 5.85 g of NaCl in enough water to make 500.0 mL of solution?
+> Instruction
+> Answer with a single number ...
+> Gold Completion
+> 0.200
+
+LLM 
+
+> Low-resource (Sw)
+> High-resource (EN)
+> Low-resource (Sw)
+
+Figure 4: MAPP learns an alignment signal from translation performance. (Left) Probe fitting uses trilingual examples: the frozen LLM scores a shared output-language translation from each input, and their normalized log-probability difference supplies supervision. (Right) LLM training alter-nates alignment on bilingual sentences, scored by the frozen probe, with task fine-tuning on labeled high-resource language examples. 4.2 PROBE ARCHITECTURES 
+
+We propose and evaluate two architectures for fϕ (Fig. 5). The cross-attention probe predicts the machine translation performance gap directly. The sparse-encoding probe trains sparse encodings that are language agnostic(Equations 8–9); we compute the distance between these sparse encodings of parallel sentences as a metric of their gap. 
+
+Cross-attention probe. The high- and low-resource sequences can have different lengths. We can compare either their mean-pooled representations or their token representations after token alignment. Instead of using an off-the-shelf token alignment model, we learn this token alignment through cross-attention supervised by machine translation performance gaps. Each low-resource token representation attends to high-resource token representations through learned query, key, and value projections. A token-wise MLP transforms the attention outputs. We then mean-pool these vectors and use a second MLP to predict the gap ˆgi = fϕ(H(i)
+
+h , H (i)
+
+l ). Our ablations show that the cross-attention probe yields better downstream performance than both uniform attention and an MLP comparing mean-pooled representations (Table 4 in Appendix B). As an additional refinement, we train the cross-attention probe with Huber loss (Huber, 1964), a robust variant of the L2 regression objective introduced in Equation 6. Its penalty is quadratic for small prediction errors and linear beyond a threshold, reducing the influence of extreme gap labels. The training objective is 
+
+Lattn probe (ϕ) = Ei[︂ Huber (︂ fϕ(H(i)
+
+h , H (i)
+
+l ), g i)︂]︂ . (7) 
+
+Sparse-encoding probe. To indicate content differences without being sensitive to language, we need features that respond to the same meaning across languages. Pretrained sparse autoencoders (SAEs) offer an off-the-shelf starting point: they encode hidden states with a small set of active fea-tures, and prior work finds that many features respond to the same concepts across languages (Tem-pleton et al., 2024). However, standard reconstruction and sparsity losses do not explicitly enforce the features to be agnostic to language, and as a result a small portion of features remains language specific. We therefore add a loss term that penalizes differences between sparse sentence encodings. 8A remaining subtlety is that we do not want the probe to produce the same encoding for every 
+
+Hl and Hh pair. Although the prompts encode the same content in different languages, the LLM may translate them into third-language outputs with different meanings because its performance is uneven across input languages. We want the probe to capture these differences and produce matching sparse encodings when the translations decoded from both prompts convey the same meaning, using equal reference-translation log likelihoods ( gi = 0 ) as a proxy for this agreement. A naive solution would be to retain only the Hl and Hh pairs whose low-resource machine trans-lation performance deficit is at most a threshold τ > 0, that is, gi > −τ . We instead use a soft alternative: we retain all pairs and weight each pair according to gi, in other words by how much a gap is presented downstream . Pairs with no low-resource translation deficit receive the greatest weight and dominate the loss, while pairs with larger deficits are downweighted. 
+
+wi = 1 
+
+> Z
+
+exp (︁ min( gi, 0) )︁ , (8) This follows a standard approach to training neural networks when only noisy supervision is avail-able, which is to downweight less reliable training examples (Jiang et al., 2018; Ren et al., 2018). Together, the SAE training objective is: 
+
+LSAE = Lrec + λ0L0 + λ1L1 + λalign Ei[︂ wi∥s(i) 
+
+> h
+
+− s(i) 
+
+> l
+
+∥2]︂ ⏞ ⏟⏟ ⏞
+
+> cross-lingual alignment loss
+
+(9) Here, sh and sl denote the sparse encodings for the high-resource and low-resource language se-quences, obtained by averaging the sparse encodings per token position. Lrec penalizes token re-construction error, while L0 and L1 encourage sparsity by penalizing the number and magnitudes of active features. The cross-lingual alignment term minimizes the Euclidean distance between the two sparse sentence encodings, scaled by wi. It therefore encourages matching encodings most strongly when the low-resource input yields at least as high a reference-translation log likelihood as the high-resource input, and relaxes this penalty when the low-resource input performs worse. The 
+
+λ coefficients control the strengths of these terms (Appendix C). 4.3 ALTERNATING OPTIMIZATION 
+
+We alternate probe-guided alignment on unlabeled bilingual sentence pairs with supervised task fine-tuning on labeled task examples in high-resource languages (Fig. 4, right), and the number of epochs for each training phase is tuned (Appendix C). During each alignment phase, we use a KL penalty to anchor the LLM to the frozen reference checkpoint θ0 obtained after the immediately preceding task fine-tuning phase. The trained probe remains frozen throughout. Let Hθh and Hθl
+
+denote the high- and low-resource input representations produced by the LLM with parameters θ.During alignment, we minimize 
+
+Lalign (θ) = E(xh,x l)[︂ max (︁ 0, −fϕ(Hθh, H θl ))︁ + λKL 
+
+|C h|∑︂ j∈C h
+
+KL (︂ pθ (· | x<j h )⃦⃦⃦ pθ0 (· | x<j h ))︂]︂ .
+
+(10) The first term penalizes negative probe scores. To limit changes in high-resource language predic-tions, the KL term penalizes divergence from the next-token distributions of the frozen pre-alignment checkpoint θ0. Here, Ch indexes token positions in the high-resource sentence, and λKL controls the strength of this penalty. Since our goal is to improve performance in the low-resource language, we apply stop-gradient to the high-resource representations so that the probe loss updates the LLM only through the low-resource language pass. 
+
+## 5 EXPERIMENTAL SETUP 
+
+5.1 DATASETS 
+
+We evaluate MAPP’s cross-lingual transfer performance on three tasks: slot filling on MASSIVE (FitzGerald et al., 2023), commonsense sentence completion on HellaSwag (Zellers et al., 2019), 9...  
+
+> a
+> absorbs
+> ocean
+> The
+> ...
+> ya
+> robo
+> hunyonya
+> Bahari
+> ...
+> q token 4
+> q token 3
+> q token 2
+> q token 1
+> Wq
+> Low-resource Language
+> LLM Hidden State @ Layer 14
+> High-resource Language
+> LLM Hidden State @ Layer 14
+> ...
+> v token d
+> v token c
+> v token b
+> Wk
+> High-resource Language Keys
+> Low-resource Language Queries
+> High-resource Language Values
+> Attention Score
+> Cross Attention Output @ Each reference language position
+> H1 [1024]
+> Mean Pooling
+> H2 [512]
+> O [1]
+> Predicted Performance Gap
+> ...
+> a
+> absorbs
+> ocean
+> The
+> ...
+> ya
+> robo
+> hunyonya
+> Bahari
+> Low-resource Language
+> LLM Hidden State @ Layer 14
+> High-resource Language
+> LLM Hidden State @ Layer 14
+> Wv
+> Attn-RM SAE-RM
+> Wi
+> Wo
+> Wi
+> Wo
+> Token
+> Sparse Encoding
+> Sentence "Sparse" Encoding
+> Mean Pooling
+> Mean Pooling
+> O [1]
+> L2
+> Linear
+> Linear
+> Predicted Performance Gap
+> v token a
+> ...
+> o token 4
+> o token 3
+> o token 2
+> o token 1
+> ...
+> k token d
+> k token c
+> k token b
+> k token a
+
+Figure 5: Two implementations of the alignment score. (Left) Cross-attention: low-resource to-ken representations query high-resource token representations; a feed-forward transformation, mean pooling, and an output head predict the machine translation performance gap. (Right) SAE: the score is the negative distance between mean-pooled sparse encodings after masking language-specific fea-tures. Machine translation performance gaps determine the weights on the penalty for aligning these encodings during SAE fine-tuning. and science question answering on ARC-Challenge (Clark et al., 2018). MASSIVE combines ut-terance understanding with structured generation: the model generates slot–value pairs, which we evaluate using span-level slot F1 with greedy decoding. ARC-C and HellaSwag primarily assess un-derstanding and reasoning: we score candidate answers as continuations of the question or context and report multiple-choice accuracy. For the high-resource languages, we use either English alone or six languages together: English, German, Spanish, French, Russian and Chinese. For each training instance for fitting the probe, the shared output language is also randomly selected from the six high-resource languages, excluding the one that is already used as the high-resource language. We fine-tune the LLM on labeled task examples in these languages and evaluate transfer to four low-resource languages on MASSIVE and nine on ARC-C and HellaSwag (Appendix C). We train the probe on general-domain parallel triples from the FLORES-200 development split (NLLB Team, 2024) and TED2020 (Reimers & Gurevych, 2020). For cross-lingual alignment, we use general-domain bilingual sentence pairs from Tatoeba (Tiedemann, 2020), aligning each low-resource language to each high-resource language. 5.2 MODELS AND BASELINES 
+
+Following prior work on multilingual representation alignment (Zhao et al., 2025; Yamamoto et al., 2026; Lopo et al., 2025), we evaluate our method using Llama-3.1-8B-Instruct (Grattafiori et al., 2024) as the base model. We fine-tune the LLM using LoRA (Hu et al., 2022). The cross-attention probe reads layer-16 hidden states, and the sparse-encoding probe is initialized from Goodfire’s pretrained layer-19 SAE (Goodfire, 2025). We compare MAPP with two alignment baselines. InfoNCE (Liu & Niehues, 2025; van den Oord et al., 2018) uses a contrastive loss to bring the mean-pooled layer-16 representations of parallel sentences closer together, with unrelated English sentences as negatives. SAE-L2, adapted from Sin Jing Xuan et al. (2025), minimizes the distance between mean-pooled sparse encodings from the pretrained SAE. Unlike MAPP-SAE, it does not fine-tune the SAE with the cross-lingual alignment term in Equation 9. We also report performance after fine-tuning on labeled high-resource task data alone, providing a reference for measuring gains from alignment. Although labeled task data are 10 ARC-C MASSIVE HellaSwag Setting en 6-high low en 6-high low en 6-high low 1 Base model 40.7 34.8 30.8 – – – 77.3 60.7 49.2 2 Low-resource language SFT 64.0 52.6 42.6 78.8 68.4 75.8 – – –3 English-only SFT 61.3 49.3 36.6 83.6 62.7 40.8 81.7 61.6 44.5 4 3 + English InfoNCE alignment 55.3 43.1 32.4 81.3 60.0 44.7 78.7 59.1 45.6 5 3 + English SAE-L2 alignment 53.3 38.2 33.3 84.5 61.2 43.4 81.7 63.1 50.8 6 3 + En MAPP-SAE 57.7 47.3 39.1 84.5 64.9 46.6 81.6 62.7 51.5                                                              
+
+> 73 + En MAPP-attn 59.3 47.4 39.2 83.5 64.2 45.9 81.7 62.3 51.0 86 high-resource lang SFT 65.7 53.2 38.6 85.2 75.6 53.7 79.3 64.6 46.3 98 + 6-lang InfoNCE alignment 53.7 51.5 41.0 82.2 73.3 54.9 74.1 63.2 46.1 10 8 + 6-lang SAE-L2alignment 59.0 50.3 39.5 84.6 74.6 55.4 78.5 64.1 47.7 11 8 + 6-lang MAPP-SAE 62.0 52.4 42.4 83.9 76.3 55.8 78.9 64.1 48.8 12 8 + 6-lang MAPP-attn 59.3 51.3 41.9 84.6 75.6 57.0 78.8 64.9 48.9
+
+Table 1: Low-resource language performance under English-only and six-language task supervision. Both MAPP probes outperform both alignment baselines on all three tasks in both settings. Align-ment pairs each low-resource language with each high-resource language used for task supervision (§5). Columns: en , English; 6-high , mean over the six high-resource languages (§5); low , mean over the low-resource languages. Scores are accuracy (ARC-C, HellaSwag) and slot F1 (MAS-SIVE); bold marks the best low score within rows 3–7 and within rows 8–12. generally unavailable for low-resource languages, they are available for ARC-C and MASSIVE, so we fine-tune on these data to obtain supervised performance ceilings . The cross-lingual alignment methods are not expected to perform as well as this ceiling, since they do not rely on low-resource task labels. Appendix C gives the tuned hyperparameters and training schedules. 
+
+## 6 RESULTS AND ANALYSIS 
+
+6.1 MAPP IMPROVES LOW -RESOURCE TASK PERFORMANCE 
+
+Both MAPP probes improve low-resource performance over SFT alone and outperform InfoNCE and SAE-L2 on all three tasks under both supervision settings (Table 1). With English-only super-vision, the best MAPP variant improves ARC-C accuracy by 2.6 points, MASSIVE slot F1 by 5.8
+
+points, and HellaSwag accuracy by 7.0 points. With six-language supervision, the gains are 3.8
+
+points on ARC-C, 3.3 on MASSIVE and 2.6 on HellaSwag. On ARC-C under English-only supervision, MAPP improves low-resource accuracy over SFT, whereas InfoNCE and SAE-L2 reduce it. Relative to SFT, MAPP-SAE and MAPP-attn improve accuracy by 2.5 and 2.6 points. Using the same parallel alignment data, InfoNCE and SAE-L2
+
+instead reduce accuracy by 4.2 and 3.3 points. On ARC-C, we also compare the representation changes produced by alignment with those produced by direct low-resource supervision (Appendix A). In a linear fit, MAPP’s representation changes have a larger component along the low-resource SFT direction than those of either baseline. Under six-language supervision, the fitted weight on this direction is 0.57 –0.61 for MAPP, compared with 
+
+0.36 –0.49 for the baselines. Alignment can improve low-resource performance while reducing high-resource performance. On ARC-C in English, combining alignment with English-only task fine-tuning reduces accuracy rela-tive to SFT alone. The loss is smaller with MAPP-attn ( 2.0 points) and MAPP-SAE ( 3.6) than with InfoNCE ( 6.0) or SAE-L2 (8.0). 6.2 MAPP-ATTN BETTER PRESERVES THE REQUESTED OUTPUT LANGUAGE 
+
+MAPP-attn has the highest average percentage of tokens in the requested language among the align-ment methods on ARC-C and HellaSwag (Table 2). On ARC-C, the averages across languages are 
+
+93 .5% for MAPP-attn and 22 .3% for InfoNCE. On HellaSwag, the averages are 94 .4% for MAPP-11 Method sv da hu ro uk sk ca bn ta Mean                                                                                 
+
+> ARC-C
+> InfoNCE 24.7 29.3 17.6 30.6 5.6 17.5 37.4 7.9 29.9 22.3 SAE-L273.5 84.5 48.1 92.2 89.3 92.5 73.6 100.0 100.0 83.7 MAPP-SAE 73.2 75.9 62.9 87.0 69.4 85.6 78.9 66.2 31.0 70.0 MAPP-attn 91.7 94.8 79.8 94.2 95.0 94.4 91.9 100.0 100.0 93.5 HellaSwag
+> InfoNCE 21.1 21.7 30.4 45.6 31.0 19.6 33.7 32.6 4.0 26.6 SAE-L295.3 95.3 76.7 94.7 96.6 92.9 95.3 100.0 100.0 94.1 MAPP-SAE 95.2 95.1 75.2 93.7 96.9 92.6 95.4 100.0 100.0 93.8 MAPP-attn 95.4 96.0 77.4 93.4 98.7 93.1 95.4 100.0 100.0 94.4
+
+Table 2: Percentage of generated tokens in the low-resource language on ARC-C and HellaSwag. MAPP-attn has the highest mean percentage on both tasks, reducing the mean proportion of tokens generated in the wrong language by over 90% relative to InfoNCE. Bold marks the best score in each column within each task. attn and 26 .6% for InfoNCE. In both tasks, this amounts to a reduction of over 90% in the mean proportion of tokens generated in the wrong language. MAPP-attn also matches or exceeds SAE-L2 in the percentage of requested-language tokens in every evaluated ARC-C language. MAPP-SAE improves on InfoNCE, but its average percentage remains below SAE-L2 on both tasks. 
+
+## 7 CONCLUSION 
+
+MAPP learns an alignment signal from machine translation performance gaps to improve low-resource task performance while preserving language identity. This design follows our motivating finding that steering along the estimated performance component yields larger gains and better pre-serves the output language than steering along the full representation difference at high steering strengths. Alternating MAPP alignment with high-resource task fine-tuning improves low-resource performance over SFT alone and outperforms InfoNCE and SAE-L2 across ARC-Challenge, MAS-SIVE and HellaSwag under both supervision settings. MAPP-attn also achieves the highest mean proportion of tokens in the requested language on ARC-C and HellaSwag. Together, these results establish performance-gap probing as an effective approach to multilingual alignment, transferring task capabilities across languages while preserving language identity through a learned alignment signal. 
+
+## AI U SE STATEMENT 
+
+We used AI tools to assist with code implementation, identifying related work, and revising the organization and language of author-written text. AI tools were not used to generate or synthesize research ideas. The authors retain full responsibility for the implementation, references, and content of the manuscript. 
+
+## REPRODUCIBILITY STATEMENT 
+
+All base models, pretrained components and datasets we use are public. Section 5 describes the models, tasks, metrics, data and baselines. Section 4 defines the scalar machine translation per-formance gap gi used for supervision and the probe and alignment objectives (Equations 5–10). Appendix C (Table 5) reports the hyperparameters, training schedules, data sizes, prompt formats, language-feature mask procedure, decoding settings and random seeds. Appendices D, B and A re-port the oracle parity test, probe ablations and representation-change analysis. Appendices E and F provide the expanded geometry and steering analyses. 12 REFERENCES 
+
+Adnan Al Ali, Kathy H¨ ammerl, Jindˇ rich Libovick´ y, and Alexander Fraser. Predicting multilingual classification and translation performance of LLMs with cross-lingual alignment – is English enough? arXiv preprint arXiv:2608.03446 , 2026. Mengyu Bu, Shaolei Zhang, Zhongjun He, Hua Wu, and Yang Feng. AlignX: Advancing multilingual large language models with multilingual representation alignment. In Christos Christodoulopoulos, Tanmoy Chakraborty, Carolyn Rose, and Violet Peng (eds.), Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing , pp. 6460–6489, Suzhou, China, November 2025. Association for Computational Linguistics. ISBN 979-8-89176-332-6. doi: 10.18653/v1/2025.emnlp-main.328. URL https://aclanthology.org/2025. emnlp-main.328/ .Peter Clark, Isaac Cowhey, Oren Etzioni, Tushar Khot, Ashish Sabharwal, Carissa Schoenick, and Oyvind Tafjord. Think you have solved question answering? try ARC, the AI2 reasoning chal-lenge. arXiv preprint arXiv:1803.05457 , 2018. Alexis Conneau, Kartikay Khandelwal, Naman Goyal, Vishrav Chaudhary, Guillaume Wenzek, Francisco Guzm´ an, Edouard Grave, Myle Ott, Luke Zettlemoyer, and Veselin Stoyanov. Unsuper-vised cross-lingual representation learning at scale. In Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics , pp. 8440–8451, 2020. Hoagy Cunningham, Aidan Ewart, Logan Riggs, Robert Huben, and Lee Sharkey. Sparse autoen-coders find highly interpretable features in language models. arXiv preprint arXiv:2309.08600 ,2023. Boyi Deng, Yu Wan, Baosong Yang, Yidan Zhang, and Fuli Feng. Unveiling language-specific features in large language models via sparse autoencoders. In Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics , pp. 4563–4608, 2025. Jack FitzGerald, Christopher Hench, Charith Peris, Scott Mackie, Kay Rottmann, Ana Sanchez, Aaron Nash, Liam Urbach, Vishesh Kakarala, Richa Singh, Swetha Ranganath, Laurie Crist, Misha Britan, Wouter Leeuwis, Gokhan Tur, and Prem Natarajan. MASSIVE: A 1M-example multilingual natural language understanding dataset with 51 typologically-diverse languages. In 
+
+Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics , pp. 4277–4302, 2023. Zorik Gekhman, Eyal Ben David, Hadas Orgad, Eran Ofek, Yonatan Belinkov, Idan Szpektor, Jonathan Herzig, and Roi Reichart. Inside-out: Hidden factual knowledge in LLMs. In Second Conference on Language Modeling , 2025. URL https://arxiv.org/abs/2503.15299 .Hila Gonen, Shauli Ravfogel, Yanai Elazar, and Yoav Goldberg. It’s not Greek to mBERT: Induc-ing word-level translations from multilingual BERT. In Proceedings of the Third BlackboxNLP Workshop on Analyzing and Interpreting Neural Networks for NLP , pp. 45–56, Online, November 2020. Association for Computational Linguistics. doi: 10.18653/v1/2020.blackboxnlp-1.5. URL 
+
+https://aclanthology.org/2020.blackboxnlp-1.5/ .Goodfire. Llama-3.1-8B-Instruct-SAE-l19, 2025. Sparse autoencoder for layer 19 of Llama-3.1-8B-Instruct. https://huggingface.co/Goodfire/Llama-3.1-8B-Instruct-SAE-l19 .Aaron Grattafiori, Abhimanyu Dubey, Abhinav Jauhri, et al. The Llama 3 herd of models. arXiv preprint arXiv:2407.21783 , 2024. Katharina H¨ ammerl, Jindˇ rich Libovick´ y, and Alexander Fraser. Understanding cross-lingual Alignment—a survey. In Findings of the Association for Computational Linguistics: ACL 2024 ,pp. 10922–10943, 2024. Jiayi He, Jungsoo Park, Wei Xu, and Alan Ritter. Soft token alignment for cross-lingual reasoning. 
+
+arXiv preprint arXiv:2606.26466 , 2026. Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang, and Weizhu Chen. LoRA: Low-rank adaptation of large language models. In International Con-ference on Learning Representations (ICLR) , 2022. 13 Peter J. Huber. Robust estimation of a location parameter. The Annals of Mathematical Statistics ,35(1):73–101, 1964. doi: 10.1214/aoms/1177703732. URL https://doi.org/10.1214/aoms/ 1177703732 .Minyoung Huh, Brian Cheung, Tongzhou Wang, and Phillip Isola. Position: The Platonic Repre-sentation Hypothesis. In Proceedings of the 41st International Conference on Machine Learning ,volume 235 of Proceedings of Machine Learning Research , pp. 20617–20642. PMLR, 2024. URL 
+
+https://proceedings.mlr.press/v235/huh24a.html .Sheriff Issaka, Erick Rosas Gonzalez, Lieqi Liu, Evans Kofi Agyei, Lucas Bandarkar, Nanyun Peng, David Ifeoluwa Adelani, Francisco Guzm´ an, and Saadia Gabriel. Translation as a scalable proxy for multilingual evaluation. arXiv preprint arXiv:2601.11778 , 2026. URL https://arxiv.org/ abs/2601.11778 .Lu Jiang, Zhengyuan Zhou, Thomas Leung, Li-Jia Li, and Li Fei-Fei. MentorNet: Learning data-driven curriculum for very deep neural networks on corrupted labels. In Proceedings of the 35th International Conference on Machine Learning , pp. 2304–2313, 2018. Amir Hossein Kargaran, Ali Modarressi, Nafiseh Nikeghbal, Jana Diesner, Franc ¸ois Yvon, and Hin-rich Sch¨ utze. MEXA: Multilingual evaluation of English-centric LLMs via cross-lingual align-ment. In Findings of the Association for Computational Linguistics: ACL 2025 , pp. 27001–27023, 2025. Viet Dac Lai, Chien Van Nguyen, Nghia Trung Ngo, Thuat Nguyen, Franck Dernoncourt, Ryan A. Rossi, and Thien Huu Nguyen. Okapi: Instruction-tuned large language models in multiple lan-guages with reinforcement learning from human feedback. In Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing: System Demonstrations , pp. 318–327, 2023. Chong Li, Shaonan Wang, Jiajun Zhang, and Chengqing Zong. Improving in-context learning of multilingual generative language models with cross-lingual alignment. In Proceedings of the 2024 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies , pp. 8058–8076, 2024. Tom Lieberum, Senthooran Rajamanoharan, Arthur Conmy, Lewis Smith, Nicolas Sonnerat, Vikrant Varma, J´ anos Kram´ ar, Anca Dragan, Rohin Shah, and Neel Nanda. Gemma Scope: Open sparse autoencoders everywhere all at once on Gemma 2. In Proceedings of the 7th BlackboxNLP Work-shop: Analyzing and Interpreting Neural Networks for NLP , pp. 278–300, 2024. Danni Liu and Jan Niehues. Middle-layer representation alignment for cross-lingual transfer in fine-tuned LLMs. In Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics , pp. 15979–15996, 2025. Yihong Liu, Raoyuan Zhao, Michael A. Hedderich, and Hinrich Sch¨ utze. Crosslingual on-policy self-distillation for multilingual reasoning. arXiv preprint arXiv:2605.09548 , 2026. Joanito Agili Lopo, Muhammad Ravi Shulthan Habibi, Tack Hwa Wong, Muhammad Ilham Ghozali, Fajri Koto, Genta Indra Winata, Peerat Limkonchotiwat, Alham Fikri Aji, and Samuel Cahyawijaya. Language surgery in multilingual large language models. In Proceedings of the 5th Workshop on Multilingual Representation Learning (MRL 2025) , pp. 438–467. As-sociation for Computational Linguistics, 2025. doi: 10.18653/v1/2025.mrl-main.30. URL 
+
+https://aclanthology.org/2025.mrl-main.30/ .Omar Mahmoud, Buddhika Laknath Semage, Thommen George Karimpanal, and Santu Rana. Im-proving multilingual language models by aligning representations through steering. arXiv preprint arXiv:2505.12584 , 2025. NLLB Team. Scaling neural machine translation to 200 languages. Nature , 630(8018):841–846, 2024. 14 Hadas Orgad, Michael Toker, Zorik Gekhman, Roi Reichart, Idan Szpektor, Hadas Kotek, and Yonatan Belinkov. LLMs know more than they show: On the intrinsic rep-resentation of LLM hallucinations. In International Conference on Learning Repre-sentations , 2025. URL https://proceedings.iclr.cc/paper files/paper/2025/hash/ a712d461e57201efe35d429a6f1731c1-Abstract-Conference.html .Kartik Ravisankar, HyoJung Han, Sarah Wiegreffe, and Marine Carpuat. Can you map it to English? the role of cross-lingual alignment in the multilingual performance of LLMs. In Proceedings of the 19th Conference of the European Chapter of the Association for Computational Linguistics ,pp. 4854–4872, 2026. Nils Reimers and Iryna Gurevych. Making monolingual sentence embeddings multilingual using knowledge distillation. In Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing , pp. 4512–4525, 2020. Mengye Ren, Wenyuan Zeng, Bin Yang, and Raquel Urtasun. Learning to reweight examples for robust deep learning. In Proceedings of the 35th International Conference on Machine Learning ,pp. 4334–4343, 2018. Sangwon Ryu, Yihong Liu, Mingyang Wang, Yunsu Kim, Jungseul Ok, Gary Geunbae Lee, and Hin-rich Sch¨ utze. Understanding LLM behavior in multi-target cross-lingual summarization. arXiv preprint arXiv:2606.01252 , 2026. Alan Saji, Raj Dabre, Anoop Kunchukuttan, and Ratish Puduppully. The reasoning lingua franca: A double-edged sword for multilingual AI. In Proceedings of the 19th Conference of the European Chapter of the Association for Computational Linguistics (Volume 2: Short Papers) , pp. 329–344, 2026. doi: 10.18653/v1/2026.eacl-short.25. Shuaijie She, Wei Zou, Shujian Huang, Wenhao Zhu, Xiang Liu, Xiang Geng, and Jiajun Chen. MAPO: Advancing multilingual reasoning through multilingual-alignment-as-preference opti-mization. In Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , pp. 10015–10027. Association for Computational Lin-guistics, 2024. doi: 10.18653/v1/2024.acl-long.539. URL https://aclanthology.org/2024. acl-long.539/ .Richmond Sin Jing Xuan, Jalil Huseynov, and Yang Zhang. Uncovering cross-linguistic disparities in LLMs using sparse autoencoders. arXiv preprint arXiv:2507.18918 , 2025. Adly Templeton, Tom Conerly, Jonathan Marcus, Jack Lindsey, Trenton Bricken, Brian Chen, Adam Pearce, Craig Citro, Emmanuel Ameisen, Andy Jones, Hoagy Cunningham, Nicholas L. Turner, Callum McDougall, Monte MacDiarmid, C. Daniel Freeman, Theodore R. Sumers, Edward Rees, Joshua Batson, Adam Jermyn, Shan Carter, Chris Olah, and Tom Henighan. Scaling monosemanticity: Extracting interpretable features from Claude 3 Son-net. Transformer Circuits Thread , 2024. URL https://transformer-circuits.pub/2024/ scaling-monosemanticity/index.html .J¨ org Tiedemann. The Tatoeba translation challenge – realistic data sets for low resource and mul-tilingual MT. In Proceedings of the Fifth Conference on Machine Translation , pp. 1174–1182, 2020. Khanh-Tung Tran, Barry O’Sullivan, and Hoang D. Nguyen. LaCoMSA: Language-consistency multilingual self-alignment with latent representation rewarding. In Proceedings of the 19th Conference of the European Chapter of the Association for Computational Linguistics (Vol-ume 1: Long Papers) , pp. 4839–4853. Association for Computational Linguistics, 2026. doi: 10.18653/v1/2026.eacl-long.224. URL https://aclanthology.org/2026.eacl-long.224/ .A¨ aron van den Oord, Yazhe Li, and Oriol Vinyals. Representation learning with contrastive predic-tive coding. arXiv preprint arXiv:1807.03748 , 2018. Weixuan Wang, Minghao Wu, Barry Haddow, and Alexandra Birch. Bridging the language gaps in large language models with inference-time cross-lingual intervention. In Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics , pp. 5418–5433, 2025. 15 Chris Wendler, Veniamin Veselovsky, Giovanni Monea, and Robert West. Do llamas work in En-glish? on the latent language of multilingual transformers. In Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics , pp. 15366–15394, 2024. Zhaofeng Wu, Xinyan Velocity Yu, Dani Yogatama, Jiasen Lu, and Yoon Kim. The semantic hub hypothesis: Language models share semantic representations across languages and modalities. In 
+
+International Conference on Learning Representations (ICLR) , 2025. Zhihui Xie, Handong Zhao, Tong Yu, and Shuai Li. Discovering low-rank subspaces for language-agnostic multilingual representations. In Proceedings of the 2022 Conference on Empirical Meth-ods in Natural Language Processing , pp. 5617–5633. Association for Computational Linguis-tics, 2022. doi: 10.18653/v1/2022.emnlp-main.379. URL https://aclanthology.org/2022. emnlp-main.379/ .Shaoyang Xu, Junzhuo Li, and Deyi Xiong. Language representation projection: Can we transfer factual knowledge across languages in multilingual language models? In Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing , pp. 3692–3702, 2023. Taisei Yamamoto, Ryoma Kumon, Danushka Bollegala, and Hitomi Yanaka. Cross-lingual repre-sentation alignment by token-level optimal transport in a language-agnostic space. In Hung-Yi Lee, Sunipa Dev, Junyi Jessy Li, and Desmond Elliott (eds.), Proceedings of the 2026 Confer-ence on Empirical Methods in Natural Language Processing , pp. 21495–21514, Budapest, Hun-gary, October 2026. Association for Computational Linguistics. ISBN 979-8-89176-459-0. doi: 10.18653/2026.emnlp-main.933. URL https://aclanthology.org/2026.emnlp-main.933/ .Fengying Ye, Yanming Sun, Runzhe Zhan, Lidia S. Chao, Zheqi Zhang, and Derek F. Wong. G-IdiomAlign: A gloss-pivoted benchmark for cross-lingual idiom alignment. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) ,pp. 38720–38739. Association for Computational Linguistics, 2026. doi: 10.18653/v1/2026. acl-long.1794. URL https://aclanthology.org/2026.acl-long.1794/ .Rowan Zellers, Ari Holtzman, Yonatan Bisk, Ali Farhadi, and Yejin Choi. HellaSwag: Can a ma-chine really finish your sentence? In Proceedings of the 57th Annual Meeting of the Association for Computational Linguistics , pp. 4791–4800, 2019. Hengyuan Zhang, Chenming Shang, Sizhe Wang, Dongdong Zhang, Yiyao Yu, Feng Yao, Renliang Sun, Yujiu Yang, and Furu Wei. ShifCon: Enhancing non-dominant language capabilities with a shift-based multilingual contrastive framework. In Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics , pp. 4818–4841, 2025a. Xue Zhang, Yunlong Liang, Fandong Meng, Songming Zhang, Yufeng Chen, Jinan Xu, and Jie Zhou. CM-Align: Consistency-based multilingual alignment for large language models. In Find-ings of the Association for Computational Linguistics: EMNLP 2025 , pp. 25689–25702. Associ-ation for Computational Linguistics, 2025b. doi: 10.18653/v1/2025.findings-emnlp.1401. URL 
+
+https://aclanthology.org/2025.findings-emnlp.1401/ .Yuanchi Zhang, Yile Wang, Zijun Liu, Shuo Wang, Xiaolong Wang, Peng Li, Maosong Sun, and Yang Liu. Enhancing multilingual capabilities of large language models through self-distillation from resource-rich languages. In Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , pp. 11189–11204. As-sociation for Computational Linguistics, 2024. doi: 10.18653/v1/2024.acl-long.603. URL 
+
+https://aclanthology.org/2024.acl-long.603/ .Weixiang Zhao, Yulin Hu, Jiahe Guo, Xingyu Sui, Tongtong Wu, Yang Deng, Yanyan Zhao, Bing Qin, Wanxiang Che, and Ting Liu. Lens: Rethinking multilingual enhancement for large lan-guage models. arXiv preprint arXiv:2410.04407v2 , 2025. URL https://arxiv.org/abs/2410. 04407v2 .16 low-resource SFT language-switch lang-ID Setting weight toracle weight tlang toracle /t lang probe 1 Base model 0.00 0.00 – 99.8 2 Low-resource language SFT 1.00 0.00 – 99.8 3 English-only SFT 0.49 0.02 24.5 99.8                                                
+
+> 43 + English InfoNCE alignment 0.31 0.41 0.8 92.4 53 + English SAE-L2alignment 0.21 0.10 2.1 96.7 63 + En MAPP-SAE 0.42 0.17 2.5 97.1 73 + En MAPP-attn 0.46 0.05 9.2 99.6 86 high-resource lang SFT 0.56 0.04 14.0 99.8
+> 98 + 6-lang InfoNCE alignment 0.36 0.43 0.8 83.4 10 8 + 6-lang SAE-L2alignment 0.49 0.12 4.1 87.1 11 8 + 6-lang MAPP-SAE 0.57 0.19 3.0 94.9 12 8 + 6-lang MAPP-attn 0.61 0.07 8.7 98.7
+
+Table 3: Fitted weights for the low-resource SFT direction ( toracle ) and full language-switch direc-tion ( tlang ) in each method’s representation change (Equation 11). Both MAPP probes have larger 
+
+toracle than either alignment baseline in both supervision settings. The language-ID probe column reports language-identification accuracy (%). Bold marks the best score in each column within rows 3–7 and within rows 8–12 (lowest for tlang , highest otherwise). 
+
+## A MAPP IS A BETTER PROXY FOR DIRECT SUPERVISION FROM LABELED LOW -RESOURCE LANGUAGE TASK DATA 
+
+We use low-resource SFT as a reference for assessing how MAPP and the baselines change the model’s representations. For MAPP and each alignment baseline, we fit the representation change as a weighted sum of two directions: the low-resource SFT direction and the difference between the base model’s high- and low-resource representations. For each parallel ARC-C pair, let hbase  
+
+> l
+
+, h∗ 
+
+> l
+
+and hMl be the mean-pooled layer-16 representations of the low-resource sentence under the base model, the low-resource SFT oracle and model M ,respectively. Let hbase  
+
+> h
+
+be the base model’s corresponding representation of the English sentence. The low-resource SFT direction is u = h∗ 
+
+> l
+
+− hbase  
+
+> l
+
+, and the full language-switch direction is v =
+
+hbase  
+
+> h
+
+− hbase  
+
+> l
+
+. We approximate the model’s representation change dM = hMl − hbase  
+
+> l
+
+as a weighted sum of u and v, fitting the weights by least squares: 
+
+(toracle , t lang ) = arg min 
+
+> a,b
+
+∑︂ i
+
+∥d(i) 
+
+> M
+
+− au (i) − bv (i)∥22, (11) where i indexes evaluated sentence pairs. The directions u(i) and v(i) are computed separately for each pair; the fitted scalars toracle and tlang give their shared weights across pairs. These weights are not vector norms or task-score differences. The full language-switch direction v includes both language- and performance-related differences, rather than only the language component ∆lang from Section 3. For the low-resource SFT oracle, dM = u, giving weights (1 , 0) .In this fit, MAPP produces more movement in the direction of low-resource task supervision than either alignment baseline (Table 3). Relative to the SFT checkpoint, the fitted weight on this direc-tion falls by 0.03 –0.07 with MAPP under English-only supervision, compared with 0.18 –0.28 with InfoNCE and SAE-L2. Under six-language supervision, MAPP increases the weight by 0.01 –0.05 ,whereas the baselines reduce it by 0.07 –0.20 .
+
+## B ABLATIONS 
+
+Learned token-level comparisons and machine translation supervision both improve MAPP-attn’s downstream performance (Table 4). On MASSIVE under six-language task supervision, replacing learned attention with uniform attention reduces slot F1 by 1.60 points; replacing the probe with an MLP that compares mean-pooled representations reduces it by 2.00 points. 17 Probe low ∆            
+
+> Attention probe (full, layer 16) 56.99 –Uniform attention 55.39 −1.60
+> Randomized probe labels 53.23 −3.76
+> Mean-pooled MLP 54.99 −2.00
+> Top layer (31) 55.79 −1.20
+> Bottom layer (8) 54.09 −2.90
+
+Table 4: Probe architecture and placement for the attention probe under six-language task supervi-sion: MASSIVE transfer slot F1 (“low”) and its change from the full probe (Table 1, row 12). Six high-resource language SFT scores 53 .7.Keeping the attention architecture unchanged but randomizing the probe’s gap labels reduces F1 by 3.76 points to 53 .23 , slightly below the 53 .7 from SFT alone. The attention architecture alone therefore does not explain MAPP-attn’s gains. Layer 16 performs best among the three tested layers: moving the probe to layer 8 or 31 reduces F1 by 2.90 or 1.20 points, respectively. This ordering is consistent with the larger relative scale of the performance component, ∥∆perf ∥/∥∆lang ∥, in middle layers (Fig. 2(c)). 
+
+## C HYPERPARAMETERS 
+
+The low-resource languages are Azerbaijani, Icelandic, Swahili and Tagalog for MASSIVE, and Swedish, Danish, Hungarian, Romanian, Ukrainian, Slovak, Catalan, Bengali and Tamil for ARC-C and HellaSwag. Table 5 lists the training settings. Initial SFT uses 11,514 MASSIVE utterances per supervised language, 1,081–1,116 translated ARC-C questions per supervised language, or 39,905 translated HellaSwag items. The low-resource language SFT ceilings use 46,056 MASSIVE utterances and 9,899 ARC-C questions. Initial SFT checkpoints are selected on supervised-language development data; subsequent alignment checkpoints are evaluated after every epoch . Task SFT uses high-resource language prompts and labeled answers from the downstream datasets. MASSIVE prompts use the Llama-3.1 chat template with a fixed system instruction, and outputs list entities as “slot: value”. For ARC-C and HellaSwag, each candidate answer is scored as a continuation of the question or context. LLM alignment uses bare, general-domain bilingual sentence pairs from Tatoeba without task labels. Probe fitting instead uses trilingual examples from FLORES-200 and TED2020. We prompt the frozen LLM to translate each high- or low-resource input into the shared third language, then score the same reference translation as the completion of both prompts (Section 4.1). Each MAPP round contains one alignment epoch followed by two task epochs. An alignment epoch is a fixed budget of 1,000 micro-batches, with one optimizer update per micro-batch. SAE-L2
+
+follows this schedule. InfoNCE instead interleaves 1,000 contrastive and 1,000 task micro-batches per epoch. Its contrastive batches provide seven in-batch negatives per example, supplemented by negatives queued across gradient-accumulation steps. The feature mask is shared by SAE-L2 and the MAPP SAE probe. For MASSIVE, it removes 2,463 of 65,536 features in the English-only setting and 1,978 in the six-language setting. 18 Stage Setting Value Model base model Llama-3.1-8B-Instruct, bf16 weights LoRA r = 8 , α = 16 , dropout 0.1; all attention and MLP pro-jections maximum length 1,024 tokens SFT learning rate 5×10 −4; inverse square-root schedule; 500 warmup steps batch size 4 micro-batch, 32 accumulation steps; effective batch 128 epochs At most 30; early-stopping patience 5 Alternation rounds 5; one alignment epoch and two task epochs per round alignment batch 4 sentence pairs per update; 1,000 updates per epoch task batch Effective batch 128 learning rate 5 × 10 −6, constant, for both phases KL coefficient 0.05 , toward the preceding SFT checkpoint during align-ment early stopping Patience 5 epoch evaluations InfoNCE layer, temperature 16, 0.1
+
+contrastive batch 8; additional negatives queued across accumulation steps pooling Mean over all positions schedule 5 epochs; 1,000 contrastive and 1,000 task micro-batches per epoch learning rate 5 × 10 −6, constant Attention probe layer 16 attention Width 2,048; 8 heads; QK-normalized softmax token network, head MLP 2,048–1,024–1,024; MLP 1,024–512–256–1 dropout 0.4
+
+loss Huber regression onto machine translation performance gaps, with one shared output language randomly selected per example (Equation 5) learning rate 3 × 10 −5
+
+training At most 30 epochs; token network frozen for the first 5; selection by development Pearson r
+
+SAE probe autoencoder Goodfire layer 19; 65,536 features; JumpReLU band-width 0.01 
+
+fine-tuning 2,000 steps; 16 pairs per step; learning rate 6 × 10 −6
+
+loss weights λ0 = 1 , λ1 = 1 , λalign = 1000 
+
+pair weight wi = Z−1 exp(min( gi, 0)) , normalized to mean 1 pairs (MASSIVE runs) 15,985 (English-only); 71,782 (six languages) Feature mask test Per-feature permutation test; 20,000 permutations; Benjamini–Hochberg q = 0 .05 
+
+data More competently translated half of 300 Tatoeba develop-ment sentences per language Evaluation MASSIVE decoding Greedy; at most 32 tokens seeds Evaluation subsets: 0; training: 1 
+
+Table 5: Hyperparameters shared across tasks unless otherwise specified. 19 D ORACLE PARITY 
+
+We check whether the oracle achieves comparable task performance across languages, as assumed when estimating the language component in Section 3.1. We count a MASSIVE item as correct when its predicted slot annotations match the reference annotations. On the same 1,000 items per language, the oracle’s accuracy is 99 .6% in English and 97 .8–99 .4% in the four low-resource lan-guages, leaving gaps of at most 1.8 points (Table 6). Some of these small differences are statistically detectable. An exact McNemar test finds no signif-icant difference for Swahili ( p = 0 .75 ), but rejects equality for Azerbaijani, Icelandic, and Tagalog (p ≤ 0.002 ), whose accuracy is 1.6–1.8 points below English. This test concerns exact equality: rejection can occur for a small difference, while non-rejection does not establish equality. To assess approximate parity, we test whether the gap lies within a margin of ±2 points. Pooled over the four languages, the English–low-resource accuracy gap is 1.35 points, with a 90% confidence interval of 
+
+[0 .85 , 1.83] from 10 ,000 bootstrap resamples of the 1,000 items. The entire interval falls within the equivalence margin. This near-parity in task accuracy motivates treating the oracle’s remaining cross-language represen-tation difference as language-related (Section 3.1). The tests concern scalar accuracy differences, not the representation components ∆perf and ∆lang , and do not imply that the hidden states are equal.                               
+
+> Low-resource English acc. Low-resource acc. bcχ2p
+> Swahili 99.6 99.4 640.10 0.754 Azerbaijani 99.6 98.0 20 49.38 0.002 Icelandic 99.6 97.8 22 411.12 0.001 Tagalog 99.6 97.8 22 411.12 0.001
+
+Table 6: Oracle correctness on 1,000 MASSIVE items per language. b counts items answered correctly in English only and c items answered correctly in the low-resource language only; no item is answered incorrectly in both. χ2 is the continuity-corrected McNemar statistic and p the exact McNemar p-value. 
+
+## E ORACLE GEOMETRY ACROSS HIGH - AND LOW -R ESOURCE LANGUAGES 
+
+We extend the geometric analysis in Section 3 beyond English by also using German and Chinese as high-resource languages. The figure columns show these three high-resource languages; rows show the four low-resource MASSIVE languages—Azerbaijani, Icelandic, Swahili, and Tagalog— and, where included, results aggregated across them. The components follow the sign convention in Equation 3, where the full displacement is high-resource minus low-resource. For the depth-ratio plots, we train a separate base–oracle model pair for each tested layer, with LoRA adapters restricted to that layer during both fine-tuning stages. 20 E.1 PCA PROJECTIONS AT LAYER 16  
+
+> Low-resource
+
+English German Chinese 
+
+> Azerbaijani
+> Icelandic
+> Swahili
+> Tagalog
+
+Figure 6: Base and oracle representations projected onto a common PCA plane within each panel. Triangles mark low-resource language centroids and circles mark high-resource language cen-troids. The performance-component arrow ∆perf (5) followed by the dashed copy of the language-component arrow ∆lang (4) gives the full base displacement (3). 21 E.2 DISTRIBUTIONS OF COMPONENT NORMS AT LAYER 16  
+
+> Low-resource
+
+English German Chinese 
+
+> Pooled
+> Azerbaijani
+> Icelandic
+> Swahili
+> Tagalog
+
+Figure 7: Euclidean norms of the performance component ∆perf (purple) and language component 
+
+∆lang (gold) for individual utterances at layer 16. The top row pools utterances across low-resource languages and each subsequent row shows one low-resource language. 22 E.3 COSINE DISTANCE BETWEEN THE COMPONENT VECTORS AT LAYER 16  
+
+> Low-resource
+
+English German Chinese 
+
+> Pooled
+> Azerbaijani
+> Icelandic
+> Swahili
+> Tagalog
+
+Figure 8: Cosine distance 1−cos(∆ perf , ∆lang ) between the performance and language components for evaluated utterance pairs in the original layer-16 representation space. A value of one means the vectors are orthogonal. The top row pools utterances across low-resource languages. 23 E.4 RATIO OF COMPONENT NORMS ACROSS LAYERS  
+
+> Low-resource
+
+English German Chinese 
+
+> All
+> Azerbaijani
+> Icelandic
+> Swahili
+> Tagalog
+
+Figure 9: Ratio of the norms of the performance and language components, ∥∆perf ∥2/∥∆lang ∥2, by layer, using a separate model pair adapted only at each plotted layer. In the top row, the curve shows the median and the shaded band shows the range across low-resource languages, rather than an uncertainty interval. Within each high-/low-resource language pair, shading shows the interquartile range. 24 F STEERING ACROSS HIGH - AND LOW -R ESOURCE LANGUAGES 
+
+We test whether steering along the performance component improves task performance while pre-serving the output language across different language pairs. We repeat the intervention in Section 3.2 for twelve pairs: English, German, or Chinese as the high-resource language, each paired with Azer-baijani, Icelandic, Swahili, or Tagalog. All models are trained with LoRA only at layer 16. We mea-sure slot-filling F1 and the percentage of decoded tokens in the low-resource language (Figures 10 and 11). Each macro curve averages over the four low-resource languages. F.1 SLOT -FILLING F1 UNDER STEERING 
+
+At α = 1 .5, steering along the performance component yields higher F1 than steering along either the language component or the full representation difference in all twelve language pairs. It also outperforms the random control in eleven pairs. The exception is Tagalog to Chinese, where F1 is 
+
+30 .6 versus the random control’s 32 .6, despite retaining 100% low-resource tokens. Preserving the output language therefore does not guarantee better task performance than the random control. With German as the high-resource language, performance-component steering achieves a mean F1 of 32 .6, compared with 15 .2 for the language component, 15 .1 for the full representation difference, and 22 .3 for the random control. With Chinese, the corresponding F1 is 24 .9 for the performance component, 1.8 for the language component, 2.0 for the full representation difference, and 21 .4
+
+for the random control. Steering along the language component can improve F1 at intermediate strengths, but the performance component performs better at α = 1 .5.25 Low-resource English German Chinese 
+
+> Macro
+> Azerbaijani
+> Icelandic
+> Swahili
+> Tagalog
+
+Figure 10: MASSIVE slot-filling F1 versus steering strength α. The F1 axis limits vary by panel. The macro row averages the four low-resource languages. Purple, gold, and pink denote steering along the performance component, language component, and full representation difference. The dashed gray curve is the random control. 26 F.2 LOW -RESOURCE LANGUAGE TOKENS UNDER STEERING 
+
+At high steering strengths, steering along the language component or the full representation dif-ference sharply reduces the percentage of tokens generated in the low-resource language across all twelve pairs. Steering along the performance component largely preserves the output language: at 
+
+α = 1 .5, the mean percentage of low-resource tokens is 95 .3% with German as the high-resource language and 100% with Chinese.  
+
+> Low-resource
+
+English German Chinese 
+
+> Macro
+> Azerbaijani
+> Icelandic
+> Swahili
+> Tagalog
+
+Figure 11: Percentage of decoded tokens in the low-resource language versus steering strength α.The percentage axes are nonlinear, so these panels should be compared using their tick values rather than visual slopes. As in the F1 grid, purple, gold, and pink denote steering along the performance component, language component, and full representation difference; dashed gray denotes the ran-dom control. 27 G PROBE TRANSFER TO MASSIVE SLOT FILLING 
+
+We test whether scores from the cross-attention probe trained on general-domain machine transla-tion correlate with downstream performance gaps on MASSIVE slot filling. The probe is fitted on trilingual text from FLORES-200 and TED2020 (§5) and remains frozen during LLM training. At two LLM checkpoints, we compare its scores on 180 parallel MASSIVE example pairs with the measured gap in slot-filling F1 between the high- and low-resource inputs. As a baseline, we compare the representations after removing their average language offset. We estimate this offset, ¯v, by averaging hh − hl over parallel inputs, where hh and hl are the high-and low-resource representations. We then subtract ¯v from each high-resource representation and compute the distance ∥(hh − ¯v) − hl∥2.The probe’s scores correlate with MASSIVE F1 gaps much more strongly than this distance base-line: r = 0 .52 versus r = −0.07 at epoch 2 (Figure 12). After three more epochs of LLM train-ing, the correlations remain similar: r = 0 .50 for the probe and r = −0.06 for the baseline at epoch 5. Thus, the signal learned from machine translation remains informative about downstream task-performance differences as the LLM continues training. 
+
+Figure 12: Measured gap in MASSIVE slot-filling F1 on the horizontal axis and either the frozen cross-attention probe score (left) or the mean-shifted L2 distance (right) on the vertical axis. Each point is one of 180 parallel MASSIVE example pairs. The rows show LLM training epochs 2 (top) and 5 (bottom). 28 H PROBE SCORES ACROSS LANGUAGES 
+
+Language identity alone does not determine the cross-attention probe’s score. For this diagnostic, we use MASSIVE examples in a different set of nine low-resource languages (Figure 13). Scores vary substantially within each language, and their distributions overlap strongly across languages. Scores tend to be higher for Bengali and Tamil, but still vary across examples and overlap with those of other languages. 
+
+Figure 13: Cross-attention probe scores on MASSIVE examples at epoch 1 of LLM training, grouped by low-resource language. Each violin shows the distribution across queries in one lan-guage. Parentheses give the number of queries. 29

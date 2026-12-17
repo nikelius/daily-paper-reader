@@ -1,0 +1,233 @@
+{
+  "date": "20261217",
+  "date_label": "",
+  "generated_at": "2026-12-17 01:23:45 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2612.24285v1",
+      "route": "202612/17/2612.24285v1-modular-representation-steering-for-multi-attribute-llm-alignment",
+      "title": "Modular Representation Steering for Multi-Attribute LLM Alignment",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "在冻结大语言模型中组合多种对齐干预的模块化表征引导框架",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 01:23:45 UTC"
+    },
+    {
+      "paper_id": "2612.18686v1",
+      "route": "202612/17/2612.18686v1-autonomous-inference-time-scaling-for-multimodal-models",
+      "title": "Autonomous Inference-Time Scaling for Multimodal Models",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向多模态大模型的图像生成与编辑推理时扩展",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 01:23:45 UTC"
+    },
+    {
+      "paper_id": "2612.24203v1",
+      "route": "202612/17/2612.24203v1-aub-wiki-benchmarking-uncertainty-decomposition-in-language-models-under-controlled-ambiguity",
+      "title": "AUB-Wiki: Benchmarking Uncertainty Decomposition in Language Models under Controlled Ambiguity",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "构建可分离偶然不确定性与认知不确定性的语言模型评测基准",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 01:23:45 UTC"
+    },
+    {
+      "paper_id": "2612.15133v1",
+      "route": "202612/17/2612.15133v1-knowledge-access-control-for-large-language-models-foundations-frameworks-and-techniques",
+      "title": "Knowledge Access Control for Large Language Models: Foundations, Frameworks, and Techniques",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "面向大语言模型知识访问控制的综述框架",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 01:23:45 UTC"
+    },
+    {
+      "paper_id": "2612.16743v1",
+      "route": "202612/17/2612.16743v1-stepwise-semantic-uncertainty-in-long-form-language-generation",
+      "title": "Stepwise Semantic Uncertainty in Long-Form Language Generation",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "面向长文本生成的大语言模型逐步语义不确定性评估",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 01:23:45 UTC"
+    },
+    {
+      "paper_id": "2612.19903v1",
+      "route": "202612/17/2612.19903v1-naco-visual-context-compression-for-native-mllms-via-atomic-cluster--singleton-coverage",
+      "title": "NaCo: Visual Context Compression for Native MLLMs via Atomic Cluster--Singleton Coverage",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "面向原生多模态大模型的视觉上下文压缩",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 01:23:45 UTC"
+    },
+    {
+      "paper_id": "2612.20468v1",
+      "route": "202612/17/2612.20468v1-towards-edit-adapted-llms-learning-to-use-edited-knowledge-for-multi-hop-reasoning",
+      "title": "Towards Edit-Adapted LLMs: Learning to Use Edited Knowledge for Multi-Hop Reasoning",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "通过编辑适应训练使大语言模型能利用编辑后知识进行多跳推理",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 01:23:45 UTC"
+    },
+    {
+      "paper_id": "2612.20518v1",
+      "route": "202612/17/2612.20518v1-anytime-valid-off-policy-evaluation-for-large-language-models",
+      "title": "Anytime-Valid Off-Policy Evaluation for Large Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "面向已部署大语言模型的任意时刻有效离策略评估框架",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 01:23:45 UTC"
+    },
+    {
+      "paper_id": "2612.20687v1",
+      "route": "202612/17/2612.20687v1-msfc-learning-utility-aware-context-selection-for-tool-calling-in-large-language-models",
+      "title": "MSFC: Learning Utility-Aware Context Selection for Tool Calling in Large Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "面向大语言模型工具调用的效用感知上下文选择",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 01:23:45 UTC"
+    },
+    {
+      "paper_id": "2612.14222v1",
+      "route": "202612/17/2612.14222v1-from-coupling-to-adaptation-proxy-guided-test-time-decoding-for-masked-diffusion-language-models",
+      "title": "From Coupling to Adaptation: Proxy Guided Test-Time Decoding for Masked Diffusion Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "掩码扩散语言模型的解码与生成质量",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 01:23:45 UTC"
+    },
+    {
+      "paper_id": "2612.15402v1",
+      "route": "202612/17/2612.15402v1-mapp-cross-lingual-transfer-through-representation-alignment-with-performance-gap-probing",
+      "title": "MAPP: Cross-Lingual Transfer through Representation Alignment with Performance-Gap Probing",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "通过跨语言表示对齐提升大模型低资源语言性能",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 01:23:45 UTC"
+    },
+    {
+      "paper_id": "2612.16026v1",
+      "route": "202612/17/2612.16026v1-stand-alone-improve-together-distributed-error-aware-collaborative-inference-for-edge-large-language-models",
+      "title": "Stand Alone, Improve Together: Distributed Error-Aware Collaborative Inference for Edge Large Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "面向边缘大语言模型的协同推理框架",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 01:23:45 UTC"
+    },
+    {
+      "paper_id": "2612.17062v1",
+      "route": "202612/17/2612.17062v1-from-contrastive-embeddings-to-generative-manifolds-vocabulary-free-output-heads-for-small-language-models",
+      "title": "From Contrastive Embeddings to Generative Manifolds: Vocabulary-Free Output Heads for Small Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "面向小语言模型的无词表输出头与生成流形设计",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 01:23:45 UTC"
+    },
+    {
+      "paper_id": "2612.17189v1",
+      "route": "202612/17/2612.17189v1-weighted-copula-veto-for-robust-and-efficient-layer-pruning-of-large-language-models",
+      "title": "Weighted Copula-Veto for Robust and Efficient Layer Pruning of Large Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "基于copula否决策略的大语言模型层剪枝方法",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 01:23:45 UTC"
+    }
+  ]
+}

@@ -1,0 +1,155 @@
+Title: From Contrastive Embeddings to Generative Manifolds: Vocabulary-Free Output Heads for Small Language Models
+
+URL Source: https://arxiv.org/pdf/2612.17062v1
+
+Published Time: Fri, 11 Dec 2026 03:38:31 GMT
+
+Number of Pages: 8
+
+Markdown Content:
+# From Contrastive Embeddings to Generative Manifolds: 
+
+# Vocabulary-Free Output Heads for Small Language Models 
+
+Nihal Gazi 
+
+https://github.com/nihal-gazi/IsoLM — https://huggingface.co/NihalGazi 
+
+Abstract 
+
+Small Language Models (SLMs) with large word-level vocabularies spend 50%–94% of their parameters on randomly initialized token embedding and unembedding matrices ( V × d). This vocabulary tax balloons memory footprints on compact models and starves tail words of gradient signal, causing rare-word perplexity to explode. We introduce IsoLM (Isotropic Language Model ), which replaces free lexical lookup parameters with a frozen semantic manifold extracted once from a pretrained contrastive encoder ( google/embeddinggemma-2 ). Because raw contrastive embeddings collapse into a narrow anisotropic cone, naive cosine prediction performs poorly; applying float32 Zero-Phase Component Analysis (ZCA) whitening together with ℓ2 hypersphere normalization, learned logit temperature, a lightweight semantic adapter, and an embedding-conditioned bias MLP converts the static encoder geometry into an expressive predictive manifold. Across TinyStories (1M–180M tokens, V = 24k), a 4 .77M-parameter IsoLM Pure 2L model outperforms a 4 .6× larger Scratch 2L baseline (22 .00M params) on overall validation perplexity (5 .53 vs. 5 .60), top-1 accuracy (58 .25% vs. 57 .57%), and tail rare-word perplexity (21 ,440 .8 vs. 32 ,060 ,876 .2, a 1 ,495 × reduction). On WikiText-103 ( V = 100k, 40M tokens), Pure IsoLM holds constant 4 .77M trainable parameters (16 .9× smaller than Scratch 80 .44M) while improving top-1 accuracy (32 .67% vs. 31 .94%) and rare-word perplexity by 75 .5×. In controlled 4-layer ( d = 512, 
+
+V = 30k) evaluations, adding symmetric adapters and structural overrides ( InOutStruct128 ,15 .67M) narrows the closed test gap to 1 .77 PPL (56 .14 vs. 54 .37) with 2 .8× fewer parameters, while a tiny rank-32 hybrid lexical residual ( HybridLex32 , 16 .66M) decisively beats Scratch (43 .60M) on WikiText-103 official test (47 .14 vs. 54 .37 PPL; 31 .01 at 40M tokens). Finally, dynamic zero-shot encoding of unseen words boosts BLiMP 6-suite syntactic accuracy from 54 .3% (Scratch) to 70 .0% (Pure) and 76 .5% (HybridLex32) without retraining. 
+
+# 1 Introduction 
+
+Language modeling capacity is typically bounded either by Transformer depth and width or, at small scales, by the discrete vocabulary interface [1, 10]. Even when Transformer blocks themselves occupy fewer than 5M parameters, expanding from V = 10k to V = 100k words causes learned embedding and linear softmax heads to dominate parameter counts (11 .23M → 80 .44M in a 2-layer 
+
+d = 384 model). Furthermore, standard maximum likelihood training over a free discrete vocabulary creates two structural pathologies: 1. Tail starvation and representation degeneration: Under Zipfian word distributions, rare tokens ( ≤ 15 occurrences) receive noisy gradient updates and suffer representation collapse toward an anisotropic cone [4, 5]. 2. Closed-world inflexibility: Adding an unseen entity, technical noun, or domain synonym after training requires expanding Wemb and finetuning. 1arXiv:2612.17062v1 [cs.CL] 10 Dec 2026 Rather than learning independent word directions from scratch or running slow online teacher-logit knowledge distillation at every step, we ask a geometric question: Can the pre-organized concept manifold of a frozen contrastive text encoder ( EmbeddingGemma-2 [12] ) serve directly as both input geometry and unembedding target for a causal SLM? 
+
+Directly substituting raw contrastive vectors fails due to severe anisotropy: unrelated words exhibit high baseline cosine similarity in a narrow cone, compressing angular margins. In IsoLM ,we remove this cone with float32 ZCA whitening [14] over the base vocabulary bank, constrain both Transformer output states and concept targets onto the unit hypersphere SE−1 [6], and equip the head with a learnable scale exp( α), a zero-initialized residual adapter ∆ word (·), and an embedding-conditioned bias MLP b(ew). Because every head weight is a smooth function of normalized semantic coordinates rather than word IDs, parameter count becomes O(1) with respect to V , tail words inherit structural priors from their neighborhood, and unseen out-of-vocabulary (OOV) tokens can be slotted directly at inference time. 
+
+# 2 Related Work 
+
+Geometric Anisotropy and Whitening. Pretrained language encoders and autoregressive LMs exhibit representation degeneration in narrow cones [4, 5]. Post-hoc whitening restores isotropic covariance and improves retrieval separability [14]; we show it is equally crucial for turning static contrastive vectors into a stable cross-entropy classification manifold. 
+
+Continuous Output & Parameter-Efficient Heads. Weight tying [10], adaptive softmax inputs [1], vMF continuous losses [6], and binarized PCA+sign frozen vocabularies [2] target vocabulary bottlenecks and representation efficiency. Recent continuous autoregressive architectures such as CALM [13] predict dense chunk vectors to reduce decoding steps. IsoLM differs in keeping standard next-token causal decoding while reusing a single frozen multimodal/text contrastive encoder’s word manifold [11, 12]—including Matryoshka truncation [7]—via ZCA whitening, residual adapters, and optional low-rank lexical hybrids. 
+
+# 3 Method: Converting Contrastive Embeddings to Generative Manifolds 
+
+Let {w0, . . . , w V −1} be a closed training vocabulary ( w0 = <UNK> ) and let ri ∈ RE (E = 768) denote length-sorted mean-pooled embeddings extracted once in bf loat 16 from the text tower of frozen 
+
+google/embeddinggemma-2 .
+
+3.1 Isotropic Hypersphere Alignment 
+
+To eliminate the global contrastive cone while preserving local orthogonal directions (needed for zero-shot synonym transfer), we fit mean-centering and ZCA whitening strictly in float32 on the vocabulary matrix R ∈ RV ×E :
+
+μ = 1
+
+V 
+
+> V−1
+
+∑︂ 
+
+> i=0
+
+ri, Σ = 1
+
+V (R − 1μ⊤)⊤(R − 1μ⊤) = U ΛU ⊤, (1) 
+
+WZCA = U (Λ + + ϵI )−1/2U ⊤, ˜ei = (ri − μ)⊤WZCA 
+
+∥(ri − μ)⊤WZCA ∥2
+
+, (2) 2with ϵ = 10 −3 and Λ + = max(Λ , 10 −6). Crucially, retaining ( μ, W ZCA ) in checkpoint metadata ensures unseen words u / ∈ V are projected into the exact same manifold coordinate frame at inference time. 
+
+3.2 Pure, In-Out Structural, and Hybrid Lexical Variants 
+
+Given token IDs x1: T , an input sequence ˜ ext passes through L causal RoPE + SwiGLU Transformer blocks and a projection pt = normalize(MLP(RMSNorm( ht))) ∈ SE−1. We study three controlled levels of lexical freedom: 
+
+• Pure IsoLM ( pure eg2 ): Strictly 0 per-word parameters. Target bank vectors are reshaped by a shared zero-initialized residual adapter, bw = normalize(˜ ew + ∆ word (˜ ew)), and unigram priors are predicted purely from semantics: βw = bθ(˜ ew). Logits are exp( α)⟨pt, bw⟩ + βw.
+
+• InOutStruct ( inout struct128 ): Adds a symmetric 512-wide input adapter ∆ in (˜ ew) plus explicit input/bias overrides restricted to the top-128 highest-frequency structural tokens (punctuation, articles, stopwords), leaving open-class content words purely semantic. 
+
+• HybridLex32 ( hybrid lex32 ): Adds a tiny zero-initialized rank-32 lexical residual Ulex Vlex 
+
+(32( V + E) parameters) to the output bank for factual/idiom memorization on seen words, zero-padded cleanly when appending unseen OOV embeddings. 
+
+# 4 Experiments 
+
+We evaluate IsoLM across four complementary regimes: (1) architecture, whitening, and teacher-distillation controls on micro-corpora (1M–2 .4M tokens), (2) vocabulary-tax scaling up to V = 100k on WikiText-103 [8], (3) long-horizon data and tail rare-word scaling on TinyStories (1M–180M tokens; 3), and (4) a controlled 4L d = 512 ablation ladder with external syntax and discourse benchmarks (WikiText-103 test, LAMBADA 9, BLiMP 15). 
+
+4.1 Geometry Controls and Knowledge Distillation Efficiency 
+
+Across 3 random seeds on Shakespeare, unwhitened/non-EG2 controls substantially trail ZCA-aligned IsoLM: CharNgram (208 .10), Scratch (146 .33 ± 3.62), Word2Vec (145 .06), RandomOrtho (123 .88), 
+
+Bathula512 binarized PCA+sign [108 .58 ± 0.39; 2], Gemma3 Hid (105 .32), EG2 Layer-0 (104 .28), 
+
+Gemma3 L0 (94 .55), whereas ZCA IsoLM Adapter+BiasMLP reaches 93 .58 ± 1.07 PPL (92 .64 best single seed). Furthermore, removing hypersphere ℓ2 normalization on high-density 4 ,000 tok/word data (2 .4M tokens, V = 600) degrades perplexity from 7 .08 to 14 .17, while normalized IsoLM (4 .77M) clearly beats Scratch (4 .00M: 8 .07 PPL). Compared to online distillation baselines, extracting the static EG2 bank takes 2 .71s and achieves 1 .777 BPC in 108 .9s, vs. 1 .941 BPC for Scratch and 2 .848 BPC (1 ,279s train time, 104 .5M teacher-student overhead) for online Gemma-3 logit KD. MRL truncation confirms smooth degradation (768d = 92 .76, 512d = 92 .02 at 14 .06 MB, 256d = 95 .18, 128d = 113 .69). 
+
+4.2 Vocabulary-Tax Scaling on WikiText-103 
+
+Table 1 and Figure 1 summarize WikiText-103 scaling across V ∈ { 10k , 30k , 60k , 100k } at 40M training tokens on an RTX 5090. Scratch parameter count grows linearly from 11 .23M to 80 .44M, while Pure IsoLM remains fixed at 4.77 M (16 .9× smaller at V = 100k). At V = 100k, Pure IsoLM 3Table 1: WikiText-103 vocabulary-tax scaling (40M tokens, RTX 5090). Rare PPL measures tokens occurring 1–15 × in training.                                                     
+
+> Model Vocab VParams Val PPL Rare PPL Top-1 (%) Scratch 2L 10,000 11.23M 31.27 —34.67
+> IsoLM Pure 2L 10,000 4.77M 35.89 —34.64 Scratch 2L 30,000 26.61M 45.24 —32.79 IsoLM Pure 2L 30,000 4.77M 50.78 —33.12
+> IsoLM HybridLex32 4L ( d= 512 )30,000 16.66M 31.01 —37.36
+> Scratch 2L 60,000 49.68M 54.93 —32.27
+> IsoLM Pure 2L 60,000 4.77M 64.82 —32.04 Scratch 2L 100,000 80.44M 61.72 3,117,638.2 31.94 IsoLM Pure 2L 100,000 4.77M 64.24 41,315.8 32.67
+
+Figure 1: Vocabulary-tax scaling on WikiText-103 (40M tokens): trainable parameters (left) and validation perplexity (right) from V = 10k to V = 100k. achieves higher top-1 accuracy (32 .67% vs. 31 .94%) and reduces rare-word ( ≤ 15 ×) perplexity by 75 .5× (41 ,315 .8 vs. 3 ,117 ,638 .2). With 4L d = 512, HybridLex32 (16 .66M params) beats 2L Scratch (26 .61M) across V = 30k (31 .01 vs. 45 .24 PPL, 37 .36% top-1). 
+
+4.3 TinyStories Data & Rare-Token Scaling 
+
+On TinyStories ( V = 24 ,000, Table 2 and Figure 2), Pure IsoLM (4 .77M) outperforms Scratch (22 .00M, 4 .6× larger) at every budget from 1M to 180M tokens. Noticeably, Scratch tail perplexity explodes with corpus scale (21k → 32 .06M at 180M tokens), whereas IsoLM holds tail perplexity nearly flat (14 .9k → 21 .4k, 1,495 × lower) and reaches 4.42 PPL / 62 .14% top-1 when scaled to 4L d = 512 (14 .39M params, 2 epochs). In separate V = 14 ,593 coherence audits, IsoLM improves character-name retention from 25 .0% (Scratch) to 66 .7%. 
+
+4.4 Controlled 4L d = 512 Ablation Ladder & Benchmarks 
+
+Table 3, Table 4, and Figure 3 present the complete controlled 4L d = 512 comparison on WikiText-103 (10M tokens, V = 30k) together with external evaluations on official WikiText-103 test, OpenAI 4Table 2: TinyStories scaling across 1M–180M tokens ( V = 24k, RTX 5090).                                                    
+
+> Model Tokens Params Val PPL Rare PPL Top-1 (%) Scratch 2L 1M 22.00M 19.82 21,157.2 41.13 IsoLM Pure 2L 1M 4.77M 17.22 14,948.4 44.82
+> Scratch 2L 10M 22.00M 8.61 353,490.7 51.17 IsoLM Pure 2L 10M 4.77M 7.75 15,533.1 53.66
+> Scratch 2L 50M 22.00M 6.82 6,287,479.3 54.41 IsoLM Pure 2L 50M 4.77M 6.43 21,166.1 56.11
+> Scratch 2L 180M 22.00M 5.60 32,060,876.2 57.57 IsoLM Pure 2L 180M 4.77M 5.53 21,440.8 58.25
+> IsoLM Pure 4L ( d= 512, 2 ep) 180M 14.39M 4.42 6,645.1 62.14
+
+Figure 2: TinyStories validation perplexity (left) and tail rare-word perplexity (right, log scale) from 1M to 180M training tokens. LAMBADA (1 ,500 examples, 388 OOV targets, 4 ,062 dynamic EG2 OOV words), and 6 BLiMP syntax minimal-pair suites. Key findings from the controlled ablation ladder: 1. Pure semantic manifold ( Pure IsoLM , 14 .39 M): With 3 .03 × fewer parameters than 
+
+Scratch (43 .60M), Pure IsoLM achieves 3 .47 × better test rare-word perplexity (14 ,211 .46 vs. 49 ,260 .02) and higher test top-1 accuracy (32 .67% vs. 31 .90%). 2. Structural & symmetric adapters ( InOutStruct128 , 15 .67 M): Adding 512-wide in-put/output adapters and 128 structural overrides recovers 2 .99 test PPL (59 .13 → 56 .14) with zero open-class lexical weights and reaches the highest closed LAMBADA accuracy (1 .53% vs. Scratch 0 .33%). 3. Hybrid lexical residual ( HybridLex32 , 16 .66 M): Still 2 .62 × smaller than Scratch, this variant beats Scratch decisively on official test PPL (47 .14 vs. 54 .37, −7.23 PPL), test rare PPL (20 ,268 .50, 2 .43 × better), and top-1 (33 .01%). 4. Dynamic OOV syntax jump on BLiMP: Allowing EG2 to encode unseen words dynami-cally lifts 6-suite BLiMP mean accuracy from 54 .3% (Scratch) and 56 .6% (Pure closed) to 70 .0%5Table 3: Controlled 4L d = 512 WikiText-103 (10M tokens, V = 30k) ladder and official Test / LAMBADA / BLiMP means.                                       
+
+> Variant Params Val PPL Test PPL Test Rare Top-1 / Top-5 LAMBADA PPL (C / O) BLiMP (C / O %) Scratch 4L d= 512 43.60M 54.92 54.37 49,260.02 31.90 / 53.87 50,876.5 / — 54.3 / — IsoLM Pure 4L 14.39M 61.61 59.13 14,211.46 32.67 / 54.40 22,547.5 / 18,954.3 56.6 / 70.0 IsoLM InOutStruct128 15.67M 58.39 56.14 14,798.70 32.91 / 54.64 21,317.1 / 17,861.9 55.8 / 70.0 IsoLM HybridLex32 16.66M 48.73 47.14 20,268.50 33.01 / 55.25 21,189.6 / 17,224.6 62.9 / 76.5
+
+Table 4: BLiMP 6-suite accuracy (%): Closed 30k vocabulary / Dynamic EG2 Open-Vocab.                                      
+
+> BLiMP Suite Scratch 4L Pure IsoLM 4L InOutStruct 4L HybridLex32 4L Anaphor gender agreement 67.3 82.7 / 91.0 74.7 / 85.3 74.0 / 90.3 Determiner-noun agreement 75.3 82.7 / 93.3 81.7 / 92.7 84.3 / 93.7
+> Distractor agreement (rel.) 27.7 31.7 / 64.3 35.0 / 69.0 30.0 / 64.0 Irregular past participle 71.3 60.7 / 57.3 64.3 / 63.7 90.3 / 90.7
+> NPI present 37.3 33.0 / 37.0 30.0 / 32.7 46.0 / 42.3 Regular plural S-V agreement 47.0 49.0 / 77.3 49.0 / 76.7 53.0 / 78.0
+> Mean Accuracy 54.3 56.6 / 70.0 55.8 / 70.0 62.9 / 76.5
+
+(Pure & InOutStruct open) and 76 .5% ( HybridLex32 open, including 93 .7% determiner-noun and 90 .7% irregular verb agreement). On LAMBADA, appending 4 ,062 OOV embeddings lowers perplexity across all IsoLM models (e.g., 21 ,189 .59 → 17 ,224 .59 with 10 OOV tar-gets rescued on HybridLex32 ), though open-softmax normalization over +4 ,062 competitors slightly trades top-1 argmax precision (1 .53% → 1.33%). 
+
+4.5 Zero-Shot Out-of-Vocabulary Insertion & Bias Audit 
+
+Unlike discrete softmax models, Pure IsoLM accommodates unseen nouns at inference time by encoding them with EmbeddingGemma-2 and projecting via ( μ, W ZCA ). On IsoLM-WT103-Pure-4L 
+
+(V = 30 ,000), appending unseen OOV tokens yields immediate contextual retrieval without weight updates: submersible ranks 29 /30 ,003 (0 .533% next-token probability alongside boat , ship , subma-rine ), exoplanet ranks 238 /30 ,003, and bioluminescence ranks 339 /30 ,003. In an equal-depth 4L d = 512 TinyStories control (5 .2M tokens, V = 16 ,041), Pure IsoLM (14 .39M) outperforms Scratch (29 .29M, 2 .03 × larger) cleanly across perplexity (7 .01 vs. 7 .43), rare-word perplexity (5 ,460 .28 vs. 82 ,658 .81, a 15 .1× reduction), and top-1 accuracy (55 .58% vs. 53 .56%). Evaluating zero-shot insertion unboosted on the converged 4L model places unseen protagonist name 
+
+Zephyr at rank 7/16 ,043 (and lighthouse at rank 89 /16 ,043). Our diagnostic audit quantifies why unseen proper nouns still face a logit hurdle: bias mlp assigns seen protagonist names ( Lily, Tim, Sam, Ben, Mia, Max ) a mean prior of +1 .459 versus +0 .259 for newly injected unseen names (+1 .20 logit gap), confirming that prior-frequency separation rather than semantic direction accounts for the remaining OOV ranking margin. 
+
+# 5 Limitations and Future Work 
+
+1. Vocabulary matrix compute: While Pure IsoLM eliminates per-word learned parameters, full softmax evaluation still computes dot products against V normalized targets unless approximated via cluster routing (C2F K = 256 top-32 retains 93 .99% recall). 6Figure 3: Controlled 4L d = 512 evaluations: WikiText-103 official test PPL (left), rare-word test PPL (center), and BLiMP closed vs. dynamic EG2 open-vocab accuracy (right). 2. Proper-noun OOV priors: Arbitrary unseen proper names receive lower unigram frequency priors from bias mlp than trained character names (+0 .259 vs. +1 .459 in TinyStories 4L), motivating lightweight prior-calibration rules when boosting novel named entities. 3. Future directions: Extending IsoLM from word tokenization to subword/multi-token phrase concept banks and testing billion-token pretraining corpora. 
+
+# 6 Conclusion 
+
+We presented IsoLM , demonstrating that contrastive embedding geometry—once restored to isotropy via ZCA whitening and hypersphere normalization—serves as an effective, parameter-free predictive manifold for small language models, cutting rare-word perplexity by orders of magnitude while supporting zero-shot out-of-vocabulary expansion. 
+
+# References 
+
+[1] Alexei Baevski and Michael Auli. Adaptive input representations for neural language modeling. In International Conference on Learning Representations (ICLR) , 2019. [2] Saikiran Bathula. Embeddings are overpriced? a frozen 16 mb vocabulary for small and ternary language models. arXiv preprint arXiv:2610.22428 , 2026. [3] Ronen Eldan and Yuanzhi Li. Tinystories: How small can language models be and still speak coherent english? arXiv preprint arXiv:2305.07759 , 2023. [4] Kawin Ethayarajh. How contextual are contextualized word representations? comparing the geometry of BERT, ELMo, and GPT-2 embeddings. In Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing (EMNLP-IJCNLP) , pages 55–65, 2019. [5] Jun Gao, Di He, Xu Tan, Tao Qin, Liwei Wang, and Tie-Yan Liu. Representation degeneration problem in training natural language generation models. In International Conference on Learning Representations (ICLR) , 2019. 7[6] Sachin Kumar and Yulia Tsvetkov. Von mises-fisher loss for training sequence to sequence models with continuous outputs. In International Conference on Learning Representations (ICLR) , 2019. [7] Aditya Kusupati, Gantavya Bhatt, Aniket Rege, Matthew Wallingford, Aditya Sinha, Vivek Ramanujan, William Howard-Snyder, Kaifeng Chen, Sham Kakade, Prateek Jain, and Ali Farhadi. Matryoshka representation learning. In Advances in Neural Information Processing Systems (NeurIPS) , volume 35, pages 30233–30249, 2022. [8] Stephen Merity, Caiming Xiong, James Bradbury, and Richard Socher. Pointer sentinel mixture models. In International Conference on Learning Representations (ICLR) , 2017. [9] Denis Paperno, Germ´ an Kruszewski, Angeliki Lazaridou, Quan Ngoc Pham, Raffaella Bernardi, Sandro Pezzelle, Marco Baroni, Gemma Boleda, and Raquel Fern´ andez. The LAMBADA dataset: Word prediction requiring a broad discourse context. In Proceedings of the 54th Annual Meeting of the Association for Computational Linguistics (ACL) , pages 1525–1534, 2016. [10] Ofir Press and Lior Wolf. Using the output embedding to improve language models. In 
+
+Proceedings of the 15th Conference of the European Chapter of the Association for Computational Linguistics (EACL) , pages 157–163, 2017. [11] Henrique Schechter Vera, Sahil Dua, Biao Zhang, Daniel Salz, Ryan Mullins, et al. Embed-dinggemma: Powerful and lightweight text representations. arXiv preprint arXiv:2509.20354 ,2025. [12] Henrique Schechter Vera, Sahil Dua, Jovan Andonov, Sara Smoot, Sebastian Russo, et al. Embeddinggemma 2: Unified and efficient multimodal representations. arXiv preprint arXiv:2610.37364 , 2026. [13] Chenze Shao, Darren Li, Fandong Meng, and Jie Zhou. Continuous autoregressive language models. arXiv preprint arXiv:2510.27688 , 2025. [14] Jianlin Su, Jiarun Cao, Weijie Liu, and Yangyiwen Ou. Whitening sentence representations for better semantics and faster retrieval. arXiv preprint arXiv:2103.15316 , 2021. [15] Alex Warstadt, Alicia Parrish, Haokun Liu, Anhad Mohananey, Wei Peng, Sheng-Fu Wang, and Samuel R. Bowman. BLiMP: The benchmark of linguistic minimal pairs for english. 
+
+Transactions of the Association for Computational Linguistics , 8:377–392, 2020. 8

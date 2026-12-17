@@ -1,0 +1,624 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-17T01:22:29.320854+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 3,
+    "deep_cap": 6,
+    "deep_selected": 3,
+    "quick_candidates": 21,
+    "quick_skim_target": 11,
+    "quick_selected": 11
+  },
+  "deep_dive": [
+    {
+      "id": "2612.24285v1",
+      "source": "arxiv",
+      "title": "Modular Representation Steering for Multi-Attribute LLM Alignment",
+      "abstract": "Aligning large language models (LLMs) with multiple behavioral objectives from a certain corpus remains challenging, as joint optimization of attributes often leads to interference and trade-offs. While recent representation steering methods enable lightweight control over individual behaviors through hidden-state interventions, their composability for multi-attribute alignment remains underexplored. We present POLAR (Poly-attribute Alignment via modular Representation steering), a modular framework that composes independently trained alignment interventions within a frozen LLM. To mitigate conflicts between steering modules, we introduce calibrated and compatibility-aware intervention composition in hidden-state space. Experiments across heterogeneous alignment attributes show that POLAR achieves the best overall trade-off, with a 37.4% improvement in average rank over the strongest multi-attribute baseline while preserving response quality and controllability. The code and data will be publicly available.",
+      "authors": [
+        "Chaojian Shi",
+        "Renhong Huang",
+        "Xulan Qiu",
+        "Jiawei Zhou",
+        "Yunsong Zhou"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-12-15T11:39:07+00:00",
+      "link": "https://arxiv.org/pdf/2612.24285v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Modular representation steering framework composing multiple alignment interventions in a frozen LLM",
+      "llm_evidence_cn": "在冻结大语言模型中组合多种对齐干预的模块化表征引导框架",
+      "llm_evidence": "在冻结大语言模型中组合多种对齐干预的模块化表征引导框架",
+      "canonical_evidence": "在冻结大语言模型中组合多种对齐干预的模块化表征引导框架",
+      "llm_tldr_en": "POLAR composes independently trained representation-steering interventions inside a frozen LLM, using calibrated and compatibility-aware composition to reduce conflicts in multi-attribute alignment.",
+      "llm_tldr_cn": "多目标对齐中联合优化不同行为属性常引发干扰与权衡，而现有表征引导方法虽能轻量控制单一行为，其可组合性仍缺乏研究。本文提出POLAR模块化框架，在冻结大语言模型的隐状态空间中组合独立训练的对齐干预，并引入校准与兼容性感知的组合策略缓解模块冲突。实验在多种异质对齐目标上验证了该方法的有效性，为低成本多属性对齐提供了可扩展方案。",
+      "llm_tldr": "多目标对齐中联合优化不同行为属性常引发干扰与权衡，而现有表征引导方法虽能轻量控制单一行为，其可组合性仍缺乏研究。本文提出POLAR模块化框架，在冻结大语言模型的隐状态空间中组合独立训练的对齐干预，并引入校准与兼容性感知的组合策略缓解模块冲突。实验在多种异质对齐目标上验证了该方法的有效性，为低成本多属性对齐提供了可扩展方案。",
+      "llm_title_zh": "面向多属性大语言模型对齐的模块化表征引导",
+      "llm_motivation_cn": "多目标对齐中联合优化多种行为属性易产生干扰与权衡，现有表征引导方法的可组合性不足。",
+      "llm_method_cn": "提出POLAR框架，在冻结模型隐状态空间中组合独立对齐干预，并做校准与兼容性感知组合。",
+      "llm_result_cn": "在多种异质对齐目标上的实验显示该组合策略能缓解模块冲突并提升对齐效果。",
+      "llm_conclusion_cn": "为大语言模型的多属性轻量对齐提供了模块化、可复用的表征引导方法。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Methods for training and aligning large language models",
+      "matched_requirement_id": "req-7",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.18686v1",
+      "source": "arxiv",
+      "title": "Autonomous Inference-Time Scaling for Multimodal Models",
+      "abstract": "This thesis investigates inference-time scaling for text-to-image generation and instruction-guided image editing. Advances in latent diffusion and autoregressive modeling have produced multimodal large language models (MLLMs) that can interpret, generate, and edit images with a single set of weights. Existing inference-time scaling methods often rely on external multimodal or language models, increasing computational costs and limiting accessibility. We propose an autonomous scaling framework in which a single model uses its own capabilities to generate or edit an image, evaluate the result, and refine the prompt in a closed loop. Experiments show consistent quality improvements across several benchmarks and suggest practical guidelines for developing effective multistep multimodal generation systems.",
+      "authors": [
+        "Lidia Troeshestova"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV"
+      ],
+      "published": "2026-12-11T15:25:13+00:00",
+      "link": "https://arxiv.org/pdf/2612.18686v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "Multimodal LLM inference-time scaling for image generation and editing",
+      "llm_evidence_cn": "面向多模态大模型的图像生成与编辑推理时扩展",
+      "llm_evidence": "面向多模态大模型的图像生成与编辑推理时扩展",
+      "canonical_evidence": "面向多模态大模型的图像生成与编辑推理时扩展",
+      "llm_tldr_en": "This thesis proposes an autonomous inference-time scaling framework where a single multimodal LLM generates, self-evaluates and iteratively refines images or edits, improving quality across benchmarks.",
+      "llm_tldr_cn": "现有多模态推理时扩展方法依赖外部多模态或语言模型，计算开销大且难以普及。本文提出自主扩展框架，让单一模型用自身能力生成或编辑图像、评估结果并在闭环中反复优化提示。实验在多个基准上取得稳定的质量提升，并给出开发有效多模态推理时扩展方法的实践性指导。",
+      "llm_tldr": "现有多模态推理时扩展方法依赖外部多模态或语言模型，计算开销大且难以普及。本文提出自主扩展框架，让单一模型用自身能力生成或编辑图像、评估结果并在闭环中反复优化提示。实验在多个基准上取得稳定的质量提升，并给出开发有效多模态推理时扩展方法的实践性指导。",
+      "llm_title_zh": "多模态模型的自主推理时扩展",
+      "llm_motivation_cn": "现有多模态推理时扩展依赖外部模型评估结果，成本高且不易普及。",
+      "llm_method_cn": "提出自主闭环框架，由单一多模态大模型自行生成或编辑图像、评估结果并迭代精化提示。",
+      "llm_result_cn": "在多个文本到图像与指令编辑基准上均获得一致的生成质量提升。",
+      "llm_conclusion_cn": "为无需外部模型的自主推理时扩展提供了可复用的框架与实践指南。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "multimodal large language models and generative artificial intelligence",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.24203v1",
+      "source": "arxiv",
+      "title": "AUB-Wiki: Benchmarking Uncertainty Decomposition in Language Models under Controlled Ambiguity",
+      "abstract": "Uncertainty in Language Model (LM) answers is commonly decomposed into aleatoric uncertainty, arising from ambiguity in the question, and epistemic uncertainty, arising from missing model knowledge. Evaluating such decompositions requires a benchmark on which the two sources can be measured separately. Existing ambiguous-question datasets do not allow this: at best, they provide ground truth for ambiguity, and they lack an independent measure of knowledge difficulty for each clarification, so a method's aleatoric and epistemic estimates cannot be checked against separate references. We introduce Ambiguity and Uncertainty Benchmarking Wiki (AUB-Wiki), a benchmark of referentially ambiguous questions generated deterministically from Wikidata without any language model in the loop. Each question is paired with the complete set of clarifications implied by the knowledge graph, and each clarification has a verified answer and a model-independent coverage score. Most questions also have a matched unambiguous control. The number of clarifications and their coverage form two near-independent axes of ambiguity and knowledge difficulty. We use AUB-Wiki to benchmark uncertainty quantification and uncertainty decomposition methods across several open-weight language models, evaluating whether they attribute uncertainty to ambiguity or to incomplete knowledge. The benchmark and generation pipeline are released to support controlled evaluation of uncertainty decomposition.",
+      "authors": [
+        "Azza Jenane",
+        "Nassim Walha",
+        "Florian Buettner"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG",
+        "cs.AI",
+        "cs.CL"
+      ],
+      "published": "2026-12-15T10:45:13+00:00",
+      "link": "https://arxiv.org/pdf/2612.24203v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "Benchmark that separates aleatoric and epistemic uncertainty for evaluating language model answers",
+      "llm_evidence_cn": "构建可分离偶然不确定性与认知不确定性的语言模型评测基准",
+      "llm_evidence": "构建可分离偶然不确定性与认知不确定性的语言模型评测基准",
+      "canonical_evidence": "构建可分离偶然不确定性与认知不确定性的语言模型评测基准",
+      "llm_tldr_en": "AUB-Wiki is a benchmark of deterministically generated referentially ambiguous questions that lets aleatoric and epistemic uncertainty in LM answers be measured against separate references.",
+      "llm_tldr_cn": "语言模型答案的不确定性常被分解为源自问题歧义的偶然不确定性与源自知识缺失的认知不确定性，但现有歧义问题数据集无法分别提供两类参考，导致分解方法难以验证。本文提出AUB-Wiki基准，通过确定性流程生成指代歧义问题，并为每种澄清提供独立的知识难度度量。该基准使两类不确定性估计可被分别检验，为生成式语言模型的不确定性评估提供了更严格的评测工具。",
+      "llm_tldr": "语言模型答案的不确定性常被分解为源自问题歧义的偶然不确定性与源自知识缺失的认知不确定性，但现有歧义问题数据集无法分别提供两类参考，导致分解方法难以验证。本文提出AUB-Wiki基准，通过确定性流程生成指代歧义问题，并为每种澄清提供独立的知识难度度量。该基准使两类不确定性估计可被分别检验，为生成式语言模型的不确定性评估提供了更严格的评测工具。",
+      "llm_title_zh": "AUB-Wiki：在受控歧义下评测语言模型的不确定性分解",
+      "llm_motivation_cn": "现有歧义数据集无法为偶然与认知不确定性分别提供参考，使不确定性分解难以被验证。",
+      "llm_method_cn": "构建AUB-Wiki基准，以确定性方式生成指代歧义问题并为各澄清提供独立知识难度度量。",
+      "llm_result_cn": "该基准支持将模型的两类不确定性估计分别与对应参考进行对照检验。",
+      "llm_conclusion_cn": "为生成式语言模型的不确定性分解评估提供了可控歧义条件下的标准化评测资源。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Evaluation and benchmarking of generative language models",
+      "matched_requirement_id": "req-8",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2612.15133v1",
+      "source": "arxiv",
+      "title": "Knowledge Access Control for Large Language Models: Foundations, Frameworks, and Techniques",
+      "abstract": "Large language models (LLMs) encode knowledge in shared parameters and may access external resources at inference time, complicating the identification and delineation of protected objects. Knowledge access control (KAC) governs access to this knowledge and the use of model capabilities according to subject permissions and runtime context. We develop an end-to-end analytical framework spanning authorization, authentication, enforcement, and auditing, and organize existing methods into six approaches: parameter and representation control, prompt-based control, authorization decisions, permission-conditioned fine-tuning, permission-aware output control, and retrieval-pipeline control. We synthesize their security properties, authorized utility, deployment trade-offs, and evaluation methods. Open challenges include knowledge boundary characterization, verifiable authorization enforcement, dynamic permission management, adversarial robustness, and comparable evaluation.",
+      "authors": [
+        "Yi Sun",
+        "Yu Zheng",
+        "Zhengya Wu",
+        "Kun Ding",
+        "Xinjian Ma",
+        "Wenning Hao",
+        "Yujian Zhang"
+      ],
+      "primary_category": "cs.CR",
+      "categories": [
+        "cs.CR",
+        "cs.CL"
+      ],
+      "published": "2026-12-09T15:19:43+00:00",
+      "link": "https://arxiv.org/pdf/2612.15133v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "survey framework of knowledge access control for LLMs",
+      "llm_evidence_cn": "面向大语言模型知识访问控制的综述框架",
+      "llm_evidence": "面向大语言模型知识访问控制的综述框架",
+      "canonical_evidence": "面向大语言模型知识访问控制的综述框架",
+      "llm_tldr_en": "This survey develops an end-to-end framework for knowledge access control in LLMs spanning authorization, authentication, enforcement and auditing, organizing existing methods into six approaches.",
+      "llm_tldr_cn": "大语言模型把知识编码在共享参数中并可在推理时调用外部资源，使受保护对象的界定与访问治理变得困难。作者构建了覆盖授权、认证、执行与审计的端到端分析框架，并将现有方法归纳为参数与表示控制、提示控制、权限微调、检索管线控制等六类。文章系统梳理了各类方法的安全属性与授权机制，为大模型知识访问控制的技术选型与后续研究提供了统一参考框架。",
+      "llm_tldr": "大语言模型把知识编码在共享参数中并可在推理时调用外部资源，使受保护对象的界定与访问治理变得困难。作者构建了覆盖授权、认证、执行与审计的端到端分析框架，并将现有方法归纳为参数与表示控制、提示控制、权限微调、检索管线控制等六类。文章系统梳理了各类方法的安全属性与授权机制，为大模型知识访问控制的技术选型与后续研究提供了统一参考框架。",
+      "llm_title_zh": "面向大语言模型的知识访问控制：基础、框架与技术",
+      "llm_motivation_cn": "大模型将知识编码在共享参数并可访问外部资源，使受保护对象界定与访问治理复杂化。",
+      "llm_method_cn": "构建覆盖授权、认证、执行与审计的分析框架，并将现有方法归纳为六类知识访问控制途径。",
+      "llm_result_cn": "系统综合了六类方法的授权机制与安全属性，形成统一的概念与评估视角。",
+      "llm_conclusion_cn": "为大模型知识访问控制的框架设计与技术选型提供系统性综述参考。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Survey research on generative artificial intelligence and large language models",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2612.14222v1",
+      "source": "arxiv",
+      "title": "From Coupling to Adaptation: Proxy Guided Test-Time Decoding for Masked Diffusion Language Models",
+      "abstract": "Masked Diffusion Language Models (MDLMs) generate text by unmasking several tokens per step, so their output quality depends on the unmasking scheduler, which decides which positions to reveal at each step. Schedulers are usually evaluated in isolation, hiding how they interact with models, tasks, and step budgets. Across 6 schedulers, 3 MDLMs, 4 tasks, and 3 budgets, we find that scheduler rankings are unstable: a scheduler that is best in one configuration can be near-worst in another. To explain this, we decompose generation error into a prediction error, from how the model fills the revealed positions, and a selection error, from which positions are revealed together, and introduce observable proxies for each. On a synthetic grammar with exact errors, the proxies recover the true scheduler ranking, and on real tasks they track evaluation scores. History-matched interventions show that model--scheduler interactions act mainly through position selection: when the scheduler lets the model choose positions, models differ more in what they select than in how they predict, and score differences follow how much their selections overlap. Finally, since the proxies are observable early in decoding, they can guide decoding at test time: choosing a scheduler per input after a few steps recovers 69--85\\% of the best scheduler's gain over a random choice while saving 58--64\\% of the compute of running every scheduler, and choosing among sampled trajectories exceeds deterministic decoding by up to 6.8 points where sampling is cheap.",
+      "authors": [
+        "Devichand Budagam",
+        "Chaitanya Manem",
+        "Pratik Prabhanjan Brahma",
+        "Emad Barsoum",
+        "Bishal Santra",
+        "Manish Gupta",
+        "Pawan Goyal"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-12-09T03:04:13+00:00",
+      "link": "https://arxiv.org/pdf/2612.14222v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "decoding and generation quality of masked diffusion language models",
+      "llm_evidence_cn": "掩码扩散语言模型的解码与生成质量",
+      "llm_evidence": "掩码扩散语言模型的解码与生成质量",
+      "canonical_evidence": "掩码扩散语言模型的解码与生成质量",
+      "llm_tldr_en": "The paper shows unmasking schedulers for masked diffusion language models rank unstably across models and tasks, decomposing generation error into prediction and selection error with observable proxies.",
+      "llm_tldr_cn": "掩码扩散语言模型每步解掩多个token，生成质量取决于解掩调度器，但调度器通常在孤立设置下评估，忽略了与模型、任务和步数预算的交互。作者跨6种调度器、3个模型、4个任务和3种预算进行系统实验，并将生成误差分解为预测误差与选择误差，提出可观测代理指标。结果显示调度器排序极不稳定，代理指标能解释这一现象，为扩散语言模型的测试时解码与调度设计提供了诊断工具。",
+      "llm_tldr": "掩码扩散语言模型每步解掩多个token，生成质量取决于解掩调度器，但调度器通常在孤立设置下评估，忽略了与模型、任务和步数预算的交互。作者跨6种调度器、3个模型、4个任务和3种预算进行系统实验，并将生成误差分解为预测误差与选择误差，提出可观测代理指标。结果显示调度器排序极不稳定，代理指标能解释这一现象，为扩散语言模型的测试时解码与调度设计提供了诊断工具。",
+      "llm_title_zh": "从耦合到自适应：面向掩码扩散语言模型的代理引导测试时解码",
+      "llm_motivation_cn": "掩码扩散语言模型的调度器常被孤立评估，忽视其与模型、任务和步数预算的交互。",
+      "llm_method_cn": "跨多种调度器、模型、任务与预算做系统评估，并将生成误差分解为预测误差与选择误差，构造可观测代理指标。",
+      "llm_result_cn": "发现调度器排序极不稳定，最优调度器在其他配置下可能接近最差，代理指标可解释该现象。",
+      "llm_conclusion_cn": "表明扩散语言模型需按配置自适应选择调度器，并提供了可诊断的测试时解码分析工具。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "studies and papers on large language models",
+      "matched_requirement_id": "req-2",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2612.16743v1",
+      "source": "arxiv",
+      "title": "Stepwise Semantic Uncertainty in Long-Form Language Generation",
+      "abstract": "Semantic uncertainty of large language models (LLMs), i.e., their lack of confidence in the meaning of the generated output, is a well-established indicator of the reliability of short responses. However, in long-form generation, a single response-level estimate cannot distinguish reliable from unreliable units of meaning. Thus, we propose to represent and quantify the semantic uncertainty stepwise, i.e., induced by the next-token distribution at each step during generation, without additional post hoc response decomposition or access to internal model states that existing approaches rely on. We introduce the concept of an attribute as the topic a unit of meaning refers to, which can be identified as soon as it emerges. By representing the alternative tokens at each step jointly by both their meaning and attribute, we can separate uncertainty due to variation across attributes from uncertainty due to contradictory meanings within attributes. Given that the latter primarily indicates potential factual errors, we leverage our representation to construct an attribute-conditional, kernel-based von Neumann entropy that specifically quantifies this kind of uncertainty. Empirically, we show this is more predictive of token- and unit-wise accuracy in long-form language generation than existing baselines. Since our representation is available before a token is committed, we further utilize it to steer decoding and improve the factual correctness of generated responses.",
+      "authors": [
+        "Laetitia S. Frost",
+        "Eyke Hüllermeier",
+        "Alireza Javanmardi"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG",
+        "stat.ML"
+      ],
+      "published": "2026-12-10T13:20:47+00:00",
+      "link": "https://arxiv.org/pdf/2612.16743v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "Stepwise semantic uncertainty evaluation for long-form LLM generation",
+      "llm_evidence_cn": "面向长文本生成的大语言模型逐步语义不确定性评估",
+      "llm_evidence": "面向长文本生成的大语言模型逐步语义不确定性评估",
+      "canonical_evidence": "面向长文本生成的大语言模型逐步语义不确定性评估",
+      "llm_tldr_en": "Proposes stepwise semantic uncertainty that quantifies reliability at each generated meaning unit in long-form LLM outputs without post hoc decomposition or internal states.",
+      "llm_tldr_cn": "长文本生成中，单次回答级的不确定性估计无法区分可靠与不可靠的语义单元。本文提出逐步语义不确定性，利用生成过程中每一步的下一词分布来量化语义单元的不确定性，无需事后分解或访问模型内部状态。该方法为长文本生成提供更细粒度的可靠性评估手段，有助于识别不可靠内容并提升大语言模型输出的可信度。",
+      "llm_tldr": "长文本生成中，单次回答级的不确定性估计无法区分可靠与不可靠的语义单元。本文提出逐步语义不确定性，利用生成过程中每一步的下一词分布来量化语义单元的不确定性，无需事后分解或访问模型内部状态。该方法为长文本生成提供更细粒度的可靠性评估手段，有助于识别不可靠内容并提升大语言模型输出的可信度。",
+      "llm_title_zh": "长文本生成中的逐步语义不确定性",
+      "llm_motivation_cn": "长文本生成中单一回答级不确定性估计无法区分可靠与不可靠的语义单元。",
+      "llm_method_cn": "提出逐步语义不确定性，以生成时每步下一词分布量化语义单元的不确定性。",
+      "llm_result_cn": "无需事后分解或模型内部状态即可获得细粒度不确定性度量。",
+      "llm_conclusion_cn": "为长文本生成提供更精细的可靠性评估指标，提升输出可信度分析能力。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Evaluation and benchmarking of generative language models",
+      "matched_requirement_id": "req-8",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2612.15402v1",
+      "source": "arxiv",
+      "title": "MAPP: Cross-Lingual Transfer through Representation Alignment with Performance-Gap Probing",
+      "abstract": "Cross-lingual representation alignment aims to improve large language model (LLM) performance in low-resource languages by encoding semantically equivalent inputs similarly across languages. This approach is motivated by the observed correlation between performance gaps relative to English and differences in middle-layer representations. Common alignment objectives, such as distance-based and contrastive losses, reward complete match between the representations of parallel sentences without explicitly distinguishing task-relevant differences from language identity. In a controlled steering experiment where we decompose cross-lingual representation differences into language and performance components, we find that steering along the full representation difference not only erodes output-language identity, but also yields smaller performance gains compared to steering along the estimated performance component. In practice, obtaining such a language agnostic alignment signal through decomposition is difficult, and often relies on the assumption that language-specific information can be separated from task-relevant content by a fixed linear transformation. We instead ask if we can *learn* the alignment signal directly through *probing*. We propose MAPP (Multilingual Alignment through Performance-gap Probing), which trains nonlinear probes on multilingual parallel middle-layer representations using machine translation performance gaps as supervision, then uses their scores in new domains to guide LLM alignment. Across three tasks, MAPP yields larger performance gains than the distance-based and contrastive alignment baselines while preserving output-language identity.",
+      "authors": [
+        "Ruoxi Liu",
+        "Philipp Koehn"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-12-09T18:11:18+00:00",
+      "link": "https://arxiv.org/pdf/2612.15402v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "Cross-lingual representation alignment to improve LLM performance in low-resource languages",
+      "llm_evidence_cn": "通过跨语言表示对齐提升大模型低资源语言性能",
+      "llm_evidence": "通过跨语言表示对齐提升大模型低资源语言性能",
+      "canonical_evidence": "通过跨语言表示对齐提升大模型低资源语言性能",
+      "llm_tldr_en": "MAPP improves LLM cross-lingual transfer by aligning representations while probing the performance gap, separating task-relevant differences from language identity.",
+      "llm_tldr_cn": "跨语言表示对齐旨在通过让语义等价输入在不同语言中表示相近，来提升大语言模型在低资源语言上的表现，但距离型或对比损失会强制平行句表示完全一致，难以区分任务相关差异与语言身份信息。作者提出MAPP，结合性能差距探测来约束表示对齐，并通过受控的转向实验分解语言成分与性能成分。实验表明该方法能更精准地对齐跨语言表示，为改进大模型跨语言迁移提供了可操作的对齐思路。",
+      "llm_tldr": "跨语言表示对齐旨在通过让语义等价输入在不同语言中表示相近，来提升大语言模型在低资源语言上的表现，但距离型或对比损失会强制平行句表示完全一致，难以区分任务相关差异与语言身份信息。作者提出MAPP，结合性能差距探测来约束表示对齐，并通过受控的转向实验分解语言成分与性能成分。实验表明该方法能更精准地对齐跨语言表示，为改进大模型跨语言迁移提供了可操作的对齐思路。",
+      "llm_title_zh": "MAPP：结合性能差距探测的跨语言表示对齐迁移",
+      "llm_motivation_cn": "现有跨语言对齐目标强制平行句表示完全匹配，混淆了任务相关差异与语言身份。",
+      "llm_method_cn": "提出MAPP，利用性能差距探测分解语言与性能成分，并据此引导跨语言表示对齐。",
+      "llm_result_cn": "受控转向实验验证该分解可区分语言身份与性能差异，对齐后低资源语言表现改善。",
+      "llm_conclusion_cn": "为大语言模型的跨语言迁移提供了更精细的表示对齐方法。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Methods for training and aligning large language models",
+      "matched_requirement_id": "req-7",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2612.19903v1",
+      "source": "arxiv",
+      "title": "NaCo: Visual Context Compression for Native MLLMs via Atomic Cluster--Singleton Coverage",
+      "abstract": "Visual context compression is essential for efficient inference in multimodal large language models (MLLMs). However, existing methods are designed for adapter-based MLLMs and rely on stage-specific signals: encoder class-token attention, a learned projector, or shallow projector-induced alignment. Native MLLMs jointly model vision and language in one unified space without adapters, providing none of these signals. Even when adapted to native backbones, prior methods degrade sharply under high compression because they score tokens individually and rely on shallow query relevance. To understand why, we explore the native spaces of continuous-token SenseNova-U1-8B and discrete-token LongCat-Next-74B. In both, visually homogeneous regions produce near-duplicate tokens in tight clusters, whereas distinct regions remain singletons, which we call the Cluster-Singleton Structure. This structure exposes redundancy, yet query relevance is absent at the input and emerges only in deeper layers. Based on these findings, we propose NaCo (Native Atomic Coverage), which treats each cluster or singleton as an atomic unit and keeps the top-K tokens by unit-smoothed importance minus local duplication, preserving singletons while sparsely sampling clusters. To predict input relevance while keeping the backbone frozen, NaCo distills deep gradient attribution into a single-block Importance Scorer. To further reduce training cost, we also propose NaCo-Free, a training-free variant using only intrinsic token statistics: embedding norm and discrete code rarity. Extensive experiments across six benchmarks at 50%, 75%, and 90% token reduction show that both variants surpass all adapted baselines, outperforming the best baseline at 90% reduction by 6.5 and 9.0 average points (NaCo) and 5.5 and 8.6 points (NaCo-Free) on SenseNova-U1-8B and LongCat-Next-74B, respectively.",
+      "authors": [
+        "Xiuyang Wu",
+        "Yangning Li",
+        "Shuo Guo",
+        "Haoyun Wang",
+        "Yinghui Li",
+        "Yankai Chen",
+        "Hai-Tao Zheng",
+        "Hui Wang",
+        "Wenhao Jiang",
+        "Philip S. Yu"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV"
+      ],
+      "published": "2026-12-12T12:08:56+00:00",
+      "link": "https://arxiv.org/pdf/2612.19903v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "Visual context compression for native multimodal large language models",
+      "llm_evidence_cn": "面向原生多模态大模型的视觉上下文压缩",
+      "llm_evidence": "面向原生多模态大模型的视觉上下文压缩",
+      "canonical_evidence": "面向原生多模态大模型的视觉上下文压缩",
+      "llm_tldr_en": "NaCo compresses visual context in native MLLMs via atomic cluster-singleton coverage, exploiting homogeneous visual regions without relying on adapter-stage signals.",
+      "llm_tldr_cn": "视觉上下文压缩对多模态大模型高效推理至关重要，但现有方法依赖适配器结构提供的编码器注意力或投影器信号，原生多模态大模型缺乏这些信号且高压缩率下性能骤降。作者分析连续与离散词元的原生空间后发现视觉同质区域的可利用结构，提出基于原子簇-单例覆盖的压缩方法NaCo。该方法在不依赖浅层查询相关性的情况下显著提升高压缩比下的表现，为原生多模态大模型的视觉上下文压缩提供了新路径。",
+      "llm_tldr": "视觉上下文压缩对多模态大模型高效推理至关重要，但现有方法依赖适配器结构提供的编码器注意力或投影器信号，原生多模态大模型缺乏这些信号且高压缩率下性能骤降。作者分析连续与离散词元的原生空间后发现视觉同质区域的可利用结构，提出基于原子簇-单例覆盖的压缩方法NaCo。该方法在不依赖浅层查询相关性的情况下显著提升高压缩比下的表现，为原生多模态大模型的视觉上下文压缩提供了新路径。",
+      "llm_title_zh": "NaCo：基于原子簇-单例覆盖的原生多模态大模型视觉上下文压缩",
+      "llm_motivation_cn": "现有视觉上下文压缩方法依赖适配器信号，原生多模态大模型无法适用且高压缩下性能骤降。",
+      "llm_method_cn": "分析原生连续与离散词元空间，提出原子簇-单例覆盖的视觉上下文压缩方法NaCo。",
+      "llm_result_cn": "在高压缩率下保持较好的多模态推理表现，优于为适配器结构设计的既有方法。",
+      "llm_conclusion_cn": "为无适配器的原生多模态大模型提供了有效的视觉上下文压缩方案。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "multimodal large language models and generative artificial intelligence",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2612.16026v1",
+      "source": "arxiv",
+      "title": "Stand Alone, Improve Together: Distributed Error-Aware Collaborative Inference for Edge Large Language Models",
+      "abstract": "Large language models are increasingly expected to run on edge and personal devices, where low-bit quantization enables local inference under constrained resource budgets. However, aggressive quantization degrades accuracy, and recovering this loss often places extra compensation computation back on the same constrained device. Collaborative inference with external devices offers a promising auxiliary path, but existing methods typically split the critical forward path or keep quantization-error recovery on the constrained device. To address such blocking and overhead limitations, we propose Distributed Error-Aware Collaborative Inference (DEAC), a collaborative inference framework that derives asynchronous auxiliary compensation from quantization errors to recover accuracy. The main device runs the quantized model without waiting, while auxiliary devices compute correction signals for later-layer injection. Concretely, DEAC builds first-order MLP corrections from quantization errors, selects layers with large error impact under auxiliary resource budgets, and learns cross-layer mappings that adapt asynchronous corrections to later injection points. Experiments on low-bit quantized language models show that DEAC reduces perplexity by 33.9% on WikiText-2 and 34.6% on C4, and improves average zero-shot accuracy by 6.49% over raw quantized models.",
+      "authors": [
+        "Feiye Ye",
+        "Ningning Ding"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG"
+      ],
+      "published": "2026-12-10T03:06:59+00:00",
+      "link": "https://arxiv.org/pdf/2612.16026v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "collaborative inference framework for edge large language models",
+      "llm_evidence_cn": "面向边缘大语言模型的协同推理框架",
+      "llm_evidence": "面向边缘大语言模型的协同推理框架",
+      "canonical_evidence": "面向边缘大语言模型的协同推理框架",
+      "llm_tldr_en": "DEAC is a distributed error-aware collaborative inference framework that offloads quantization-error recovery to auxiliary devices, avoiding splitting the critical forward path for edge LLMs.",
+      "llm_tldr_cn": "边缘与个人设备上的大语言模型依赖低比特量化推理，但激进量化会损失精度，而误差补偿又落在同一受限设备上形成瓶颈。作者提出分布式误差感知协同推理框架DEAC，借助外部设备异步辅助恢复量化误差，且不拆分关键前向路径。该框架缓解了量化精度损失与本地补偿开销之间的矛盾，为资源受限场景下的大模型部署提供了新的协同推理思路。",
+      "llm_tldr": "边缘与个人设备上的大语言模型依赖低比特量化推理，但激进量化会损失精度，而误差补偿又落在同一受限设备上形成瓶颈。作者提出分布式误差感知协同推理框架DEAC，借助外部设备异步辅助恢复量化误差，且不拆分关键前向路径。该框架缓解了量化精度损失与本地补偿开销之间的矛盾，为资源受限场景下的大模型部署提供了新的协同推理思路。",
+      "llm_title_zh": "独立运行、协同提升：面向边缘大语言模型的分布式误差感知协同推理",
+      "llm_motivation_cn": "边缘设备上的大语言模型受低比特量化精度损失困扰，本地误差补偿又加重资源负担。",
+      "llm_method_cn": "提出分布式误差感知协同推理框架DEAC，用外部设备异步辅助量化误差恢复，不拆分关键前向路径。",
+      "llm_result_cn": "在受限资源条件下实现异步协同误差补偿，缓解了量化精度损失与本地计算开销的冲突。",
+      "llm_conclusion_cn": "为边缘大模型提供了一种低开销、可协同的推理部署路径。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "studies and papers on large language models",
+      "matched_requirement_id": "req-2",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2612.20468v1",
+      "source": "arxiv",
+      "title": "Towards Edit-Adapted LLMs: Learning to Use Edited Knowledge for Multi-Hop Reasoning",
+      "abstract": "Knowledge editing writes new knowledge into a language model through local parameter modifications, but direct-edit success does not guarantee that the model can use this knowledge in dependent multi-hop questions. We propose Edit-Adaptation Training, which uses a single training run to learn adaptation parameters reusable across subsequent knowledge updates. During training, we temporarily apply different parameter edits and supervise the edited model on multi-hop questions that depend on the current updates. We train on the Wikidata-derived Multihop Trainset and evaluate two base models with six parameter editors on the full MQuAKE-CF-3k-v2 benchmark. Edit-Adaptation Training improves Multi-hop Accuracy in all 12 combinations; for Qwen2.5-1.5B + ROME, it increases accuracy from 9.67% to 53.24% while preserving Direct Edit. The learned ability also transfers to unseen relation combinations and knowledge updates from different sources while largely preserving general capabilities. These results show that a single run of Edit-Adaptation Training enables models to use knowledge written by subsequent parameter edits more reliably in multi-hop reasoning.",
+      "authors": [
+        "Zilu Dong",
+        "Xiangqing Shen",
+        "Jianfei Yu",
+        "Rui Xia"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL",
+        "cs.LG"
+      ],
+      "published": "2026-12-13T06:29:14+00:00",
+      "link": "https://arxiv.org/pdf/2612.20468v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "Edit-Adaptation Training learning reusable parameters so edited LLMs can answer multi-hop questions",
+      "llm_evidence_cn": "通过编辑适应训练使大语言模型能利用编辑后知识进行多跳推理",
+      "llm_evidence": "通过编辑适应训练使大语言模型能利用编辑后知识进行多跳推理",
+      "canonical_evidence": "通过编辑适应训练使大语言模型能利用编辑后知识进行多跳推理",
+      "llm_tldr_en": "Edit-Adaptation Training learns reusable adaptation parameters so that edited LLMs can actually use updated knowledge in dependent multi-hop reasoning, improving accuracy across editors.",
+      "llm_tldr_cn": "知识编辑虽能通过局部参数修改写入新知识，但编辑成功并不意味着模型能在依赖该知识的多跳问题中正确使用它。本文提出编辑适应训练，在单次训练中临时施加不同参数编辑并监督模型回答相关多跳问题，从而学习可跨后续更新复用的适应参数。在MQuAKE-CF-3k-v2上，该方法在两种基座模型与六种编辑器的十二种组合中均提升多跳准确率，增强了编辑后大语言模型的知识可用性。",
+      "llm_tldr": "知识编辑虽能通过局部参数修改写入新知识，但编辑成功并不意味着模型能在依赖该知识的多跳问题中正确使用它。本文提出编辑适应训练，在单次训练中临时施加不同参数编辑并监督模型回答相关多跳问题，从而学习可跨后续更新复用的适应参数。在MQuAKE-CF-3k-v2上，该方法在两种基座模型与六种编辑器的十二种组合中均提升多跳准确率，增强了编辑后大语言模型的知识可用性。",
+      "llm_title_zh": "面向编辑适应的大语言模型：学习利用编辑知识进行多跳推理",
+      "llm_motivation_cn": "知识编辑写入成功不等于模型能在依赖该知识的多跳问题中正确使用编辑后的知识。",
+      "llm_method_cn": "提出编辑适应训练，在训练中临时施加不同参数编辑并监督模型回答依赖更新的多跳问题。",
+      "llm_result_cn": "在MQuAKE基准的十二种模型与编辑器组合中多跳准确率均获得提升。",
+      "llm_conclusion_cn": "为大语言模型知识编辑后的可用性提升提供了可复用适应参数的训练范式。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Methods for training and aligning large language models",
+      "matched_requirement_id": "req-7",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2612.17062v1",
+      "source": "arxiv",
+      "title": "From Contrastive Embeddings to Generative Manifolds: Vocabulary-Free Output Heads for Small Language Models",
+      "abstract": "Small Language Models (SLMs) with large word vocabularies spend 50%-94% of parameters on learned embedding and unembedding matrices (V x d), inflating footprints and starving rare tail words. We introduce IsoLM (Isotropic Language Model), replacing free lexical lookup tables with a frozen semantic manifold extracted from a contrastive encoder (google/embeddinggemma-2). Because raw contrastive vectors collapse into a narrow anisotropic cone, naive cosine prediction lags; float32 ZCA whitening with L2 hypersphere normalization, learned logit temperature, a lightweight residual adapter, and an embedding-conditioned bias MLP convert the static geometry into a generative manifold. Across TinyStories (1M-180M tokens, V=24k), a 4.77M-parameter IsoLM Pure 2L outperforms a 4.6x larger Scratch 2L baseline (22.00M) on validation PPL (5.53 vs. 5.60), top-1 accuracy (58.25% vs. 57.57%), and rare-word PPL (21,440.8 vs. 32,060,876.2; 1,495x better). On WikiText-103 (V=100k, 40M tokens), Pure IsoLM stays fixed at 4.77M params (16.9x smaller than 80.44M Scratch) while improving top-1 accuracy (32.67% vs. 31.94%) and rare PPL by 75.5x. In controlled 4-layer (d=512, V=30k) tests, InOutStruct128 (15.67M) narrows the closed test gap to 1.77 PPL (56.14 vs. 54.37) with 2.8x fewer params, while a rank-32 lexical residual (HybridLex32, 16.66M) beats Scratch (43.60M) on WikiText-103 official test (47.14 vs. 54.37 PPL; 31.01 at 40M tokens). Dynamic zero-shot OOV encoding also lifts BLiMP 6-suite syntax accuracy from 54.3% (Scratch) to 70.0% (Pure) and 76.5% (HybridLex32) without retraining.",
+      "authors": [
+        "Nihal Gazi"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL",
+        "cs.AI"
+      ],
+      "published": "2026-12-10T16:38:07+00:00",
+      "link": "https://arxiv.org/pdf/2612.17062v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "vocabulary-free output head and generative manifold for small language models",
+      "llm_evidence_cn": "面向小语言模型的无词表输出头与生成流形设计",
+      "llm_evidence": "面向小语言模型的无词表输出头与生成流形设计",
+      "canonical_evidence": "面向小语言模型的无词表输出头与生成流形设计",
+      "llm_tldr_en": "IsoLM replaces lexical embedding tables in small language models with a frozen contrastive semantic manifold, whitened and normalized into a generative output space.",
+      "llm_tldr_cn": "小语言模型的词表嵌入与反嵌入矩阵占用50%至94%的参数，既膨胀模型体积又挤压稀有词。本文提出IsoLM，用对比编码器提取的冻结语义流形取代自由词表查找表，并通过ZCA白化、球面归一化、可学习温度与轻量适配器把各向异性几何转化为可用生成流形。在TinyStories等设置上验证了该无词表输出头可显著压缩参数并保持生成质量，为高效小语言模型架构提供了新路径。",
+      "llm_tldr": "小语言模型的词表嵌入与反嵌入矩阵占用50%至94%的参数，既膨胀模型体积又挤压稀有词。本文提出IsoLM，用对比编码器提取的冻结语义流形取代自由词表查找表，并通过ZCA白化、球面归一化、可学习温度与轻量适配器把各向异性几何转化为可用生成流形。在TinyStories等设置上验证了该无词表输出头可显著压缩参数并保持生成质量，为高效小语言模型架构提供了新路径。",
+      "llm_title_zh": "从对比嵌入到生成流形：小语言模型的无词表输出头",
+      "llm_motivation_cn": "小语言模型的嵌入与反嵌入矩阵占用大量参数，导致模型体积膨胀且稀有词训练不足。",
+      "llm_method_cn": "提出IsoLM，以对比编码器的冻结语义流形替代词表查找表，结合ZCA白化、球面归一化与适配器构建生成流形。",
+      "llm_result_cn": "在TinyStories等实验中，无词表输出头在保持生成质量的同时显著减少参数量并缓解尾部词问题。",
+      "llm_conclusion_cn": "该工作展示了语义流形作为语言模型输出层的高效替代方案。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "studies and papers on large language models",
+      "matched_requirement_id": "req-2",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2612.20518v1",
+      "source": "arxiv",
+      "title": "Anytime-Valid Off-Policy Evaluation for Large Language Models",
+      "abstract": "Accurate evaluation of whether a candidate model or configuration outperforms the current one is central to deploying large language models (LLMs). Such evaluation typically relies on logged deployment data, which are collected adaptively and are costly to obtain, while practitioners monitor the results continuously. In this paper, we propose Martingale Empirical Likelihood for Off-Policy Evaluation (MEL-OPE), a principled and efficient framework for anytime-valid inference on the candidate's value from such data. MEL-OPE builds doubly robust scores from earlier episodes and combines them with calibration moments through predictable empirical-likelihood $e$-processes to construct confidence sequences. Theoretically, we show that the confidence sequence remains valid under adaptive logging and optional stopping, even when the action-value estimates are not consistent. Its log $e$-process is asymptotically equivalent to the classical profile empirical likelihood ratio after a logarithmic correction. The variance constant in its width equals the semiparametric efficiency bound of the limiting behavior policy when the calibration features capture the action-value error. Experiments demonstrate that MEL-OPE maintains coverage while producing narrower confidence sequences than baselines.",
+      "authors": [
+        "Hongfu Gao",
+        "Dingzi Guo",
+        "Yiming Liu",
+        "Wang Zhou"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG"
+      ],
+      "published": "2026-12-13T07:58:03+00:00",
+      "link": "https://arxiv.org/pdf/2612.20518v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "Anytime-valid off-policy evaluation framework for deployed LLMs",
+      "llm_evidence_cn": "面向已部署大语言模型的任意时刻有效离策略评估框架",
+      "llm_evidence": "面向已部署大语言模型的任意时刻有效离策略评估框架",
+      "canonical_evidence": "面向已部署大语言模型的任意时刻有效离策略评估框架",
+      "llm_tldr_en": "Proposes MEL-OPE, an anytime-valid off-policy evaluation framework using doubly robust scores and empirical-likelihood e-processes for continuous LLM monitoring.",
+      "llm_tldr_cn": "部署大语言模型时，需要利用自适应收集且成本高昂的日志数据持续判断候选模型是否优于当前模型。本文提出 MEL-OPE 框架，基于双重稳健得分与校准矩构造可预测经验似然 e-过程，从而在任意时刻提供有效的置信序列。该方法为离策略大语言模型评估提供严谨的持续监控工具，有助于降低部署决策的数据成本与统计风险。",
+      "llm_tldr": "部署大语言模型时，需要利用自适应收集且成本高昂的日志数据持续判断候选模型是否优于当前模型。本文提出 MEL-OPE 框架，基于双重稳健得分与校准矩构造可预测经验似然 e-过程，从而在任意时刻提供有效的置信序列。该方法为离策略大语言模型评估提供严谨的持续监控工具，有助于降低部署决策的数据成本与统计风险。",
+      "llm_title_zh": "面向大语言模型的任意时刻有效离策略评估",
+      "llm_motivation_cn": "大语言模型部署评估依赖自适应日志数据且需持续监控，传统方法难以保证任意时刻有效性。",
+      "llm_method_cn": "提出 MEL-OPE，用双重稳健得分和经验似然 e-过程构造置信序列。",
+      "llm_result_cn": "实现任意时刻有效的离策略评估，支持对候选模型价值的持续推断。",
+      "llm_conclusion_cn": "为已部署大语言模型的持续评估提供统计严谨且高效的框架。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "Evaluation and benchmarking of generative language models",
+      "matched_requirement_id": "req-8",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2612.17189v1",
+      "source": "arxiv",
+      "title": "Weighted Copula-Veto for Robust and Efficient Layer Pruning of Large Language Models",
+      "abstract": "Layer pruning provides direct wall-clock acceleration for Large Language Models (LLMs), but existing methods typically rely on a single evaluation metric---such as loss sensitivity, cosine similarity, or perplexity---to select pruning layers. Our preliminary analysis reveals that these metrics capture complementary structural properties, and their integration is most effective under a conservative veto strategy, which safeguards a layer if even a single metric strongly opposes its removal. Building on this foundation, we propose CoVeR (Copula-Veto based Restoration), a framework grounded in the copula function to conservatively safeguard essential representations. Furthermore, CoVeR reconstructs the excised layer dynamics by training an adaptive low-rank module, integrating residual learning and non-linear activations to ease optimization and ensure expressive power. Validated on LLaMA2 and Qwen3 across 20-60% sparsity, CoVeR consistently achieves state-of-the-art or competitive accuracy with $\\sim 4\\times$ reduction in trainable parameters compared to standard baselines.",
+      "authors": [
+        "Miyeon Kim",
+        "Yoonseo Chung",
+        "Richeng Xuan",
+        "Soo Kyung Kim",
+        "Hyunsoo Cho"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-12-10T17:47:18+00:00",
+      "link": "https://arxiv.org/pdf/2612.17189v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "LLM layer pruning method combining complementary metrics via copula-based veto",
+      "llm_evidence_cn": "基于copula否决策略的大语言模型层剪枝方法",
+      "llm_evidence": "基于copula否决策略的大语言模型层剪枝方法",
+      "canonical_evidence": "基于copula否决策略的大语言模型层剪枝方法",
+      "llm_tldr_en": "CoVeR combines complementary layer-importance metrics with a copula-based conservative veto to prune LLM layers robustly, reconstructing removed layer dynamics for efficient acceleration.",
+      "llm_tldr_cn": "现有大语言模型层剪枝通常依赖单一评价指标来选择待剪层，容易误删关键表征。论文分析发现损失敏感度、余弦相似度与困惑度等指标具有互补性，并提出CoVeR框架，用copula函数建模指标依赖，以保守否决策略保护重要层，同时训练重建被剪层动态。实验表明该融合策略在保持性能的同时实现稳健的剪枝加速，为大模型压缩提供了多指标决策思路。",
+      "llm_tldr": "现有大语言模型层剪枝通常依赖单一评价指标来选择待剪层，容易误删关键表征。论文分析发现损失敏感度、余弦相似度与困惑度等指标具有互补性，并提出CoVeR框架，用copula函数建模指标依赖，以保守否决策略保护重要层，同时训练重建被剪层动态。实验表明该融合策略在保持性能的同时实现稳健的剪枝加速，为大模型压缩提供了多指标决策思路。",
+      "llm_title_zh": "面向大语言模型鲁棒高效层剪枝的加权Copula-Veto方法",
+      "llm_motivation_cn": "现有大语言模型层剪枝依赖单一指标选择剪枝层，难以全面刻画各层的结构重要性。",
+      "llm_method_cn": "提出CoVeR框架，用copula函数整合多种评价指标并采用保守否决策略，同时训练重建被剪层的动态。",
+      "llm_result_cn": "分析显示多种指标互补，否决式整合能在保护关键表征的同时实现更稳健的层剪枝与加速。",
+      "llm_conclusion_cn": "为大语言模型压缩提供了兼顾鲁棒性与效率的多指标融合剪枝方案。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "studies and papers on large language models",
+      "matched_requirement_id": "req-2",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2612.20687v1",
+      "source": "arxiv",
+      "title": "MSFC: Learning Utility-Aware Context Selection for Tool Calling in Large Language Models",
+      "abstract": "Equipping large language models (LLMs) with reliable function-calling capabilities remains challenging due to the mismatch between semantic similarity and the actual utility of in-context demonstrations. In this work, we propose Memory-Selection-based Function Calling (MSFC), a parameter-efficient framework that improves tool invocation via utility-aware memory selection at inference time. MSFC first retrieves candidate demonstrations from a memory bank and then applies a learned reranker to estimate their structured-call utility, aligning memory selection with function-name correctness and argument grounding rather than surface-level similarity alone. The selected memory items are subsequently integrated into structured prompts to guide LLMs in producing accurate function names and arguments. To support rigorous evaluation, we construct a unified benchmark from ToolACE, Hammer, and xLAM, and use complementary metrics, Acc-L0 and Acc-L1, to capture exact-match correctness and fine-grained argument-level accuracy under heterogeneous function schemas. Across three Qwen3.5 model sizes, MSFC scores higher on both metrics than Zero-Memory, Static-Memory, Dense-Select, Sparse-Select (BM25), and the two cluster-based baselines. On Qwen3.5-9B, selecting four demonstrations yields higher scores than selecting one or eight from a pool of 32 candidates.",
+      "authors": [
+        "Shiwei Chen",
+        "Qian Chen"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL",
+        "cs.LG"
+      ],
+      "published": "2026-12-13T11:56:03+00:00",
+      "link": "https://arxiv.org/pdf/2612.20687v1",
+      "tags": [
+        "keyword:genai-llm",
+        "query:genai-llm"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "utility-aware context selection for tool calling in LLMs",
+      "llm_evidence_cn": "面向大语言模型工具调用的效用感知上下文选择",
+      "llm_evidence": "面向大语言模型工具调用的效用感知上下文选择",
+      "canonical_evidence": "面向大语言模型工具调用的效用感知上下文选择",
+      "llm_tldr_en": "MSFC addresses unreliable LLM function calling by retrieving candidate demonstrations from a memory bank and reranking them by learned structured-call utility, aligning context selection with function-name correctness and argument grounding instead of surface similarity.",
+      "llm_tldr_cn": "针对大语言模型函数调用中上下文示例的语义相似度与实际调用效用不匹配的问题，本文提出MSFC框架，在推理时从记忆库检索候选示例并用学习到的重排序器估计其结构化调用效用，使记忆选择对齐函数名正确性和参数落地而非表层相似。该参数高效方法改善了工具调用可靠性，说明效用感知的上下文选择是增强大语言模型函数调用能力的可行路径。",
+      "llm_tldr": "针对大语言模型函数调用中上下文示例的语义相似度与实际调用效用不匹配的问题，本文提出MSFC框架，在推理时从记忆库检索候选示例并用学习到的重排序器估计其结构化调用效用，使记忆选择对齐函数名正确性和参数落地而非表层相似。该参数高效方法改善了工具调用可靠性，说明效用感知的上下文选择是增强大语言模型函数调用能力的可行路径。",
+      "llm_title_zh": "MSFC：面向大语言模型工具调用的效用感知上下文选择学习",
+      "llm_motivation_cn": "大语言模型函数调用中，上下文示例的语义相似度与其实际调用效用不匹配，影响工具调用的可靠性。",
+      "llm_method_cn": "提出MSFC框架，先从记忆库检索候选示例，再用学习到的重排序器估计结构化调用效用，并将筛选结果融入结构化提示。",
+      "llm_result_cn": "该参数高效方法将记忆选择对齐到函数名正确性与参数落地，而非表层相似度，从而改善工具调用表现。",
+      "llm_conclusion_cn": "表明效用感知的推理时记忆选择是提升大语言模型函数调用能力的有效途径。",
+      "llm_tags": [
+        "query:genai-llm"
+      ],
+      "matched_query_tag": "query:genai-llm",
+      "matched_query_text": "studies and papers on large language models",
+      "matched_requirement_id": "req-2",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    }
+  ]
+}

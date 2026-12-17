@@ -51,14 +51,14 @@
       <span class="dpr-home-dashboard-kicker">2026-12-17</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 14 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 22 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
-    <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>3</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>11</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>2 次</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>8</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>14</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-12-17 01:23:45 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-17 23:03:38 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,7 +69,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>今日围绕大模型对齐与推理时扩展精选14篇论文，重点精读模块化表征引导与多模态自主推理扩展。最值得关注两个方向：多属性LLM对齐的可控表征引导（9.0/10）和多模态模型推理时自主扩展（8.0/10）。普通读者可先看这两篇精读，再浏览知识访问控制与长文本语义不确定性等速读文章。</p>
+<p>今日精选22篇论文、精读8篇，聚焦LLM对齐与生成式AI前沿。最值得关注的是多属性LLM对齐的模块化表示引导（9.0分），以及生成式AI相关研究（9.0分）。建议普通读者优先阅读这两篇精读论文，以快速把握对齐技术的新思路。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -78,12 +78,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">3 篇</strong>
+    <strong class="dpr-home-dashboard-count">8 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Modular Representation Steering for Multi-Attribute LLM Alignment">Modular Representation Steering for Multi-Attribute LLM Alignment</span></li><li><span class="dpr-home-dashboard-paper-title" title="Autonomous Inference-Time Scaling for Multimodal Models">Autonomous Inference-Time Scaling for Multimodal Models</span></li><li><span class="dpr-home-dashboard-paper-title" title="AUB-Wiki: Benchmarking Uncertainty Decomposition in Language Models under Controlled Ambiguity">AUB-Wiki: Benchmarking Uncertainty Decomposition in Language Models under Controlled Ambiguity</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Modular Representation Steering for Multi-Attribute LLM Alignment">Modular Representation Steering for Multi-Attribute LLM Alignment</span></li><li><span class="dpr-home-dashboard-paper-title" title="Generative Artificial Intelligence">Generative Artificial Intelligence</span></li><li><span class="dpr-home-dashboard-paper-title" title="SPAL-EU: Measuring Multilingual Alignment with Minimal Pairs in Twelve European Languages">SPAL-EU: Measuring Multilingual Alignment with Minimal Pairs in Twelve European Languages</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">genai-llm <strong>3</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">genai-llm <strong>8</strong></span></div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -91,12 +91,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">11 篇</strong>
+    <strong class="dpr-home-dashboard-count">14 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Knowledge Access Control for Large Language Models: Foundations, Frameworks, and Techniques">Knowledge Access Control for Large Language Models: Foundations, Frameworks, and Techniques</span></li><li><span class="dpr-home-dashboard-paper-title" title="Stepwise Semantic Uncertainty in Long-Form Language Generation">Stepwise Semantic Uncertainty in Long-Form Language Generation</span></li><li><span class="dpr-home-dashboard-paper-title" title="NaCo: Visual Context Compression for Native MLLMs via Atomic Cluster--Singleton Coverage">NaCo: Visual Context Compression for Native MLLMs via Atomic Cluster--Singleton Coverage</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Knowledge Access Control for Large Language Models: Foundations, Frameworks, and Techniques">Knowledge Access Control for Large Language Models: Foundations, Frameworks, and Techniques</span></li><li><span class="dpr-home-dashboard-paper-title" title="MAPP: Cross-Lingual Transfer through Representation Alignment with Performance-Gap Probing">MAPP: Cross-Lingual Transfer through Representation Alignment with Performance-Gap Probing</span></li><li><span class="dpr-home-dashboard-paper-title" title="Stepwise Semantic Uncertainty in Long-Form Language Generation">Stepwise Semantic Uncertainty in Long-Form Language Generation</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">genai-llm <strong>11</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">genai-llm <strong>14</strong></span></div>
 </section>
 </div>
 

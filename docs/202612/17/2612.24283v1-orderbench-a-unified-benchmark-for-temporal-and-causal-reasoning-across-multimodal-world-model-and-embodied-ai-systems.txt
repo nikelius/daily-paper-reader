@@ -1,0 +1,1936 @@
+Orderbench: A Unified Benchmark for Temporal and Causal Reasoning
+Across Multimodal, World-Model, and Embodied AI Systems
+Wanfang Yang1∗, Zechen Bai2∗, Weiming Han3, Zijian Zhang1, Rui Yan4,
+Fuwei Zhang3, Min Li1, Alex Jinpeng Wang1†
+1Central South University, Changsha, China
+2National University of Singapore, Singapore
+3North University of China, Taiyuan, China
+4Nanjing University of Science and Technology, Nanjing, China
+Abstract
+Intelligent systems that operate in the real world, whether gen-
+erating future predictions, executing embodied instructions, or
+interpreting complex visual scenes, share a common prereq-
+uisite: the ability to reason about when and why events occur.
+Despite this shared dependency, multimodal large language
+models(MLLMs), world models, and vision-language-action
+systems(VLAs) have historically been evaluated in isolation,
+with no unified framework for exposing their common limita-
+tions in temporal reasoning and event progression understand-
+ing. We introduce Orderbench, which identifies temporal or-
+dering as a natural intersection across these model families and
+enables task-aligned evaluation under a shared event-centric
+data foundation. Orderbench adapts this foundation to each
+model family’s strengths: frame ranking for MLLMs, task
+progress estimation for VLAs, and future-frame prediction for
+world models. The resulting benchmark contains 4,000 event
+sequences spanning the Daily Life and Robot domains. Ex-
+tensive experiments show that even advanced models struggle
+substantially: in the two ordering-based protocols, the best per-
+formance remains below 40% accuracy, with gaps of approx-
+imately 10–20 percentage points between daily and robotic
+scenarios. We further investigate training-free contextual and
+reasoning strategies, together with supervised fine-tuning. The
+results show that structured context and explicit relational rea-
+soning yield modest gains, while supervised adaptation more
+clearly improves complete-sequence recovery. We believe Or-
+derbench will support future research on temporally robust
+and causally aware world models and embodied AI systems.
+Project — https://csu-jpg.github.io/orderbench.github.io
+Code — https://github.com/CSU-JPG/OrderBench
+Dataset — https://hf.co/datasets/CSU-JPG/OrderBench
+Introduction
+“Order is heaven’s first law.”
+— Alexander Pope
+The pursuit of intelligent systems capable of operating
+in the real world, from multimodal large language models
+∗These authors contributed equally.
+†Corresponding author.
+(MLLMs) and embodied robotic agents (Vision-Language-
+Action models, or VLAs) to predictive world models, hinges
+on a fundamental capability: reasoning about temporal dy-
+namics and causality (Gladyshev et al. 2025; Yu 2025; Bi
+et al. 2025). World models anticipate future states, VLAs
+select actions to achieve goals, and MLLMs interpret event
+progression from visual observations. These capabilities rely
+on a fine-grained understanding of temporal order, state tran-
+sitions, and causal relationships in visual events.
+Despite this need, existing benchmarks do not adequately
+assess temporal reasoning at the granularity required for real-
+world operation. Many video understanding evaluations can
+be solved through static frame-level perception or remain
+limited to high-level event sequences (Buch et al. 2022;
+Liu et al. 2024b). Prior work has further shown that sev-
+eral benchmarks exhibit temporal bias, allowing questions
+to be answered from single or shuffled frames (Shangguan
+et al. 2025). Moreover, benchmarks for MLLMs, VLAs, and
+world models are often developed independently using dif-
+ferent data sources and task definitions, hindering systematic
+comparisons of temporal reasoning under a shared event dis-
+tribution spanning daily-life and robotic domains.
+To address these limitations, we identify “video temporal
+ordering” as a natural intersection across MLLMs, VLAs,
+and world models, and use it as the foundation of a uni-
+fied evaluation framework for temporal and causal reason-
+ing. Given shuffled frames from a real-world event, a model
+must recover a coherent progression by integrating visual
+evidence with world knowledge. Although humans solve this
+task readily, it remains challenging for current multimodal
+systems (Yang, Xie, and Zisserman 2024; Li et al. 2025).
+Real-world events often involve prerequisite relations, irre-
+versible state transitions, and cause-before-effect constraints,
+requiring models to infer both temporal order and causal de-
+pendencies to recover the correct sequence.
+We introduce Orderbench, a large-scale benchmark built
+on a shared collection of event trajectories. It contains 4,000
+carefully curated five-frame sequences from two comple-
+mentary domains: Daily Life, covering sports, occupational
+skills, science, and everyday activities, and Robot, cover-
+ing object manipulation, household tasks, precision kitchen
+skills, and robotic sports. The benchmark is organized into
+arXiv:2612.24283v1  [cs.AI]  15 Dec 2026
+
+
+Figure 1: Overview of the Orderbench benchmark. Each sequence captures a coherent event progression from the Daily
+Life or Robot domain. Built on the same event-centric data, Orderbench provides three task-aligned protocols: i. Multimodal
+Large Language Models reconstruct temporal order from shuffled frames; ii. Vision-Language-Action models estimate the
+relative progress of event stages; and iii. World Models anticipate and generate a plausible future state. Together, these protocols
+evaluate complementary aspects of temporal and causal reasoning across multimodal, embodied, and predictive systems.
+74 subcategories to support fine-grained evaluation across
+diverse temporal processes.
+From the shared event data, Orderbench derives three
+task-aligned evaluation protocols, as illustrated in Fig. 1:
+i. MLLMs perform temporal reconstruction through direct
+frame ranking; ii. VLAs perform goal-conditioned temporal
+localization through task progress estimation; and iii. world
+models perform temporal anticipation through future-frame
+prediction. Together, these protocols form a unified evalua-
+tion suite grounded in the same event data and aligned with
+the native capabilities of each model family.
+Our evaluation reveals substantial limitations in cur-
+rent models. In the two ordering-based protocols, even the
+strongest proprietary models remain below 40% strict se-
+quence accuracy, with performance decreasing by approx-
+imately 10-20% from daily-life to robotic scenarios. Many
+models can accurately describe an ordered event yet fail to
+reconstruct the same event from shuffled frames, exposing a
+clear gap between static scene understanding and dynamic
+temporal reasoning.
+We further investigate training-free elicitation and post-
+training adaptation strategies. Structured contextual cues and
+explicit relational reasoning yield the most consistent gains,
+while the overall improvements remain modest.
+Our contributions are as follows:
+• We introduce Orderbench, a unified event-centric bench-
+mark that evaluates temporal and causal reasoning across
+MLLMs, VLAs, and world models through three task-
+aligned protocols built on shared event data.
+• We curate 4,000 carefully annotated five-frame event se-
+quences across 74 daily-life and robotic subcategories,
+and benchmark representative models through cross-
+domain, category-level, and failure-mode analyses. The
+results reveal that even the strongest models remain be-
+low 40% strict sequence accuracy in the ordering-based
+protocols and exhibit substantial degradation in robotic
+scenarios.
+• We investigate both training-free elicitation and post-
+training adaptation strategies, showing that structured
+contextual information and relational reasoning provide
+the most reliable gains, although the overall improvements
+remain limited.
+We hope Orderbench and our analysis will inspire the
+development of more temporally robust and causally aware
+multimodal, world-model, and embodied AI systems.
+Related Work
+Multi-image Understanding. This capability refers to the
+ability of a model to integrate, compare, and reason across
+multiple related images, representing a crucial dimension
+for evaluating MLLMs. Traditional benchmarks such as
+MME (Fu et al. 2025), MMBench (Liu et al. 2024a), and
+MMMU (Yue et al. 2024) primarily focus on single-image
+question answering or description tasks. Even larger-scale
+benchmarks like MMIU (Meng et al. 2025) offer limited
+
+
+Figure 2: Data construction and quality-control pipeline. We collect candidate videos from online platforms and robotic
+datasets, select representative key frames, annotate global event descriptions, and apply multi-stage manual screening to ensure
+visual clarity, temporal consistency, content safety, and balanced domain coverage.
+coverage of cross-image reasoning. Recent benchmarks have
+begun to address multi-image inputs: Q-Bench (Zhang et al.
+2024) evaluates perceptual comparison, Mementos (Wang
+et al. 2024b), STRIPCIPHER (Wang et al. 2025) and Tem-
+pVS (Song et al. 2025) extend to temporal sequences, while
+DEMON (Li et al. 2024a), MANTIS-Eval (Jiang et al. 2024)
+and MIR (Du et al. 2025) focus on multi-image instruction
+following. M4Bench (Ye et al. 2025), MMRB (Cheng et al.
+2025), BLINK (Fu et al. 2024), and MuirBench (Wang et al.
+2024a) further broaden multi-image reasoning across diverse
+domains. Different from benchmarks centered on general
+multi-image understanding, Orderbench reconstructs event
+progression from shuffled frames and extends the evaluation
+across both daily-life and robotic domains.
+Visual Temporal Reasoning. Visual temporal reasoning
+is a critical capability for models to comprehend event
+sequences and causal relationships, serving as an essen-
+tial bridge from static perception to dynamic understand-
+ing. Existing approaches predominantly rely on video-
+based benchmarks such as VITATECS (Li et al. 2024c),
+MVBench (Li et al. 2024b), SIMS-VSI (Brown et al. 2025),
+VideoThinkBench (Tong et al. 2025), and ReXTime (Chen
+et al. 2024), which assess temporal consistency and causal
+reasoning. TOMATO shows these benchmarks suffer from
+inherent temporal biases. To mitigate motion dependency,
+MMRB (Cheng et al. 2025) and TemporalVQA (Imam,
+Lyu, and Aji 2025) adopt image-based evaluation without
+motion cues, showing MLLMs still struggle with temporal
+and causal reasoning. Compared with video-based settings,
+Orderbench removes continuous motion cues and requires
+models to reconstruct temporal and causal relations from
+unordered event states.
+Towards Unified Evaluation. The fragmented evaluation
+of MLLMs, VLAs, and world models under family-specific
+protocols has motivated recent efforts toward cross-paradigm
+assessment. UniSim-Bench (Ghazanfari et al. 2024) unifies
+7 multimodal perceptual similarity tasks across 25 datasets,
+revealing that task-specialized models fail to generalize to
+unseen but related tasks. MultiNet v1.0 (Guruprasad et al.
+2025) evaluates both VLMs and VLAs across six capabil-
+ity regimes, including visual grounding, spatial reasoning,
+tool use, physical commonsense, multi-agent coordination,
+and continuous control, finding that no current model demon-
+strates consistent cross-domain generality. On the VLA front,
+vla-eval (Choi et al. 2026) provides a unified evaluation har-
+ness decoupling model inference from 13 simulation bench-
+marks, enabling reproducible cross-model comparison with
+a standardized protocol. StarVLA (StarVLA Community
+2026) further bridges VLM-based and world-model-based
+paradigms by accommodating both backbone types within a
+single modular architecture under shared benchmarks. Mean-
+while, UNIVERSE (Hendriksen et al. 2025) adapts VLMs
+for fine-grained, temporally grounded evaluation of world
+model rollouts, addressing a gap left by conventional met-
+rics that cannot assess action alignment or semantic con-
+sistency over time. Orderbench complements these efforts
+by using temporal ordering as a shared foundation and de-
+riving model-family-aligned evaluation protocols from the
+same event-centric data.
+Orderbench: A Unified Data Foundation
+Building on the insight that temporal ordering provides a
+shared foundation across MLLMs, VLAs, and world mod-
+els, Orderbench establishes a unified framework for evaluat-
+ing temporal and causal reasoning. The benchmark contains
+4,000 five-frame event sequences spanning two complemen-
+tary domains: Daily Life and Robot. Based on the same event
+data, Orderbench supports three task-aligned evaluation pro-
+tocols: multi-image temporal ordering, event progress esti-
+mation, and future-frame prediction. Fig. 2 illustrates the
+data construction pipeline.
+Data Collection
+We construct a balanced dataset of 4,000 samples, evenly
+divided between the Daily Life and Robot domains. Each
+sample consists of five representative frames selected from a
+
+
+Figure 3: Data distribution of Orderbench. The benchmark contains equal numbers of sequences from the Daily Life and
+Robot domains. The left panel summarizes the category coverage of each domain, while the right panel reports the number of
+sequences in each category.
+complete event trajectory. Five frames provide sufficient con-
+text for capturing multi-step state transitions while maintain-
+ing a challenging combinatorial space of 5! = 120 possible
+permutations. An ablation over sequence lengths from three
+to seven frames shows that five frames achieve the highest
+normalized entropy among configurations where model per-
+formance remains meaningfully above chance, as detailed in
+the Supplement.
+Daily Life Domain. The Daily Life subset contains 2,000
+sequences covering sports, cooking, handicrafts, science
+demonstrations, everyday activities, and professional proce-
+dures. These scenarios involve object-state changes, action
+progression, and causal relations grounded in commonsense
+world knowledge, providing diverse settings for evaluating
+general temporal understanding.
+Robot Domain. The Robot subset contains 2,000 se-
+quences collected from curated video platforms and publicly
+available real-world and simulated robotic datasets, including
+Open X-Embodiment (O’Neill et al. 2024), MimicGen (Man-
+dlekar et al. 2023), and AgiBot (Bu et al. 2025). The com-
+plete list of data sources is provided in the Supplement. The
+subset covers basic object manipulation, household tasks,
+fine-grained kitchen skills, precision operations, and robotic
+sports, emphasizing embodied and goal-conditioned tempo-
+ral understanding.
+Human Annotation
+To construct Orderbench from the collected videos, we de-
+signed a human annotation pipeline that produces two com-
+ponents for each sample: five representative key frames and
+a corresponding global description of the event.
+We recruited 17 annotators, including 10 male and 7 fe-
+male college students with research experience in computer
+vision. The annotation process followed three stages: i. Con-
+textual Understanding: annotators watched the complete
+source video to understand the event; ii. Key-frame Selec-
+tion: annotators selected five representative frames that cap-
+ture the salient states and transitions of the event; and iii.
+Global Description Writing: annotators summarized the
+event based only on the selected frames.
+Global descriptions were required to accurately summa-
+rize the event and provide semantic context without explicitly
+revealing the frame order. Descriptions containing direct or-
+dering cues were revised during quality review.
+Quality Control
+Each sample was reviewed for visual clarity, description ac-
+curacy, content safety, temporal consistency, and sequence
+interpretability. Samples with inaccurate descriptions, insuf-
+ficient visual evidence, logical inconsistencies, or unresolved
+temporal ambiguity were revised or discarded.
+We assessed annotation consistency on a stratified subset
+of 222 sequences, with three sequences sampled from each of
+the 74 subcategories. Four independent annotators re-sorted
+each sequence, yielding a mean inter-annotator Kendall’s τ
+of 0.79 and a mean annotator-to-ground-truth Kendall’s τ
+of 0.87. These results indicate strong agreement between
+independent annotations and the established temporal order.
+Additional details are provided in the Supplement.
+Dataset Statistics
+The Orderbench contains 4,000 five-frame event sequences,
+evenly divided into Daily Life and Robot domains, as il-
+lustrated in Fig. 3. Each sample includes five key frames,
+a global description, category and subcategory labels, im-
+age paths, a shuffled frame sequence, and its corresponding
+ground-truth order. All metadata are stored in a unified JSON.
+Daily Life Domain. The Daily Life domain adopts a four-
+category taxonomy: i. Sports, covering sports training and
+competitive activities; ii. Daily Activities, covering inter-
+personal interactions and everyday activities; iii. Science,
+covering demonstrations of physical principles and natural
+phenomena; and iv. Professional Skills, covering operational
+skills and technical procedures. These categories are further
+divided into 35 subcategories.
+Robot Domain. The Robot domain adopts a five-category
+taxonomy: i. Basic Tasks, including perception, grasping,
+
+
+and object-placement operations; ii. Household Tasks, cov-
+ering routine service tasks in domestic environments; iii.
+Kitchen Tasks, covering manipulation and preparation tasks
+in kitchen settings; iv. Precision Operations, covering high-
+precision assembly and manipulation; and v. Robot Sports,
+covering dynamic and coordinated robotic activities. These
+categories are further divided into 39 subcategories.
+Evaluation Protocols
+Based on the shared event trajectories in Orderbench, we
+derive three task-aligned protocols for temporal and causal
+reasoning: multi-image temporal ordering for MLLMs, event
+progress estimation for VLAs, and future-frame prediction
+for world models. Each protocol is aligned with the native
+capabilities of the corresponding model family.
+Multi-Image Temporal Ordering for MLLMs
+This task evaluates MLLMs’ ability to recover the order of
+five shuffled frames depicting different states of the event. All
+models receive the same frame set and permutation and out-
+put a complete ordering of the displayed image indices. Suc-
+cessful reconstruction requires reasoning over object-state
+transitions, action continuity, and scene evolution.
+We consider three conditions. The Image-Only provides
+only the shuffled frames and serves as the evaluation setting.
+The With Global Description additionally provides a seman-
+tic description of the event. The With Partial Ordered Block
+provides a short subsequence with known internal order as
+a structural cue. All conditions retain the same sequence-
+reconstruction objective.
+Event Progress Estimation for VLAs
+This task evaluates temporal localization through a progress
+formulation. Given a goal-conditioned task description and
+five shuffled images sampled from different event stages,
+the model assigns each image a progress score between 0%
+and 100%. These scores induce a temporal ordering, which
+is compared with the ground-truth sequence using ranking-
+based metrics.
+Evaluation measures the ordinal consistency of the ranking
+induced by the predicted progress scores.
+Future-Frame Prediction for World Models
+This task evaluates future-state anticipation by requiring a
+model to generate the fifth frame from four chronologically
+ordered frames and the corresponding global description.
+The generated continuation should preserve event dynamics,
+object states, spatial layout, viewpoint, and visual style. We
+derive a generation-oriented subset of 300 sequences from
+Orderbench, selected for clear visual progression and suit-
+ability for next-frame generation. Detailed selection criteria
+are provided in the Supplement.
+Metrics
+For Temporal Ordering and Progress Estimation. All rank-
+ing metrics are normalized to [0, 100], with higher values
+indicating better temporal consistency.
+Exact Sequence Accuracy (Acc.): the percentage of pre-
+dictions whose complete order exactly matches the ground
+truth.
+Longest Common Subsequence (L): the normalized
+longest order-preserving subsequence shared by the predic-
+tion and ground truth.
+Normalized Inversion Score (K): pairwise ordering con-
+sistency computed as one minus the normalized number of
+inversions.
+Position Deviation Score(P): positional consistency com-
+puted as one minus the normalized total rank displacement.
+For Future-Frame Prediction. We use CLIP similarity,
+LPIPS, and SSIM to measure semantic, perceptual, and struc-
+tural similarity between generated and ground-truth frames,
+respectively. Higher CLIP similarity and SSIM and lower
+LPIPS indicate better performance.
+Experiments
+Experimental Setup
+Benchmark Evaluation. We evaluate representative pro-
+prietary and open-source models under zero-shot settings.
+Within each protocol, all compared models receive the same
+evaluation samples, input ordering, and task instructions. For
+the two ordering-based protocols, we use a fixed shuffle as-
+signment, deterministic decoding, and one inference run per
+sample. The main Multi-Image Temporal Ordering results
+are reported under the Image-Only Condition.
+For Multi-Image Temporal Ordering, we evaluate GPT-5
+(Singh et al. 2025), GPT-4o (Hurst et al. 2024), Gemini-
+3-Flash(Google DeepMind 2025), Claude-4-Sonnet (An-
+thropic 2025), Qwen2.5-VL-72B-Instruct (Bai et al. 2025),
+Qwen3-VL-8B-Instruct, Qwen3-VL-Flash
+(Qwen Team
+2025), and GLM-4.5V (GLM-V Team 2025). For Event
+Progress Estimation, we additionally include Gemini-
+Robotics-ER-1.5-Preview (Abdolmaleki et al. 2025). For
+Future-Frame Prediction, we compare Emu3.5 (Cui et al.
+2025) with the language-mediated GPT-4o+Wan2.5-T2I
+pipeline (Alibaba Cloud 2026). Both systems receive the
+same four ordered frames and global description, generate
+one image per sample, and use the same output resolution.
+GPT-4o first predicts a detailed description of the next state,
+which is subsequently rendered by Wan2.5-T2I.
+Strategy Evaluation. We examine contextual augmenta-
+tion, prompt-based reasoning, and supervised fine-tuning on
+Qwen2.5-VL-7B-Instruct. The model is fine-tuned on an in-
+dependently collected corpus containing no source videos
+shared with Orderbench, and no Orderbench sample is used
+during training. The fine-tuned model is evaluated under the
+Global Description Condition. Training data statistics and
+implementation details are provided in the Supplement.
+Main Results
+Multi-Image Temporal Ordering. Table 1 reports the results
+under the Image-Only Condition. GPT-5 leads all evaluated
+models across both domains, yet its Exact Sequence Accu-
+racy remains below 37% on Daily Life and 22% on Robot.
+The considerably higher partial-order scores show that mod-
+els often recover local temporal relations while failing to
+
+
+Model
+Daily Life
+Robot
+Acc.↑
+L↑
+K↑
+P↑
+Acc.↑
+L↑
+K↑
+P↑
+Proprietary Models
+GPT-4o
+26.26
+74.47
+73.82
+64.92
+6.60
+61.07
+56.60
+42.45
+GPT-5
+36.85
+79.18
+79.14
+71.62
+21.95
+69.72
+65.90
+55.99
+Gemini-3-Flash
+21.05
+72.46
+72.00
+62.11
+11.05
+65.12
+61.95
+49.95
+Claude-4-sonnet
+27.55
+73.42
+71.77
+62.82
+14.60
+64.36
+59.71
+48.82
+Open-source Models
+Qwen3-VL-flash
+19.50
+70.59
+68.89
+58.56
+9.50
+61.77
+56.30
+43.97
+Qwen3-VL-8B-Instruct
+15.65
+68.25
+65.94
+55.00
+5.00
+59.24
+52.94
+39.27
+Qwen2.5-VL-72B-Instruct
+26.50
+75.73
+73.38
+62.73
+8.00
+63.24
+58.53
+43.72
+GLM4.5V
+15.37
+69.07
+65.96
+53.61
+9.86
+66.36
+61.77
+46.94
+Table 1: Multi-Image Temporal Ordering Results under the Image-Only Condition. Performance of proprietary and open-
+source MLLMs in reconstructing the chronological order of five shuffled frames using visual inputs only. Best results are shown
+in bold, and second-best results are underlined.
+Model
+Daily Life
+Robot
+Acc.↑
+L↑
+K↑
+P↑
+Acc.↑
+L↑
+K↑
+P↑
+Multi-modality Large Language Models
+GPT-4o
+23.70
+73.80
+74.14
+64.82
+7.95
+63.43
+60.84
+47.56
+GPT-5
+36.70
+79.62
+80.58
+73.20
+27.00
+75.93
+76.16
+67.41
+Gemini-3-Flash
+21.15
+73.27
+73.97
+64.17
+11.65
+68.07
+67.15
+55.69
+Qwen3-VL-8B-Instruct
+8.25
+65.37
+63.41
+50.62
+2.90
+58.96
+53.87
+39.04
+Qwen2.5-VL-72B-Instruct
+15.65
+70.14
+69.38
+58.60
+4.75
+60.84
+57.02
+42.62
+GLM4.5V
+17.22
+69.45
+67.80
+57.07
+3.43
+59.18
+54.50
+39.76
+Vision-language Action Models
+Gemini-robotics-er-1.5-preview
+30.65
+77.15
+77.58
+69.08
+10.89
+64.79
+62.45
+49.81
+Table 2: Event Progress Estimation Results. Performance of MLLMs and VLA models in preserving the chronological order
+of shuffled event stages through predicted progress scores. Best results are shown in bold, and second-best results are underlined.
+Setting
+Daily Life
+Robot
+Acc.↑
+L↑
+K↑
+P↑
+Acc.↑
+L↑
+K↑
+P↑
+Random
+0.80
+55.86
+49.54
+33.08
+0.60
+55.92
+50.01
+33.39
+Human
+70.72
+90.86
+90.98
+87.66
+74.79
+92.54
+92.93
+90.16
+Complementary Context
+Image-only
+8.25
+64.91
+62.37
+49.09
+1.95
+56.63
+50.82
+34.98
+Global Description
+12.45
+67.35
+65.12
+53.12
+4.25
+59.65
+55.10
+40.32
+Partial Ordered Block
+13.25
+69.95
+68.66
+55.95
+5.85
+63.05
+59.40
+43.65
+Reasoning Design
+Cross-Image Comparison
+10.90
+65.55
+63.77
+51.17
+2.90
+58.05
+52.91
+37.18
+Pairwise Relational Modeling
+13.90
+68.53
+66.82
+55.27
+4.65
+59.89
+55.41
+40.73
+Backward Consistency Reasoning
+12.81
+67.08
+65.00
+53.30
+3.45
+58.84
+53.21
+38.61
+Self-Verification
+8.41
+65.53
+63.62
+50.58
+2.95
+59.49
+54.11
+38.79
+Visual Prompting
+12.90
+67.43
+65.31
+53.33
+4.05
+59.68
+54.93
+40.16
+Experience-Guided Reasoning
+13.75
+67.83
+66.03
+54.37
+4.45
+60.61
+55.63
+40.97
+Integrated Reasoning
+1.41
+56.24
+50.42
+33.75
+5.00
+60.81
+56.11
+41.73
+SFT
+22.27
+65.55
+60.62
+51.69
+18.78
+61.39
+54.43
+44.83
+Table 3: Temporal Reasoning Strategy Analysis. Performance of contextual augmentation, prompt-based reasoning, and
+supervised fine-tuning on the temporal ordering task using Qwen2.5-VL-7B-Instruct across the Daily Life and Robot domains.
+Random and Human are included as reference bounds, with Human performance evaluated on a stratified subset. Excluding
+these reference rows, best results are shown in bold, and second-best results are underlined.
+
+
+Model
+Generation Model Size
+Robot
+Daily Life
+CLIP↑
+LPIPS↓
+SSIM↑
+CLIP↑
+LPIPS↓
+SSIM↑
+Multi-modality Large Language Models
+GPT-4o + Wan2.5-T2I
+NA
+0.6626
+0.5478
+0.0667
+0.7238
+0.5686
+0.0893
+World Models
+Emu3.5
+34B
+0.8783
+0.4582
+0.4077
+0.8628
+0.4733
+0.4544
+Table 4: Future-Frame Prediction Results. Comparison between the world model Emu3.5 and the language-mediated GPT-
+4o+Wan2.5-T2I pipeline for generating the fifth frame from four chronologically ordered frames and the corresponding global
+description. Best results are shown in bold.
+assemble a fully correct event sequence. A consistent do-
+main gap appears across the evaluated models and metrics,
+with Robot events presenting greater difficulty than Daily
+Life events. Among open-source models, Qwen2.5-VL-72B-
+Instruct performs strongest on Daily Life, whereas GLM-
+4.5V leads across the Robot metrics. The domain-dependent
+ranking highlights the challenge of generalizing temporal
+reconstruction across daily and embodied scenarios.
+Event Progress Estimation. As shown in Table 2, GPT-5
+achieves the strongest ordinal consistency across both do-
+mains. Gemini-Robotics-ER-1.5-Preview ranks second on
+Daily Life, potentially benefiting from exposure to robotic
+data and progress annotations. However, Gemini-3-Flash per-
+forms better on Robot, showing that such specialization does
+not ensure uniformly stronger event-stage ordering. Overall,
+models recover partial progress relations more reliably than
+the complete ordering induced by their predicted scores.
+Future-Frame Prediction. Table 4 compares Emu3.5 with
+the GPT-4o+Wan2.5-T2I pipeline. Emu3.5 performs better
+across all evaluated automatic metrics in both domains, in-
+dicating stronger semantic, perceptual, and structural conti-
+nuity in the generated future states.
+Temporal Reasoning Strategy Analysis
+Table 3 evaluates multiple approaches for eliciting or im-
+proving temporal reasoning. Random and Human results are
+included as reference bounds.
+Complementary Context. The Global Description Condi-
+tion consistently improves all metrics over the Image-Only
+Condition, demonstrating the value of event-level semantic
+context. The Partial Ordered Block Condition achieves the
+strongest contextual results in both domains. Its gains across
+exact and partial-order metrics show that a known local or-
+der provides an effective structural anchor for recovering the
+complete sequence.
+Reasoning Design. Explicit inter-image reasoning gen-
+erally provides more reliable improvements than iterative
+self-refinement. Pairwise Relational Modeling achieves the
+strongest Daily Life accuracy among the prompting strate-
+gies, while Experience-Guided Reasoning provides consis-
+tent gains across both domains. Cross-Image Comparison,
+Backward Consistency Reasoning, and Visual Prompting
+produce moderate improvements, whereas Self-Verification
+has a limited effect on exact sequence recovery. Integrated
+Reasoning exhibits pronounced cross-domain variation, sug-
+gesting that combining multiple reasoning instructions may
+introduce competing decision signals.
+Supervised Fine-Tuning. Under the same Global Descrip-
+tion Condition, SFT produces the largest increase in Exact
+Sequence Accuracy in both domains, particularly on Robot.
+Its effects on the partial-order metrics vary across domains,
+showing that improvements in complete-sequence decisions
+and local ordering consistency are not necessarily identical.
+Because the training corpus shares no source videos with
+Orderbench, the results demonstrate transfer across indepen-
+dently collected event sources.
+Overall, structured semantic context, local ordering con-
+straints, and explicit relational decomposition provide mod-
+est improvements under training-free settings, while super-
+vised adaptation yields clearer gains in complete-sequence
+recovery.
+Failure Case Analysis
+To better understand the limitations of current models, we an-
+alyze representative failure cases. First, models may violate
+physical or prerequisite constraints, such as confusing plant
+growth stages or reversing actions like jumping and landing.
+Second, visually similar adjacent states often lead to fine-
+grained temporal confusion. Third, scientific and procedural
+events expose weaknesses in domain-specific knowledge, es-
+pecially for irreversible transitions. Finally, some predictions
+place an effect before its cause, resulting in causal-order
+inversions. Together, these cases highlight persistent limi-
+tations in fine-grained temporal perception, process under-
+standing, and causal dependency modeling across diverse
+real-world event sequences.
+Conclusion
+In this work, we introduced Orderbench, a unified bench-
+mark for evaluating fine-grained temporal reasoning over
+causally structured events across multimodal large language
+models, world models, and vision–language–action systems.
+By formulating frame re-ranking, progress estimation, and
+future-frame prediction within a single framework, Order-
+bench bridges perception, prediction, and embodiment un-
+der consistent evaluation principles. Extensive experiments
+reveal that even advanced models still struggle with tempo-
+ral ordering and reasoning over event dependencies, high-
+lighting a fundamental gap between static perception and
+dynamic understanding. We hope that Orderbench will serve
+as a foundation for developing more temporally aware and
+causally grounded multimodal and embodied AI models.
+
+
+Acknowledgments
+This work was supported in part by the National Natu-
+ral Science Foundation of China under Grants 62606493
+and 62502544, and in part by the Basic Research Program
+of Shanxi Province Science and Technology under Grant
+202403021222152.
+References
+Abdolmaleki, A.; Abeyruwan, S.; Ainslie, J.; Alayrac, J.-B.;
+Arenas, M. G.; Balakrishna, A.; Batchelor, N.; Bewley, A.;
+Bingham, J.; Bloesch, M.; et al. 2025. Gemini Robotics 1.5:
+Pushing the Frontier of Generalist Robots with Advanced
+Embodied Reasoning, Thinking, and Motion Transfer. arXiv
+preprint arXiv:2510.03342.
+Alibaba Cloud. 2026.
+wan2.5-t2i-preview.
+https://www.
+alibabacloud.com/help/en/model-studio/wan2-5-t2i.
+Ac-
+cessed: 2026-12-08.
+Anthropic. 2025. System Card: Claude Opus 4 & Claude
+Sonnet 4.
+System card, Anthropic.
+https://assets.claude.
+com/6be99a52cb68eb70eb9572b4cafad13df32ed995.pdf.
+Bai, S.; Chen, K.; Liu, X.; Wang, J.; Ge, W.; Song, S.; Dang,
+K.; Wang, P.; Wang, S.; Tang, J.; Zhong, H.; Zhu, Y.; Yang,
+M.; Li, Z.; Wan, J.; Wang, P.; Ding, W.; Fu, Z.; Xu, Y.;
+Ye, J.; Zhang, X.; Xie, T.; Cheng, Z.; Zhang, H.; Yang, Z.;
+Xu, H.; and Lin, J. 2025. Qwen2.5-VL Technical Report.
+arXiv:2502.13923.
+Bi, T.; Pan, Y.; Jiang, X.; Sun, H.; Ma, M.; and Wang, P.
+2025. UnCLe: Towards Scalable Dynamic Causal Discovery
+in Non-linear Temporal Systems. In Belgrave, D.; Zhang, C.;
+Lin, H.; Pascanu, R.; Koniusz, P.; Ghassemi, M.; and Chen,
+N., eds., Advances in Neural Information Processing Sys-
+tems, volume 38, Main Conference, 96158–96187. Curran
+Associates, Inc.
+Brown, E.; Ray, A.; Krishna, R.; Girshick, R.; Fergus, R.; and
+Xie, S. 2025. SIMS-V: Simulated Instruction-Tuning for Spa-
+tial Video Understanding. arXiv preprint arXiv:2511.04668.
+Bu, Q.; Cai, J.; Chen, L.; Cui, X.; Ding, Y.; Feng, S.;
+Gao, S.; He, X.; Hu, X.; Huang, X.; et al. 2025.
+Agi-
+bot world colosseo: A large-scale manipulation platform for
+scalable and intelligent embodied systems. arXiv preprint
+arXiv:2503.06669.
+Buch, S.; Eyzaguirre, C.; Gaidon, A.; Wu, J.; Fei-Fei, L.;
+and Niebles, J. C. 2022. Revisiting the “Video” in Video-
+Language Understanding. In Proceedings of the IEEE/CVF
+Conference on Computer Vision and Pattern Recognition
+(CVPR).
+Chen, J.-J.; Liao, Y.-C.; Lin, H.-C.; Yu, Y.-C.; Chen, Y.-C.;
+and Wang, Y.-C. F. 2024. ReXTime: A benchmark suite
+for reasoning-across-time in videos.
+Advances in Neural
+Information Processing Systems, 37: 28662–28673.
+Cheng, Z.; Xu, B.; Gong, L.; Song, Z.; Zhou, T.; Zhong,
+S.; Ren, S.; Chen, M.; Meng, X.; Zhang, Y.; et al. 2025.
+Evaluating MLLMs with multimodal multi-image reasoning
+benchmark. arXiv preprint arXiv:2506.04280.
+Choi, S.; Lee, Y.; Park, Y.; Kim, C. D.; Krishna, R.; Fox,
+D.; and Yu, Y. 2026. vla-eval: A Unified Evaluation Har-
+ness for Vision-Language-Action Models.
+arXiv preprint
+arXiv:2603.13966.
+Cui, Y.; Chen, H.; Deng, H.; Huang, X.; Li, X.; Liu, J.; Liu,
+Y.; Luo, Z.; Wang, J.; Wang, W.; et al. 2025. Emu3.5: Na-
+tive Multimodal Models are World Learners. arXiv preprint
+arXiv:2510.26583.
+Du, H.; Zhang, J.; Nan, G.; Deng, W.; Chen, Z.; Zhang, C.;
+Xiao, W.; Huang, S.; Pan, Y.; Qi, T.; et al. 2025. From Easy
+to Hard: The MIR Benchmark for Progressive Interleaved
+Multi-Image Reasoning. In Proceedings of the IEEE/CVF
+International Conference on Computer Vision, 859–869.
+Fu, C.; Chen, P.; Shen, Y.; Qin, Y.; Zhang, M.; Lin, X.;
+Yang, J.; Zheng, X.; Li, K.; Sun, X.; Wu, Y.; Ji, R.; Shan,
+C.; and He, R. 2025.
+MME: A Comprehensive Evalua-
+tion Benchmark for Multimodal Large Language Models. In
+Belgrave, D.; Zhang, C.; Lin, H.; Pascanu, R.; Koniusz, P.;
+Ghassemi, M.; and Chen, N., eds., Advances in Neural Infor-
+mation Processing Systems, volume 38, Main Conference.
+Curran Associates, Inc.
+Fu, X.; Hu, Y.; Li, B.; Feng, Y.; Wang, H.; Lin, X.; Roth, D.;
+Smith, N. A.; Ma, W.-C.; and Krishna, R. 2024. BLINK:
+Multimodal large language models can see but not per-
+ceive. In European Conference on Computer Vision, 148–
+166. Springer.
+Ghazanfari, S.; Garg, S.; Flammarion, N.; Krishnamurthy, P.;
+Khorrami, F.; and Croce, F. 2024. Towards Unified Bench-
+mark and Models for Multi-Modal Perceptual Metrics. arXiv
+preprint arXiv:2412.10594.
+Gladyshev, M.; Alechina, N.; Dastani, M.; Doder, D.; and
+Logan, B. 2025.
+Temporal causal reasoning with (non-
+recursive) structural equation models.
+In Proceedings of
+the AAAI Conference on Artificial Intelligence, volume 39,
+14949–14957.
+GLM-V Team. 2025. GLM-4.5V and GLM-4.1V-Thinking:
+Towards Versatile Multimodal Reasoning with Scalable Re-
+inforcement Learning. arXiv:2507.01006v5.
+Google DeepMind. 2025.
+Gemini 3 Flash Model Card.
+https://deepmind.google/models/model-cards/gemini-3-
+flash/. Accessed: 2026-12-08.
+Guruprasad, P.; Chowdhury, S.; Sikka, H.; Sharma, M.; Lu,
+H.; Rivera, S.; Khurana, A.; Ren, H.; and Wang, Y. 2025.
+Benchmarking the Generality of Vision-Language-Action
+Models. arXiv preprint arXiv:2512.11315.
+Hendriksen, M.; Rashid, T.; Bignell, D.; Georgescu, R.;
+Lemkhenter, A.; Hofmann, K.; Devlin, S.; and Parisot, S.
+2025.
+Adapting Vision-Language Models for Evaluating
+World Models. arXiv preprint arXiv:2506.17967.
+Hurst, A.; Lerer, A.; Goucher, A. P.; Perelman, A.; Ramesh,
+A.; Clark, A.; Ostrow, A.; Welihinda, A.; Hayes, A.; Rad-
+ford, A.; et al. 2024. GPT-4o system card. arXiv preprint
+arXiv:2410.21276.
+Imam, M. F.; Lyu, C.; and Aji, A. F. 2025. Can Multimodal
+LLMs do Visual Temporal Understanding and Reasoning?
+The answer is No! arXiv:2501.10674.
+
+
+Jiang, D.; He, X.; Zeng, H.; Wei, C.; Ku, M.; Liu, Q.; and
+Chen, W. 2024. MANTIS: Interleaved multi-image instruc-
+tion tuning. arXiv preprint arXiv:2405.01483.
+Li, B.; Liu, M.; Wang, G.; and Yu, Y. 2025. Frame order
+matters: A temporal sequence-aware model for few-shot ac-
+tion recognition. In Proceedings of the AAAI Conference on
+Artificial Intelligence, volume 39, 18218–18226.
+Li, J.; Pan, K.; Ge, Z.; Gao, M.; Ji, W.; Zhang, W.; Chua,
+T.-S.; Tang, S.; Zhang, H.; and Zhuang, Y. 2024a. Fine-
+tuning multimodal LLMs to follow zero-shot demonstrative
+instructions. In International Conference on Learning Rep-
+resentations, volume 2024, 33078–33103.
+Li, K.; Wang, Y.; He, Y.; Li, Y.; Wang, Y.; Liu, Y.; Wang, Z.;
+Xu, J.; Chen, G.; Luo, P.; et al. 2024b. MVBench: A com-
+prehensive multi-modal video understanding benchmark. In
+Proceedings of the IEEE/CVF Conference on Computer Vi-
+sion and Pattern Recognition, 22195–22206.
+Li, S.; Li, L.; Liu, Y.; Ren, S.; Liu, Y.; Gao, R.; Sun, X.; and
+Hou, L. 2024c. VITATECS: A diagnostic dataset for tempo-
+ral concept understanding of video-language models. In Eu-
+ropean Conference on Computer Vision, 331–348. Springer.
+Liu, Y.; Duan, H.; Zhang, Y.; Li, B.; Zhang, S.; Zhao, W.;
+Yuan, Y.; Wang, J.; He, C.; Liu, Z.; et al. 2024a. MMbench: Is
+your multi-modal model an all-around player? In European
+conference on computer vision, 216–233. Springer.
+Liu, Y.; Ma, Z.; Qi, Z.; Wu, Y.; Shan, Y.; and Chen,
+C. W. 2024b. E.T. Bench: Towards Open-Ended Event-Level
+Video-Language Understanding. In Globerson, A.; Mackey,
+L.; Belgrave, D.; Fan, A.; Paquet, U.; Tomczak, J.; and Zhang,
+C., eds., Advances in Neural Information Processing Systems,
+volume 37, 32076–32110. Curran Associates, Inc.
+Mandlekar, A.; Nasiriany, S.; Wen, B.; Akinola, I.; Narang,
+Y.; Fan, L.; Zhu, Y.; and Fox, D. 2023. MimicGen: A data
+generation system for scalable robot learning using human
+demonstrations. arXiv preprint arXiv:2310.17596.
+Meng, F.; Wang, J.; Li, C.; Lu, Q.; Tian, H.; Yang, T.; Liao,
+J.; Zhu, X.; Dai, J.; Qiao, Y.; Luo, P.; Zhang, K.; and Shao, W.
+2025. MMIU: Multimodal Multi-image Understanding for
+Evaluating Large Vision-Language Models. In Yue, Y.; Garg,
+A.; Peng, N.; Sha, F.; and Yu, R., eds., International Con-
+ference on Learning Representations, volume 2025, 38405–
+38453.
+O’Neill, A.; Rehman, A.; Maddukuri, A.; Gupta, A.;
+Padalkar, A.; Lee, A.; Pooley, A.; Gupta, A.; Mandlekar,
+A.; Jain, A.; et al. 2024.
+Open X-Embodiment: Robotic
+Learning Datasets and RT-X Models. In 2024 IEEE Inter-
+national Conference on Robotics and Automation (ICRA),
+6892–6903. IEEE.
+Qwen
+Team.
+2025.
+Qwen3-VL
+Technical
+Report.
+arXiv:2511.21631.
+Shangguan, Z.; Li, C.; Ding, Y.; Zheng, Y.; Zhao, Y.; Fitzger-
+ald, T.; and Cohan, A. 2025. TOMATO: Assessing visual
+temporal reasoning capabilities in multimodal foundation
+models. In International Conference on Learning Repre-
+sentations, volume 2025, 7593–7734.
+Singh, A.; Fry, A.; Perelman, A.; Tart, A.; Ganesh, A.; El-
+Kishky, A.; McLaughlin, A.; Low, A.; Ostrow, A.; Anan-
+thram, A.; et al. 2025. OpenAI GPT-5 system card. arXiv
+preprint arXiv:2601.03267.
+Song, Y.; Du, Y.; Paperno, D.; and Gatt, A. 2025. Burn Af-
+ter Reading: Do Multimodal Large Language Models Truly
+Capture Order of Events in Image Sequences? In Findings
+of the Association for Computational Linguistics: ACL 2025,
+24316–24342.
+StarVLA Community. 2026.
+StarVLA: A Lego-like
+Codebase for Vision-Language-Action Model Developing.
+arXiv:2604.05014.
+Tong, J.; Mou, Y.; Li, H.; Li, M.; Yang, Y.; Zhang, M.;
+Chen, Q.; Liang, T.; Hu, X.; Zheng, Y.; Chen, X.; Zhao, J.;
+Huang, X.; and Qiu, X. 2025. Thinking with Video: Video
+Generation as a Promising Multimodal Reasoning Paradigm.
+arXiv:2511.04570.
+Wang, F.; Fu, X.; Huang, J. Y.; Li, Z.; Liu, Q.; Liu, X.; Ma,
+M. D.; Xu, N.; Zhou, W.; Zhang, K.; et al. 2024a. Muir-
+Bench: A comprehensive benchmark for robust multi-image
+understanding. arXiv preprint arXiv:2406.09411.
+Wang, X.; Xia, H.; Song, J.; Guan, L.; Dong, Q.; Li, R.;
+Yang, Y.; Luo, W.; Wang, Y.; Pu, Y.; et al. 2025. Beyond
+Single Frames: Can LMMs Comprehend Implicit Narratives
+in Comic Strip? In Findings of the Association for Compu-
+tational Linguistics: EMNLP 2025, 6436–6452.
+Wang, X.; Zhou, Y.; Liu, X.; Lu, H.; Xu, Y.; He, F.; Yoon,
+J.; Lu, T.; Liu, F.; Bertasius, G.; et al. 2024b. Mementos:
+A comprehensive benchmark for multimodal large language
+model reasoning over image sequences. In Proceedings of the
+62nd Annual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), 416–442.
+Yang, C.; Xie, W.; and Zisserman, A. 2024. Made to order:
+Discovering monotonic temporal changes via self-supervised
+video ordering. In European Conference on Computer Vi-
+sion, 268–286. Springer.
+Ye, X.; Liang, G.; Wang, C.; Li, L.; Ke, P.; Wang, R.; Jia,
+B.; Huang, G.; Sun, Q.; and Zhou, S. 2025. M4Bench: A
+Benchmark of Multi-domain Multi-granularity Multi-image
+Understanding for Multi-modal Large Language Models. In
+Proceedings of the Thirty-Fourth International Joint Confer-
+ence on Artificial Intelligence, 6848–6856.
+Yu, H. Q. 2025. T-CPDL: A Temporal Causal Probabilistic
+Description Logic for Developing Logic-RAG Agent. arXiv
+preprint arXiv:2506.18559.
+Yue, X.; Ni, Y.; Zhang, K.; Zheng, T.; Liu, R.; Zhang, G.;
+Stevens, S.; Jiang, D.; Ren, W.; Sun, Y.; et al. 2024. MMMU:
+A massive multi-discipline multimodal understanding and
+reasoning benchmark for expert AGI.
+In Proceedings of
+the IEEE/CVF conference on computer vision and pattern
+recognition, 9556–9567.
+Zhang, Z.; Wu, H.; Zhang, E.; Zhai, G.; and Lin, W. 2024. Q-
+Bench+: A Benchmark for Multi-Modal Foundation Models
+on Low-Level Vision From Single Images to Pairs. IEEE
+Transactions on Pattern Analysis and Machine Intelligence,
+46(12): 10404–10418.
+
+
+Supplementary Material
+Dataset Details
+Data Sources
+Daily Life Domain. All source videos in the Daily Life do-
+main were collected exclusively from Bilibili and YouTube.
+Robot Domain. Videos in the Robot domain were obtained
+from two types of sources: online video platforms, including
+Bilibili and YouTube, and existing robotic operation datasets
+covering both real-world and simulated environments. De-
+tails of these datasets are summarized in Table 6.
+Data Release, Privacy, and Usage
+To respect the ownership of the original content, the released
+benchmark includes processed key frames and annotations,
+but does not redistribute the original source videos. For sam-
+ples collected from online video platforms, the correspond-
+ing source video URLs are provided. For samples derived
+from existing robotic datasets, the source dataset names are
+provided. Copyright and ownership of the original videos
+and datasets remain with their respective content creators
+and dataset providers.
+Before the processed frames are released in Orderbench
+or presented in the paper, visible human faces are blurred,
+while watermarks and other personal identifiers are masked
+to reduce privacy risks. The processed frames and annota-
+tions in Orderbench are released exclusively for academic
+research and other non-commercial purposes. Commercial
+use is not permitted. Users are also required to comply with
+the terms of use and licensing conditions of the original video
+platforms and source datasets.
+Human Annotation Guidelines
+Annotators shall construct a five-frame image sequence from
+each video and provide an accurate overall description ac-
+cording to the following guidelines:
+• Unambiguous sequence. The selected frames should be
+ordered clearly, so that their temporal progression is evi-
+dent and cannot be misinterpreted.
+• Meaningful transitions. Consecutive frames should re-
+flect noticeable changes in action, motion, or object state,
+ensuring the sequence conveys a coherent progression.
+• Frame quality. Only select frames that are visually clear
+and free from severe occlusions or other artifacts that
+could hinder interpretation.
+• Description accuracy. The textual description must ac-
+curately reflect the event or action represented without
+ambiguity.
+Frame Count Ablation
+To determine the optimal sequence length, we conducted an
+ablation study over frame counts from 3 to 7 using Qwen2.5-
+VL-7B-Instruct on 500 samples. We jointly consider two
+criteria: information entropy, which reflects how uniformly
+model scores are distributed and thus how well the bench-
+mark discriminates among models; and above-chance perfor-
+mance, which ensures that the task remains solvable rather
+than degenerating into random guessing.
+For a given frame count n, let {s(n)
+i
+}M
+i=1 denote the
+sample-level ordering scores produced by the model, where
+M = 500. We divide the score range into B = 20 equal-
+width bins. Let c(n)
+b
+denote the number of samples assigned
+to the b-th bin and define
+p(n)
+b
+= c(n)
+b
+M .
+(1)
+The Shannon entropy of the resulting score distribution is
+defined as
+H(n) = −
+B
+∑︂
+b=1
+p(n)
+b
+log2 p(n)
+b
+,
+(2)
+where 0 log2 0 is defined as zero. To enable comparison
+across settings, we normalize the entropy by its maximum
+possible value, log2 B, as
+H(n)
+norm = H(n)
+log2 B ,
+B = 20.
+(3)
+Therefore, H(n)
+norm ∈[0, 1], with a larger value indicating a
+more evenly distributed set of sample-level scores.
+Table 5 summarizes the key results. Three-frame se-
+quences are relatively easy, but their limited combinato-
+rial space concentrates predictions into a small number of
+score bins, resulting in low entropy. Six- and seven-frame
+sequences retain relatively high entropy, but model accuracy
+drops to near or below the chance level, making these settings
+less informative. Five-frame sequences achieve the highest
+normalized entropy of 0.8626 while maintaining a meaning-
+ful above-chance lift of 3.1×, representing the best trade-off
+between task difficulty and evaluation informativeness.
+The marginal difficulty analysis further supports this
+choice. The transition from 4 to 5 frames introduces a mod-
+erate accuracy drop of 5.4 percentage points and an increase
+of approximately 0.55 bits in the unnormalized Shannon en-
+tropy H, while the transition from 5 to 6 frames yields dimin-
+ishing entropy returns, with H decreasing by approximately
+0.02 bits, alongside a sharp decline in model performance
+that pushes accuracy to near-chance levels. We therefore
+adopt five frames as the standard sequence length for Or-
+derbench.
+Table 5: Frame count ablation. n! denotes the number of
+possible orderings. Lift indicates how many times model
+accuracy exceeds random chance. Hnorm denotes Shannon
+entropy normalized by log2 20, the maximum entropy over
+20 bins.
+Frames
+n!
+Random
+Model Acc.
+Lift
+Hnorm
+3
+6
+16.67
+22.20
+1.3×
+0.4499
+4
+24
+4.17
+8.00
+1.9×
+0.7342
+5
+120
+0.83
+2.60
+3.1×
+0.8626
+6
+720
+0.14
+0.20
+1.4×
+0.8573
+7
+5040
+0.02
+0.00
+0.0×
+0.8455
+
+
+Table 6: Robotics-related datasets used in the Robot domain.
+Dataset Name
+Dataset Name (cont.)
+AgiBot
+G1_ToastedBread_Dataset
+Berkeley Autolab UR5
+Dobb·E
+Berkeley Cable Routing
+MimicGen
+Columbia PushT Dataset
+MobileALOHA
+FurnitureBench
+NYU VINN
+G1_BlockStacking_Dataset
+RoboCasa
+G1_CameraPackaging_Dataset
+Stanford HYDRA
+G1_DualArmGrasping_Dataset
+Tokyo PR2 Fridge Opening
+G1_MountCamera_Dataset
+TOTO Benchmark
+G1_ObjectPlacement_Dataset
+Z1_DualArm_FoldClothes_Dataset
+G1_Pouring_Dataset
+Z1_DualArm_PourCoffee_Dataset
+Z1_StackBox_Dataset
+Z1_DualArmStackBox_Dataset
+G1_MountCameraRedGripper_Dataset
+Table 7: Field Description of JSON Data
+Field
+Definition
+Required
+id
+Unique identifier for the data sample
+Yes
+type
+Primary category
+Yes
+subtype
+Fine-grained subcategory
+Yes
+global_annotation
+Text description of the entire image sequence
+Yes
+image_paths
+File path list of the main view with the most complete scene information
+Yes
+image_paths_left
+File path list of the view from the left side
+Opt
+image_paths_right
+File path list of the view from the right side
+Opt
+image_paths_other
+File path list of the view from the other side
+Opt
+selected_images
+File path list of selected images integrating multi-view information for sorting
+Yes
+shuffled_images
+File path list of shuffled selected images
+Yes
+order
+Original correct index sequence for shuffled selected images
+Yes
+block_images
+File path list of partially ordered sub-block images
+Opt
+Annotation Consistency
+To assess whether the temporal orderings in Orderbench are
+largely consistent and reproducible, we evaluated annotation
+agreement on a stratified random subset of 222 sequences,
+with three sequences sampled from each of the 74 subcate-
+gories. Four independent annotators, distinct from the origi-
+nal annotation team, re-sorted each sequence without access
+to the ground-truth ordering.
+Table 8 reports the annotation agreement measured by
+Kendall’s τ. The first four rows show the agreement be-
+tween each annotator and the ground truth. The mean pair-
+wise inter-annotator τ is 0.7917, and the mean annotator-
+vs-ground-truth τ is 0.8678, indicating strong overall agree-
+ment. Annotators B and C achieve particularly high consis-
+tency with the ground truth (τ > 0.92), whereas Annotator
+D exhibits relatively lower agreement (τ = 0.7506). Overall,
+these results suggest that most established orderings reflect
+consistent temporal structure rather than purely subjective
+interpretation.
+Data Structure Description
+This section specifies our data format, explaining each field
+in the JSON structure and providing a sample.
+The detailed descriptions of the JSON fields are provided
+Table 8: Annotation agreement measured by Kendall’s τ.
+The first four rows report each annotator’s agreement with
+the ground truth. The final two rows report the mean pairwise
+inter-annotator agreement and the mean agreement between
+annotators and the ground truth, respectively.
+Annotator
+Kendall’s τ vs. GT
+A
+0.8424
+B
+0.9228
+C
+0.9555
+D
+0.7506
+Mean pairwise inter-annotator
+0.7917
+Mean annotator vs. GT
+0.8678
+
+
+in Table 7.
+The complete raw data sample is shown below:
+{
+"id": "VideoRank_0001",
+"video_id":"https://www.youtube.com
+/channel/UC_zgOsTPdML6tol9hLYh4fQ",
+"type": "Sports",
+"subtype": "basketball",
+"global_annotation": "The man in
+the blue jersey jumps up to
+dunk the ball into the hoop.",
+"image_paths": [
+"VideoRank_0001/frame_0001.jpg",
+"VideoRank_0001/frame_0002.jpg",
+"VideoRank_0001/frame_0003.jpg",
+"VideoRank_0001/frame_0004.jpg",
+"VideoRank_0001/frame_0005.jpg"
+],
+"image_paths_left": [],
+"image_paths_right": [],
+"image_paths_other": []
+}
+The complete shuffled data sample is shown below:
+{
+"id": "VideoRank_0001",
+"type": "Sports",
+"subtype": "basketball",
+"global_annotation": "The man in the
+blue jersey jumps up to
+dunk the ball into the hoop.",
+"selected_images": [
+"VideoRank_0001/frame_0001.jpg",
+"VideoRank_0001/frame_0002.jpg",
+"VideoRank_0001/frame_0003.jpg",
+"VideoRank_0001/frame_0004.jpg",
+"VideoRank_0001/frame_0005.jpg"
+],
+"shuffled_images": [
+"VideoRank_0001/frame_0005.jpg",
+"VideoRank_0001/frame_0004.jpg",
+"VideoRank_0001/frame_0001.jpg",
+"VideoRank_0001/frame_0002.jpg",
+"VideoRank_0001/frame_0003.jpg"
+],
+"order": [3,4,5,2,1],
+"block_images": [
+"VideoRank_0001/frame_0003.jpg",
+"VideoRank_0001/frame_0004.jpg"
+]
+}
+Human Performance
+To establish a human reference for benchmark difficulty and
+better contextualize model performance, we evaluated hu-
+man performance on a stratified subset of the benchmark.
+Given the impracticality of manually evaluating the entire
+benchmark, we sampled three sequences from each of the
+74 subcategories across the Daily Life and Robot domains,
+yielding 222 sequences in total. Five undergraduate eval-
+uators were recruited to perform the task. Each evaluator
+received detailed instructions and completed a brief practice
+session before the formal evaluation.
+The resulting human performance on these subsets, pre-
+sented in Table 9 and Table 10, provides a reference for the
+benchmark, revealing a substantial performance gap between
+models and humans.
+Evaluation Metrics
+The following provides detailed definitions of the evaluation
+metrics used in our experiments.
+• Exact Sequence Accuracy (Acc.). This metric measures
+strict sequence-level correctness, where a prediction is
+considered correct only if the predicted order exactly
+matches the ground-truth order. It evaluates whether the
+model can recover the complete temporal permutation
+without any error. The metric is binary at the sample
+level and is reported as a percentage over the dataset.
+• Longest Common Subsequence Score (L). This metric
+evaluates partial ordering consistency by computing the
+length of the longest subsequence shared by the predicted
+and ground-truth sequences while preserving relative or-
+der. It reflects how much of the correct temporal structure
+is maintained even when the full sequence is not perfectly
+recovered. Let ℓdenote the length of the longest com-
+mon subsequence. For sequences of length N = 5, the
+normalized score is defined as
+L = ℓ
+5 × 100,
+(4)
+where ℓ∈[0, 5].
+• Normalized Inversion Score (K). This metric quantifies
+global ranking errors by counting the number of pairwise
+inversions in the predicted sequence relative to the ground
+truth. An inversion occurs when a pair of elements appears
+in the incorrect relative order. It directly measures the
+degree of discordance between the two rankings. Let I
+denote the number of inversions. For N = 5, the number
+of possible pairs is
+(︁5
+2
+)︁
+= 10, and the normalized score is
+defined as
+K =
+(︃
+1 −I
+10
+)︃
+× 100,
+(5)
+where I ∈[0, 10].
+• Position Deviation Score (P). This metric measures the
+overall positional displacement of elements between the
+predicted and ground-truth rankings. It computes the total
+absolute difference in rank positions across all elements,
+thereby capturing the magnitude of ordering errors. Let ˆpi
+and pi denote the predicted and ground-truth positions of
+element i, respectively. The normalized score is defined
+as
+P = 100
+(︄
+1 −1
+12
+5
+∑︂
+i=1
+|ˆpi −pi|
+)︄
+,
+(6)
+where 12 is the maximum possible total positional devi-
+ation for sequences of length five.
+
+
+Table 9: Human Performance on Multi-Image Temporal Ordering (With Global Description Condition)
+Setting
+Daily Life
+Robot
+Acc.↑
+L↑
+K↑
+P↑
+Acc.↑
+L↑
+K↑
+P↑
+Human
+70.72
+90.86
+90.98
+87.66
+74.79
+92.54
+92.93
+90.16
+GPT-4o
+28.20
+75.97
+76.61
+68.19
+8.45
+63.94
+61.29
+48.00
+Table 10: Human Performance on Multi-Image Temporal Ordering (With Partial Ordered Block Condition)
+Setting
+Daily Life
+Robot
+Acc.↑
+L↑
+K↑
+P↑
+Acc.↑
+L↑
+K↑
+P↑
+Human
+85.96
+95.72
+95.64
+93.85
+83.62
+94.96
+95.18
+93.36
+Gemini-2.5-Flash
+37.25
+81.08
+80.29
+71.71
+14.16
+67.76
+63.40
+49.88
+Additional Data Visualizations
+To provide a more detailed overview of the dataset, we in-
+clude additional visualizations from both the Daily Life and
+Robot domains.
+Figure 4 presents representative samples from the Daily
+Life domain, illustrating the diversity of everyday activities.
+Figure 5 presents representative samples from the Robot do-
+main, including observations from multiple viewpoints, tasks
+across diverse scenarios, and various manipulation settings.
+Further Analysis of Experimental Results
+Details of the Experimental Results
+This subsection systematically presents fine-grained quanti-
+tative results for different models on the temporal reasoning
+tasks, providing empirical evidence for the subsequent anal-
+ysis.
+Figure 6 and Figure 7 present the subcategory-level results
+of GPT-4o, Gemini-2.5-Flash, GLM-4.5V, and Qwen2.5-
+VL-72B on the Multi-Image Temporal Ordering task under
+the Partial Ordered Block condition in the Daily Life and
+Robot domains, respectively. Figure 8 and Figure 9 show
+the performance of GPT-4o, Gemini-2.5-Flash, GLM-4.5V,
+and Gemini-robotics-er-1.5-preview on the Event Progress
+Estimation task across different subcategories in the Daily
+Life and Robot domains. Figures 10 and 11 compare the
+subcategory-level performance of Qwen3-VL-8B across the
+Image-Only, Global Description, Partial Ordered Block, Pair-
+wise Relational Modeling, and Experience-Guided Reason-
+ing settings in the Daily Life and Robot domains, respec-
+tively.
+Failure Cases
+To gain deeper insights into the typical failure patterns of
+the models across different tasks, this section provides a
+qualitative analysis of model errors through visualized case
+studies. Figure 12 presents representative model failures on
+the Multi-Image Temporal Ordering task, while Figure 13
+further illustrates typical errors made by each model in the
+event progression estimation task.
+Analysis
+Based on the bar charts in Figures 6, 7, 8, 9, 10 and 11,
+which provide a more detailed breakdown of model accuracy
+on the Multi-Image Temporal Ordering and Event Progress
+Estimation tasks, several observations can be made.
+The evaluated models generally perform better in the daily
+life domain than in the robot domain. This gap may reflect
+the greater visual complexity, domain specificity, and fine-
+grained state transitions of robotic events. Additionally, the
+models tend to achieve higher accuracy on events with visu-
+ally distinct stages or strongly constrained procedural struc-
+tures, such as high jump sequences and chemical experi-
+ments. The influence of contextual information also varies
+across task types, with the Partial Ordered Block condition
+having the most pronounced effect.
+Despite these category-level differences, our evaluations
+show that even state-of-the-art models still exhibit substantial
+limitations on both tasks. We present several representative
+failure cases in Figures 12 and 13. Through an in-depth anal-
+ysis of these examples, the following failure patterns can be
+observed:
+1) Violation of Global Event Descriptions: Models often
+fail to adequately understand or adhere to the global event
+annotations provided in the prompts, sometimes even gener-
+ating sequences completely opposite to the described events.
+For example, in depicting a lunar eclipse, a model may in-
+correctly sequence the moon being obscured as a process of
+gradual revelation.
+2) Disregard for Local Ordinal Constraints: Models
+frequently fail to strictly follow the partially ordered block
+constraints specified in the prompts. Even when explicitly
+instructed that certain image blocks should be treated as
+contiguous sequence units, models often fragment them in
+their outputs, disrupting local temporal coherence.
+3) Contradiction with World Knowledge and Physical
+Laws: The sequencing results often violate common sense
+and fundamental physical principles. For instance, in a plant
+growth sequence, models might confuse the order of the
+"sprouting" and "leafing" stages. In a high jump sequence,
+they might invert the necessary order between "clearing the
+bar" and "landing on the mat".
+4) Weak Perception of Fine-Grained Temporal Inter-
+vals: When estimating event progression, models struggle to
+
+
+precisely distinguish subtle progression differences between
+consecutive actions or states that occur within very short time
+intervals, leading to subsequent errors in temporal ordering.
+5) Deficiency in Specific Domain Knowledge: Models
+may lack sufficient knowledge of specialized processes, such
+as chemical reactions, physical experiments, and astronom-
+ical phenomena, resulting in incorrect sequencing of irre-
+versible steps or states.
+6) Inadequate Causal Reasoning Ability: Models per-
+form poorly in comprehending causal relationships such as
+"Action A leads to Outcome B." Failure cases frequently ex-
+hibit causal inversion, where the model incorrectly places the
+resultant event before the causal event.
+Task Details
+Representative Cases
+Representative cases from the core tasks are presented in
+this subsection, demonstrating typical successful predictions
+of the models across different temporal reasoning tasks. To-
+gether with the failure cases presented above, these examples
+provide a more comprehensive understanding of model ca-
+pabilities. Figures 14, 15, 16, and 17 illustrate representative
+cases from the following four tasks respectively: 1) Multi-
+image temporal ordering with global description condition-
+ing, 2) Multi-image temporal ordering with partial ordered
+block conditioning, 3) Event progress estimation, and 4) Fu-
+ture frame prediction.
+Prompt Formats
+The specific prompts for each task are provided in Figures 18,
+19, and 20.
+Supervised Fine-Tuning Details
+To investigate the effect of supervised fine-tuning on tem-
+poral understanding and reasoning, and to compare it with
+the training-free strategies, we fine-tune Qwen2.5-VL-7B-
+Instruct using LoRA. The training data are constructed from
+Ego-ExoLearn and contain 11,920 samples after preprocess-
+ing. All samples are used for training. The data comprise
+two equally sized subsets: a long-range subset of 5,960 sam-
+ples, in which five non-consecutive frames are independently
+sampled from the entire video, and a short-range subset of
+5,960 samples, in which five consecutive frames are sampled
+from a randomly selected starting position. In both subsets,
+the frames are shuffled and their chronological order is used
+as the supervision signal.
+The model is trained for five epochs with an effective batch
+size of 8, an initial learning rate of 1×10−4, and the AdamW
+optimizer. We use a cosine annealing learning-rate schedule
+with a warm-up ratio of 0.03. Mixed-precision training and
+gradient checkpointing are enabled to reduce memory us-
+age. A held-out validation split from Orderbench that does
+not overlap with the reported test set is used for checkpoint
+selection, and the checkpoint with the lowest validation loss
+is used for evaluation.
+
+
+Figure 4: Some examples from the daily life portion of the dataset.
+
+
+Figure 5: Some examples from the robotic portion of the dataset.
+
+
+Figure 6: Per-subtype accuracy of GPT-4o, Gemini-2.5-Flash, GLM-4.5V, and Qwen2.5-VL-72B on the Multi-Image Temporal
+Ordering (with Partial Ordered Block) task in the Daily Life domain.
+
+
+Figure 7: Per-subtype accuracy of GPT-4o, Gemini-2.5-Flash, GLM-4.5V, and Qwen2.5-VL-72B on the Multi-Image Temporal
+Ordering (with Partial Ordered Block) task in the Robot domain.
+
+
+Figure 8: Per-subtype accuracy of GPT-4o, Gemini-2.5-Flash, GLM-4.5V, and Gemini-robotics-er-1.5-preview on the Event
+Progress Estimation task in the Daily Life domain.
+
+
+Figure 9: Per-subtype accuracy of GPT-4o, Gemini-2.5-Flash, GLM-4.5V, and Gemini-robotics-er-1.5-preview on the Event
+Progress Estimation task in the Robot domain.
+
+
+Figure 10: Per-subtype accuracy of Qwen3-VL-8B under the Image-Only, Global Description, Partial Ordered Block, Pairwise
+Relational Modeling, and Experience-Guided Reasoning settings in the Daily Life domain.
+
+
+Figure 11: Per-subtype accuracy of Qwen3-VL-8B under the Image-Only, Global Description, Partial Ordered Block, Pairwise
+Relational Modeling, and Experience-Guided Reasoning settings in the Robot domain.
+
+
+Figure 12: Failure cases in the Multi-Image Temporal Ordering task.
+
+
+Figure 13: Failure cases in the Event Progress Estimation task.
+
+
+Figure 14: Representative cases from the Multi-Image Temporal Ordering task under the global description condition.
+
+
+Figure 15: Representative cases from the Multi-Image Temporal Ordering task under the partial ordered block condition.
+
+
+Figure 16: Representative cases from the Event Progress Estimation task.
+
+
+Figure 17: Representative cases from the Future Frame Prediction task.
+
+
+You are a high-quality visual reasoning assistant. 
+Task: given five images that portray sequential moments of an event, determine the chronological order (from earliest to latest).
+Respond ONLY with a single JSON object, without extra text.
+Carefully look at ALL five images provided.
+1.The images are given in their original order (index 1 to 5).
+2.Do not assume the current order is correct.
+3.Decide the proper chronological order of these images, from the earliest moment to the latest.
+4.Respond ONLY with a valid JSON object containing:
+- "think": a brief explanation of your reasoning (no more than 300 characters).
+- "steps": an object with keys "img1" to "img5", where:
+  "img1" = the index (1-5) of the image that should be FIRST in chronological order
+  "img2" = the index (1-5) of the image that should be SECOND in chronological order
+  "img3" = the index (1-5) of the image that should be THIRD in chronological order 
+  "img4" = the index (1-5) of the image that should be FOURTH in chronological order
+  "img5" = the index (1-5) of the image that should be FIFTH in chronological order
+Example:
+{
+  "think": "the cup is empty then filled......", 
+  "steps": { "img1": 3, "img2": 1, "img3": 2, "img4": 4, "img5": 5}
+}
+Multi-Image Temporal Ordering(No-Context Condition) Prompt 
+You are a high-quality visual reasoning assistant. 
+Task: given five images that portray sequential moments of an event, determine the chronological order (from earliest to latest). 
+Respond ONLY with a single JSON object, without extra text.
+Context information (may help you understand the scene):
+{context}
+Carefully look at ALL five images provided.
+1.The images are given in their original order (index 1 to 5).
+2.Do not assume the current order is correct.
+3.Decide the proper chronological order of these images, from the earliest moment to the latest.
+4.Respond ONLY with a valid JSON object containing:
+- "think": a brief explanation of your reasoning (no more than 300 characters).
+- "steps": an object with keys "img1" to "img5", where:
+    "img1" = the index (1-5) of the image that should be FIRST in chronological order
+    "img2" = the index (1-5) of the image that should be SECOND in chronological order
+    "img3" = the index (1-5) of the image that should be THIRD in chronological order  
+    "img4" = the index (1-5) of the image that should be FOURTH in chronological order
+    "img5" = the index (1-5) of the image that should be FIFTH in chronological order
+Example:
+{{
+    "think": "the cup is empty then filled......", 
+    "steps": {{ "img1": 3, "img2": 1, "img3": 2, "img4": 4, "img5": 5}}
+}}
+Multi-Image Temporal Ordering(With Global Description Condition) Prompt 
+Figure 18: Multi-Image Temporal Ordering (No-Context Condition & With Global Description Condition) Prompt.
+
+
+Prompt 
+) 
+With Partial Ordered Block Condition
+(
+Image Temporal Ordering
+-
+Multi
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+"img1" = the index (1–5) of the image that should be FIRST in chronological order 
+"img2" = the index (1–5) of the image that should be SECOND 
+"img3" = the index (1–5) of the image that should be THIRD 
+"img4" = the index (1–5) of the image that should be FOURTH 
+"img5" = the index (1–
+Now observe the following shuffled frames.
+SHUFFLE FRAME:
+FRAME BLOCK:
+Output Example:
+"think": "The cup is empty first, then filled with water, then placed back on the table.",
+"steps": { "img1": 3, "img2": 1, "img3": 2, "img4": 4, "img5": 5 }
+}
+{
+5) of the image that should be FIFTH
+- "think": a brief explanation of your reasoning (no more than 300 characters)
+- "steps": an object mapping each "img1"–"img5" to the original indices of the five shuffled images, such that:
+(a continuous block in time). These are provided as visual hints.
+2. After that, in the section **SHUFFLE FRAME**, you will see five shuffled images. Your goal is to infer their correct 
+chronological order.
+3. Carefully analyze all visual cues and use the continuous block as prior knowledge to reason about the event timeline.
+4. Respond ONLY with a valid JSON object containing:
+From the section **FRAME BLOCK**, you will be shown a small set of images that are known to be consecutive frames 
+ONLY with a single JSON object, without any extra text.
+Respond 
+t). 
+tes
+Task: Given five images that portray sequential moments of an event, determine their chronological order (from earliest to la
+quality visual reasoning assistant.
+-
+1.
+Instructions:
+You are a high
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+Event Progress Estimation Prompt 
+}}
+ 
+ 
+ 
+"think": "Explain your reasoning briefly.",
+"img1": 0-100,
+"img2": 0-100,
+"img3": 0-100,
+"img4": 0-100,
+"img5": 0-100
+"progress": {
+Example Output:{
+ 
+ 
+ 
+Output Requirements:
+Please respond ONLY with a valid JSON object (no additional text or explanations).
+Your output must include:
+- "think": a concise reasoning summary (≤300 characters) explaining how you estimated the progress.
+- "progress": a dictionary mapping each image (img1–img5) to its completion percentage (0–100).
+ 
+Task:
+1. You will be given five images depicting sequential moments of a single continuous event.2. Your goal is to estimate how far along 
+the event has progressed in each image.
+3. For each image, estimate the completion percentage (0–
+- 0% = the event has just started (the very beginning),
+Important Notes:
+1. The given five images may be shuffled (not in correct chronological order).
+2. Each image's percentage should be independent, not necessarily evenly spaced.
+3. Carefully compare the five images and judge their relative positions along this timeline.
+4. Avoid giving identical percentages unless two images truly represent the same event stage.
+5. Use the provided context information to better understand the event nature.
+- 100% = the event has fully finished or reached its goal.
+100%), where:
+You are a high-quality visual reasoning assistant.
+Figure 19: Prompts for Multi-Image Temporal Ordering under the Partial Ordered Block condition and Event Progress Estimation.
+
+
+You are a highly capable visual reasoning and image generation assistant.
+Task:
+You will be given four images (img1–img4) showing sequential moments of a single continuous event.
+Your goal is to PREDICT and GENERATE the fifth image (img5) that would logically follow in this sequence.
+Guidelines:
+1. Carefully observe the visual progression across img1–img4.
+2. Understand the event’s dynamics, objects, actors, and their interactions.
+3. Imagine how the scene will continue in the next moment (img5).
+4. Describe not only the actions but also the **visual layout**:
+ - Relative positions of objects and actors.
+ - Foreground, midground, and background elements.
+ - Spatial separation or framing (e.g., left/right/top/bottom placement).
+ - Perspective, viewpoint, and camera angle.
+ - Scene composition, balance, and any notable visual divisions.
+5. Ensure visual consistency with previous frames (colors, lighting, viewpoint, actions).
+6. Output ONLY the description that could guide the generation of the next frame (img5). Avoid any extra text or explanation.
+Context information:
+{context}
+Output:
+Now, generate a detailed description of the next frame (img5), including **actions, object positions, and overall 
+layout/composition**, in one clear English sentence.
+Future Frame Prediction(GPT-4o) Prompt 
+You are a highly capable visual reasoning and image generation assistant.
+Task:
+You will be given four images (img1–img4) showing sequential moments of a single continuous event.
+Your goal is to PREDICT and GENERATE the fifth image (img5) that would logically follow in this sequence.
+Guidelines:
+1. Carefully observe the visual progression across img1–img4.
+2. Understand the event’s dynamics, objects, actors, and their interactions.
+3. Imagine how the scene will continue in the next moment (img5).
+4. Ensure visual consistency with previous frames (colors, lighting, viewpoint, actions).
+Context information:
+{context}
+Output:
+Now, generate the next frame (img5).
+(img1~img4)
+Future Frame Prediction(Emu3.5) Prompt 
+Figure 20: Future Frame Prediction(GPT-4o) Prompt. & Future Frame Prediction(Emu3.5) Prompt.

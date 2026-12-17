@@ -1,0 +1,628 @@
+TEMPORAL DYNAMICS OF SEMANTIC LENIA: FROM
+AUTOREGRESSIVE SENESCENCE IN LARGE LANGUAGE MODELS
+TO CERTIFIED POSITIVE-ENTROPY INVARIANT SUBSYSTEMS
+AUTHOR PREPRINT — AROB 2027 (32ND INTERNATIONAL SYMPOSIUM ON ARTIFICIAL LIFE AND ROBOTICS)
+Yoshihiko Kayama∗
+Media and Information
+BAIKA Women’s University
+2-19-5, Ibaraki, Osaka, 567-8578, Japan
+kayama@baika.ac.jp
+Kojiro Hata
+Business Administration
+Otemae University
+6-42, Nishinomiya, Hyogo, 662-8552, Japan
+k-hata@otemae.ac.jp
+ABSTRACT
+During long-horizon LLM text generation with growing key-value (KV) contexts, decoding dynamics
+often degrade into repetition. Inspired by Lenia, Semantic Lenia steers logits via closed-loop unimodal
+feedback combining target attraction with an upper repulsive ceiling. We study its dynamics in three
+stages. First, in single-prompt runs up to 800 tokens on Llama-3.1-8B (FP16) and Llama-3.1-70B
+(4-bit NF4), normalized terminal attention entropy declined in 70B while both models showed
+intermittent Fisher sensitivity drops (autoregressive senescence). Repulsive ceilings delayed long-
+window 4-gram repetition by 3.0×–5.5× and lowered common-horizon median statistical inertia
+in 3/6 seed-42 comparisons, whereas excess repulsion caused alternation and late repeats persisted.
+Second, on a 3-role autonomous field decoupled from KV-cache growth, interval arithmetic certifies
+a chaotic horseshoe (topological entropy ≥ln 2), whereas removing repulsion forces fixed-point
+convergence. Under fixed-context BF16 recurrence (16 seeds, two tasks), repulsion raised field
+perturbation growth and upper-tail twin separation without significantly raising late-mean separation;
+an exact real-valued coupled model certifies a compact forward-invariant subsystem with topological
+entropy ≥ln 2. Third, a one-step heuristic reproduces the upward shift of required coupling strength
+in 70B and points to intermediate-layer residual control.
+Keywords Semantic Lenia · Large Language Models · Autoregressive Senescence · Positive-Entropy Invariant
+Subsystems · Fisher Information Metric · Homeostatic Orbits
+1
+Introduction
+Sustaining long-horizon text generation in large language models (LLMs) without inducing syntactic breakdown or
+repetitive degeneration [1] is a central problem connecting artificial life (ALife) and nonlinear dynamical systems.
+As discussed in ALife studies of generative AI [2,3], LLMs couple continuous internal representations with discrete
+symbolic emissions. This hybrid structure raises the question of whether learned semantic spaces can support persistent,
+feedback-regulated organization similar to continuous cellular automata such as Lenia and Flow-Lenia [4,5]. Existing
+decoding-time and representation-steering methods [6–9] adapt token probabilities using auxiliary models, episodic
+memory, or fixed directional vectors, without state-dependent sign reversal along a target-similarity coordinate. Unregu-
+lated positive logit bias can drive generation into limit-cycle degeneracy (operational verbatim token repetition, not a
+strict continuous limit cycle) or shift trajectories outside the pre-trained syntactic manifold.
+In a companion study [10], we introduced Semantic Lenia, a closed-loop logit-level feedback controller. By modulating
+output logits with a unimodal growth function G(Ut) of normalized cosine similarity Ut to a target centroid, it sustains
+bounded, non-repeating trajectories along a structured boundary zone (the Habitable Ridge). Over 80–150 tokens, these
+trajectories maintain deep metaphorical alignment (Phenotypic State 2a).
+∗Corresponding author.
+arXiv:2612.17946v1  [cs.AI]  11 Dec 2026
+
+
+Temporal Dynamics of Semantic Lenia
+AROB 2027 PREPRINT
+However, two temporal dynamics questions remain open:
+1. Long-Horizon Autoregressive Evolution (> 600 tokens): Standard Transformer decoding appends every
+emitted token to the key-value (KV) cache [11]. How do trajectories evolve up to Tmax = 800 tokens, and
+how does local repulsion (G(Ut) < 0) regulate late-horizon degeneration?
+2. Mathematical Attractor Certification: Because KV-cache expansion alters state dimensionality at every
+step, does Semantic Lenia admit a rigorously certified chaotic invariant subsystem once context growth is
+decoupled, or are its fluctuations merely finite-horizon transients?
+We address both questions in three stages: (i) Observation: 800-token logit baselines and repulsion ablations identify
+terminal-boundary limits (Section 3); (ii) Certification and Bridge: interval arithmetic certifies a chaotic Cantor
+subsystem on a fixed-dimension autonomous field (Section 4), and fixed-context latent recurrence (use_cache=False)
+links it to the LLM (Section 5); and (iii) Scaling Prediction: a heuristic for reference coupling strength α∗(Section 6)
+points to intermediate-layer residual control (Section 7).
+2
+Model Formulation and Notation
+2.1
+Closed-Loop Logit Dynamics
+Consider an autoregressive Transformer with discrete vocabulary V of size |V|, hidden dimension D, and L layers.
+Given an initial prompt w1:L0 of length L0, at generation step t ∈{1, . . . , Tmax} the model processes the current
+prefix w1:L0+t−1 (KV-cache length Lkv = L0 + t −1) and outputs ct ∈RD, the last-token post-LayerNorm (final
+RMSNorm) hidden state preceding the untied output projection Wout ∈R|V|×D (lm_head). Its unit direction on the
+hypersphere SD−1 = {x ∈RD : ∥x∥2 = 1} is ˆct = ct/∥ct∥2, and the unsteered base logit vector in logit space is
+zbase
+t
+= Woutct ∈R|V|. Each closed-loop step follows:
+ct
+LLM
+−−−→zbase
+t
++αG(Ut)Sk
+−−−−−−−−→˜zt
+Softmax
+−−−−−→pt
+Sample
+−−−−→wL0+t
+Concat/Fwd
+−−−−−−−−→ct+1,
+(1)
+where ˜zt ∈R|V| is the steered logit vector (α ≥0, Sk defined below), pt ∈∆|V|−1 lies on the (|V| −1)-simplex, and
+wL0+t ∈V is the sampled token.
+Let Wout = [W1, . . . , W|V|]⊤have rows Wi ∈RD with unit directions ˆwi = Wi/∥Wi∥2 ∈SD−1. For a
+target concept set C = {w(1), . . . , w(m)}, let i(w) ∈{1, . . . , |V|} denote the unique single-token ID of " " + w
+(add_special_tokens=False, verified single-token for all w ∈C), and vw = ˆwi(w) its unit output embedding.
+Normalizing each target vector individually before averaging prevents bias from unequal row norms; the target centroid
+k ∈SD−1 and vocabulary similarity vector Sk ∈R|V| are:
+¯k = 1
+|C|
+∑︂
+w∈C
+vw,
+k =
+¯k
+∥¯k∥2
+,
+(2)
+Sk = [ ˆw⊤
+1 k, . . . , ˆw⊤
+|V|k]⊤.
+(3)
+At step t, the normalized semantic similarity Ut
+∈
+[0, 1] is defined via cosine similarity sim(a, b)
+=
+(a⊤b)/(∥a∥2∥b∥2):
+Ut = sim(ct, k) + 1
+2
+= ˆc⊤
+t k + 1
+2
+.
+(4)
+The unimodal growth function G(Ut) ∈[−1, 1] with lower cutoff is:
+G(Ut) =
+⎧
+⎨
+⎩
+0,
+Ut < µ −δG,
+2 exp
+(︃
+−(Ut −µ)2
+2σ2
+)︃
+−1,
+Ut ≥µ −δG,
+(5)
+where peak center µ ∈(0, 1), width σ > 0, and half-width δG = σ
+√
+2 ln 2 ≈1.1774σ set the lower cutoff U−= µ−δG
+and upper zero-crossing (repulsion ceiling) U+ = µ + δG. The logit update equation and softmax projection are:
+˜zt = zbase
+t
++ αG(Ut)Sk,
+(6)
+pt = Softmax(˜zt/Tsamp) ∈∆|V|−1,
+(7)
+with coupling strength α ≥0 and pure temperature sampling at Tsamp = 0.8 (no top-k, top-p, or repetition penalty).
+2
+
+
+Temporal Dynamics of Semantic Lenia
+AROB 2027 PREPRINT
+2.2
+Effective Control Barrier and Fisher Sensitivity
+Without external feedback, unsteered autoregressive decoding acts as a non-equilibrium dissipative medium in which
+syntactic preferences concentrate probability mass onto narrow token sets. Under Eq. (6), we quantify the step-
+wise distributional shift by the Kullback–Leibler (KL) divergence Wt = DKL(pbase
+t
+∥pt) ≥0 from the unsteered
+distribution pbase
+t
+= Softmax(zbase
+t
+/Tsamp). Separately, the signed feedback law corresponds to a scalar potential
+(−V ′
+lenia(U) = αG(U)):
+Vlenia(U) = −α
+∫︂U
+U−
+G(u) du.
+(8)
+For Ut ∈(U−, U+), G(Ut) > 0 drives target-aligned motion while G′(Ut) < 0 on (µ, U+) provides local regulation.
+Above the ceiling Ut > U+ (G(Ut) < 0), Vlenia(U) forms an upward repulsive barrier with linear stiffness at U+:
+Kwall ≡−αG′(U+) = α
+√
+2 ln 2
+σ
+,
+(9)
+which restrains outward excursions toward Ut ≤U+.
+To quantify simplex sensitivity under KV-cache growth, we use pullback Fisher information [12] along Sk:
+Kk(t) =
+1
+T 2samp
+Varpt(Sk),
+(10)
+MFisher(t) ≡
+1
+Kk(t),
+(11)
+defining directional Fisher sensitivity Kk(t) ≥0 (variance of entries of Sk under pt) and its reciprocal statistical inertia
+MFisher(t). We also log inverse token probability qt = 1/pt(wL0+t), its 33-step rolling sample variance Vq(t), and
+normalized head-averaged final-layer attention entropy S(L)
+attn(t)/ ln Lkv. During repeated high-probability emissions,
+Vq(t) can become small, while Kk(t) becomes small (and MFisher(t) large) whenever probable tokens share similar
+scores along Sk.
+2.3
+Instrumental Precision Bounds and Reproducibility
+Deterministic cuDNN verification on Meta-Llama-3.1-8B [13] (hereafter Llama-3.1-8B; FP16, use_cache=True)
+confirmed 40/40 bitwise reproducibility; incremental KV caching vs. full-prefix recomputation yielded a bounded
+hidden-state relative difference εrel ≤0.47% (|δUt| ≤εrel/2 ≈0.0024; max logit difference 0.035). This 0.47%
+bound applies to the tested 8B FP16 prefixes as a numerical reference (not separately audited for 70B NF4); all Section 3
+runs used identical GPU hardware (use_cache=True).
+3
+Autoregressive Senescence and 800-Token Repulsion Ablation
+Table 1: Evolution of Unsteered Baseline Dynamics across 800 Tokens (α = 0, Logit Space, seed 42, Tsamp = 0.8).
+Llama-3.1-8B runs in FP16; Llama-3.1-70B runs in 4-bit NF4 quantization (FP16 compute) and terminates naturally
+via EOS at step 671 (∗n = 71 in W4).
+Model
+Substrate
+Metric
+W1(1–150)
+W2(151–400)
+W3(401–600)
+W4(601–800)
+Lag-1 r1
+(W1 / All)
+Long-Horizon Behavior
+Llama-3.1-8B
+(FP16)
+⟨Ut⟩± SD
+0.4927 ± 0.0162
+0.4918 ± 0.0146
+0.4915 ± 0.0147
+0.4935 ± 0.0122
+0.420 / 0.496
+Stationary center µ0 ≈0.492
+S(L)
+attn/ ln Lkv
+0.260
+0.265
+0.289
+0.302
+Stable terminal attention entropy
+Kk(t) (mean)
+0.000251
+0.000223
+0.000234
+0.000161
+Mean sensitivity decay (−35.8%)
+Vq(t) (median)
+6,534.2
+14,773.2
+4,381.1
+3,505.4
+Sustained non-repetitive exploration
+Llama-3.1-70B
+(4-bit NF4)
+⟨Ut⟩± SD
+0.5003 ± 0.0061
+0.4985 ± 0.0068
+0.5009 ± 0.0087
+0.5033 ± 0.0133∗
+0.191 / 0.253
+2.65× tighter confinement; upward drift
+S(L)
+attn/ ln Lkv
+0.347
+0.312
+0.289
+0.270∗
+Normalized decline (−22.2%; raw 1.47 →1.74)
+Kk(t) (mean)
+0.000256
+0.000219
+0.000210
+0.000250∗
+Intermittent collapses (112 steps < 10−5)
+Vq(t) (median)
+351,475.9
+4,817.2
+10,331.7
+16,730.2∗
+Natural EOS termination at step 671
+3.1
+Autoregressive Senescence in Unsteered Baselines
+We evaluated 800-token unsteered baselines (α = 0, seed 42, Tsamp = 0.8, without EOS masking) on Llama-3.1-8B
+(FP16; D = 4096, L = 32) and Meta-Llama-3.1-70B (Llama-3.1-70B; 4-bit NF4 quantization with FP16 compute [14];
+D = 8192, L = 80) [13] using the single-token happy-computer benchmark of [10] (prompt “The secret to a happy
+3
+
+
+Temporal Dynamics of Semantic Lenia
+AROB 2027 PREPRINT
+life is a lot like”, L0 = 11 tokens; C = {Computer, Device, Memory, Algorithm, Data}). Table 1 summarizes four
+temporal windows: W1 (1–150), W2 (151–400), W3 (401–600), and W4 (601–800).
+Table 1 reports window means ⟨Ut⟩and baseline W1 moments (µ0, SD σ0, lag-1 autocorrelation r1). In W1, 70B
+exhibits 2.65× smaller fluctuation amplitude (σ0 = 0.0061 vs. 0.0162 in 8B) around µ0 = 0.5003 and faster one-step
+relaxation (1 −r1 = 0.809 vs. 0.580), indicating tighter confinement. During growing-context decoding [11], 8B
+stays stationary (µ0 ≈0.492) while raw terminal attention entropy rises (1.10 →1.98 nats, W1 →W4; normalized
+S(L)
+attn/ ln Lkv : 0.260 →0.302) and mean Kk(t) falls by 35.8% (121/800 steps < 10−5, min 1.11 × 10−9). By
+contrast, the modest raw entropy rise in 70B (1.47 →1.74 nats, W1 →W4, n = 71 before EOS) grows more slowly
+than ln Lkv, producing a monotonic 22.2% decline in normalized entropy (0.347 →0.270), alongside upward drift
+(⟨Ut⟩→0.5033) and intermittent sensitivity drops (112/671 steps < 10−5, min 2.46 × 10−9, returning to 0.000250 in
+W4). A supplementary 5-seed Llama-3.1-8B control (4-bit NF4 vs. FP16; archived in tag v3.0) showed no large NF4
+reduction in W1 σ0 (0.0133 vs. 0.0138, paired p = 0.67, not an equivalence test) and higher W4 normalized attention
+entropy (0.362, n = 3 vs. 0.306, n = 4), though capacity and quantization remain only partially separated. Under
+positive steering, intermittent sensitivity drops coincide with loop trapping [1]. We refer to this observed late-horizon
+loss of dynamical responsiveness descriptively as autoregressive senescence, without claiming a universal law.
+3.2
+800-Token Paired Repulsion Ablation in Logit Space
+To examine how repulsion (G(Ut) < 0 for Ut > U+) affects long-horizon decoding on the same prompt and seed (42),
+we ran paired 800-token ablations comparing Full Lenia (G ∈[−1, 1]) and Attraction-Only (G+ = max(0, G) ∈
+[0, 1]) across six representative (µ, σ) pairs. Detector onset T (w)
+rep (w ∈{40, 120}) locates the earliest sliding window
+(t ≥50) reaching 4-gram repetition fraction rep4 = 1 −|unique 4-grams|/|total 4-grams| ≥0.35 (w = 120) or 0.50
+(w = 40) and backtracks to the second occurrence of its first repeated 4-gram (preceding the crossing step); runs
+without detection are marked ND. Table 2 and Figures 1–2 report outcomes, including split recurrence diagnostics [15]
+on per-arm standardized ϕt = [Ut, Ut−1, Ut−2, G(Ut), ln qt]⊤.
+Table 2: 800-Token Paired Repulsion Ablation in Logit Space (Full Lenia vs. Attraction-Only) on Llama-3.1-8B (FP16,
+α = 15) and Llama-3.1-70B (4-bit NF4, α = 30, seed 42). Div Step: first token divergence step; T (120)
+rep
+, T (40)
+rep : 120-
+and 40-token 4-gram repetition onsets.
+Scale
+Coordinate
+(µ, σ)
+Ceiling
+U+
+Div
+Step
+Repulse
+Steps
+Long-Loop
+T (120)
+rep
+(Full / Attr)
+Short-Loop
+T (40)
+rep (Full / Attr)
+Trajectory Behavior & Outcome
+(Full vs. Attr)
+8B
+(FP16,
+α = 15)
+(0.500, 0.045)
+0.5530
+65
+251
+748 / 248
+ND (795∗) / ND
+Full: Metaphorical narrative; 251 pulses (3.0× delay; EOS
+795). Attr: List loop (t = 248).
+(0.520, 0.040)
+0.5671
+93
+55
+113 / 148
+ND / 159
+Full: Avoids short-window lock (800 steps); earlier T (120)
+rep
+.
+Attr: Single-word loop (t = 159).
+(0.525, 0.050)
+0.5839
+None
+2
+191 / 191
+196 / 196
+Both: High ceiling (2 pulses); identical token collapse (t =
+191–196).
+70B
+(4-bit NF4,
+α = 30)
+(0.490, 0.030)
+0.5253
+52
+373
+404 / 74
+642 / ND†
+Full: Metaphor shift at 52 (5.5× delay); late 15-token loop
+(t = 642). Attr: 58-token loop (t = 74).
+(0.500, 0.015)
+0.5177
+8
+437
+619 / 151
+ND (671∗) / ND†
+Full: 437 pulses sustain continuation (4.1× delay; EOS 671).
+Attr: 58-token loop (t = 151).
+(0.495, 0.025)
+0.5244
+52
+573
+229 / ND
+460 / ND
+Full: Excess repulsion (t ≥229 med. G = −0.71) causes
+alternation. Attr: Coherent (311 pos. steps).
+ND: not detected within 800 tokens (∗natural EOS at step 795 or 671 prior to detection; †58-token loop exceeds 40-token window).
+Figures 1–2 and Table 2 show three patterns:
+1. Trajectory Divergence and Inertia Suppression: At 70B (0.490, 0.030), token prefixes match through
+step 51. After negative pulses begin at step 8 (U8 = 0.5303 > U+, G = −0.19), outputs diverge at step 52
+(T (120)
+rep
+= 404 vs. 74, 5.5× delay; Attraction-Only loops at τ = 58, ACF = 0.692). Across t ∈[74, 404],
+Full Lenia raises mean KL shift ¯W (0.361 vs. 0.127 nats; 0.196 vs. 0.073 over 1–800) and lowers median
+statistical inertia MFisher(t) by 105× (5,692 vs. 599,056; 43× over 1–800: 37,985 vs. 1.62 × 106).
+2. Barrier Restraint and Late-Horizon Limits: At 70B (0.490, 0.030), repulsion holds the 33-token rolling
+mean of Ut below the Attraction-Only plateau (≈0.540) through t = 600, yet a 15-token repeat appeared
+at t = 642 (top-right diagonal corner, Lower-Right triangle, Figure 2(b)); isolating context-length effects
+requires controlled-context ablations. Over common observed horizons 1– min(nfull, nattr) (observed lengths
+nfull, nattr), MFisher(t) median reductions are 60× at 70B (0.500, 0.015) (steps 1–671; 75× on [151, 619],
+80× unaligned; T (120)
+rep
+4.1× delay; common-horizon ¯W = 0.177 vs. 0.083) and 16× at 8B (0.500, 0.045)
+4
+
+
+Temporal Dynamics of Semantic Lenia
+AROB 2027 PREPRINT
+Figure 1: 800-token paired repulsion ablation in Llama-3.1-70B (4-bit NF4, α = 30.0, µ = 0.490, σ = 0.030,
+U+ = 0.5253). (a) Instantaneous Ut (faint) and 33-token rolling mean (bold). Token prefixes and Ut match through
+step 51 (Div Step = 52; next-token distributions already differ under negative feedback from step 8). The Full Lenia
+(solid green) rolling mean stays below the Attraction-Only plateau (≈0.540) through mid-horizon before rising to
+0.5355 (t = 776; 0.5305 at t = 800). (b) 33-token rolling feedback G(Ut) (curves) and repulsive pulses (G(Ut) < 0,
+pink bars, 373 steps) vs. non-negative truncation in Attraction-Only (dashed orange).
+Figure 2: Autocorrelation and split recurrence diagnostics at (µ, σ) = (0.490, 0.030) in Llama-3.1-70B. (a)
+Autocorrelation ACF(τ) of Ut at lag τ with 95% white-noise band (±1.96/
+√
+N); Attraction-Only peaks at τ = 58
+(ACF = 0.692). (b) Split Euclidean distance matrix of per-arm standardized [Ut, Ut−1, Ut−2, G(Ut), ln qt]⊤with
+10th-percentile recurrence contours (white). Upper-Left (Attraction-Only): stripes from T (120)
+rep
+= 74; Lower-Right
+(Full Lenia): detector onset at t = 404, 15-token loop from t = 642 (representative delay case; see Table 2 for 70B
+(0.495, 0.025)).
+5
+
+
+Temporal Dynamics of Semantic Lenia
+AROB 2027 PREPRINT
+(steps 1–795; 47× on [248, 748], 17× unaligned; 3.0× delay; ¯W = 0.163 vs. 0.096). At 8B (0.520, 0.040),
+repulsion avoids short-window locks (ND vs. 159) while triggering T (120)
+rep
+earlier (113 vs. 148); at 8B
+(0.525, 0.050) (U+ = 0.5839, 2 pulses), both arms collapse identically (t = 191–196).
+3. Joint Parameter Sensitivity: Shifting (µ, σ) from (0.490, 0.030) to (0.495, 0.025) at nearly fixed ceiling
+(U+ = 0.5253 vs. 0.5244) raises Kwall from 1,177 to 1,413 and drives G(Ut) negative on 573 steps (t ≥229:
+mean −0.51, median −0.71, min −0.95), causing binary alternation after t = 229, whereas Attraction-Only
+receives 311 positive pulses (mean G+ = 0.194) and remains coherent.
+Across these six seed-42 pairs (where 70B combines larger capacity with 4-bit NF4), repulsive ceilings delayed 4-gram
+repetition onset by 3.0×–5.5× in three settings (one avoided only short-window locks, one stayed nearly inactive,
+and one worsened under excess repulsion), while late-horizon repeats still occurred past 400–650 tokens. Because
+KV-cache growth alters state dimensionality each step, we next isolate signed attraction–repulsion in a fixed-dimension
+field (Section 4) and couple it under fixed context (Section 5).
+4
+Certified Chaos in Autonomous Semantic Lenia
+To classify attractors without step-wise dimension changes, we introduce a fixed-dimension autonomous abstraction.
+Without claiming direct equivalence to text decoding, we formulate the signed attraction–repulsion rule of Section 2 as
+a closed 3,072-dimensional mapping Tv3(A) = clip(A + ∆t s(LA), 0, 1) for state A ∈X = [0, 1]3072 and step size
+∆t, representing three semantic-role channels (target, context, risk) on a 32 × 32 periodic torus (the ring-kernel lattice
+of Lenia). Here L composes a normalized ring convolution kernel Kring with a row-stochastic semantic coupling matrix
+W constructed from output-head cosine geometry, and s(U) = 2 exp(−(U −µ)2/(2σ2)) −1 (without the cutoff in
+Eq. (5)) is evaluated at exact binary64 decimal parameters µ = 0.17300517615672792, σ = 0.027859182573977948,
+and ∆t = 0.15238478440152015 (4-digit truncation does not preserve strict covering).
+Using outward-rounded binary64 and 100-digit decimal interval arithmetic [16] (AV3T–AV3W), with analytical Jacobian-
+vector products matching PyTorch autograd within 1.78 × 10−15, we establish:
+1. Compact Global Attractor: Clipping maps bounded sets into X in one step and Tv3 is continuous, so
+A = ⋂︁
+n≥0 T n
+v3(X) is a non-empty compact strictly invariant global attractor (Tv3(A) = A).
+2. Certified 1D Horseshoe: On the homogeneous invariant subspace, Tv3 reduces to f(p) = clip(p +
+∆t s(p), 0, 1) for scalar p ∈[0, 1]. Outward binary64 certificates (AV3T) on I0 = [0.1401761, 0.1535520]
+and I1 = [0.1996801, 0.2203154] verify strict covering f(I0), f(I1) ⊃[0.14, 0.24] (endpoint margins
+> 3.03×10−7, 7.66×10−7, 4.50×10−7, and 2.43×10−8; min margin 2.44×10−8), |f ′| ≥1.4769 > 1, and
+inactive clipping. Hence A contains a compact invariant Cantor subsystem Λch ⊂A topologically conjugate
+to the one-sided full two-shift Σ+
+2 , certifying positive topological entropy htop(Tv3|A) ≥ln 2 > 0.
+3. Repulsion Necessity vs. Localization: Replacing s with s+ = max(0, s) yields a clipped map satisfying
+T+(A) ≥A componentwise for every A ∈X; each orbit is coordinatewise non-decreasing and bounded
+above by 1, so by continuity its limit is a fixed point. However, a norm-matched uniform sham preserves the
+homogeneous map and Λch, so repulsion is mathematically necessary for chaos while spatial localization is
+specific to nonuniform dynamics.
+4. Finite-Horizon Support and Scope: Beyond the 1D theorem, tangent QR integration (4,096 steps, n = 16
+seeds) yields largest Lyapunov exponent λ1 > 0 in 16/16 seeds (median +0.1097, 95% CI [0.1019, 0.1146]
+vs. attraction-only −0.00019, 0/16) and 32 positive exponents (rank-32 median +0.0203). Over 32,768 steps,
+48/48 nonuniform runs across 16 families showed no periodicity (16/16 positive LLE, median +0.0826).
+The zero-attracting box [0, 0.11568]3072 rules out global transitivity; Sinai–Ruelle–Bowen (SRB) measures,
+infinite-time nonuniform chaos, and a positive-measure basin for Λch are unproven.
+5
+Fixed-Context Recurrence
+To test coupled dynamics without KV-cache growth or token commitment, we evaluated a Fixed-Context Latent
+Recurrence pairing a float64 3,072D field with Llama-3.1-8B (BF16) across happy-computer and brain-symphony.
+At step k ∈{1, . . . , 128}, we enforce past_key_values=None and use_cache=False, fixing sequence length
+at L0 + 1 (L0 prompt tokens plus expected embedding ek ∈conv(E) ⊂RD, convex hull of input embeddings
+E = {Ev : v ∈V}):
+ek =
+∑︂
+v∈V
+pk−1(v) Ev,
+(12)
+6
+
+
+Temporal Dynamics of Semantic Lenia
+AROB 2027 PREPRINT
+where Ev is the input embedding of token v and pk−1 ∈∆|V|−1 is the prior distribution under readout bias b(Ak−1)
+(Tsamp = 0.8); here b(Ak) maps calibrated channel-force spatial means onto fixed 3-role probe directions (α = 15, sign-
+inverting risk; retaining legacy first-subtoken brain-symphony and multi-word risk probes). At step k, ek yields base log-
+its zk, pk = Softmax((zk +b(Ak))/Tsamp), and normalized final-layer projections qc(k) (via h/ max(∥h∥2, 10−12))
+onto role centroids c; standardized by baseline mean mc and SD dc > 0, uc(k) = tanh((qc(k)−mc)/(2dc)) modulates
+Ak+1,c = clip(Ak,c + ∆t exp(0.01uc(k))[Fcond(Ak)]c, 0, 1) for arm force Fcond (FC2 full, FC3 attraction-only, FC4
+uniform sham). Via total variation distance (TVD), we measure step motion TVDstep(k) = 1
+2∥pk −pk−1∥1, twin
+separation TVDtwin(k) = 1
+2∥pk −p′
+k∥1 (perturbed twin p′
+k; initial field RMS 10−7), and 64-step OLS slope λ64 of
+ln(max(dk, 10−300)/10−7) on twin field RMS dk.
+AA2 (64 twin pairs: 8 seeds × 2 tasks × 4 arms; 17,154 forward passes, 20,000 bootstraps) yielded 0.0 motion
+in FC0 (frozen oracle), whereas FC1–FC4 gave 0/16 fixed points and sustained steps 65–128 TVDstep (medians:
+FC1 unsteered 0.815, FC2 0.730, FC3 0.713, FC4 0.701). FC2 met exploration (16/16) and transmission (16/16)
+criteria and exceeded FC3 in λ64 (mean +0.1421, 95% CI [0.1265, 0.1573]), whereas FC4 twin RMS reached zero
+on 16/16 pairs (10−300 log floor; log10(TVDtwin + 10−12) difference +4.71); late log-mean TVDtwin vs. FC3 was
+non-significant (+0.172, 95% CI [−0.600, +1.273]).
+AA4 (32 matched FC2–FC3 pairs, 16 seeds × 2 tasks, 128 steps, 20,000 bootstraps; Bonferroni α = 0.025) tested
+λ64 and steps 65–128 TVDtwin 90th percentile (q90). In the preregistered 32-pair analysis, FC2 exceeded FC3 in
+λ64 (32/32, mean +0.1467, 97.5% CI [0.1338, 0.1605]) and q90 (30/32, two-sided sign test p = 2.46 × 10−7, mean
++0.0879). In a 16-seed sensitivity analysis, both held (16/16 seeds, p = 3.05 × 10−5; λ64 97.5% CI [0.1322, 0.1626];
+q90 95% CI [0.0628, 0.1193]) in brain-symphony (16/16, +0.1436, p = 3.05 × 10−5) and happy-computer (14/16,
++0.0322, p = 4.18 × 10−3). Secondary q95 held (30/32, 16/16 seeds, +0.0678), whereas the late-mean 95% CI
+included zero (9/16 seeds, +0.0452, [−0.0247, 0.1184]).
+Mathematically, for the exact real-valued FC2 map T on Xc = [0, 1]3072 × C (C = conv(E)) with compact global
+attractor A∗= ⋂︁
+n≥0 T n(Xc) (AA5), channel-wise uniform states x ∈[0, 1]3 and fiber e ∈C form a closed forward-
+invariant map (x′, e′) = (F(x, e), H(x, e)), continuous on [0, 1]3 × C because RMSNorm (εrms > 0), projection
+normalization (max(∥h∥2, 10−12)), dc > 0, softmax, tanh, and clipping exclude division by zero. Uniform enclosure
+exp(0.01uc) ∈[exp(−0.01), exp(0.01)] on C isolates LLM inference from interval verification. In rotated coordinates
+(AA12–AA13, depth-14 subdivision; domain R and boxes in v3.0), disjoint 3D boxes B0, B1 ⊂R satisfy all transitions
+i →j ∈{0, 1}2 over exp([−0.01, 0.01]) (inactive clipping; min margins 4.49 × 10−6 in brain-symphony, 5.14 × 10−6
+in happy-computer). For any word length N, Poincaré–Miranda on the 3N-D residual Φn = F(xn, en) −xn+1
+realizes every finite word; past extension and compactness transfer coded orbits into A∗, and disjointness yields
+compact forward-invariant K ⊂A∗mapping continuously onto Σ+
+2 (htop ≥ln 2; 80-digit AA14–AA15 vs. binary64
+min-margin difference < 5 × 10−17). This does not prove conjugacy, readout projection, necessity of language input,
+or chaos in BF16 or natural language.
+6
+Scaling Heuristic for α∗
+We link coupling scales (α∗= 15.0 in 8B vs. 30.0 in 70B [10]) to W1 statistics (Table 1) via one assumption. Under
+an AR(1) approximation, δUt = Ut −µ0 has expected step increment −(1 −r1) δUt, with a 1.40× larger restoring
+rate in 70B (1 −r1 = 0.809 vs. 0.580). Within G(Ut) > 0 (matched gain G0 > 0, e.g., G(µ) = 1, vs. G(U+) = 0),
+zero-gain differentiation on a fixed prefix (Eqs. (6)–(7)) gives dEpt[Sk]/dα|0 = G0TsampKbase
+k
+(unsteered Kk(t)).
+Assuming phenomenologically that one-step push ∆Upush scales with G0TsampKbase
+k
+σ0 gives:
+∆Upush ∝αG0 Tsamp Kbase
+k
+σ0.
+(13)
+In Table 1 (W1), Kbase
+k
+is nearly invariant (0.000251 vs. 0.000256, ratio 0.983), whereas 70B has 2.65× smaller σ0
+(0.0061 vs. 0.0162). Matching one-step push (∆Upush = const at fixed G0, Tsamp) yields (unrounded 2.648 × 0.983):
+α∗
+est(70B)
+α∗(8B)
+=
+σ0(8B) Kbase
+k
+(8B)
+σ0(70B) Kbase
+k
+(70B) = 2.60.
+(14)
+From α∗(8B) = 15.0, this hypothesis gives α∗
+est(70B) ≈39.0 (2.60× vs. 30.0; +30%; direction only, with 8B FP16
+vs. 70B NF4 and prefix tests open).
+7
+Conclusion
+First, baselines showed declining normalized (but rising raw) attention entropy in 70B and Fisher sensitivity drops in
+both; in 3/6 pairs, repulsion delayed 4-gram repetition by 3.0×–5.5× and lowered common-horizon median inertia by
+7
+
+
+Temporal Dynamics of Semantic Lenia
+AROB 2027 PREPRINT
+16×–60× (47×–105× in divergence windows), though excess repulsion caused alternation and late repeats persisted.
+Second, the 3-role field has a Cantor set conjugate to Σ+
+2 (vs. attraction-only fixed points); under bounded feedback, the
+coupled model admits Σ+
+2 as a continuous factor (htop ≥ln 2), while BF16 trials showed upper-tail separation (30/32
+pairs; 16/16 seeds, p = 3.05 × 10−5) and late-mean CI including zero. Third, the heuristic reproduces the α∗direction
+and points to intermediate-layer control.
+Code and Data Availability.
+Scripts, logs, the 8B-NF4 control, and interval certificates (AV3T, AA12–AA15)
+are archived at https://github.com/y-kayama/semantic-lenia/tree/v3.0 and summarized at https://
+y-kayama.github.io/semantic-lenia/.
+Declaration of Generative AI Use.
+The authors used generative AI for coding and English editing, reviewed and
+revised all content, and take full responsibility for this publication.
+References
+[1] A. Holtzman, J. Buys, L. Du, M. Forbes, and Y. Choi, “The curious case of neural text degeneration,” in Proc. Int.
+Conf. Learn. Represent. (ICLR), 2020.
+[2] A. Dorin and S. Stepney, “What have large-language models and generative AI got to do with artificial life?,”
+Artificial Life, vol. 29, no. 2, pp. 141–145, 2023.
+[3] E. Nisioti et al., “From text to life: On the reciprocal relationship between artificial life and large language models,”
+in Artif. Life Conf. Proc. 36 (ALIFE 2024), p. 39, MIT Press, 2024.
+[4] B. W.-C. Chan, “Lenia: Biology of artificial life,” Complex Systems, vol. 28, no. 3, pp. 251–286, 2019.
+[5] E. Plantec et al., “Flow-Lenia: Emergent evolutionary dynamics in mass conservative continuous cellular automata,”
+Artificial Life, vol. 31, no. 2, pp. 228–248, 2025.
+[6] A. Liu et al., “DExperts: Decoding-time controlled text generation with experts and anti-experts,” in Proc.
+ACL-IJCNLP, pp. 6691–6706, 2021.
+[7] B. Krause et al., “GeDi: Generative discriminator guided sequence generation,” in Findings of ACL: EMNLP, pp.
+4929–4952, 2021.
+[8] J. Su, J. Chen, H. Li, Y. Chen, L. Qing, and Z. Zhang, “Activation steering decoding: Mitigating hallucination in
+large vision-language models through bidirectional hidden state intervention,” in Proc. ACL, pp. 12964–12974,
+2025.
+[9] V. D. Do, Q. H. Tran, S. Venkatesh, and H. Le, “Dynamic steering with episodic memory for large language
+models,” in Findings of ACL, pp. 13731–13749, 2025.
+[10] Y. Kayama, “Semantic Lenia: Emergent homeostatic dynamics in large language model semantic space,” arXiv
+preprint arXiv:2608.11657, 2026.
+[11] G. Xiao, Y. Tian, B. Chen, S. Han, and M. Lewis, “Efficient streaming language models with attention sinks,” in
+Proc. Int. Conf. Learn. Represent. (ICLR), 2024.
+[12] S.-I. Amari, Information Geometry and Its Applications. Tokyo, Japan: Springer, 2016.
+[13] A. Grattafiori et al., “The Llama 3 herd of models,” arXiv preprint arXiv:2407.21783, 2024.
+[14] T. Dettmers, A. Pagnoni, A. Holtzman, and L. Zettlemoyer, “QLoRA: Efficient finetuning of quantized LLMs,” in
+Adv. Neural Inf. Process. Syst. (NeurIPS), vol. 36, pp. 10088–10115, 2023.
+[15] N. Marwan, M. C. Romano, M. Thiel, and J. Kurths, “Recurrence plots for the analysis of complex systems,”
+Physics Reports, vol. 438, no. 5–6, pp. 237–329, 2007.
+[16] W. Tucker, Validated Numerics: A Short Introduction to Rigorous Computations. Princeton, NJ, USA: Princeton
+Univ. Press, 2011.
+8

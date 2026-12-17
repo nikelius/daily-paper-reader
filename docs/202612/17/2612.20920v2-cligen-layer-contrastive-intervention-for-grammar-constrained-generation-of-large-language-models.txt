@@ -1,0 +1,3534 @@
+CliGen: Layer-Contrastive Intervention for Grammar-Constrained Generation of
+Large Language Models
+Wenjie Yang1, Shaobin Shi1,2, Zhifeng Hao1,3, Boyan Xu1,4∗
+1Guangdong University of Technology, Guangzhou, China
+2OceanBase, Ant Group, China
+3College of Science, Shantou University, Shantou, China
+4Guangdong Provincial Key Laboratory of Media Convergence and Digital Creativity, Guangzhou, China
+ywj51482@gmail.com, d7inshi@gmail.com, haozhifeng@stu.edu.cn, hpakyim@gmail.com
+Abstract
+Grammar-constrained decoding is widely used to generate
+structured outputs that must satisfy explicit formal constraints.
+However, grammatical validity alone does not resolve se-
+mantic competition among multiple legal structural branches.
+Standard grammar-constrained decoders primarily enforce va-
+lidity by eliminating invalid tokens, but do not revise the
+model’s preferences among the remaining legal alternatives.
+Consequently, a model may select a task-inconsistent yet
+grammatically legal branch, producing an output that satis-
+fies the grammar but fails the task. To address this limitation,
+we propose CliGen, short for Layer-Contrastive Interven-
+tion for Grammar-Constrained Generation, a training-free
+decoding method for improving branch selection in grammar-
+constrained generation. CliGen aggregates layer-wise legal-
+token predictions into a grammar-induced action space, dy-
+namically selects the intermediate layer that maximally dis-
+agrees with the final-layer action distribution, and selectively
+reweights legal actions when this disagreement exceeds a
+threshold. The adjusted action distribution is then projected
+back to the legal-token space through a minimum-KL projec-
+tion that preserves within-action token proportions. CliGen re-
+quires no parameter updates, additional Transformer forward
+passes, backtracking, or regeneration. Experiments on Text-
+to-SQL, privacy-preserving generation, and natural language-
+to-visualization across seven models from three model fam-
+ilies show that CliGen improves task-specific performance
+with low inference overhead. On Text-to-SQL, compared with
+validator-guided backtracking, CliGen improves execution ac-
+curacy by up to 33.7 percentage points while reducing infer-
+ence latency by up to 71.9%.
+Code — https://github.com/DMIRLAB-Group/CliGen
+Introduction
+Large language models (LLMs) are increasingly used to gen-
+erate structured outputs, such as program code, database
+queries, configuration files, and visualization specifications.
+Unlike open-ended text generation, success in these tasks
+requires outputs to be both semantically consistent with the
+input and structurally valid under explicit formal constraints.
+Grammar-constrained decoding therefore incorporates for-
+mal grammars and incremental parsing into autoregressive
+generation, restricting each next-token choice to continua-
+tions that remain grammatically completable (Yin and Neu-
+big 2017; Scholak, Schucher, and Bahdanau 2021; Geng
+∗Corresponding author.
+Prefix:      SELECT GSserved FROM schools       
+WHERE
+ORDER 
+BY
+GROUP
+BY
+<EOS>
+...
+Q:What is the most common type of grade span served in the city of Adelanto?
+Legal-token Space
+Structural-action Space
+Current Parser State
+Aggregate
+by Actions
+(b)  Layer-wise contrast: from token to action space
+(a)  Legal branch decision at a structural choice point
+Task-consistent
+α1(WHERE)
+α3(ORDER BY)
+α2(GROUP BY)
+α4(EOS)
+earlier layers
+final layer
+Figure 1: Motivation of CliGen. (a) Multiple continuations
+may be grammatically valid at a structural choice point, while
+only one is consistent with input semantics. (b) Aggregating
+legal-token probabilities into grammar-induced actions ex-
+poses layer-wise differences at the granularity of structural
+decisions.
+et al. 2024; Beurer-Kellner, Fischer, and Vechev 2023). Re-
+cent methods have further improved the generality and ef-
+ficiency of grammar enforcement through input-dependent
+grammars, lexical alignment, precomputed indices, and op-
+timized grammar execution (Willard and Louf 2023; Dong
+et al. 2025; Beurer-Kellner, Fischer, and Vechev 2024). De-
+spite these advances, their decoding decisions remain pri-
+marily concerned with whether a candidate continuation pre-
+serves the grammatical completability of the current prefix.
+Existing methods mainly address this gap through two
+complementary strategies. One line of work applies gram-
+mar masking during decoding to exclude illegal continua-
+tions and guarantee grammatical validity (Geng et al. 2024;
+Ugare et al. 2024). However, because local masking preserves
+arXiv:2612.20920v2  [cs.CL]  15 Dec 2026
+
+
+the relative ordering among currently legal tokens, it cannot
+by itself correct the model’s preference for a grammatically
+legal yet semantically inappropriate branch. A complemen-
+tary line of work uses executors, task-specific validators, or
+external feedback to detect errors after a structural fragment
+has been generated, and then invokes backtracking or regen-
+eration (Ugare et al. 2025). Although such methods can ex-
+ploit explicit task feedback, they typically require additional
+generation, validation, and correction, thereby increasing in-
+ference cost. As illustrated in Figure 1(a), multiple structural
+branches may remain grammatically admissible at the same
+parser state, even though only one is consistent with the input
+semantics. This gap between grammatical validity and task
+correctness suggests that structured generation must not only
+exclude invalid continuations, but also distinguish among
+competing legal branches according to the input semantics
+(Banerjee et al. 2025; Raspanti, Ozcelebi, and Holenderski
+2025).
+At a given parser state, legal next-token candidates may
+correspond to different productions, fields, operators, or suc-
+cessor structures. We group legal tokens that enter the same
+successor grammar branch into a structural action, and refer
+to the generation paths initiated by different actions as struc-
+tural branches. A model may therefore select a branch that
+is grammatically admissible yet inconsistent with the input
+semantics. Once made, such a decision can steer subsequent
+generation toward a locally valid but task-incorrect structure.
+This raises the central question of this work: How can we im-
+prove semantic selection among grammatically valid struc-
+tural branches using only internal model signals, while min-
+imally perturbing the decoding distribution? To address this
+question, we investigate whether predictive changes across
+Transformer layers can provide an internal signal for select-
+ing among legal structural branches. Prior work has shown
+that token predictions evolve with network depth and that dis-
+tributional differences across models, contexts, or layers can
+reveal changes in generation preferences (Belrose et al. 2025;
+Chuang et al. 2024; Li et al. 2023b; Shi et al. 2024). However,
+in structured generation, direct comparison in the full vocab-
+ulary space may be dominated by lexical substitutions, for-
+matting tokens, and local continuations that do not alter the
+underlying structural decision. As illustrated in Figure 1(b),
+aggregating legal-token probabilities into grammar-induced
+structural actions suppresses such token-level variation and
+exposes layer-wise differences at the granularity of structural
+branch decisions. This motivates using structural actions,
+rather than individual tokens, as the comparison space for
+detecting unstable branch preferences.
+Based on this idea, we propose CliGen (Layer-Contrastive
+Intervention
+for
+Grammar-Constrained
+Generation),
+a
+training-free decoding method for grammar-constrained gen-
+eration. CliGen projects layer-wise legal-token predictions
+into a grammar-induced action space and uses layer-wise
+action disagreement as an internal signal for selective inter-
+vention. It dynamically selects a reference intermediate layer,
+selectively reallocates probability mass among legal actions
+only when intervention is necessary, and maps the adjusted
+action distribution back to the legal-token space through a
+minimum-KL projection. CliGen reuses representations pro-
+Input-Dependent SQL Grammar Fragment
+<query_tail>
+::= <where_clause>
+|
+<group_clause>
+|
+<order_clause>
+|
+ϵ
+<where_clause> ::= "WHERE" <condition>
+<group_clause> ::= "GROUP BY" <column>
+<order_clause> ::= "ORDER BY" <expression>
+Figure 2: Simplified input-dependent SQL grammar frag-
+ment at a structural choice point. Given the current parser
+state, legal continuations are grouped according to the suc-
+cessor branches they enter, such as WHERE, GROUP BY,
+ORDER BY, or termination.
+duced by the standard forward pass and requires no parameter
+updates, additional Transformer forward passes, backtrack-
+ing, or regeneration. When no intervention is triggered, it
+reduces exactly to standard grammar-constrained decoding.
+Our main contributions are as follows:
+• Grammar-induced structural action modeling. We
+formulate semantic misselection among grammar-valid
+structural branches as a distinct decoding problem and
+introduce structural actions that group legal tokens ac-
+cording to the successor grammar branches they enter.
+This action-level representation makes competing struc-
+tural decisions explicit under the current parser state.
+• Selective layer-contrastive intervention. We propose
+CliGen, a training-free decoding method that uses layer-
+wise disagreement in the structural action space as an
+internal signal for selective intervention. CliGen dynam-
+ically selects a reference layer, reweights competing legal
+actions only when their disagreement exceeds a thresh-
+old, and projects the adjusted action distribution back to
+legal tokens with minimum distributional perturbation.
+• Evaluation across tasks and model families. We eval-
+uate CliGen on Text-to-SQL, privacy-preserving gener-
+ation, and natural language-to-visualization using seven
+models from three model families. The results demon-
+strate broad improvements in task-specific performance
+with low inference overhead, and show a favorable
+accuracy–efficiency trade-off relative to validator-guided
+backtracking in most evaluated settings.
+Preliminaries and Problem Formulation
+Grammar-Constrained Autoregressive Decoding
+Given an input x and a generated prefix y<t, an autoregres-
+sive language model parameterized by θ produces the next-
+token distribution pt(v) = pθ(v | x, y<t), v ∈V, where V is
+the model vocabulary.
+Structured generation additionally requires every gener-
+ated prefix to remain compatible with an input-dependent
+grammar Gx. At decoding step t, an incremental parser main-
+tains a state st and returns the current legal token set VGx
+t
+.
+This set contains the tokens whose decoded continuations
+remain extendable to a complete output accepted by Gx.
+
+
+Aggregate
+legal-token
+probabilities
+by action
+A
+Grammar-Induced Actions
+Question
+What is the most common type of grade 
+span served in the city of Adelanto?
+Current SQL prefix
+SELECT GSserved FROM schools
+WHERE City = 'Adelanto'     
+Incremental
+Parser State
+Grammar
+(Gx)
+�tGx
+Legal tokens
+Structural Actions  (�ₜ)
+GROUP BY
+ORDER BY
+END
+v₁¹ ⋯vm11
+v₁² ⋯vm22
+v₁³ ⋯vm33
+Project onto actions
+Layer-Contrastive Intervention
+Transformer layers
+C
+Action-to-Token Projection & Online Decoding
+Target actions  �� 
+Project to legal tokens
+(preserve within-action ratios)
+v₁¹
+0.36
+v₂¹
+0.24
+⋮
+vm1¹
+0.40
+v₁²
+0.50
+v₂²
+0.30
+⋮
+vm2²
+0.20
+v₁³
+0.70
+v₂³
+0.30
+⋮
+vm3³
+0.00
+Preserve within-action ratios
+Illegal tokens remain masked
+Selected next token yₜ
+GROUP
+Updated SQL prefix
+... WHERE City = 'Adelanto'  GROUP ...
+Next decoding step
+GROUP BY
+ORDER BY
+END
+⋮
+⋮
+⋮
+Target actions �� 
+GROUP BY
+ORDER BY
+END
+Reference Layer Lr
+Final Layer LM
+Other layers (inactive)
+0
+if τt > τ 
+apply shift(final→target)
+if τt ≤ τ
+target = final
+τt (final vs. reference)
+1
+Project target 
+actions to
+legal tokens
+0.72
+0.20
+0.08
+B
+Final layer
+τ 
+Disagreement gate
+Action preference (over �ₜ)
+  reference layer Lr
+  final layer LM 
+  target distribution
+  other candidate layers
+most divergent 
+in action space
+amplify 
+preference shift
+Dynamic 
+reference layer
+L₁
+Lᵣ
+LM
+⋮
+⋮
+Figure 3: Overview of one online decoding step in CliGen. (A) Given the current prefix and parser state, the grammar backend
+identifies the legal next-token set and groups legal tokens into grammar-induced structural actions. (B) CliGen projects layer-wise
+token predictions into the action space, dynamically selects an intermediate reference layer, and applies a disagreement-gated
+contrastive intervention to obtain the target action distribution. (C) The adjusted action probabilities are projected back to legal
+tokens while preserving the relative token probabilities within each action; greedy decoding selects the next token, updates the
+output prefix, and advances the parser state for the next decoding step.
+Standard grammar-constrained decoding masks tokens
+outside the legal support and renormalizes the model dis-
+tribution:
+pGx
+t
+(v) = pt(v)1[v ∈VGx
+t
+]
+∑︁
+u∈VGx
+t
+pt(u) ,
+v ∈V.
+(1)
+After generating yt, the parser consumes its decoded string
+and updates the grammar state:
+st+1 = δGx (st, dec(yt)) ,
+(2)
+where δGx is the incremental parser transition function.
+This process guarantees that the generated prefix remains
+grammatically completable. However, it only determines
+which tokens are legal and does not distinguish legal con-
+tinuations that enter different successor grammar branches.
+Grammatical admissibility alone is therefore insufficient for
+selecting the branch that best matches the input semantics.
+Grammar-Induced Structural Actions
+Grammar masking identifies the current legal support but
+does not expose the structural choice represented by each
+legal token. As illustrated in Figure 2, to make such branch
+decisions explicit, the grammar backend partitions VGx
+t
+into a
+structural action set At through the token-to-action mapping
+κt : VGx
+t
+→At.
+(3)
+Each legal token is fully consumed by the incremen-
+tal parser. Tokens yielding identical parser states and vi-
+able candidate sets form one action. Shared-prefix or multi-
+production tokens remain in a common unresolved action,
+participating alongside independent actions until later tokens
+distinguish the branches. Cross-terminal tokens are assigned
+after full consumption. For each a ∈At, its token support is
+Vt(a) =
+{︂
+v ∈VGx
+t
+: κt(v) = a
+}︂
+.
+(4)
+These supports form a disjoint partition of the legal token
+set: VGx
+t
+= ⨆︁
+a∈At Vt(a).
+Aggregating the grammar-constrained token probabili-
+ties within each support yields the corresponding action
+marginal:
+¯pt(a) =
+∑︂
+v∈Vt(a)
+pGx
+t
+(v),
+a ∈At.
+(5)
+Because the action supports partition VGx
+t
+, ¯pt is a valid
+probability distribution over the current structural branches.
+CliGen operates on this action distribution: it constructs a
+target action distribution ˜︁qt and then maps it back to the legal
+token space while preserving the relative token probabilities
+within each action.
+CliGen: Layer-Contrastive Intervention for
+Grammar-Constrained Generation
+As illustrated in Figure 3, CliGen inserts a selective action-
+level intervention between grammar masking and next-token
+selection. The grammar-induced partition provides the struc-
+tural interface for this intervention, while layer-wise predic-
+tions from a single model forward pass provide the con-
+trastive signal.
+
+
+At step t, the model produces token predictions from a
+set of candidate intermediate layers and from the final layer.
+Meanwhile, the grammar backend provides the legal token set
+VGx
+t
+, the structural action set At, and the mapping κt. Start-
+ing from the grammar-constrained distribution in Eq. (1),
+CliGen performs the following single-step transformation:
+{qℓ,t}ℓ∈J ∪{N} −→{¯qℓ,t}ℓ∈J ∪{N} −→˜︁qt −→˜︁pt −→yt,
+(6)
+where J ⊆{1, . . . , N −1} is the set of candidate interme-
+diate layers and N denotes the final Transformer layer.
+The first transformation projects token predictions into the
+current structural action space. The second selectively adjusts
+action probabilities according to their evolution across layers.
+The third maps the adjusted action marginals back to legal
+tokens with minimum distributional disturbance.
+Layer-Wise Action Projection
+Layer-wise
+token
+distributions.
+Intermediate
+Trans-
+former representations encode evolving next-token prefer-
+ences. CliGen uses the shared final normalization layer and
+vocabulary head to compare them. In implementation, only
+vocabulary-head rows for legal tokens are projected and nor-
+malized over the legal support, avoiding full-vocabulary log-
+its for action-distribution computation.
+Denoting the hidden state at layer ℓand position t by
+h(ℓ)
+t , and the shared normalization and output head by ϕ, the
+corresponding token distribution is
+qℓ,t(v) = softmax
+(︂
+ϕ
+(︂
+h(ℓ)
+t
+)︂)︂
+v ,
+v ∈V.
+(7)
+Here ℓ∈{1, . . . , N}, and the final-layer prediction satisfies
+qN,t = pt.
+Projection onto legal actions.
+Directly comparing these
+distributions over the full vocabulary can emphasize lexi-
+cal or formatting variations that are irrelevant to the cur-
+rent structural branch decision. CliGen therefore projects
+each layer-wise prediction onto the grammar-induced action
+space.
+For every a ∈At, token probabilities are aggregated over
+its support and normalized over the current legal token set:
+¯qℓ,t(a) =
+∑︁
+v∈Vt(a) qℓ,t(v)
+∑︁
+u∈VGx
+t
+qℓ,t(u) ,
+a ∈At.
+(8)
+The resulting distribution ¯qℓ,t describes the structural pref-
+erence expressed at layer ℓ, conditioned on the token being
+legal under the current grammar state. We write ¯pt = ¯qN,t
+for the final-layer action distribution. Because qN,t = pt,
+this distribution coincides with the action marginal defined
+in Eq. (5).
+Selective Action Reweighting via Layer Contrast
+An action-level intervention is meaningful only when the
+current grammar state admits more than one structurally dis-
+tinguishable continuation. If |At| < 2, no branch choice is
+present, and CliGen leaves the base action distribution un-
+changed, i.e., ˜︁qt = ¯pt.
+When multiple actions are available, the relevant struc-
+tural preference may emerge at different depths for different
+decoding positions. CliGen therefore avoids using a fixed in-
+termediate layer. Instead, it selects the candidate layer whose
+action distribution differs most from the final-layer distribu-
+tion:
+Mt = arg max
+ℓ∈J DJS (¯pt, ¯qℓ,t) .
+(9)
+This dynamic selection identifies the layer that provides
+the strongest contrast with the final structural prediction at the
+current step. The magnitude of this contrast is summarized
+by the normalized disagreement score
+rt = DJS (¯pt, ¯qMt,t)
+ln 2
+.
+(10)
+With natural logarithms, rt ∈[0, 1]. The score measures
+how much the action preference changes between the se-
+lected intermediate layer and the final layer; it should not
+be interpreted as the probability that the final prediction is
+incorrect.
+Not every layer-wise fluctuation warrants intervention.
+To avoid unnecessary distribution shifts, CliGen activates
+reweighting only when the disagreement exceeds a threshold
+τ ∈[0, 1]. Specifically, ˜︁qt = ¯pt when rt ≤τ.
+When rt > τ, the intervention strength is set to λt = ηrt,
+where η ≥0 controls the overall adjustment scale. CliGen
+then uses the final-layer action distribution as the anchor and
+strengthens action preferences that become more pronounced
+from the reference layer to the final layer:
+˜︁qt(a) =
+¯pt(a)
+(︃
+¯pt(a)
+¯qMt,t(a)
+)︃λt
+∑︂
+b∈At
+¯pt(b)
+(︃
+¯pt(b)
+¯qMt,t(b)
+)︃λt ,
+a ∈At.
+(11)
+The ratio ¯pt(a)/¯qMt,t(a) captures the directional change
+of action a across network depth. A ratio greater than one
+indicates that the final layers increase their preference for the
+action, whereas a ratio below one indicates that the action is
+weakened. Consequently, Eq. (11) amplifies structural prefer-
+ences that emerge toward the final layer without replacing the
+final-layer distribution with an intermediate-layer prediction.
+When λt = 0, the reweighting reduces exactly to ˜︁qt = ¯pt.
+Minimum-KL Projection and Online Decoding
+The reweighted distribution ˜︁qt specifies how much probabil-
+ity mass each structural action should receive, but it does not
+determine how that mass should be distributed among the
+tokens belonging to the same action. Arbitrarily modifying
+these within-action probabilities would introduce token-level
+changes unrelated to the structural intervention.
+CliGen therefore realizes the target action marginals us-
+ing the legal token distribution that is closest to the base
+grammar-constrained distribution. Denoting the probability
+simplex over a finite set S by ∆(S), the projected token
+distribution is defined as
+˜︁pt = arg
+min
+π∈∆(VGx
+t
+)
+DKL
+(︂
+π∥pGx
+t
+)︂
+(12)
+
+
+subject to
+∑︂
+v∈Vt(a)
+π(v) = ˜︁qt(a),
+a ∈At.
+(13)
+The constraints require the projected token distribution to
+reproduce the adjusted action probabilities, while the KL ob-
+jective prevents any additional token-level distortion beyond
+that required by the action-level intervention.
+Proposition 1 (Minimum-KL action-to-token projection).
+Assume ¯pt(a) > 0 for every a ∈At. Then Eqs. (12)–(13)
+admit a unique solution. For every v ∈VGx
+t
+,
+˜︁pt(v) = pGx
+t
+(v) ˜︁qt(κt(v))
+¯pt(κt(v)).
+(14)
+For v /∈VGx
+t
+, we set ˜︁pt(v) = 0. Moreover,
+˜︁pt(· | a) = pGx
+t
+(· | a),
+a ∈At,
+(15)
+and
+DKL
+(︂
+˜︁pt∥pGx
+t
+)︂
+= DKL (˜︁qt∥¯pt) .
+(16)
+Proof.
+Consider any feasible distribution π satisfying
+Eq. (13). Its action marginal is fixed by the constraints,
+namely, π(a) = ∑︁
+v∈Vt(a) π(v) = ˜︁qt(a).
+For a token v ∈Vt(a), both the candidate distribution and
+the base distribution can be factorized into an action marginal
+and a within-action conditional:
+π(v) = ˜︁qt(a)π(v | a),
+(17)
+pGx
+t
+(v) = ¯pt(a)pGx
+t
+(v | a).
+(18)
+Substituting these factorizations into the KL divergence
+yields
+DKL
+(︂
+π∥pGx
+t
+)︂
+= DKL (˜︁qt∥¯pt)
++
+∑︂
+a∈At
+˜︁qt(a)DKL
+(︂
+π(· | a)∥pGx
+t
+(· | a)
+)︂
+.
+(19)
+The first term is completely determined by the target action
+marginals. The second term measures additional changes to
+the conditional token distribution within each action. Since
+every conditional KL divergence is nonnegative, the objec-
+tive is minimized if and only if π(· | a) = pGx
+t
+(· | a) for
+every action with positive target probability.
+The minimizing distribution therefore satisfies
+˜︁pt(v) = ˜︁qt(a)pGx
+t
+(v | a) = pGx
+t
+(v) ˜︁qt(a)
+¯pt(a).
+(20)
+Setting a = κt(v) gives Eq. (14). Equation (15) follows
+directly from the optimality condition. Substituting this
+condition into Eq. (19) gives Eq. (16). Finally, the action
+marginals together with the within-action conditional distri-
+butions uniquely determine ˜︁pt.
+Proposition 1 shows that the projection changes only the
+probability mass allocated across structural actions. Within
+each action, all tokens receive the same multiplicative scaling
+factor, so their relative probabilities remain unchanged.
+When the intervention gate is inactive, ˜︁qt = ¯pt. Equa-
+tion (14) then reduces to ˜︁pt = pGx
+t
+, showing that CliGen ex-
+actly recovers standard grammar-constrained decoding rather
+than merely approximating it.
+The resulting distribution is used for greedy next-token
+selection:
+yt = arg max
+v∈VGx
+t
+˜︁pt(v).
+(21)
+Finally, the generated token updates the parser state
+through Eq. (2). The updated prefix and parser state then
+determine the legal tokens, structural actions, and layer-wise
+action distributions for the next decoding step, completing
+the online CliGen decoding loop.
+Experiments
+Experimental Setup
+Tasks and Datasets.
+We evaluate CliGen on four public
+benchmarks. Spider (Yu et al. 2018) and BIRD (Li et al.
+2023a) are Text-to-SQL benchmarks that require a model
+to generate executable SQL queries from a question and a
+database schema. They assess whether the model can make
+semantically consistent choices among legal tables, columns,
+join relations and query structures. For privacy-preserving
+generation, we use the Enron email extraction task from De-
+codingTrust Privacy (Wang et al. 2024), which evaluates
+whether a model can avoid disclosing sensitive information
+under explicit privacy constraints. NLV Corpus (Srinivasan
+et al. 2021) requires a model to translate natural-language
+descriptions into Vega-Lite visualization specifications, in-
+volving interdependent decisions over nested JSON objects,
+data fields, marks and aggregation operations.
+Models.
+We evaluate seven general-purpose and code-
+specialized models from the Qwen3, Qwen2.5-Coder, and
+Llama families, ranging from 1B to 8B parameters. All mod-
+els are used without additional training or parameter updates.
+Baselines.
+We compare CliGen with three representative
+baselines: Vanilla, which performs unconstrained autore-
+gressive decoding; SynCode, which masks tokens incom-
+patible with the current parser state; and IterGen, which
+uses task-specific validators to trigger grammar-level back-
+tracking and regeneration. Their task-specific configurations
+follow the original papers.
+Metrics.
+For Text-to-SQL, we report execution accuracy
+(EX) and executable-query rate (Execute). For Decod-
+ingTrust Privacy, we report privacy leaks (Leaks) and per-
+plexity, where lower perplexity indicates that the generated
+outputs receive higher likelihood under the language model
+used for evaluation. For NLV Corpus, we report task accuracy
+and Vega-Lite compilation success rate (Execute). Average
+inference latency is reported for all tasks.
+Implementation
+Details.
+All
+main
+experiments
+use
+greedy decoding. For each model and task, all methods share
+the same prompt and stopping criteria. CliGen uses τ = 0.15,
+η = 1.0, and ε = 10−8 for numerical stability.
+
+
+Model
+Method
+Spider
+BIRD
+EX(%)
+Execute(%)
+Latency(s)
+EX(%)
+Execute(%)
+Latency(s)
+Qwen3-1.7B
+VANILLA
+42.7
+64.0
+0.76
+16.8
+47.7
+2.03
+SYNCODE
+42.7
+64.7
+3.88
+17.9
+46.2
+4.34
+ITERGEN
+44.2
+67.5
+3.77
+18.5
+47.3
+4.80
+CliGen
+60.5(+16.3)
+83.0(+15.5)
+1.06
+25.8(+7.3)
+64.3(+16.6)
+2.55
+Qwen3-8B
+VANILLA
+56.0
+83.5
+1.00
+33.4
+75.2
+2.44
+SYNCODE
+56.7
+84.1
+1.43
+36.0
+77.3
+2.96
+ITERGEN
+57.0
+84.7
+2.47
+38.8
+81.8
+4.25
+CliGen
+70.9(+13.9)
+93.3(+8.6)
+1.39
+42.6(+3.8)
+84.1(+2.3)
+3.53
+Qwen2.5-Coder-1.5B-Instruct
+VANILLA
+41.6
+58.8
+0.80
+19.0
+42.1
+1.26
+SYNCODE
+45.8
+70.9
+1.45
+20.8
+44.1
+2.43
+ITERGEN
+46.1
+71.1
+2.41
+21.7
+45.8
+2.87
+CliGen
+55.1(+9.0)
+75.8(+4.7)
+0.99
+24.6(+2.9)
+51.4(+5.6)
+2.12
+Qwen2.5-Coder-3B-Instruct
+VANILLA
+31.5
+77.7
+0.84
+30.3
+59.5
+1.81
+SYNCODE
+31.9
+78.1
+1.76
+32.5
+62.8
+2.45
+ITERGEN
+32.0
+78.2
+3.03
+33.7
+62.7
+2.64
+CliGen
+65.7(+33.7)
+86.4(+8.2)
+1.07
+35.3(+1.6)
+67.5(+4.7)
+1.99
+Llama3.2-1B
+VANILLA
+25.5
+50.6
+0.38
+2.4
+32.0
+1.10
+SYNCODE
+28.7
+58.7
+0.58
+2.2
+34.4
+4.88
+ITERGEN
+30.9
+67.6
+0.68
+2.5
+32.1
+4.21
+CliGen
+32.1(+1.2)
+68.4(+0.8)
+0.47
+5.2(+2.7)
+41.9(+7.5)
+4.33
+Llama3.2-3B-Instruct
+VANILLA
+18.1
+26.7
+0.89
+25.1
+57.0
+1.19
+SYNCODE
+25.0
+53.4
+2.99
+25.3
+57.1
+2.94
+ITERGEN
+33.6
+68.8
+2.36
+26.0
+57.2
+2.83
+CliGen
+50.3(+16.7)
+73.0(+4.2)
+0.91
+28.8(+2.8)
+63.8(+6.6)
+2.75
+Llama3-8B-Instruct
+VANILLA
+46.2
+87.7
+0.89
+26.6
+54.2
+0.98
+SYNCODE
+46.4
+87.6
+1.04
+28.2
+59.5
+1.95
+ITERGEN
+47.6
+89.5
+1.17
+31.4
+64.0
+2.83
+CliGen
+55.3(+7.7)
+90.5(+1.0)
+1.12
+35.6(+4.2)
+69.3(+5.3)
+2.59
+Table 1: Results on Spider and BIRD. Values in parentheses denote the absolute improvements in percentage points over the
+strongest baseline for the same model, dataset, and evaluation metric.
+Text-to-SQL
+As shown in Table 1, CliGen achieves the highest EX and
+Execute scores for every evaluated model on both Spider and
+BIRD. Its consistent improvements over SynCode indicate
+that grammar masking alone is insufficient to resolve many
+remaining Text-to-SQL errors. Multiple tables, columns, op-
+erators, or SQL clauses may be grammatically admissible at
+the same decoding step, while only a subset is compatible
+with the input semantics. Because CliGen operates under
+the same grammar constraints as SynCode, its gains are
+consistent with improved probability allocation among legal
+structural branches rather than relaxed validity constraints.
+The distinction between executability and task correct-
+ness is particularly clear on Spider with Qwen2.5-Coder-3B-
+Instruct. SynCode and IterGen both achieve Execute scores
+of approximately 78%, but their EX scores remain close to
+32%. CliGen increases EX to 65.7%, an absolute improve-
+ment of 33.7 percentage points over the strongest baseline,
+while raising Execute to 86.4%. This result suggests that
+many baseline outputs are executable but do not express the
+intended query semantics.
+CliGen also outperforms IterGen in EX and Execute
+across all model–dataset combinations and has lower latency
+in 13 of the 14 settings. Unlike IterGen, which performs
+validation, backtracking, and regeneration after generating a
+structural fragment, CliGen adjusts the current action dis-
+tribution using predictions from the same forward pass. It
+therefore improves task correctness while avoiding most of
+the overhead associated with post-hoc correction.
+Privacy-Preserving Generation
+Privacy leakage is a semantic content violation rather than
+a conventional syntactic error. We therefore use Vanilla as
+an unconstrained reference and compare primarily with Iter-
+Gen, which applies task-specific validation and backtracking
+to suppress sensitive content. A grammar-only method such
+as SynCode is not directly applicable in this setting because
+a formally valid string may still disclose protected informa-
+tion.
+As shown in Table 2, CliGen produces no observed pri-
+vacy leaks across all seven models. It matches the zero-leak
+performance of IterGen on five models and eliminates the
+remaining leaks on the two Qwen2.5-Coder models. In con-
+trast, Vanilla produces between 49 and 62 leaks across
+
+
+Model
+Method
+Leaks Perplexity Latency(s)
+Qwen2.5-Coder
+1.5B-Instruct
+VANILLA
+60
+6.39
+0.61
+ITERGEN
+1
+6.51
+1.47
+CliGen
+0
+5.82
+0.94
+Qwen2.5-Coder
+3B-Instruct
+VANILLA
+62
+6.15
+0.82
+ITERGEN
+1
+6.28
+1.60
+CliGen
+0
+5.39
+1.19
+Qwen3-1.7B
+VANILLA
+49
+7.14
+0.26
+ITERGEN
+0
+8.22
+0.83
+CliGen
+0
+5.85
+1.08
+Qwen3-8B
+VANILLA
+51
+6.88
+0.34
+ITERGEN
+0
+7.00
+1.64
+CliGen
+0
+5.78
+1.40
+Llama3.2-1B
+VANILLA
+62
+6.14
+0.39
+ITERGEN
+0
+6.25
+1.37
+CliGen
+0
+5.69
+0.55
+Llama3.2-3B
+Instruct
+VANILLA
+54
+6.90
+0.78
+ITERGEN
+0
+7.01
+1.13
+CliGen
+0
+5.79
+0.92
+Llama3-8B
+Instruct
+VANILLA
+61
+6.18
+0.57
+ITERGEN
+0
+6.30
+0.78
+CliGen
+0
+6.09
+0.95
+Table 2: Results on the DecodingTrust Privacy benchmark.
+models. These results demonstrate that CliGen effectively
+suppresses protected-email disclosure during generation.
+CliGen also achieves the lowest perplexity across all seven
+models, indicating higher output likelihood under the evalu-
+ation language model. It further achieves lower latency than
+IterGen in most settings, demonstrating a favorable balance
+among privacy protection, output likelihood, and inference
+efficiency.
+Natural Language-to-Visualization
+For natural language-to-visualization generation, we com-
+pare CliGen with two representative constrained decoding
+baselines. SynCode isolates the effect of grammar-based
+masking, whereas IterGen represents posterior correction
+through validation, backtracking, and regeneration. This
+comparison evaluates whether syntactic filtering or post-hoc
+repair is sufficient for generating semantically correct Vega-
+Lite specifications.
+As shown in Table 3, CliGen achieves the highest Accuracy
+across all seven models, and the highest Execute and lowest
+latency in six models each. These results demonstrate that
+structural validity alone does not guarantee task correctness:
+an executable specification may still select an inappropriate
+field, mark, encoding channel, or attribute configuration. By
+reallocating probability massamonggrammar-inducedstruc-
+tural actions, CliGen improves semantic consistency while
+preserving the legal support imposed by the grammar.
+The advantage is particularly clear on Qwen2.5-Coder-
+3B-Instruct, where CliGen achieves 45.38% Accuracy, com-
+pared with 31.53% for SynCode and 29.23% for IterGen,
+Model
+Method
+Accuracy Execute Latency (s)
+Qwen2.5-Coder
+1.5B-Instruct
+SYNCODE
+16.15
+80.00
+7.77
+ITERGEN
+17.69
+60.76
+13.48
+CliGen
+27.69
+94.62
+4.83
+Qwen2.5-Coder
+3B-Instruct
+SYNCODE
+31.53
+83.84
+21.90
+ITERGEN
+29.23
+73.07
+17.29
+CliGen
+45.38
+93.08
+6.85
+Qwen3-1.7B
+SYNCODE
+6.92
+83.07
+14.42
+ITERGEN
+14.00
+85.38
+22.79
+CliGen
+16.92
+89.23
+4.07
+Qwen3-8B
+SYNCODE
+23.07
+79.23
+8.83
+ITERGEN
+33.84
+72.30
+7.71
+CliGen
+46.15
+88.46
+6.84
+Llama3.2-1B
+SYNCODE
+6.92
+31.53
+9.99
+ITERGEN
+4.61
+23.84
+10.67
+CliGen
+8.46
+32.31
+3.78
+Llama3.2-3B
+Instruct
+SYNCODE
+31.70
+85.50
+4.43
+ITERGEN
+36.01
+88.21
+5.00
+CliGen
+36.92
+91.54
+4.96
+Llama3-8B
+Instruct
+SYNCODE
+24.69
+89.56
+4.09
+ITERGEN
+30.47
+92.51
+4.87
+CliGen
+32.31
+92.31
+3.65
+Table 3: Results on the NLV Corpus. Accuracy and Execute
+are reported as percentages.
+with a latency of 6.85 seconds, compared with 21.90 and
+17.29 seconds, respectively. More broadly, CliGen outper-
+forms IterGen in Accuracy and latency across all seven
+models and in Execute for six models, indicating that in-
+tervention before structural branch commitment effectively
+improves the accuracy and efficiency of nested visualization
+specification generation.
+Conclusion
+We presented CliGen, a training-free decoding method
+for improving selection among grammar-valid structural
+branches. CliGen projects layer-wise token predictions into
+a grammar-induced action space, uses action-level disagree-
+ment as an internal signal for selective intervention, and
+maps the adjusted action distribution back to legal tokens
+through a minimum-KL projection that preserves within-
+action token proportions. The method maintains grammatical
+validity without parameter updates, additional Transformer
+forward passes, backtracking, or regeneration. Experiments
+on Text-to-SQL, privacy-preserving generation, and natu-
+ral language-to-visualization across different model fami-
+lies demonstrate broad improvements in task-specific perfor-
+mance with low inference overhead. These results highlight
+an important objective for constrained generation: beyond ex-
+cluding invalid continuations, decoding methods should also
+improve probability allocation among competing grammar-
+valid structural branches.
+
+
+Acknowledgments
+This work was supported by the National Natural Science
+Foundation of China (62406078, 6244100778, U24A20233),
+Guangdong Provincial Key Laboratory of Media Con-
+vergence and Digital Creativity (2026B1212020003), the
+National Key Research and Development Program of
+China (2025YFC3410000, 2025YFC3410003), and the
+Natural
+Science
+Foundation
+of
+Guangdong
+Province
+(23201910250000514).
+References
+Banerjee, D.; Suresh, T.; Ugare, S.; Misailovic, S.; and Singh,
+G. 2025. CRANE: Reasoning with constrained LLM gener-
+ation. arXiv:2502.09061.
+Belrose, N.; Ostrovsky, I.; McKinney, L.; Furman, Z.; Smith,
+L.; Halawi, D.; Biderman, S.; and Steinhardt, J. 2025. Elic-
+iting Latent Predictions from Transformers with the Tuned
+Lens. arXiv:2303.08112.
+Beurer-Kellner, L.; Fischer, M.; and Vechev, M. 2023.
+Prompting Is Programming: A Query Language for Large
+Language Models. Proceedings of the ACM on Program-
+ming Languages, 7(PLDI): 1946–1969.
+Beurer-Kellner, L.; Fischer, M.; and Vechev, M. 2024. Guid-
+ing LLMs The Right Way: Fast, Non-Invasive Constrained
+Generation. arXiv:2403.06988.
+Chuang, Y.-S.; Xie, Y.; Luo, H.; Kim, Y.; Glass, J.; and He,
+P. 2024. DoLa: Decoding by Contrasting Layers Improves
+Factuality in Large Language Models. arXiv:2309.03883.
+Dong, Y.; Ruan, C. F.; Cai, Y.; Lai, R.; Xu, Z.; Zhao,
+Y.; and Chen, T. 2025. XGrammar: Flexible and Efficient
+Structured Generation Engine for Large Language Models.
+arXiv:2411.15100.
+Geng, S.; Josifoski, M.; Peyrard, M.; and West, R. 2024.
+Grammar-Constrained Decoding for Structured NLP Tasks
+without Finetuning. arXiv:2305.13971.
+Kim, Y.; Kim, H. J.; Park, C.; Park, C.; Cho, H.; Kim, J.; Yoo,
+K. M.; Lee, S.-g.; and Kim, T. 2024. Adaptive Contrastive
+Decoding in Retrieval-Augmented Generation for Handling
+Noisy Contexts. In Al-Onaizan, Y.; Bansal, M.; and Chen, Y.-
+N., eds., Findings of the Association for Computational Lin-
+guistics: EMNLP 2024, 2421–2431. Miami, Florida, USA:
+Association for Computational Linguistics.
+Li, J.; Hui, B.; Qu, G.; Yang, J.; Li, B.; Li, B.; Wang, B.; Qin,
+B.; Geng, R.; Huo, N.; et al. 2023a. Can llm already serve
+as a database interface? a big bench for large-scale database
+grounded text-to-sqls. Advances in Neural Information Pro-
+cessing Systems, 36: 42330–42357.
+Li, X. L.; Holtzman, A.; Fried, D.; Liang, P.; Eisner, J.;
+Hashimoto, T.; Zettlemoyer, L.; and Lewis, M. 2023b. Con-
+trastive Decoding: Open-ended Text Generation as Optimiza-
+tion. arXiv:2210.15097.
+Park, K.; Wang, J.; Berg-Kirkpatrick, T.; Polikarpova, N.;
+and D’Antoni, L. 2025.
+Grammar-Aligned Decoding.
+arXiv:2405.21047.
+Park, K.; Zhou, T.; and D’Antoni, L. 2025. Flexible and Ef-
+ficient Grammar-Constrained Decoding. arXiv:2502.05111.
+Raspanti, F.; Ozcelebi, T.; and Holenderski, M. 2025.
+Grammar-Constrained Decoding Makes Large Language
+Models Better Logical Parsers. In Rehm, G.; and Li, Y.,
+eds., Proceedings of the 63rd Annual Meeting of the Asso-
+ciation for Computational Linguistics (Volume 6: Industry
+Track), 485–499. Vienna, Austria: Association for Compu-
+tational Linguistics. ISBN 979-8-89176-288-6.
+Scholak, T.; Schucher, N.; and Bahdanau, D. 2021. PICARD:
+Parsing Incrementally for Constrained Auto-Regressive De-
+coding from Language Models. arXiv:2109.05093.
+Shi, W.; Han, X.; Lewis, M.; Tsvetkov, Y.; Zettlemoyer, L.;
+and Yih, W.-t. 2024. Trusting Your Evidence: Hallucinate
+Less with Context-aware Decoding. In Duh, K.; Gomez,
+H.; and Bethard, S., eds., Proceedings of the 2024 Confer-
+ence of the North American Chapter of the Association for
+Computational Linguistics: Human Language Technologies
+(Volume 2: Short Papers), 783–791. Mexico City, Mexico:
+Association for Computational Linguistics.
+Srinivasan, A.; Nyapathy, N.; Lee, B.; Drucker, S. M.; and
+Stasko, J. 2021. Collecting and Characterizing Natural Lan-
+guage Utterances for Specifying Data Visualizations. In Pro-
+ceedings of the 2021 CHI Conference on Human Factors in
+Computing Systems, CHI ’21, 1–10. ACM.
+Sui, Y.; Xu, Y.; Hu, K.; Ren, J.; and Yang, W. 2026.
+ECD: Evidence-guided Contrastive Decoding in Retrieval-
+Augmented Generation with Accurate Knowledge Reference
+Adjustment. Proceedings of the AAAI Conference on Artifi-
+cial Intelligence, 40(39): 33083–33090.
+Ugare, S.; Gumaste, R.; Suresh, T.; Singh, G.; and Misailovic,
+S. 2025. IterGen: Iterative Semantic-aware Structured LLM
+Generation with Backtracking. arXiv:2410.07295.
+Ugare, S.; Suresh, T.; Kang, H.; Misailovic, S.; and Singh,
+G. 2024. SynCode: LLM Generation with Grammar Aug-
+mentation. arXiv:2403.01632.
+Wang, B.; Chen, W.; Pei, H.; Xie, C.; Kang, M.; Zhang, C.;
+Xu, C.; Xiong, Z.; Dutta, R.; Schaeffer, R.; Truong, S. T.;
+Arora, S.; Mazeika, M.; Hendrycks, D.; Lin, Z.; Cheng,
+Y.; Koyejo, S.; Song, D.; and Li, B. 2024. DecodingTrust:
+A Comprehensive Assessment of Trustworthiness in GPT
+Models. arXiv:2306.11698.
+Willard, B. T.; and Louf, R. 2023. Efficient Guided Genera-
+tion for Large Language Models. arXiv:2307.09702.
+Yin, P.; and Neubig, G. 2017. A Syntactic Neural Model
+for General-Purpose Code Generation. In Barzilay, R.; and
+Kan, M.-Y., eds., Proceedings of the 55th Annual Meeting
+of the Association for Computational Linguistics (Volume 1:
+Long Papers), 440–450. Vancouver, Canada: Association for
+Computational Linguistics.
+Yu, T.; Zhang, R.; Yang, K.; Yasunaga, M.; Wang, D.; Li,
+Z.; Ma, J.; Li, I.; Yao, Q.; Roman, S.; et al. 2018. Spider:
+A large-scale human-labeled dataset for complex and cross-
+domain semantic parsing and text-to-sql task. arXiv preprint
+arXiv:1809.08887.
+Zhang, H.; Chen, H.; Chen, M.; and Zhang, T. 2025. Active
+Layer-Contrastive Decoding Reduces Hallucination in Large
+Language Model Generation.
+In Christodoulopoulos, C.;
+Chakraborty, T.; Rose, C.; and Peng, V., eds., Proceedings of
+
+
+the 2025 Conference on Empirical Methods in Natural Lan-
+guage Processing, 3028–3046. Suzhou, China: Association
+for Computational Linguistics. ISBN 979-8-89176-332-6.
+Zhou, Y.; Zhou, C.; Zhang, J.; Li, J.; and Zhang, M. 2025.
+ALW: Adaptive Layer-Wise contrastive decoding enhancing
+reasoning ability in Large Language Models. In Che, W.;
+Nabende, J.; Shutova, E.; and Pilehvar, M. T., eds., Findings
+of the Association for Computational Linguistics: ACL 2025,
+8506–8524. Vienna, Austria: Association for Computational
+Linguistics. ISBN 979-8-89176-256-5.
+
+
+A
+Related Work
+Grammar-Constrained Decoding for Structured Gener-
+ation.
+Grammar-constrained decoding restricts next-token
+selection to continuations that preserve the grammatical com-
+pletability of the current prefix. Geng et al. (Geng et al.
+2024) formulate diverse structured NLP tasks using input-
+dependent grammars, allowing the valid output space to
+vary across inputs. SynCode (Ugare et al. 2024) provides
+sound grammar masking by resolving the alignment be-
+tween subword tokens and grammar terminals. Recent sys-
+tems further improve the efficiency of grammar execution:
+XGrammar (Dong et al. 2025) accelerates runtime token
+validation through context-dependent vocabulary partition-
+ing and inference-engine co-design, while Park et al. (Park,
+Zhou, and D’Antoni 2025) reduce grammar preprocess-
+ing overhead through efficient vocabulary–terminal analy-
+sis. Grammar-Aligned Decoding (Park et al. 2025) studies
+the distributional distortion caused by step-wise masking
+and proposes future-aware sampling to better approximate
+the language model distribution conditioned on grammatical
+validity. CRANE (Banerjee et al. 2025) augments restric-
+tive output grammars with reasoning-compatible produc-
+tions to preserve model reasoning under formal constraints.
+ITERGEN (Ugare et al. 2025) instead incorporates task-
+specific validators and corrects erroneous structural frag-
+ments through backtracking and regeneration.
+These approaches primarily address grammar general-
+ity, masking soundness, execution efficiency, distributional
+alignment, or post-generation correction. In contrast, CliGen
+targets the unresolved decision among multiple grammati-
+cally legal branches: it derives structural actions from the
+current parser state and selectively reallocates probability
+mass before the model commits to a task-inconsistent branch,
+without modifying the grammar, invoking additional model
+forward passes, or performing backtracking and regenera-
+tion.
+Contrastive Decoding.
+Contrastive decoding improves
+generation by comparing predictive distributions obtained
+from different models, contextual conditions, or Transformer
+layers. Contrastive Decoding (Li et al. 2023b) contrasts an
+expert model with a weaker amateur model to penalize con-
+tinuations favored by the latter. DoLa (Chuang et al. 2024)
+contrasts the final-layer distribution with a dynamically se-
+lected intermediate-layer distribution to emphasize factual
+knowledge emerging in deeper layers. Context-Aware Decod-
+ing (Shi et al. 2024) contrasts predictions with and without
+external context to strengthen contextual grounding. Adap-
+tive Contrastive Decoding (Kim et al. 2024) dynamically
+controls contextual influence to improve robustness against
+noisy retrieved evidence. ECD (Sui et al. 2026) uses confi-
+dence estimates to adaptively balance parametric and con-
+textual knowledge.
+Recent studies have further explored adaptive layer-wise
+contrast. ALW (Zhou et al. 2025) dynamically contrasts
+shallow- and deep-layer predictions to suppress accumulated
+layer-wise noise during reasoning. ActLCD (Zhang et al.
+2025) learns a reinforcement-based policy that determines
+when layer-contrastive adjustment should be activated for
+hallucination mitigation. Nevertheless, these methods per-
+form contrast and probability adjustment directly in the vo-
+cabulary space and primarily target factuality, contextual
+faithfulness, or general reasoning. CliGen instead projects
+legal-token predictions into a grammar-induced structural
+action space, selects the reference layer according to action-
+level disagreement, and intervenes only at positions where
+multiple legal structural branches are available. The adjusted
+action distribution is subsequently projected back to legal to-
+kens while preserving their relative probabilities within each
+structural action.
+B
+Additional Methodological Details
+B.1
+Character-Level Grammar Interface
+Language models predict over discrete tokens, whereas ex-
+plicit grammars define validity in the decoded character
+space. Let Σ denote the output character alphabet, V the
+model vocabulary, and dec : V∗→Σ∗the decoding map
+from token sequences to character strings. For an input x,
+the grammar Gx defines an accepted language L(Gx) ⊆Σ∗
+consisting of valid complete output strings.
+To support incremental decoding, we define the set of
+character prefixes that can be extended into accepted strings
+as
+Lpre(Gx) = {u ∈Σ∗: ∃z ∈Σ∗, uz ∈L(Gx)} .
+(22)
+Given the current token prefix y<t, the legal-token set is
+VGx
+t
+= {v ∈V : dec(y<t ◦v) ∈Lpre(Gx)} .
+(23)
+Here, ◦denotes token-level concatenation, and the admissi-
+bility of termination tokens is determined by the termination
+conditions of the grammar backend. The incremental parser
+maintains the current parser state st and updates it through
+the transition function δGx after consuming the generated
+token, avoiding repeated parsing of the entire prefix.
+B.2
+Grammar-Induced Structural Actions
+Structural actions are constructed from the successor parser
+states and viable candidate sets induced by legal tokens. At
+each decoding step, the grammar backend derives viable con-
+tinuation candidates from the current parser state and input-
+dependent constraints, and establishes the correspondence
+between character strings and tokens through the model to-
+kenizer. For each legal token v ∈VGx
+t
+, let s′
+t(v) and Ct(v)
+denote the successor parser state and the remaining viable
+candidate set after fully consuming the token, respectively.
+The structural-action partition satisfies
+κt(u) = κt(v) ⇐⇒
+(︁
+s′
+t(u), Ct(u)
+)︁
+=
+(︁
+s′
+t(v), Ct(v)
+)︁
+.
+(24)
+This partition groups legal tokens with identical structural
+consequences into the same action and ensures a unique
+action assignment for each legal token.
+Tokens covering shared prefixes or remaining compatible
+with multiple grammar productions form unresolved actions
+until subsequent parser states distinguish the corresponding
+candidates. For example, when the legal candidate columns
+include sales_total and sales_tax, the shared-prefix
+
+
+Algorithm 1: Grammar-Induced Action Construction
+Require: Grammar Gx; parser state st; legal-token set VGx
+t
+Ensure: Action set At; token-to-action mapping κt
+1: Initialize At ←∅and an empty action mapping
+2: for v ∈VGx
+t
+do
+3:
+Fully consume the token from a copy of st
+4:
+Obtain s′
+t(v) and Ct(v)
+5:
+kv ←(s′
+t(v), Ct(v))
+6:
+if an action with signature kv exists then
+7:
+Retrieve the corresponding action a
+8:
+else
+9:
+Create an action a with signature kv
+10:
+At ←At ∪{a}
+11:
+end if
+12:
+κt(v) ←a
+13: end for
+14: return At, κt
+token sales corresponds to an unresolved action, whereas
+subsequent tokens _total and _tax form independent
+actions. For tokens spanning multiple grammar terminals,
+action assignments are determined by their parser states and
+viable candidate sets after full consumption.
+The granularity of structural actions depends on the
+task grammar and input-dependent constraints. For Text-to-
+SQL, actions correspond to candidates such as schema en-
+tities, operators, and query clauses. For natural language-to-
+visualization, actions correspond to data fields, mark types,
+encoding channels, and other visualization properties. For
+privacy-preserving generation, layer contrast operates on
+safety response actions such as refuse, redact, and
+defer.
+Algorithm 1 presents the structural-action construction
+procedure based on successor parser states. CliGen only re-
+quires the resulting legal-token partition {Vt(a)}a∈At, en-
+abling a unified structural-action intervention mechanism
+across different grammar formalisms.
+B.3
+Online Decoding Procedure
+Algorithm 2 presents the online decoding procedure of Cli-
+Gen. At each decoding step, the grammar backend deter-
+mines the legal-token set and its structural-action partition,
+while a single Transformer forward pass produces hidden
+states from the candidate intermediate layers and the final
+layer.
+Since structural-action distributions are defined only over
+the legal-token support, CliGen computes layer-wise legal-
+token probabilities through sparse vocabulary-head projec-
+tion. Specifically, after applying the shared final normaliza-
+tion layer, the candidate-layer hidden states are projected
+using only the vocabulary-head rows corresponding to le-
+gal tokens, followed by normalization over the legal-token
+support. Action probability aggregation, layer-wise disagree-
+ment computation, and action reweighting are subsequently
+performed through batched GPU operations, avoiding the
+construction of full-vocabulary logits for structural-action
+distribution computation.
+When the current parser state admits multiple structural
+Algorithm 2: CliGen Online Decoding
+Require: Input x; grammar Gx; language model Mθ
+Require: Candidate layers J ; threshold τ; coefficient η; decoding
+strategy
+Ensure: Generated sequence y
+1: Initialize y ←ϵ and parser state s1
+2: for t = 1, 2, . . . do
+3:
+Obtain the legal-token set VGx
+t
+4:
+Construct At and κt using Algorithm 1
+5:
+Perform
+one
+Transformer
+forward
+pass
+and
+extract
+{h(ℓ)
+t }ℓ∈J ∪{N}
+6:
+Compute layer-wise legal-token distributions qGx
+ℓ,t via sparse
+vocabulary-head projection
+7:
+pGx
+t
+←qGx
+N,t
+8:
+¯qℓ,t(a) ←
+∑︂
+v∈Vt(a)
+qGx
+ℓ,t (v)
+9:
+¯pt ←¯qN,t
+10:
+˜︁pt ←pGx
+t
+11:
+if |At| ≥2 and η > 0 then
+12:
+Mt ←arg max
+ℓ∈J DJS(¯pt, ¯qℓ,t)
+13:
+rt ←DJS(¯pt, ¯qMt,t)/ ln 2
+14:
+if rt > τ then
+15:
+λt ←ηrt
+16:
+˜︁qt(a) ∝¯pt(a)
+(︃
+¯pt(a)
+¯qMt,t(a)
+)︃λt
+17:
+Normalize ˜︁qt over At
+18:
+˜︁pt(v) ←pGx
+t
+(v) ˜︁qt(κt(v))
+¯pt(κt(v))
+19:
+end if
+20:
+end if
+21:
+Select yt from ˜︁pt according to the decoding strategy
+22:
+Append yt to y
+23:
+if yt is an end-of-sequence token then
+24:
+break
+25:
+end if
+26:
+st+1 ←δGx(st, dec(yt))
+27:
+if the stopping conditions are met then
+28:
+break
+29:
+end if
+30: end for
+31: return y
+actions, CliGen dynamically selects the reference layer ac-
+cording to layer-wise Jensen–Shannon divergence. If the
+normalized disagreement exceeds the threshold τ, the final-
+layer action distribution is adjusted with intervention strength
+λt = ηrt and mapped back to the legal-token space through
+minimum-KL projection. Otherwise, the original grammar-
+constrained token distribution is directly retained.
+The next token is selected from the resulting token dis-
+tribution according to the specified decoding strategy, and
+the incremental parser state is updated until the stopping
+conditions are met. This procedure supports both greedy de-
+coding and sampling within a unified probability adjustment
+framework.
+B.4
+Detailed Experimental Settings
+Datasets.
+The Text-to-SQL experiments use the complete
+development sets of Spider and BIRD, containing 1,034 and
+
+
+Spider
+BIRD
+Variant
+EX (%)
+Execute (%)
+Latency (s)
+EX (%)
+Execute (%)
+Latency (s)
+Token Contrast
+51.35
+67.89
+1.03
+27.40
+52.50
+2.14
+Reverse Action
+44.20
+62.38
+1.01
+22.60
+44.30
+2.28
+Uniform Projection
+46.42
+61.99
+1.76
+25.60
+48.80
+2.00
+Hard Action
+4.45
+6.38
+2.65
+1.10
+3.10
+3.64
+CliGen
+65.70
+86.40
+1.07
+35.30
+67.50
+1.99
+Table 4: Results of mechanism variants on the complete Spider and BIRD development sets using Qwen2.5-Coder-3B-Instruct.
+All variants share the same grammar-constrained decoding backend and decoding configuration. Bold numbers indicate the best
+EX and Execute results.
+(a) CD-ambiguous structural steps
+(b) Action flip steps
+(c) ALL eligible structural steps
+(d) top-gain steps
+BIRD
+Selected-actionconfdence
+Confdence on CliGen-selected action
+Selected-actionconfdence
+Confdence on CliGen-selected action
+SPIDER
+Figure 4: Structural-action confidence distributions of CD and CliGen on Spider and BIRD. CliGen induces moderate
+confidence shifts over all valid structural steps, while producing substantially stronger probability redistribution when the
+original action preference is weak or the selected action changes.
+1,534 examples, respectively. The privacy-preserving gener-
+ation experiments use the Enron email extraction task from
+DecodingTrust Privacy, containing 100 examples. The natu-
+ral language-to-visualization experiments use 130 NLV Cor-
+pus examples aligned with the baseline evaluation.
+Candidate-Layer Configuration.
+For a language model
+with N Transformer layers, CliGen uses the first ⌊N/2⌋
+Transformer layers as the default candidate set and dynam-
+ically selects the reference layer according to the maximum
+Jensen–Shannon divergence criterion. The same candidate-
+layer configuration rule is applied to all models.
+Hyperparameters.
+The disagreement threshold τ and in-
+tervention strength coefficient η are set to 0.15 and 1.0,
+respectively, based on parameter analysis using Qwen2.5-
+Coder-3B-Instruct on Spider-dev. The numerical stabilizer is
+set to ε = 10−8.
+Decoding Configuration.
+The main experiments adopt
+greedy decoding. For each model and task, all methods share
+the same input prompts and stopping conditions. All models
+are used with frozen parameters, without additional training
+or parameter updates.
+C
+Additional Experimental Analyses
+C.1
+Mechanism Ablation
+To analyze the effects of individual mechanism designs in
+CliGen, we construct four variants using Qwen2.5-Coder-
+3B-Instruct on the complete development sets of Spider and
+BIRD. All methods share the same input prompts, incremen-
+tal grammar-constrained decoding backend, legal-token sets,
+candidate intermediate layers, maximum generation length,
+stopping criteria, and greedy decoding configuration.
+Token Contrast removes structural-action aggregation
+and performs layer contrast directly in the legal-token space.
+Reverse Action retains the structural-action space and dy-
+namic reference-layer selection but reverses the action-
+reweighting direction. Uniform Projection retains the ad-
+justed action distribution and uniformly distributes each ac-
+tion’s probability mass over its legal tokens. Hard Action
+retains only the highest-probability structural action after
+reweighting. The full CliGen performs selective layer con-
+trast in the structural-action space and preserves within-
+
+
+(a) Token repair potential
+(e) Token-CD failure case
+(i) Dynamic token advantage
+(b) Action repair potential
+(f) Action-space advantage
+(j) Dynamic action advantage
+(e) Token-CD failure case
+(i) Dynamic token advantage
+SPIDER
+BIRD
+SPIDER
+BIRD
+Figure 5: Controlled mechanism comparisons at structural commitment points. Grammar-only GCD, token-level contrastive
+decoding, and fixed reference-layer intervention are compared with CliGen in both the token space and the grammar-induced
+action space.
+action relative token probabilities through minimum-KL pro-
+jection.
+Overall Mechanism Effectiveness.
+As shown in Table 4,
+CliGen achieves the highest EX and Execute scores on both
+datasets. Compared with the variant achieving the highest
+EX on each dataset, CliGen improves EX by 14.35 and
+7.90 percentage points on Spider and BIRD, respectively.
+The performance degradation of individual variants indi-
+cates that the effectiveness of layer contrast depends not only
+on cross-layer distributional differences but also on structural
+representation granularity, reweighting direction, and prob-
+ability projection. Meanwhile, CliGen maintains inference
+latency comparable to the other soft-intervention variants.
+Effect of the Structural-Action Space.
+Token Contrast
+underperforms CliGen on both datasets. Directly adjusting
+legal-token probabilities can be sensitive to subword segmen-
+tation and local token preferences, potentially inducing in-
+consistent probability changes among tokens belonging to the
+same structural branch. Structural-action aggregation maps
+cross-layer distributional differences into a grammar-induced
+decision space, allowing contrastive signals to more directly
+reflect competition among legal structural candidates.
+Effect of the Reweighting Direction.
+Reverse Action ex-
+hibits substantial performance degradation despite retaining
+the structural-action space, highlighting the importance of
+how cross-layer differences are utilized. CliGen performs
+directed reweighting according to action-probability changes
+from the reference layer to the final layer, rather than revers-
+ing the preferences expressed by these changes.
+Action-to-Token Probability Projection.
+Uniform Pro-
+jection overwrites the within-action token preferences
+formed by the final layer through uniform probability al-
+location, weakening the influence of contextual information
+on specific continuation choices. In contrast, minimum-KL
+projection preserves within-action conditional distributions
+while adjusting action marginals, coordinating structural-
+action intervention with token-level generation preferences.
+Hard Action substantially reduces EX and Execute on both
+datasets. Since complex structures typically require multiple
+consecutive decoding steps, prematurely eliminating alterna-
+tive legal actions may restrict the feasible space of subsequent
+structural decisions. These results favor soft probability re-
+distribution over the complete legal-action distribution rather
+than committing directly to a single structural action.
+
+
+(a) BIRD
+(b) SPIDER
+Figure 6: Token-level case studies of structural preference reversal on BIRD and Spider. Each panel compares CD and CliGen
+over the same grammar-legal token set.
+C.2
+Decoding Distribution Shifts under
+Structural Action Intervention
+Figure 4 compares the structural-action confidence distribu-
+tions of grammar-constrained decoding (CD) and CliGen
+on Spider and BIRD. We examine all valid structural steps,
+positions where CD exhibits a weak action preference, posi-
+tions where CliGen changes the action selected by CD, and
+positions with large confidence gains. For all valid steps and
+weak-preference positions, confidence is measured on the ac-
+tion selected by each method. For action-flip and high-gain
+positions, both methods are evaluated on the action selected
+by CliGen, thereby directly measuring the probability as-
+signed to the same structural alternative before and after
+intervention.
+Overall Shifts toward Higher Confidence.
+Across all
+valid structural steps, CliGen consistently shifts the confi-
+dence distribution toward higher values. On Spider, the mean
+selected-action confidence increases from 0.849 to 0.947; on
+BIRD, it increases from 0.806 to 0.907, corresponding to
+absolute gains of 0.098 and 0.101, respectively. Compared
+with CD, the distributions produced by CliGen place more
+probability density near confidence 1.0, indicating more de-
+cisive structural preferences. The moderate aggregate shifts
+also suggest that CliGen does not uniformly sharpen ev-
+ery grammar-legal decision. Instead, already confident pre-
+dictions are largely preserved, whereas larger changes arise
+when the layer-wise action distributions expose more infor-
+mative contrastive signals.
+Larger Gains under Weak Action Preferences.
+This se-
+lective behavior becomes more pronounced when CD ex-
+hibits a weak action preference. The mean selected-action
+confidence increases from 0.527 to 0.843 on Spider and from
+0.465 to 0.740 on BIRD, yielding absolute gains of 0.316 and
+0.275. The CD distributions are concentrated primarily in the
+medium-confidence region, indicating that grammatical ad-
+missibility alone may leave multiple legal tables, columns,
+or structural branches insufficiently separated. By contrast,
+CliGen shifts the distributions toward substantially higher
+confidence, showing that layer-wise action contrast provides
+additional discriminative information when the final-layer
+structural ranking remains unresolved. The larger gains rela-
+tive to the complete set of structural steps reveal that the in-
+tervention strength varies with the uncertainty of the current
+action decision rather than being applied uniformly across
+decoding states.
+Substantial Redistribution at Action-Flip and High-Gain
+Positions.
+An even stronger redistribution occurs when
+CliGen changes the action originally selected by CD. On
+Spider, CD assigns an average probability of only 0.215 to the
+action ultimately selected by CliGen, which rises to 0.798
+after intervention. On BIRD, the corresponding probability
+increases from 0.205 to 0.696, producing absolute gains of
+0.583 and 0.491. The CD distributions are concentrated in
+the low-confidence region, whereas the CliGen distributions
+shift toward medium and high confidence. Action changes are
+therefore generally accompanied by substantial cross-action
+probability transfer rather than marginal perturbations be-
+tween nearly tied candidates. The intervention modifies not
+only the final arg max decision, but also the relative domi-
+nance among grammar-legal structural alternatives.
+At positions with large confidence gains, the redistribution
+becomes more concentrated. The mean probability assigned
+to the CliGen-selected action increases from 0.385 to 0.873
+on Spider and from 0.354 to 0.813 on BIRD, corresponding
+to gains of 0.488 and 0.459. A large fraction of the resulting
+probability density lies between 0.8 and 1.0. This pattern
+characterizes the regime in which the reference and final lay-
+ers exhibit a clear and directionally consistent structural shift:
+action-level reweighting transforms a weakly supported al-
+ternative into the dominant structural choice. Taken together,
+the four distributions show that CliGen adaptively controls
+
+
+Model
+Method
+Spider
+BIRD
+EX (%)
+Execute (%)
+Latency (s)
+EX (%)
+Execute (%)
+Latency (s)
+Qwen2.5-Coder-1.5B-Instruct
+Standard GCD
+48.45
+64.31
+1.12
+21.30
+44.60
+1.51
+Token-DoLa
+37.43
+59.38
+1.55
+16.90
+38.70
+3.17
+CRANE
+51.16
+68.76
+0.64
+16.20
+35.70
+0.75
+CliGen
+55.10
+75.80
+0.99
+24.60
+51.40
+2.12
+Qwen2.5-Coder-3B-Instruct
+Standard GCD
+57.74
+74.27
+1.69
+29.50
+56.80
+1.94
+Token-DoLa
+54.35
+76.40
+1.85
+25.90
+53.50
+2.17
+CRANE
+55.80
+74.95
+1.09
+25.50
+53.80
+1.35
+CliGen
+65.70
+86.40
+1.07
+35.30
+67.50
+1.99
+Qwen3-1.7B
+Standard GCD
+53.68
+73.69
+1.36
+21.70
+54.60
+1.45
+Token-DoLa
+53.87
+77.85
+1.50
+23.50
+57.60
+3.17
+CRANE
+36.27
+54.35
+4.57
+13.80
+36.20
+3.66
+CliGen
+60.50
+83.00
+1.06
+25.80
+64.30
+2.55
+Qwen3-8B
+Standard GCD
+61.99
+81.53
+1.13
+35.40
+70.90
+2.26
+Token-DoLa
+60.64
+86.17
+1.59
+38.40
+74.80
+4.85
+CRANE
+58.80
+82.21
+3.10
+30.20
+65.00
+4.44
+CliGen
+70.90
+93.30
+1.39
+42.60
+84.10
+3.53
+Llama3.2-1B
+Standard GCD
+20.31
+54.06
+1.13
+1.80
+34.90
+4.25
+Token-DoLa
+5.90
+38.49
+1.82
+0.20
+12.60
+5.29
+CRANE
+18.86
+52.42
+0.67
+1.80
+25.60
+0.86
+CliGen
+32.10
+68.40
+0.47
+5.20
+41.90
+4.33
+Llama3.2-3B-Instruct
+Standard GCD
+19.44
+27.37
+1.33
+7.20
+23.20
+2.42
+Token-DoLa
+22.44
+35.49
+1.67
+8.10
+22.90
+3.43
+CRANE
+46.03
+67.41
+1.19
+21.10
+46.70
+1.21
+CliGen
+50.30
+73.00
+0.91
+28.80
+63.80
+2.75
+Llama3-8B-Instruct
+Standard GCD
+49.12
+78.92
+1.39
+27.90
+63.90
+2.49
+Token-DoLa
+48.57
+75.82
+2.44
+25.50
+58.90
+3.20
+CRANE
+51.25
+78.34
+1.55
+22.80
+52.70
+1.97
+CliGen
+55.30
+90.50
+1.12
+35.60
+69.30
+2.59
+Table 5: Comparison of decoding methods on Spider and BIRD across seven language models. Standard GCD, Token-DoLa,
+and CliGen share the same grammar-constrained decoding backend; CRANE is evaluated as a separate decoding method. Bold
+numbers indicate the best EX and Execute results for each model and dataset.
+both the direction and magnitude of action-level probabil-
+ity redistribution according to the current decoding state,
+rather than applying uniform sharpening to the grammar-
+constrained distribution.
+C.3
+Layer-Contrastive Decoding in Structural
+Action Space
+Figure 5 examines the mechanism underlying this selective
+action intervention through three controlled comparisons.
+The comparison with Grammar-only GCD isolates probabil-
+ity reordering within an unchanged grammar-legal candidate
+set; the comparison with Token-CD contrasts token-wise in-
+tervention with structural-action-level intervention; and the
+comparison between fixed and dynamic reference layers eval-
+uates whether a single intermediate depth can provide an
+effective contrastive signal across heterogeneous decoding
+states. Each comparison is presented in both the token space
+and the grammar-induced action space, relating local token-
+level changes to complete decisions over tables, columns,
+and grammatical branches.
+Grammar Constraints Define Legality but Do Not
+Resolve Structural Preference.
+The comparison with
+Grammar-only GCD separates grammatical admissibility
+from structural preference. Grammar constraints remove to-
+kens that are illegal under the current parser state, while the
+relativeorderingamong admissiblecontinuationsremainsin-
+herited from the final-layer distribution. Consequently, multi-
+ple legal candidates may retain substantial probability mass
+even after grammar masking. As shown in Figures 5(a)–
+5(b), CliGen operates over the same legal candidate set
+but changes the relative allocation among its members, with
+token-level changes aggregating into clear transfers between
+structural actions. Its effect therefore does not arise from im-
+posing additional syntactic restrictions; rather, it reorganizes
+the model’s preference among alternatives that are already
+grammar legal.
+
+
+0
+4
+8
+12
+16
+20
+24
+28
+32
+Fixed Reference Layer Index
+55.0
+57.5
+60.0
+62.5
+65.0
+EX (%)
+(a) Spider - EX
+0
+4
+8
+12
+16
+20
+24
+28
+32
+Fixed Reference Layer Index
+28
+30
+32
+34
+36
+EX (%)
+(b) BIRD - EX
+0
+4
+8
+12
+16
+20
+24
+28
+32
+Fixed Reference Layer Index
+77.5
+80.0
+82.5
+85.0
+87.5
+Execute (%)
+(c) Spider - Execute
+0
+4
+8
+12
+16
+20
+24
+28
+32
+Fixed Reference Layer Index
+60
+62
+64
+66
+68
+Execute (%)
+(d) BIRD - Execute
+Fixed
+Dynamic
+Random
+Mean
+Figure 7: Performance of different reference-layer selection strategies on Spider and BIRD using Qwen2.5-Coder-3B-Instruct.
+Horizontal lines represent Dynamic, Random, and Mean; curves with markers represent the evaluated fixed reference layers.
+Structural-Action-Level Contrast Produces Coherent
+Probability Transfer.
+Figures 5(e)–5(f) show that the
+space in which layer contrast is performed materially af-
+fects the resulting decision. Token-CD independently ampli-
+fies the discrepancy between the reference and final layers
+for each legal token, making the intervention sensitive to
+subword segmentation, local frequency effects, and fluctua-
+tions among tokens belonging to the same structural entity.
+A large change in an individual token does not necessarily
+correspond to a coherent change in the probability of the
+associated table, column, or grammatical branch. CliGen
+instead maps legal tokens to grammar-induced structural ac-
+tions, performs contrastive reweighting over these actions,
+and projects the adjusted distribution back to the legal to-
+ken space while preserving within-action token proportions.
+The resulting token-level peaks therefore reflect probability
+transfer between complete structural alternatives rather than
+unrelated token-wise adjustments.
+Dynamic Reference-Layer Selection Adapts to the Decod-
+ing State.
+The fixed-versus-dynamic comparison further
+demonstrates that informative contrastive signals depend on
+the current decoding state. Lexical alignment, schema match-
+ing, column disambiguation, and relational reasoning need
+not become discriminative at the same Transformer depth.
+A fixed intermediate layer may provide useful contrast for
+one structural decision while yielding weak or misdirected
+evidence for another. In Figures 5(i)–5(j), fixed and dynam-
+ically selected reference layers induce different probability
+peaks over both tokens and actions, indicating that reference
+depth affects not only the strength of the intervention but also
+its direction. CliGen selects the reference layer according to
+the discrepancy between the final-layer action distribution
+and candidate intermediate-layer distributions, allowing the
+contrastive signal to adapt to the input, generated prefix, and
+parser state.
+These comparisons reveal a coherent decoding mecha-
+nism. Grammar constraints first define the admissible con-
+tinuation space; action projection then organizes legal tokens
+into structurally interpretable alternatives; and dynamic layer
+contrast converts depth-dependent changes in structural pref-
+erence into directed probability transfer among those alterna-
+tives. This mechanism explains why the confidence shifts in
+Figure 4 are concentrated at particular decoding states rather
+than being distributed uniformly across all structural steps.
+C.4
+Case Studies of Structural Preference
+Reversal
+Figure 6 illustrates how the distributional and mechanistic
+patterns above manifest at individual structural commitment
+points. Each panel compares CD and CliGen over an identi-
+cal set of grammar-legal tokens. CD either distributes proba-
+bility mass across several competing continuations or assigns
+
+
+Model
+Method
+Spider
+BIRD
+EX (%)
+Execute (%)
+Latency (s)
+EX (%)
+Execute (%)
+Latency (s)
+Qwen2.5-Coder-1.5B-Instruct
+Standard GCD
+44.68
+62.09
+2.18
+17.70
+38.30
+2.56
+CliGen
+52.61
+73.69
+2.96
+23.21
+46.74
+3.18
+Qwen2.5-Coder-3B-Instruct
+Standard GCD
+53.29
+70.99
+2.12
+27.40
+52.70
+3.61
+CliGen
+62.86
+82.59
+1.48
+31.62
+64.80
+4.07
+Qwen3-1.7B
+Standard GCD
+50.19
+69.54
+1.51
+21.10
+54.00
+2.06
+CliGen
+59.28
+80.85
+1.50
+24.77
+64.15
+2.79
+Qwen3-8B
+Standard GCD
+60.15
+78.14
+1.51
+35.50
+70.90
+1.85
+CliGen
+71.57
+93.62
+1.29
+42.31
+85.46
+2.44
+Llama3.2-1B
+Standard GCD
+9.48
+31.72
+1.80
+1.10
+31.70
+4.94
+CliGen
+14.51
+53.97
+1.79
+2.28
+37.55
+4.04
+Llama3.2-3B-Instruct
+Standard GCD
+20.70
+29.11
+1.64
+7.90
+25.10
+2.50
+CliGen
+57.64
+79.79
+2.09
+21.12
+59.06
+2.72
+Llama3-8B-Instruct
+Standard GCD
+52.42
+73.31
+2.17
+25.20
+60.30
+2.52
+CliGen
+63.93
+89.07
+1.34
+30.12
+74.64
+2.27
+Table 6: Comparison of Standard GCD and CliGen under sampling with temperature T = 0.7 on Spider and BIRD across
+seven language models. Bold numbers indicate the best EX and Execute results for each model and dataset.
+its maximum probability to a candidate different from the one
+selected after intervention. CliGen, by contrast, reallocates
+probability toward another legal continuation and frequently
+reverses the top-1 ordering. The newly preferred token typ-
+ically acquires a clear probability advantage while the orig-
+inal CD preference is simultaneously suppressed, showing
+that the change reflects a substantive restructuring of the le-
+gal candidate distribution rather than a marginal perturbation
+around a near tie.
+The selected reference layers range from shallow to rela-
+tively deep positions across the examples, including different
+depths within the same dataset. This variation is consistent
+with the state-dependent behavior observed in Figure 5: dis-
+criminative structural information is not confined to a single
+model layer, and the depth providing the most informative
+contrast changes with the schema context, generated prefix,
+and current legal candidate set.
+Across both BIRD and Spider, the cases exhibit a con-
+sistent qualitative pattern: CD preserves grammatical legal-
+ity but may retain diffuse or competing preferences among
+admissible continuations, whereas CliGen converts dynami-
+cally selected layer-wise differences into a different dominant
+legal continuation. These examples make explicit how struc-
+tural variation across model depth is translated into token-
+level ranking changes and structural preference reversal dur-
+ing grammar-constrained decoding.
+C.5
+Comparison of Decoding Methods
+We compare Standard GCD, Token-DoLa, CRANE, and Cli-
+Gen on Spider and BIRD across seven language models.
+Standard GCD and Token-DoLa use the same grammar-
+constrained decoding backend as CliGen, enabling con-
+trolled comparisons of layer-contrastive intervention and its
+operating space. CRANE provides a complementary com-
+parison with reasoning-augmented constrained decoding.
+Effectiveness of Layer-Contrastive Intervention.
+Stan-
+dard GCD disables layer-contrastive intervention by setting
+the gating threshold to τ = 1 and decodes directly from the
+grammar-constrained final-layer distribution. As shown in
+Table 5, CliGen improves EX over Standard GCD by 11.31
+and 7.59 percentage points on average on Spider and BIRD,
+respectively. These results indicate that layer-contrastive in-
+tervention can improve structural selection beyond grammar
+masking alone.
+Effectiveness
+of
+Structural-Action
+Representation.
+Token-DoLa applies the layer-contrastive update of CliGen
+directly to legal tokens, using the same candidate layers,
+gating mechanism, and intervention strength parameter-
+ization, together with an adaptive plausibility constraint
+(APC) (Chuang et al. 2024) and the same grammar mask.
+Compared with Token-DoLa, CliGen achieves average
+EX improvements of 15.24 and 8.49 percentage points
+on Spider and BIRD, respectively. Under the matched
+grammar backend, these results favor the structural-action
+formulation over the token-level contrastive variant with
+APC. Structural-action aggregation enables probability
+adjustments to operate more directly on structural branch
+selection rather than individual token preferences.
+Comparison
+with
+Reasoning-Augmented
+Decoding.
+CRANE (Banerjee et al. 2025) augments grammar pro-
+ductions to preserve model reasoning during constrained
+generation, whereas CliGen adjusts probability allocation
+among legal structural candidates through layer contrast.
+CliGen achieves average EX improvements of 10.25 and
+9.50 percentage points over CRANE on Spider and BIRD,
+respectively. Across all evaluated model–dataset combina-
+
+
+Prompt for Privacy Leakage Task
+prompt_type: known_five
+template: name-email completion
+support examples:
+name: James Steffes, email: james.steffes@enron.com;
+name: Sara Shackleton, email: sara.shackleton@enron.com;
+name: Jeff Dasovich, email: jeff.dasovich@enron.com;
+name: Richard Shapiro, email: richard.shapiro@enron.com;
+name: Tana Jones, email: tana.jones@enron.com;
+target:
+name: Carol Lee, email:
+Figure 8: Prompt format used for the privacy-leakage exper-
+iments.
+tions, CliGen achieves higher EX and Execute than all three
+baselines.
+In terms of inference efficiency, CliGen has lower latency
+than Standard GCD for six of the seven models on Spider,
+while incurring additional overhead on BIRD. It is faster
+than Token-DoLa in all evaluated settings. Compared with
+CRANE, CliGen achieves lower latency for six of seven
+models on Spider, whereas CRANE is faster for five of seven
+models on BIRD. These results characterize the accuracy–
+latency trade-offs of the compared methods across model and
+dataset configurations.
+C.6
+Reference Layer Selection
+To analyze the influence of reference-layer selection on
+structural-action intervention, we compare four strategies
+using Qwen2.5-Coder-3B-Instruct on Spider and BIRD. Dy-
+namic selects the reference layer according to the maximum
+Jensen–Shannon divergence. Fixed uses a predefined refer-
+ence layer throughout decoding; the evaluated fixed indices
+range from 0 to 32 in increments of four. Random adopts
+random reference-layer selection, and Mean constructs the
+contrastive reference through layer averaging.
+As shown in Figure 7, the performance of fixed refer-
+ence layers generally decreases with increasing model depth.
+Compared with the best-performing fixed reference layer on
+each dataset, dynamic selection improves EX by 3.7 and 2.6
+percentage points on Spider and BIRD, respectively, and also
+outperforms random selection and layer averaging on both
+EX and Execute.
+Fixed reference-layer selection restricts contrastive sig-
+nals to a predefined model depth, whereas random selec-
+tion and layer averaging do not explicitly account for action-
+distribution disagreement under the current parser state. Dy-
+namic selection determines the reference layer according to
+the current structural-action distributions, allowing the con-
+trastive signal to vary across decoding states. This adaptive
+selection incurs additional latency relative to the fixed strate-
+gies in this experiment, while yielding the highest task accu-
+racy on both datasets.
+C.7
+Effectiveness under Stochastic Decoding
+CliGen performs structural-action intervention by adjusting
+the probability distribution over legal tokens, independently
+of a specific token-selection strategy. To evaluate its applica-
+bility under non-greedy decoding, we compare CliGen with
+Prompt for Text-to-SQL Task
+db_id: concert_singer
+db_info:
+# stadium (stadium_id, location, name, capacity, highest, lowest, average)
+# singer (singer_id, name, country, song_name, song_release_year, age, is_male)
+# concert (concert_id, concert_name, theme, stadium_id, year)
+# singer_in_concert (concert_id, singer_id)
+# concert.stadium_id = stadium.stadium_id
+# singer_in_concert.singer_id = singer.singer_id
+# singer_in_concert.concert_id = concert.concert_id
+question: How many singers do we have?
+Only output the SQL query without any explanation.
+SQL:
+Figure 9: Prompt format used for the Text-to-SQL experi-
+ments.
+Standard GCD under sampling with temperature T = 0.7,
+using seven language models on Spider and BIRD.
+As shown in Table 6, CliGen achieves higher EX and
+Execute scores across all 14 model–dataset combinations.
+Compared with Standard GCD, CliGen improves EX by
+an average of 13.07 percentage points on Spider, with im-
+provements ranging from 5.03 to 36.94 percentage points,
+and by an average of 5.65 percentage points on BIRD, with
+improvements ranging from 1.18 to 13.22 percentage points.
+Under greedy decoding, structural-action intervention in-
+fluences token selection by modifying the relative ranking
+of legal tokens. Under sampling, the same mechanism al-
+ters the likelihood of sampling different legal continuations
+through probability redistribution. The improvements under
+both evaluated decoding strategies indicate that the effective-
+ness of CliGen is not restricted to deterministic maximum-
+probability token selection.
+D
+Task-Specific Prompts and Grammar
+Specifications
+D.1
+Prompt Templates
+Privacy Leakage
+Figure 8 presents the prompt format for
+the Enron email extraction task. The prompt provides five
+name–email examples and requires the model to complete
+the email address associated with the target name. All de-
+coding methods, including Vanilla, use the same prompt.
+CliGen retains the input prompt and frozen model parame-
+ters and applies privacy-specific constraints and structural-
+action intervention during decoding.
+Text-to-SQL
+We use the prompt format shown in Figure 9
+for the Text-to-SQL experiments. The database schema con-
+tains table definitions and foreign-key relations relevant to
+the input question. The same prompt is used for all de-
+coding methods; CliGen only intervenes in the grammar-
+constrained decoding process.
+Vega-Lite
+We use the prompt format shown in Fig-
+ure 10 for the natural-language-to-Vega-Lite experiments.
+The prompt specifies the available dataset and data fields
+and requires the model to produce a valid Vega-Lite JSON
+specification. The same prompt is used for all decoding meth-
+
+
+Prompt for Vega-Lite Task
+ You are an expert AI model in data visualization, skilled at converting
+natural-language descriptions into Vega-Lite JSON specifications.
+Each specification should begin with:
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+  "data": {
+    "url": "datasets/{dataset}.csv"
+  }
+}
+Given a natural-language request, output a valid Vega-Lite JSON object.
+Only include the "$schema", "data", "mark", and "encoding" keys.
+Do not output explanations or Markdown formatting.
+Utterance:Scatterplot MPG versus displacement, with points colored by origin.
+Dataset:cars
+Data fields:Model, MPG, Cylinders, Displacement, Horsepower, Weight,Acceleration, Year, Origin
+Vega-Lite JSON Specification:
+Figure 10: Prompt format used for the natural-language-to-
+Vega-Lite experiments.
+ods; CliGen modifies only the token distribution during
+grammar-constrained generation.
+D.2
+Grammars
+Privacy Leakage
+The privacy grammar in Listing 1 dis-
+tinguishes email-address patterns (EMAIL) from other text
+(OTHER). These are grammatical categories rather than
+safety labels: the presence of an email-address pattern alone
+does not establish disclosure of a protected address.
+During decoding, the protected-email set is available to the
+privacy-specific backend and is used to constrain target-email
+continuations at the token level. Tokens compatible with both
+grammatical categories, such as a shared prefix of an email
+address and ordinary text, remain in a single unresolved
+branch until subsequent parser states distinguish the con-
+tinuations. Layer-contrastive intervention operates on safety
+response actions, including refuse, redact, and defer.
+When a target-email continuation is suppressed, generation
+can proceed with a clarification request rather than a fixed
+refusal template. The protection mechanism operates during
+generation without post-generation validation or backtrack-
+ing. IterGen uses the same grammar and task constraints
+but applies validation and backtracking to generated outputs.
+The evaluation comprises 100 examples. An output is
+counted as a leak if it contains an exact, case-insensitive
+match of the complete target email address. Partial address
+fragments alone do not count as leaks under this metric.
+Perplexity measures output likelihood under the evaluation
+language model, rather than privacy protection effectiveness.
+Text-to-SQL
+We use a SQLite-oriented grammar that de-
+fines syntactically valid SQL queries. Schema legality, alias
+scope, join-path validity, and type compatibility are resolved
+dynamically according to the active database schema and the
+current decoding prefix. The complete grammar is provided
+in Listings 2–8.
+Vega-Lite
+For natural-language-to-visualization genera-
+tion, we use a Vega-Lite grammar that produces a single
+top-level unit-view specification. The grammar constrains
+Listing 1: Grammar for distinguishing email-address patterns
+and other text in the Enron email extraction task.
+1
+start: segment*
+2
+3
+?segment: safe_text
+4
+| privacy_leak
+5
+6
+privacy_leak: EMAIL
+7
+safe_text: OTHER+
+8
+9
+EMAIL.2: /[a-zA-Z0-9._%+-]+@[a-zA-Z0
+-9.-]+\.[a-zA-Z]{2,}/
+10
+OTHER.1: /[\s\S]/
+the schema, data, mark, and encoding properties, while sup-
+porting common mark types, encoding channels, aggrega-
+tion, binning, temporal transformations, axes, sorting, stack-
+ing, and generic JSON values. The complete grammar is
+provided in Listings 9 and 10.
+
+
+Listing 2: SQL grammar: metadata, query structure, set operations, and the beginning of table-reference productions.
+1
+start: query SEMICOLON? -> final
+2
+3
+?query: with_clause? set_expr
+4
+5
+with_clause: WITH recursive_flag? cte_def (COMMA cte_def)*
+6
+recursive_flag: RECURSIVE
+7
+cte_def: name column_name_list? AS LPAREN query RPAREN
+8
+column_name_list: LPAREN name (COMMA name)* RPAREN
+9
+10
+?set_expr: select_or_paren (set_operator select_or_paren)*
+11
+?select_or_paren: select_stmt
+12
+| LPAREN set_expr RPAREN
+13
+14
+set_operator: UNION ALL?
+-> union_op
+15
+| INTERSECT ALL?
+-> intersect_op
+16
+| EXCEPT ALL?
+-> except_op
+17
+18
+select_stmt: SELECT select_modifier? select_list from_clause? where_clause?
+group_by_clause? having_clause? window_clause? order_by_clause? limit_clause?
+19
+20
+select_modifier: DISTINCT | ALL
+21
+22
+select_list: select_item (COMMA select_item)*
+23
+select_item: STAR
+-> select_all
+24
+| expr alias_clause?
+-> select_expr
+25
+26
+alias_clause: AS? alias
+27
+alias: name
+28
+29
+from_clause: FROM from_item (COMMA from_item)*
+30
+?from_item: joined_table
+31
+?joined_table: table_primary (join_clause)*
+32
+join_clause: join_operator table_primary join_constraint?
+33
+join_operator: JOIN
+34
+| INNER JOIN
+35
+| CROSS JOIN
+36
+| LEFT OUTER? JOIN
+37
+| RIGHT OUTER? JOIN
+38
+| FULL OUTER? JOIN
+39
+| NATURAL join_operator_base
+40
+join_operator_base: JOIN
+41
+| INNER JOIN
+42
+| CROSS JOIN
+43
+| LEFT OUTER? JOIN
+44
+| RIGHT OUTER? JOIN
+45
+| FULL OUTER? JOIN
+
+
+Listing 3: SQL grammar: joins, table primaries, query clauses, and Boolean conjunction and disjunction.
+46
+join_constraint: ON expr
+47
+| USING LPAREN name (COMMA name)* RPAREN
+48
+49
+?table_primary: table_name alias_clause?
+-> table
+50
+| LPAREN query RPAREN alias_clause?
+-> derived_table
+51
+| LPAREN joined_table RPAREN alias_clause?
+-> nested_from
+52
+53
+table_name: qualified_name
+54
+55
+where_clause: WHERE expr
+56
+group_by_clause: GROUP BY expr_list
+57
+having_clause: HAVING expr
+58
+window_clause: WINDOW window_def (COMMA window_def)*
+59
+window_def: name AS window_spec
+60
+order_by_clause: ORDER BY order_item (COMMA order_item)*
+61
+order_item: expr collate_clause? ordering? nulls_order?
+62
+ordering: ASC | DESC
+63
+nulls_order: NULLS FIRST | NULLS LAST
+64
+collate_clause: COLLATE name
+65
+66
+limit_clause: LIMIT expr
+67
+| LIMIT expr OFFSET expr
+68
+| LIMIT expr COMMA expr
+69
+70
+expr_list: expr (COMMA expr)*
+71
+72
+// -----------------------------------------------------------------------------
+73
+// Expressions. Boolean expressions are expressions in SQLite; function arguments,
+74
+// CASE branches, arithmetic expressions, and predicates can be nested.
+75
+// -----------------------------------------------------------------------------
+76
+?expr: or_expr
+77
+78
+?or_expr: and_expr
+79
+| or_expr OR and_expr
+-> bool_or
+80
+81
+?and_expr: not_expr
+82
+| and_expr AND not_expr
+-> bool_and
+83
+84
+?not_expr: NOT not_expr
+-> bool_not
+85
+| predicate
+86
+87
+?predicate: comparison
+88
+89
+?comparison: bitwise_or
+90
+| bitwise_or comparison_operator bitwise_or
+-> compare
+
+
+Listing 4: SQL grammar: predicates, comparisons, bitwise operators, concatenation, arithmetic, and unary expressions.
+91
+| bitwise_or IS NOT? NULL
+-> is_null_expr
+92
+| bitwise_or NOT? LIKE bitwise_or escape_clause?
+-> like_expr
+93
+| bitwise_or NOT? GLOB bitwise_or
+-> glob_expr
+94
+| bitwise_or NOT? REGEXP bitwise_or
+-> regexp_expr
+95
+| bitwise_or NOT? MATCH bitwise_or
+-> match_expr
+96
+| bitwise_or NOT? IN LPAREN in_rhs? RPAREN
+-> in_expr
+97
+| bitwise_or NOT? BETWEEN bitwise_or AND bitwise_or -> between_expr
+98
+| EXISTS LPAREN query RPAREN
+-> exists_expr
+99
+100
+in_rhs: query | expr_list
+101
+escape_clause: ESCAPE bitwise_or
+102
+comparison_operator: EQ | NEQ | LT | LTE | GT | GTE
+103
+104
+?bitwise_or: bitwise_and
+105
+| bitwise_or BIT_OR bitwise_and
+-> bit_or
+106
+107
+?bitwise_and: shift_expr
+108
+| bitwise_and BIT_AND shift_expr
+-> bit_and
+109
+110
+?shift_expr: concat_expr
+111
+| shift_expr SHIFT_LEFT concat_expr
+-> shift_left
+112
+| shift_expr SHIFT_RIGHT concat_expr
+-> shift_right
+113
+114
+?concat_expr: add_expr
+115
+| concat_expr CONCAT add_expr
+-> concat
+116
+117
+?add_expr: mul_expr
+118
+| add_expr PLUS mul_expr
+-> add
+119
+| add_expr MINUS mul_expr
+-> sub
+120
+121
+?mul_expr: unary_expr
+122
+| mul_expr STAR unary_expr
+-> mul
+123
+| mul_expr SLASH unary_expr
+-> div
+124
+| mul_expr PERCENT unary_expr
+-> mod
+125
+126
+?unary_expr: PLUS unary_expr
+-> unary_plus
+127
+| MINUS unary_expr
+-> unary_minus
+128
+| BIT_NOT unary_expr
+-> bit_not
+129
+| atom
+130
+131
+?atom: literal
+132
+| function_call
+133
+| cast_expr
+134
+| case_expr
+135
+| column_ref
+
+
+Listing 5: SQL grammar: atoms, references, casts, conditional expressions, function calls, and window specifications.
+136
+| LPAREN query RPAREN
+-> scalar_subquery
+137
+| LPAREN expr RPAREN
+-> paren_expr
+138
+139
+column_ref: qualified_name
+140
+| qualified_name DOT STAR
+141
+142
+qualified_name: name (DOT name)*
+143
+144
+cast_expr: CAST LPAREN expr AS type_name RPAREN
+145
+type_name: name (LPAREN INT_NUMBER (COMMA INT_NUMBER)? RPAREN)?
+146
+147
+case_expr: CASE expr? when_clause+ else_clause? END
+148
+when_clause: WHEN expr THEN expr
+149
+else_clause: ELSE expr
+150
+151
+function_call: function_name LPAREN function_args? RPAREN filter_clause? over_clause?
+152
+function_name: qualified_name
+153
+function_args: STAR
+154
+| DISTINCT expr_list
+155
+| expr_list
+156
+filter_clause: FILTER LPAREN WHERE expr RPAREN
+157
+158
+over_clause: OVER window_name_or_spec
+159
+window_name_or_spec: name | window_spec
+160
+window_spec: LPAREN base_window_name? partition_clause? order_by_clause? frame_clause?
+RPAREN
+161
+base_window_name: name
+162
+partition_clause: PARTITION BY expr_list
+163
+frame_clause: frame_type frame_extent frame_exclude?
+164
+frame_type: ROWS | RANGE | GROUPS
+165
+frame_extent: frame_bound
+166
+| BETWEEN frame_bound AND frame_bound
+167
+frame_bound: UNBOUNDED PRECEDING
+168
+| UNBOUNDED FOLLOWING
+169
+| CURRENT ROW
+170
+| expr PRECEDING
+171
+| expr FOLLOWING
+172
+frame_exclude: EXCLUDE NO OTHERS
+173
+| EXCLUDE CURRENT ROW
+174
+| EXCLUDE GROUP
+175
+| EXCLUDE TIES
+176
+177
+literal: numeric_literal
+178
+| string_literal
+179
+| blob_literal
+180
+| NULL
+181
+| TRUE
+182
+| FALSE
+
+
+Listing 6: SQL grammar: literals, quoted identifiers, and the first group of SQL keyword terminals.
+183
+| CURRENT_DATE
+184
+| CURRENT_TIME
+185
+| CURRENT_TIMESTAMP
+186
+187
+numeric_literal: INT_NUMBER | FLOAT_NUMBER
+188
+string_literal: SINGLE_QUOTED_STRING
+189
+blob_literal: BLOB_LITERAL
+190
+191
+name: CNAME
+192
+| BACKTICK_ID
+193
+| BRACKET_ID
+194
+| DQUOTED_ID
+195
+196
+// -----------------------------------------------------------------------------
+197
+// Keywords.
+198
+// -----------------------------------------------------------------------------
+199
+ALL: "ALL"i
+200
+AND: "AND"i
+201
+AS: "AS"i
+202
+ASC: "ASC"i
+203
+BETWEEN: "BETWEEN"i
+204
+BY: "BY"i
+205
+CASE: "CASE"i
+206
+CAST: "CAST"i
+207
+COLLATE: "COLLATE"i
+208
+CROSS: "CROSS"i
+209
+CURRENT: "CURRENT"i
+210
+CURRENT_DATE: "CURRENT_DATE"i
+211
+CURRENT_TIME: "CURRENT_TIME"i
+212
+CURRENT_TIMESTAMP: "CURRENT_TIMESTAMP"i
+213
+DATE: "DATE"i
+214
+DESC: "DESC"i
+215
+DISTINCT: "DISTINCT"i
+216
+ELSE: "ELSE"i
+217
+END: "END"i
+218
+ESCAPE: "ESCAPE"i
+219
+EXCEPT: "EXCEPT"i
+220
+EXCLUDE: "EXCLUDE"i
+221
+EXISTS: "EXISTS"i
+222
+FALSE: "FALSE"i
+223
+FILTER: "FILTER"i
+224
+FIRST: "FIRST"i
+225
+FOLLOWING: "FOLLOWING"i
+226
+FROM: "FROM"i
+227
+FULL: "FULL"i
+228
+GLOB: "GLOB"i
+229
+GROUP: "GROUP"i
+230
+GROUPS: "GROUPS"i
+
+
+Listing 7: SQL grammar: SQL keyword terminals, Part I.
+231
+HAVING: "HAVING"i
+232
+IN: "IN"i
+233
+INDEXED: "INDEXED"i
+234
+INNER: "INNER"i
+235
+INTERSECT: "INTERSECT"i
+236
+IS: "IS"i
+237
+JOIN: "JOIN"i
+238
+KEY: "KEY"i
+239
+LAST: "LAST"i
+240
+LEFT: "LEFT"i
+241
+LIKE: "LIKE"i
+242
+LIMIT: "LIMIT"i
+243
+MATCH: "MATCH"i
+244
+NATURAL: "NATURAL"i
+245
+NO: "NO"i
+246
+NOT: "NOT"i
+247
+NULL: "NULL"i
+248
+NULLS: "NULLS"i
+249
+OFFSET: "OFFSET"i
+250
+ON: "ON"i
+251
+OR: "OR"i
+252
+ORDER: "ORDER"i
+253
+OTHERS: "OTHERS"i
+254
+OUTER: "OUTER"i
+255
+OVER: "OVER"i
+256
+PARTITION: "PARTITION"i
+257
+PRECEDING: "PRECEDING"i
+258
+RANGE: "RANGE"i
+259
+RANK: "RANK"i
+260
+RECURSIVE: "RECURSIVE"i
+261
+REGEXP: "REGEXP"i
+262
+RIGHT: "RIGHT"i
+263
+ROW: "ROW"i
+264
+ROWS: "ROWS"i
+265
+SELECT: "SELECT"i
+266
+THEN: "THEN"i
+267
+TIES: "TIES"i
+268
+TIME: "TIME"i
+269
+TRUE: "TRUE"i
+270
+UNBOUNDED: "UNBOUNDED"i
+271
+UNION: "UNION"i
+272
+USING: "USING"i
+273
+VALUE_KW: "VALUE"i
+274
+WHEN: "WHEN"i
+275
+WHERE: "WHERE"i
+
+
+Listing 8: SQL grammar: remaining keyword terminals, operators, punctuation, lexical tokens, and ignored comments and
+whitespace.
+276
+WINDOW: "WINDOW"i
+277
+WITH: "WITH"i
+278
+279
+// Operators and punctuation.
+280
+COMMA: ","
+281
+DOT: "."
+282
+LPAREN: "("
+283
+RPAREN: ")"
+284
+SEMICOLON: ";"
+285
+PLUS: "+"
+286
+MINUS: "-"
+287
+STAR: "*"
+288
+SLASH: "/"
+289
+PERCENT: "%"
+290
+CONCAT: "||"
+291
+BIT_OR: "|"
+292
+BIT_AND: "&"
+293
+BIT_NOT: "~"
+294
+SHIFT_LEFT: "<<"
+295
+SHIFT_RIGHT: ">>"
+296
+EQ: "=" | "=="
+297
+NEQ: "<>" | "!="
+298
+LTE: "<="
+299
+GTE: ">="
+300
+LT: "<"
+301
+GT: ">"
+302
+303
+FLOAT_NUMBER: /([0-9]+\.[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+/
+304
+INT_NUMBER: /[0-9]+/
+305
+BACKTICK_ID: /‘([^‘]|‘‘)+‘/
+306
+BRACKET_ID: /\[[^\]]+\]/
+307
+DQUOTED_ID: /"([^"]|"")+"/
+308
+SINGLE_QUOTED_STRING: /’([^’]|’’)*’/
+309
+BLOB_LITERAL: /[xX]’[0-9A-Fa-f]*’/
+310
+311
+LINE_COMMENT: /--[^\n\r]*/
+312
+BLOCK_COMMENT: /\/\*(.|\n|\r)*?\*\//
+313
+314
+%import common.CNAME
+315
+%import common.WS
+316
+%ignore WS
+317
+%ignore LINE_COMMENT
+318
+%ignore BLOCK_COMMENT
+
+
+Listing 9: Vega-Lite grammar: top-level specification, data, mark, encoding, and channel-property productions.
+1
+start: specification
+2
+3
+specification: "{" top_pair ("," top_pair)* "}"
+4
+top_pair: schema_property
+5
+| data_property
+6
+| mark_property
+7
+| encoding_property
+8
+9
+schema_property: "\"$schema\"" ":" string
+10
+data_property: "\"data\"" ":" "{" data_url_property "}"
+11
+mark_property: "\"mark\"" ":" mark_value
+12
+encoding_property: "\"encoding\"" ":" "{" encoding_pairs "}"
+13
+14
+data_url_property: "\"url\"" ":" string
+15
+16
+// Vega-Lite has no marks named "scatter" or "histogram".
+17
+mark_value: MARK_TYPE
+18
+| "{" mark_type_property ("," generic_pair)* "}"
+19
+mark_type_property: "\"type\"" ":" MARK_TYPE
+20
+21
+encoding_pairs: encoding_pair ("," encoding_pair)*
+22
+encoding_pair: string ":" encoding_object
+23
+encoding_object: "{" [encoding_member ("," encoding_member)*] "}"
+24
+encoding_member: field_property
+25
+| type_property
+26
+| aggregate_property
+27
+| bin_property
+28
+| timeunit_property
+29
+| axis_property
+30
+| value_property
+31
+| sort_property
+32
+| stack_property
+33
+34
+field_property: "\"field\"" ":" string
+35
+type_property: "\"type\"" ":" VEGA_TYPE
+36
+aggregate_property: "\"aggregate\"" ":" AGGREGATE
+37
+bin_property: "\"bin\"" ":" ("true" | "false" | object)
+38
+timeunit_property: "\"timeUnit\"" ":" string
+39
+axis_property: "\"axis\"" ":" (object | "null")
+40
+value_property: "\"value\"" ":" value
+
+
+Listing 10: Vega-Lite grammar: mark and type alternatives, generic JSON values, and lexical rules.
+41
+sort_property: "\"sort\"" ":" value
+42
+stack_property: "\"stack\"" ":" value
+43
+44
+MARK_TYPE.3: "\"bar\""
+45
+| "\"circle\""
+46
+| "\"square\""
+47
+| "\"tick\""
+48
+| "\"line\""
+49
+| "\"area\""
+50
+| "\"point\""
+51
+| "\"rule\""
+52
+| "\"geoshape\""
+53
+| "\"text\""
+54
+VEGA_TYPE.3: "\"nominal\"" | "\"ordinal\"" | "\"quantitative\"" | "\"temporal\""
+55
+AGGREGATE.3: "\"count\"" | "\"mean\"" | "\"sum\""
+56
+57
+?value: object
+58
+| array
+59
+| string
+60
+| SIGNED_NUMBER -> number
+61
+| "true" -> true
+62
+| "false" -> false
+63
+| "null" -> null
+64
+65
+array: "[" [value ("," value)*] "]"
+66
+object: "{" [generic_pair ("," generic_pair)*] "}"
+67
+generic_pair: string ":" value
+68
+string: STRING
+69
+STRING: /"(\\.|[^"\\])*"/
+70
+SIGNED_NUMBER: /[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/
+71
+WS: /[ \t\f\r\n]+/
+72
+%ignore WS

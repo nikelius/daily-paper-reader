@@ -1,9 +1,9 @@
 {
   "date": "20261217",
   "date_label": "",
-  "generated_at": "2026-12-17 01:23:45 UTC",
+  "generated_at": "2026-12-17 23:03:38 UTC",
   "recommend_exists": true,
-  "run_count": 1,
+  "run_count": 2,
   "papers": [
     {
       "paper_id": "2612.24285v1",
@@ -19,7 +19,39 @@
       "score": 9.0,
       "evidence": "在冻结大语言模型中组合多种对齐干预的模块化表征引导框架",
       "first_seen_at": "2026-12-17 01:23:45 UTC",
-      "updated_at": "2026-12-17 01:23:45 UTC"
+      "updated_at": "2026-12-17 23:03:38 UTC"
+    },
+    {
+      "paper_id": "2612.26960v1",
+      "route": "202612/17/2612.26960v1-generative-artificial-intelligence",
+      "title": "Generative Artificial Intelligence",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "生成式人工智能与语言模型的哲学分析",
+      "first_seen_at": "2026-12-17 23:03:38 UTC",
+      "updated_at": "2026-12-17 23:03:38 UTC"
+    },
+    {
+      "paper_id": "2612.27083v1",
+      "route": "202612/17/2612.27083v1-spal-eu-measuring-multilingual-alignment-with-minimal-pairs-in-twelve-european-languages",
+      "title": "SPAL-EU: Measuring Multilingual Alignment with Minimal Pairs in Twelve European Languages",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "衡量大语言模型过度拒绝与拒绝不足对齐的多语言基准",
+      "first_seen_at": "2026-12-17 23:03:38 UTC",
+      "updated_at": "2026-12-17 23:03:38 UTC"
     },
     {
       "paper_id": "2612.18686v1",
@@ -35,7 +67,55 @@
       "score": 8.0,
       "evidence": "面向多模态大模型的图像生成与编辑推理时扩展",
       "first_seen_at": "2026-12-17 01:23:45 UTC",
-      "updated_at": "2026-12-17 01:23:45 UTC"
+      "updated_at": "2026-12-17 23:03:38 UTC"
+    },
+    {
+      "paper_id": "2612.19903v1",
+      "route": "202612/17/2612.19903v1-naco-visual-context-compression-for-native-mllms-via-atomic-cluster--singleton-coverage",
+      "title": "NaCo: Visual Context Compression for Native MLLMs via Atomic Cluster--Singleton Coverage",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向原生多模态大模型的视觉上下文压缩",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 23:03:38 UTC"
+    },
+    {
+      "paper_id": "2612.20920v2",
+      "route": "202612/17/2612.20920v2-cligen-layer-contrastive-intervention-for-grammar-constrained-generation-of-large-language-models",
+      "title": "CliGen: Layer-Contrastive Intervention for Grammar-Constrained Generation of Large Language Models",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向大语言模型语法约束生成的层级对比干预方法",
+      "first_seen_at": "2026-12-17 23:03:38 UTC",
+      "updated_at": "2026-12-17 23:03:38 UTC"
+    },
+    {
+      "paper_id": "2612.24283v1",
+      "route": "202612/17/2612.24283v1-orderbench-a-unified-benchmark-for-temporal-and-causal-reasoning-across-multimodal-world-model-and-embodied-ai-systems",
+      "title": "Orderbench: A Unified Benchmark for Temporal and Causal Reasoning Across Multimodal, World-Model, and Embodied AI Systems",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向多模态大模型与具身系统的时序因果推理统一基准",
+      "first_seen_at": "2026-12-17 23:03:38 UTC",
+      "updated_at": "2026-12-17 23:03:38 UTC"
     },
     {
       "paper_id": "2612.24203v1",
@@ -67,7 +147,23 @@
       "score": 7.0,
       "evidence": "面向大语言模型知识访问控制的综述框架",
       "first_seen_at": "2026-12-17 01:23:45 UTC",
-      "updated_at": "2026-12-17 01:23:45 UTC"
+      "updated_at": "2026-12-17 23:03:38 UTC"
+    },
+    {
+      "paper_id": "2612.15402v1",
+      "route": "202612/17/2612.15402v1-mapp-cross-lingual-transfer-through-representation-alignment-with-performance-gap-probing",
+      "title": "MAPP: Cross-Lingual Transfer through Representation Alignment with Performance-Gap Probing",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "通过跨语言表示对齐提升大模型低资源语言性能",
+      "first_seen_at": "2026-12-17 01:23:45 UTC",
+      "updated_at": "2026-12-17 23:03:38 UTC"
     },
     {
       "paper_id": "2612.16743v1",
@@ -83,12 +179,12 @@
       "score": 7.0,
       "evidence": "面向长文本生成的大语言模型逐步语义不确定性评估",
       "first_seen_at": "2026-12-17 01:23:45 UTC",
-      "updated_at": "2026-12-17 01:23:45 UTC"
+      "updated_at": "2026-12-17 23:03:38 UTC"
     },
     {
-      "paper_id": "2612.19903v1",
-      "route": "202612/17/2612.19903v1-naco-visual-context-compression-for-native-mllms-via-atomic-cluster--singleton-coverage",
-      "title": "NaCo: Visual Context Compression for Native MLLMs via Atomic Cluster--Singleton Coverage",
+      "paper_id": "2612.17946v1",
+      "route": "202612/17/2612.17946v1-temporal-dynamics-of-semantic-lenia-from-autoregressive-senescence-in-large-language-models-to-certified-positive-entropy-invariant-subsystems",
+      "title": "Temporal Dynamics of Semantic Lenia: From Autoregressive Senescence in Large Language Models to Certified Positive-Entropy Invariant Subsystems",
       "section": "quick",
       "tags": [
         {
@@ -97,9 +193,9 @@
         }
       ],
       "score": 7.0,
-      "evidence": "面向原生多模态大模型的视觉上下文压缩",
-      "first_seen_at": "2026-12-17 01:23:45 UTC",
-      "updated_at": "2026-12-17 01:23:45 UTC"
+      "evidence": "大语言模型长程生成动态与重复退化缓解",
+      "first_seen_at": "2026-12-17 23:03:38 UTC",
+      "updated_at": "2026-12-17 23:03:38 UTC"
     },
     {
       "paper_id": "2612.20468v1",
@@ -115,7 +211,7 @@
       "score": 7.0,
       "evidence": "通过编辑适应训练使大语言模型能利用编辑后知识进行多跳推理",
       "first_seen_at": "2026-12-17 01:23:45 UTC",
-      "updated_at": "2026-12-17 01:23:45 UTC"
+      "updated_at": "2026-12-17 23:03:38 UTC"
     },
     {
       "paper_id": "2612.20518v1",
@@ -163,12 +259,12 @@
       "score": 6.0,
       "evidence": "掩码扩散语言模型的解码与生成质量",
       "first_seen_at": "2026-12-17 01:23:45 UTC",
-      "updated_at": "2026-12-17 01:23:45 UTC"
+      "updated_at": "2026-12-17 23:03:38 UTC"
     },
     {
-      "paper_id": "2612.15402v1",
-      "route": "202612/17/2612.15402v1-mapp-cross-lingual-transfer-through-representation-alignment-with-performance-gap-probing",
-      "title": "MAPP: Cross-Lingual Transfer through Representation Alignment with Performance-Gap Probing",
+      "paper_id": "2612.17189v1",
+      "route": "202612/17/2612.17189v1-weighted-copula-veto-for-robust-and-efficient-layer-pruning-of-large-language-models",
+      "title": "Weighted Copula-Veto for Robust and Efficient Layer Pruning of Large Language Models",
       "section": "quick",
       "tags": [
         {
@@ -177,9 +273,57 @@
         }
       ],
       "score": 6.0,
-      "evidence": "通过跨语言表示对齐提升大模型低资源语言性能",
+      "evidence": "基于copula否决策略的大语言模型层剪枝方法",
       "first_seen_at": "2026-12-17 01:23:45 UTC",
-      "updated_at": "2026-12-17 01:23:45 UTC"
+      "updated_at": "2026-12-17 23:03:38 UTC"
+    },
+    {
+      "paper_id": "2612.18589v1",
+      "route": "202612/17/2612.18589v1-regenui-bench-evaluating-elicitation-and-revision-in-generative-interfaces",
+      "title": "REGENUI-BENCH: Evaluating Elicitation and Revision in Generative Interfaces",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "面向生成式界面智能体的交互式基准，覆盖约束挖掘与需求修订",
+      "first_seen_at": "2026-12-17 23:03:38 UTC",
+      "updated_at": "2026-12-17 23:03:38 UTC"
+    },
+    {
+      "paper_id": "2612.19303v1",
+      "route": "202612/17/2612.19303v1-parametric-humans-a-psychologically-grounded-model-of-human-personalities-for-large-language-models",
+      "title": "Parametric Humans: A Psychologically Grounded Model of Human Personalities for Large Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "综述大语言模型人格建模并提出心理学人格模型",
+      "first_seen_at": "2026-12-17 23:03:38 UTC",
+      "updated_at": "2026-12-17 23:03:38 UTC"
+    },
+    {
+      "paper_id": "2612.19806v1",
+      "route": "202612/17/2612.19806v1-near-miss-context-contamination-and-language-asymmetric-evidence-arbitration-in-llms",
+      "title": "Near-Miss Context Contamination and Language-Asymmetric Evidence Arbitration in LLMs",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "genai-llm"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "LLM证据仲裁与RAG失败研究",
+      "first_seen_at": "2026-12-17 23:03:38 UTC",
+      "updated_at": "2026-12-17 23:03:38 UTC"
     },
     {
       "paper_id": "2612.16026v1",
@@ -210,22 +354,6 @@
       ],
       "score": 6.0,
       "evidence": "面向小语言模型的无词表输出头与生成流形设计",
-      "first_seen_at": "2026-12-17 01:23:45 UTC",
-      "updated_at": "2026-12-17 01:23:45 UTC"
-    },
-    {
-      "paper_id": "2612.17189v1",
-      "route": "202612/17/2612.17189v1-weighted-copula-veto-for-robust-and-efficient-layer-pruning-of-large-language-models",
-      "title": "Weighted Copula-Veto for Robust and Efficient Layer Pruning of Large Language Models",
-      "section": "quick",
-      "tags": [
-        {
-          "kind": "query",
-          "label": "genai-llm"
-        }
-      ],
-      "score": 6.0,
-      "evidence": "基于copula否决策略的大语言模型层剪枝方法",
       "first_seen_at": "2026-12-17 01:23:45 UTC",
       "updated_at": "2026-12-17 01:23:45 UTC"
     }
